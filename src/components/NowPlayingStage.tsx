@@ -361,19 +361,19 @@ export function NowPlayingStage({
   );
 
   return (
-    <div className="mx-auto max-w-[1320px] px-6 pt-6 pb-12 space-y-16">
+    <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-4 sm:pt-6 pb-10 sm:pb-12 space-y-12 sm:space-y-16">
       {hasSyncedLyrics ? (
         /* Split-Screen Apple Music TV Now Playing Stage (Synced Lyrics Active) */
         <section
           aria-label="Now Playing"
-          className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center min-h-[540px]"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center lg:min-h-[540px]"
         >
           {/* Left Column: Tactile Spring Artwork, Track Identity, Quality Selector & Frequency Visualizer */}
           <div className="lg:col-span-5 flex flex-col items-center lg:items-start">
-            {artworkNode('max-w-[380px]')}
+            {artworkNode('max-w-[230px] sm:max-w-[320px] lg:max-w-[380px]')}
 
-            <div className="mt-8 w-full max-w-[380px] space-y-2.5 text-center lg:text-left">
-              <div className="relative flex flex-wrap items-center justify-center lg:justify-start gap-2.5">
+            <div className="mt-6 sm:mt-8 w-full max-w-[420px] lg:max-w-[380px] space-y-2.5 text-left">
+              <div className="relative flex flex-wrap items-center justify-start gap-2.5">
                 {qualitySelectorNode}
                 <span aria-hidden="true" className="text-white/25">
                   ·
@@ -383,10 +383,10 @@ export function NowPlayingStage({
                 </span>
               </div>
 
-              <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-white text-balance">
+              <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-[-0.03em] text-white text-balance">
                 {displayTitle}
               </h1>
-              <p className="text-base sm:text-lg text-[#9CA3AF] font-medium truncate">
+              <p className="text-sm sm:text-lg text-[#9CA3AF] font-medium truncate">
                 {displayArtist} <span className="mx-1.5 text-white/30">·</span>{' '}
                 <span className="text-white/70">
                   {currentTrack.isLiveRadio ? currentTrack.title : currentTrack.album}
@@ -446,25 +446,25 @@ export function NowPlayingStage({
         /* Unified Borderless Spatial Group (Live Radio On Air / Instrumental Without Lyrics) */
         <section
           aria-label="Now Playing"
-          className="mx-auto max-w-[1100px] min-h-[480px] flex items-center"
+          className="mx-auto max-w-[1100px] lg:min-h-[480px] flex items-center"
         >
           <motion.div
             key={currentTrack.id}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ type: 'spring', stiffness: 260, damping: 28 }}
-            className="flex w-full flex-col lg:flex-row items-center gap-10 lg:gap-14"
+            className="flex w-full flex-col lg:flex-row items-center gap-6 sm:gap-10 lg:gap-14"
           >
             {/* Left Focal Artwork */}
-            <div className="w-full max-w-[350px] lg:w-[376px] shrink-0">
-              {artworkNode('max-w-[376px]')}
+            <div className="w-full max-w-[248px] sm:max-w-[320px] lg:w-[376px] shrink-0 mx-auto lg:mx-0">
+              {artworkNode('max-w-[248px] sm:max-w-[320px] lg:max-w-[376px]')}
             </div>
 
             {/* Right Unified Borderless Typography, Actions & Visualizer */}
-            <div className="w-full flex-1 min-w-0 space-y-6 text-center lg:text-left">
+            <div className="w-full flex-1 min-w-0 space-y-4 sm:space-y-6 text-left">
               {/* Top Broadcast / Format Status + Primary Actions */}
-              <div className="flex flex-wrap items-center justify-center lg:justify-between gap-3">
-                <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 text-xs text-[#D1D5DB]">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-start gap-2.5 text-xs text-[#D1D5DB]">
                   {currentTrack.isLiveRadio ? (
                     <>
                       <span className="inline-flex items-center gap-2 font-mono-tabular font-semibold tracking-wider text-rose-300 uppercase whitespace-nowrap">
@@ -506,14 +506,14 @@ export function NowPlayingStage({
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-center gap-2.5 shrink-0">
+                <div className="flex flex-wrap items-center justify-start gap-2 shrink-0">
                   {currentTrack.isLiveRadio ? (
                     <>
                       <motion.button
                         type="button"
                         whileTap={{ scale: 0.94 }}
                         onClick={onToggleFavoriteStation}
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                        className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 sm:px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                           isFavoriteStation
                             ? 'bg-rose-500/20 border-rose-400/40 text-white'
                             : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
@@ -532,7 +532,7 @@ export function NowPlayingStage({
                         whileTap={{ scale: 0.94 }}
                         onClick={onRefreshRadioMetadata}
                         disabled={isEnrichingMetadata}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 px-4 py-2 text-xs font-medium text-white/90 hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 px-3.5 sm:px-4 py-2 text-xs font-medium text-white/90 hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                       >
                         <RefreshCw
                           className={`h-3.5 w-3.5 ${
@@ -547,7 +547,7 @@ export function NowPlayingStage({
                       type="button"
                       whileTap={{ scale: 0.94 }}
                       onClick={() => setShowLrcInput((prev) => !prev)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 px-4 py-2 text-xs font-medium text-white/90 hover:bg-white/15 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 px-3.5 sm:px-4 py-2 text-xs font-medium text-white/90 hover:bg-white/15 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       <span>{showLrcInput ? 'Close Lyrics' : 'Attach LRC Lyrics'}</span>
@@ -557,12 +557,12 @@ export function NowPlayingStage({
               </div>
 
               {/* Primary Display Typography & Unboxed Metadata */}
-              <div className="space-y-2.5">
-                <h1 className="font-display text-3xl sm:text-4xl lg:text-[3rem] font-bold leading-[1.08] tracking-[-0.03em] text-white text-balance">
+              <div className="space-y-2">
+                <h1 className="font-display text-2xl sm:text-4xl lg:text-[3rem] font-bold leading-[1.1] tracking-[-0.03em] text-white text-balance">
                   {displayTitle}
                 </h1>
 
-                <p className="text-base sm:text-lg text-white/75 font-medium">
+                <p className="text-sm sm:text-lg text-white/75 font-medium">
                   {currentTrack.isLiveRadio ? (
                     currentTrack.liveTrackArtist ? (
                       <>

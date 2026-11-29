@@ -41,7 +41,7 @@ export function TopNavPill({
   onToggleQueue,
 }: TopNavPillProps) {
   return (
-    <header className="sticky top-0 z-30 h-16 w-full border-b border-white/15 bg-[#070709]/95 backdrop-blur-2xl shadow-[0_10px_34px_rgba(0,0,0,0.75)]">
+    <header className="sticky top-0 z-30 h-14 sm:h-16 w-full border-b border-white/15 bg-[#070709]/95 backdrop-blur-2xl shadow-[0_10px_34px_rgba(0,0,0,0.75)]">
       <div className="flex h-full w-full items-center justify-between gap-4 px-4 sm:px-6">
         {/* Zone 1: Sidebar Collapse Icon + Brand Wordmark */}
         <div className="flex items-center gap-3 min-w-0">

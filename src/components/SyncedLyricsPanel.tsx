@@ -110,7 +110,7 @@ export function SyncedLyricsPanel({
   }
 
   return (
-    <div className="relative flex h-[480px] lg:h-[540px] flex-col">
+    <div className="relative flex h-[340px] sm:h-[440px] lg:h-[540px] flex-col">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 z-10 h-14 bg-gradient-to-b from-[#070709]/85 to-transparent"

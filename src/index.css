@@ -14,6 +14,7 @@
     color: #f9fafb;
     font-family: var(--font-sans);
     min-height: 100vh;
+    overflow-x: clip;
   }
 
   h1,
@@ -129,8 +130,8 @@ input[type='range'].lyssnup-slider {
 input[type='range'].lyssnup-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   border-radius: 9999px;
   background: #ffffff;
   box-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
@@ -139,6 +140,13 @@ input[type='range'].lyssnup-slider::-webkit-slider-thumb {
 
 input[type='range'].lyssnup-slider:hover::-webkit-slider-thumb {
   transform: scale(1.25);
+}
+
+@media (pointer: coarse) {
+  input[type='range'].lyssnup-slider::-webkit-slider-thumb {
+    width: 18px;
+    height: 18px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

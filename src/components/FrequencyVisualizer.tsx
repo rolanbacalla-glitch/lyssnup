@@ -58,6 +58,8 @@ export function FrequencyVisualizer({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const smoothedBarsRef = useRef<Float32Array>(new Float32Array(64));
   const peakCapsRef = useRef<Float32Array>(new Float32Array(64));
+  const rollingPeakRef = useRef<number>(0.45);
+  const rollingWaveAmpRef = useRef<number>(0.25);
 
   const [modeIndex, setModeIndex] = useState<number>(() => {
     try {
@@ -95,9 +97,10 @@ export function FrequencyVisualizer({
     const waveArray = new Uint8Array(bufferLength);
     const sampleRate = analyser?.context?.sampleRate || 48000;
     const nyquist = sampleRate / 2;
+    const rawBands = new Float32Array(64);
 
     const draw = (now: number) => {
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = canvas.getBoundingClientRect();
       const width = Math.max(1, Math.floor(rect.width));
       const height = Math.max(1, Math.floor(rect.height));
@@ -114,81 +117,107 @@ export function FrequencyVisualizer({
       if (analyser && isPlaying && !useOrganicFallback) {
         analyser.getByteFrequencyData(freqArray);
         analyser.getByteTimeDomainData(waveArray);
-        for (let i = 0; i < bufferLength; i++) {
-          if (freqArray[i] > 1 || Math.abs(waveArray[i] - 128) > 1) {
+        for (let i = 0; i < bufferLength; i += 2) {
+          if (freqArray[i] > 2 || Math.abs(waveArray[i] - 128) > 1) {
             hasSignal = true;
             break;
           }
         }
       }
 
-      const count = Math.min(barCount, 64);
+      // Responsive density: prevent overcrowded hairline bars on narrow phones
+      const maxAdaptiveCount = Math.max(20, Math.floor(width / 9));
+      const count = Math.min(barCount, 64, maxAdaptiveCount);
       const t = now * 0.001;
       const bars = smoothedBarsRef.current;
       const peaks = peakCapsRef.current;
 
+      // 1. Sample logarithmic musical bands (45 Hz -> 11.5 kHz) with fractional bin interpolation
+      const minFreq = 45;
+      const maxFreq = Math.min(11500, nyquist * 0.85);
+      let framePeak = 0.08;
+      let frameMin = 1;
+
+      if (isPlaying && hasSignal && analyser) {
+        for (let i = 0; i < count; i++) {
+          const fLow = minFreq * Math.pow(maxFreq / minFreq, i / count);
+          const fHigh = minFreq * Math.pow(maxFreq / minFreq, (i + 1) / count);
+          const bLowF = (fLow / nyquist) * bufferLength;
+          const bHighF = (fHigh / nyquist) * bufferLength;
+
+          let sampleVal = 0;
+          if (bHighF - bLowF <= 1.15) {
+            // Smooth linear interpolation between adjacent bins so sub-bass bars never clone each other
+            const midBin = Math.min(bufferLength - 1.001, Math.max(1, (bLowF + bHighF) * 0.5));
+            const i0 = Math.floor(midBin);
+            const i1 = Math.min(bufferLength - 1, i0 + 1);
+            const frac = midBin - i0;
+            sampleVal = (freqArray[i0] * (1 - frac) + freqArray[i1] * frac) / 255;
+          } else {
+            const binStart = Math.max(1, Math.floor(bLowF));
+            const binEnd = Math.min(bufferLength - 1, Math.ceil(bHighF));
+            let maxBin = 0;
+            let sumBin = 0;
+            const span = binEnd - binStart + 1;
+            for (let b = binStart; b <= binEnd; b++) {
+              const v = freqArray[b];
+              if (v > maxBin) maxBin = v;
+              sumBin += v;
+            }
+            sampleVal = (maxBin * 0.62 + (sumBin / span) * 0.38) / 255;
+          }
+
+          // Perceptual spectral tilt (tames booming sub-bass slightly, lifts vocal & shimmer range)
+          const tilt = 0.82 + (i / Math.max(1, count - 1)) * 0.44;
+          const tilted = Math.min(1, sampleVal * tilt);
+          rawBands[i] = tilted;
+          if (tilted > framePeak) framePeak = tilted;
+          if (tilted < frameMin) frameMin = tilted;
+        }
+      }
+
+      // Adaptive rolling peak envelope so both hot radio broadcasts and quiet ambient tracks show crisp contrast
+      rollingPeakRef.current = Math.max(
+        0.26,
+        framePeak > rollingPeakRef.current
+          ? rollingPeakRef.current * 0.65 + framePeak * 0.35
+          : rollingPeakRef.current * 0.992
+      );
+      const dynamicCeiling = rollingPeakRef.current;
+      const noiseFloor = Math.min(frameMin * 0.45, dynamicCeiling * 0.25);
+
       let bassSum = 0;
       let midSum = 0;
       let highSum = 0;
-
-      // Logarithmic musical band limits (38 Hz sub-bass -> 13.5 kHz air)
-      const minFreq = 38;
-      const maxFreq = Math.min(13500, nyquist * 0.85);
 
       for (let i = 0; i < count; i++) {
         let targetLevel = 0.04;
 
         if (isPlaying) {
           if (hasSignal && analyser) {
-            const fLow = minFreq * Math.pow(maxFreq / minFreq, i / count);
-            const fHigh = minFreq * Math.pow(maxFreq / minFreq, (i + 1) / count);
-            const binLow = Math.max(
-              1,
-              Math.min(bufferLength - 1, Math.floor((fLow / nyquist) * bufferLength))
-            );
-            const binHigh = Math.max(
-              binLow,
-              Math.min(bufferLength - 1, Math.ceil((fHigh / nyquist) * bufferLength))
-            );
-
-            let peakBin = 0;
-            let avgBin = 0;
-            const span = binHigh - binLow + 1;
-            for (let b = binLow; b <= binHigh; b++) {
-              const v = freqArray[b];
-              if (v > peakBin) peakBin = v;
-              avgBin += v;
-            }
-            avgBin /= span;
-
-            // Blend peak & mean for snappy transients without jitter
-            const rawNormalized = (peakBin * 0.65 + avgBin * 0.35) / 255;
-            // Subtle Fletcher-Munson upper-mid/treble tilt so vocals & hi-hats read cleanly
-            const tiltBoost = 0.78 + (i / count) * 0.52;
-            const gated = rawNormalized < 0.03 ? rawNormalized * 0.4 : rawNormalized;
-            targetLevel = Math.min(1, Math.max(0.05, gated * tiltBoost * sensitivity));
+            const denom = Math.max(0.16, dynamicCeiling - noiseFloor);
+            const normalized = Math.max(0, (rawBands[i] - noiseFloor) / denom);
+            // Slight S-curve contrast boost keeps kicks punchy and valleys distinct
+            const contrasted = Math.pow(Math.min(1.15, normalized * sensitivity), 1.18);
+            targetLevel = Math.min(0.98, Math.max(0.06, contrasted));
           } else {
-            // Subtle breathing floor when audio samples are unavailable or paused/silent
-            const centerBias = 1 - Math.abs((i / (count - 1)) * 2 - 1) * 0.45;
-            const waveA = Math.sin(t * 2.8 + i * 0.4) * 0.14 + 0.22;
-            const waveB = Math.cos(t * 5.2 - i * 0.25) * 0.08;
-            targetLevel = Math.min(
-              0.7,
-              Math.max(0.06, (waveA + waveB) * centerBias * sensitivity)
-            );
+            // Subtle breathing floor only when a remote stream strictly blocks Web Audio samples
+            const centerBias = 1 - Math.abs((i / Math.max(1, count - 1)) * 2 - 1) * 0.35;
+            const waveA = Math.sin(t * 2.4 + i * 0.45) * 0.1 + 0.16;
+            const waveB = Math.cos(t * 4.1 - i * 0.31) * 0.06;
+            targetLevel = Math.min(0.55, Math.max(0.06, (waveA + waveB) * centerBias));
           }
         }
 
         const prev = bars[i] ?? 0.04;
-        // Fast attack so kicks & snares snap to the music, smooth musical decay
-        const alpha = targetLevel > prev ? 0.62 : 0.22;
+        const alpha = targetLevel > prev ? 0.68 : 0.24;
         const next = prev + (targetLevel - prev) * alpha;
         bars[i] = next;
 
         if (next > (peaks[i] ?? 0)) {
           peaks[i] = next;
         } else {
-          peaks[i] = Math.max(0.04, (peaks[i] ?? 0) - 0.011);
+          peaks[i] = Math.max(0.05, (peaks[i] ?? 0) - 0.009);
         }
 
         if (i < count * 0.25) bassSum += next;
@@ -206,65 +235,86 @@ export function FrequencyVisualizer({
       gradient.addColorStop(1, palette.primary);
 
       if (activeMode.id === 'pill-spectrum') {
-        const gap = 3.5;
+        const gap = width < 400 ? 3 : 3.5;
         const barWidth = Math.max(2.5, (width - gap * (count - 1)) / count);
+        const usableHeight = height - 10;
 
         for (let i = 0; i < count; i++) {
           const val = bars[i];
-          const barHeight = Math.max(4, val * (height - 6));
+          const barHeight = Math.max(4, val * usableHeight);
           const x = i * (barWidth + gap);
           const y = (height - barHeight) * 0.5;
 
           ctx.fillStyle = gradient;
-          ctx.globalAlpha = isPlaying ? 0.38 + val * 0.62 : 0.2;
+          ctx.globalAlpha = isPlaying ? 0.42 + val * 0.58 : 0.2;
           ctx.beginPath();
           ctx.roundRect(x, y, barWidth, barHeight, barWidth / 2);
           ctx.fill();
+
+          if (isPlaying && peaks[i] > val + 0.04) {
+            const peakH = Math.max(4, peaks[i] * usableHeight);
+            const peakTopY = Math.max(1, (height - peakH) * 0.5 - 2);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+            ctx.globalAlpha = 0.75;
+            ctx.beginPath();
+            ctx.roundRect(x, peakTopY, barWidth, 2, 1);
+            ctx.fill();
+          }
         }
       } else if (activeMode.id === 'harmonic-ribbon') {
         const midY = height * 0.5;
         const layers = [
           {
             color: palette.tertiary,
-            amp: (isPlaying ? 0.18 + bassEnergy * 0.85 : 0.1) * (height * 0.44),
-            freq: 2.1,
-            speed: 2.4,
-            phase: 0,
-            alpha: isPlaying ? 0.55 + bassEnergy * 0.3 : 0.2,
+            amp: (isPlaying ? 0.22 + bassEnergy * 0.78 : 0.08) * (height * 0.44),
+            bandOffset: 0,
+            waveShift: 0,
+            alpha: isPlaying ? 0.62 + bassEnergy * 0.3 : 0.2,
           },
           {
             color: palette.primary,
-            amp: (isPlaying ? 0.16 + midEnergy * 0.88 : 0.08) * (height * 0.4),
-            freq: 3.4,
-            speed: -3.2,
-            phase: 1.7,
-            alpha: isPlaying ? 0.58 + midEnergy * 0.32 : 0.22,
+            amp: (isPlaying ? 0.2 + midEnergy * 0.8 : 0.07) * (height * 0.4),
+            bandOffset: 0.16,
+            waveShift: 120,
+            alpha: isPlaying ? 0.65 + midEnergy * 0.3 : 0.22,
           },
           {
             color: '#ffffff',
-            amp: (isPlaying ? 0.14 + highEnergy * 0.88 : 0.06) * (height * 0.36),
-            freq: 5.1,
-            speed: 4.3,
-            phase: 3.2,
-            alpha: isPlaying ? 0.65 + highEnergy * 0.35 : 0.25,
+            amp: (isPlaying ? 0.18 + highEnergy * 0.82 : 0.05) * (height * 0.36),
+            bandOffset: 0.32,
+            waveShift: 260,
+            alpha: isPlaying ? 0.7 + highEnergy * 0.3 : 0.24,
           },
         ];
 
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
 
-        layers.forEach((layer) => {
+        layers.forEach((layer, layerIdx) => {
           ctx.beginPath();
-          const steps = 84;
+          const steps = 76;
           for (let s = 0; s <= steps; s++) {
             const p = s / steps;
             const x = p * width;
             const envelope = Math.sin(p * Math.PI);
-            const barSample = bars[Math.min(count - 1, Math.floor(p * (count - 1)))];
-            const harmonic =
-              Math.sin(p * Math.PI * layer.freq + t * layer.speed + layer.phase) * 0.65 +
-              Math.cos(p * Math.PI * (layer.freq * 1.8) - t * (layer.speed * 0.8)) * 0.35;
-            const y = midY + harmonic * layer.amp * envelope * (0.35 + barSample * 0.9);
+            const bandPos = Math.min(
+              count - 1.001,
+              Math.max(0, ((p + layer.bandOffset) % 1) * (count - 1))
+            );
+            const b0 = Math.floor(bandPos);
+            const b1 = Math.min(count - 1, b0 + 1);
+            const bandEnergy = bars[b0] * (1 - (bandPos - b0)) + bars[b1] * (bandPos - b0);
+
+            let wavePush = 0;
+            if (isPlaying && hasSignal) {
+              const wIdx = (Math.floor(p * 320) + layer.waveShift) % bufferLength;
+              wavePush = ((waveArray[wIdx] - 128) / 128) * 0.55;
+            } else {
+              wavePush = Math.sin(p * Math.PI * (3 + layerIdx * 1.4) + t * (2.6 + layerIdx)) * 0.45;
+            }
+
+            const polarity = (s % 2 === 0 ? 1 : -1) * 0.14 + wavePush;
+            const y = midY + (bandEnergy * polarity + wavePush * 0.5) * layer.amp * envelope;
 
             if (s === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
@@ -281,9 +331,9 @@ export function FrequencyVisualizer({
           ctx.lineTo(0, midY);
           ctx.closePath();
           const fillGrad = ctx.createLinearGradient(0, 0, 0, height);
-          fillGrad.addColorStop(0, hexToRgba(layer.color, isPlaying ? 0.18 : 0.05));
-          fillGrad.addColorStop(0.5, hexToRgba(layer.color, isPlaying ? 0.04 : 0.01));
-          fillGrad.addColorStop(1, hexToRgba(layer.color, isPlaying ? 0.18 : 0.05));
+          fillGrad.addColorStop(0, hexToRgba(layer.color, isPlaying ? 0.2 : 0.05));
+          fillGrad.addColorStop(0.5, hexToRgba(layer.color, isPlaying ? 0.03 : 0.01));
+          fillGrad.addColorStop(1, hexToRgba(layer.color, isPlaying ? 0.2 : 0.05));
           ctx.fillStyle = fillGrad;
           ctx.shadowBlur = 0;
           ctx.fill();
@@ -301,17 +351,30 @@ export function FrequencyVisualizer({
         ctx.stroke();
 
         ctx.beginPath();
-        const points = 160;
-        // Find a rising zero-crossing near the start of waveArray so waveform stabilizes like a pro scope
+        const points = 180;
         let zeroOffset = 0;
+        let maxWaveAbs = 0.18;
+
         if (hasSignal && analyser) {
-          for (let z = 1; z < Math.min(256, bufferLength - points); z++) {
+          for (let z = 1; z < Math.min(320, bufferLength - points); z++) {
             if (waveArray[z - 1] < 128 && waveArray[z] >= 128) {
               zeroOffset = z;
               break;
             }
           }
+          for (let i = zeroOffset; i < Math.min(bufferLength, zeroOffset + 640); i += 2) {
+            const abs = Math.abs(waveArray[i] - 128) / 128;
+            if (abs > maxWaveAbs) maxWaveAbs = abs;
+          }
+          rollingWaveAmpRef.current = Math.max(
+            0.14,
+            maxWaveAbs > rollingWaveAmpRef.current
+              ? rollingWaveAmpRef.current * 0.5 + maxWaveAbs * 0.5
+              : rollingWaveAmpRef.current * 0.96
+          );
         }
+
+        const autoGain = 0.82 / Math.max(0.14, rollingWaveAmpRef.current);
 
         for (let i = 0; i <= points; i++) {
           const p = i / points;
@@ -320,18 +383,18 @@ export function FrequencyVisualizer({
 
           if (isPlaying) {
             if (hasSignal && analyser) {
-              const span = Math.min(bufferLength - zeroOffset - 1, 512);
+              const span = Math.min(bufferLength - zeroOffset - 1, 640);
               const waveIdx = zeroOffset + Math.floor(p * span);
-              normalized = ((waveArray[waveIdx] - 128) / 128) * sensitivity * 1.75;
+              normalized = ((waveArray[waveIdx] - 128) / 128) * autoGain * Math.min(1.4, sensitivity);
             } else {
               const envelope = Math.sin(p * Math.PI);
-              const carrier =
-                Math.sin(p * 24 + t * 8.2) * (0.25 + bassEnergy * 0.55) +
-                Math.sin(p * 48 - t * 12.6) * (0.15 + midEnergy * 0.35);
-              normalized = carrier * envelope * 0.65;
+              normalized =
+                (Math.sin(p * 22 + t * 7.5) * (0.24 + bassEnergy * 0.5) +
+                  Math.sin(p * 44 - t * 11) * (0.14 + midEnergy * 0.3)) *
+                envelope;
             }
           } else {
-            normalized = Math.sin(p * Math.PI * 4 + t * 1.2) * 0.03;
+            normalized = Math.sin(p * Math.PI * 4 + t * 1.2) * 0.025;
           }
 
           const clamped = Math.max(-0.92, Math.min(0.92, normalized));
@@ -341,8 +404,8 @@ export function FrequencyVisualizer({
         }
 
         ctx.strokeStyle = gradient;
-        ctx.globalAlpha = isPlaying ? 0.95 : 0.35;
-        ctx.lineWidth = 2.1;
+        ctx.globalAlpha = isPlaying ? 0.96 : 0.35;
+        ctx.lineWidth = 2.2;
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
         ctx.shadowBlur = isPlaying ? 14 : 0;
@@ -354,9 +417,9 @@ export function FrequencyVisualizer({
         const pts: { x: number; topY: number; botY: number }[] = [];
 
         for (let i = 0; i < count; i++) {
-          const p = i / (count - 1);
+          const p = i / Math.max(1, count - 1);
           const x = p * width;
-          const amp = bars[i] * (height * 0.47);
+          const amp = bars[i] * (height * 0.46);
           pts.push({
             x,
             topY: midY - Math.max(2, amp),
@@ -365,9 +428,9 @@ export function FrequencyVisualizer({
         }
 
         const auroraGrad = ctx.createLinearGradient(0, 0, 0, height);
-        auroraGrad.addColorStop(0, hexToRgba(palette.tertiary, isPlaying ? 0.78 : 0.22));
-        auroraGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.28)');
-        auroraGrad.addColorStop(1, hexToRgba(palette.primary, isPlaying ? 0.78 : 0.22));
+        auroraGrad.addColorStop(0, hexToRgba(palette.tertiary, isPlaying ? 0.8 : 0.22));
+        auroraGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.25)');
+        auroraGrad.addColorStop(1, hexToRgba(palette.primary, isPlaying ? 0.8 : 0.22));
 
         ctx.beginPath();
         ctx.moveTo(pts[0].x, pts[0].topY);
@@ -403,14 +466,14 @@ export function FrequencyVisualizer({
           ctx.quadraticCurveTo(prev.x, prev.topY, cx, (prev.topY + curr.topY) * 0.5);
         }
         ctx.strokeStyle = gradient;
-        ctx.globalAlpha = isPlaying ? 0.92 : 0.3;
+        ctx.globalAlpha = isPlaying ? 0.94 : 0.3;
         ctx.lineWidth = 1.6;
         ctx.stroke();
       } else if (activeMode.id === 'pulse-matrix') {
-        const columns = Math.min(28, count);
-        const colGap = 4;
-        const colWidth = Math.max(4, (width - colGap * (columns - 1)) / columns);
-        const rows = 7;
+        const columns = Math.min(30, Math.max(16, Math.floor(width / 15)), count);
+        const colGap = width < 400 ? 3.5 : 4.5;
+        const colWidth = Math.max(5, (width - colGap * (columns - 1)) / columns);
+        const rows = 8;
         const rowGap = 2.5;
         const cellHeight = (height - rowGap * (rows - 1)) / rows;
 
@@ -428,10 +491,10 @@ export function FrequencyVisualizer({
 
             if (isLit) {
               ctx.fillStyle = gradient;
-              ctx.globalAlpha = 0.45 + (r / rows) * 0.55;
+              ctx.globalAlpha = 0.42 + (r / rows) * 0.58;
             } else if (isPeak) {
               ctx.fillStyle = '#ffffff';
-              ctx.globalAlpha = 0.88;
+              ctx.globalAlpha = 0.92;
             } else {
               ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
               ctx.globalAlpha = 1;
@@ -461,26 +524,26 @@ export function FrequencyVisualizer({
   ]);
 
   return (
-    <div className="w-full pt-2 space-y-2.5">
+    <div className="w-full pt-1 space-y-2.5">
       <canvas
         ref={canvasRef}
         aria-label={`${activeMode.label} audio visualizer`}
-        className="h-16 w-full block"
+        className="h-20 w-full block"
       />
 
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 text-[11px] text-[#9CA3AF]">
+        <div className="flex items-center gap-1.5 text-xs text-[#9CA3AF]">
           <button
             type="button"
             onClick={() => stepMode(-1)}
             aria-label="Previous visualizer effect"
             title="Previous visualizer effect"
-            className="flex h-6 w-6 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-white/80 hover:bg-white/15 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-white/85 hover:bg-white/15 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
 
-          <span className="min-w-[116px] text-center font-medium text-white/85 select-none">
+          <span className="min-w-[116px] text-center font-medium text-white/90 select-none">
             {activeMode.label}
           </span>
 
@@ -489,18 +552,20 @@ export function FrequencyVisualizer({
             onClick={() => stepMode(1)}
             aria-label="Next visualizer effect"
             title="Next visualizer effect"
-            className="flex h-6 w-6 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-white/80 hover:bg-white/15 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-white/85 hover:bg-white/15 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
           >
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5" aria-hidden="true">
+        <div className="flex items-center gap-1" role="tablist" aria-label="Visualizer styles">
           {VISUALIZER_MODES.map((m, idx) => (
             <button
               key={m.id}
               type="button"
-              tabIndex={-1}
+              role="tab"
+              aria-selected={idx === modeIndex}
+              aria-label={`Select ${m.label}`}
               onClick={() => {
                 setModeIndex(idx);
                 try {
@@ -509,10 +574,14 @@ export function FrequencyVisualizer({
                   // Ignore
                 }
               }}
-              className={`h-1.5 rounded-full transition-all ${
-                idx === modeIndex ? 'w-4 bg-white/85' : 'w-1.5 bg-white/20 hover:bg-white/40'
-              }`}
-            />
+              className="flex h-7 items-center px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-full"
+            >
+              <span
+                className={`block h-1.5 rounded-full transition-all ${
+                  idx === modeIndex ? 'w-4 bg-white/90' : 'w-1.5 bg-white/25 hover:bg-white/45'
+                }`}
+              />
+            </button>
           ))}
         </div>
       </div>

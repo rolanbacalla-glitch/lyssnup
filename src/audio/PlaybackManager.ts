@@ -21,6 +21,7 @@ export class PlaybackManager {
 
   private activeAdapter: PlaybackAdapter;
   private adapters: Record<AudioSourceType, PlaybackAdapter>;
+  private onGraphChange: (() => void) | null = null;
 
   constructor() {
     this.localAdapter = new LocalWebAudioAdapter();
@@ -53,7 +54,9 @@ export class PlaybackManager {
   }
 
   setAudioGraphListener(listener: (() => void) | null): void {
+    this.onGraphChange = listener;
     this.radioAdapter.setGraphChangeListener(listener);
+    this.localAdapter.setGraphChangeListener(listener);
   }
 
   isCorsWaveFallback(): boolean {
@@ -64,6 +67,7 @@ export class PlaybackManager {
     this.activeAdapter.pause();
     this.activeAdapter = this.getAdapterForSource(track.source);
     await this.activeAdapter.load(track, callbacks);
+    this.onGraphChange?.();
   }
 
   async play(): Promise<void> {

@@ -34,9 +34,13 @@ export class RadioAdapter implements PlaybackAdapter {
   }
 
   private ensureAudioElement(useCors: boolean): HTMLAudioElement {
+    // Detach previous element reference BEFORE clearing src so queued error events from it are ignored.
     if (this.audioEl) {
-      this.audioEl.pause();
-      this.audioEl.src = '';
+      const prevEl = this.audioEl;
+      this.audioEl = null;
+      prevEl.pause();
+      prevEl.removeAttribute('src');
+      prevEl.load();
     }
 
     if (this.mediaSource) {
@@ -54,14 +58,15 @@ export class RadioAdapter implements PlaybackAdapter {
       el.crossOrigin = 'anonymous';
     }
     el.preload = 'none';
-    el.volume = this.muted ? 0 : this.volume;
+    el.volume = useCors ? 1 : this.muted ? 0 : this.volume;
 
     el.addEventListener('playing', () => {
+      if (this.audioEl !== el) return;
       this.callbacks?.onTimeUpdate(0);
     });
 
     el.addEventListener('error', () => {
-      if (!this.currentTrack?.streamUrl) return;
+      if (this.audioEl !== el || !this.currentTrack?.streamUrl) return;
 
       if (this.fallbackStep === 'proxy') {
         this.fallbackStep = 'direct-cors';
@@ -69,6 +74,7 @@ export class RadioAdapter implements PlaybackAdapter {
         directCorsEl.src = this.getTargetSrc('direct-cors');
         this.tryAttachWebAudio(directCorsEl);
         void directCorsEl.play().catch((err) => {
+          if (this.audioEl !== directCorsEl) return;
           if (err instanceof DOMException && err.name === 'NotAllowedError') return;
           this.fallbackToDirectNoCors();
         });
@@ -97,6 +103,7 @@ export class RadioAdapter implements PlaybackAdapter {
     const fallbackEl = this.ensureAudioElement(false);
     fallbackEl.src = this.getTargetSrc('direct-nocors');
     void fallbackEl.play().catch((err) => {
+      if (this.audioEl !== fallbackEl) return;
       if (err instanceof DOMException && err.name === 'NotAllowedError') return;
       this.callbacks?.onError(
         `Live stream unavailable for "${this.currentTrack?.title ?? 'station'}". Try another station.`
@@ -112,23 +119,23 @@ export class RadioAdapter implements PlaybackAdapter {
           (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         this.audioCtx = new AudioCtx();
       }
-      if (this.audioCtx.state === 'suspended') {
-        void this.audioCtx.resume();
-      }
 
       if (!this.gainNode || !this.analyserNode) {
-        this.gainNode = this.audioCtx.createGain();
         this.analyserNode = this.audioCtx.createAnalyser();
-        this.analyserNode.fftSize = 2048;
-        this.analyserNode.smoothingTimeConstant = 0.68;
-        this.analyserNode.minDecibels = -85;
-        this.analyserNode.maxDecibels = -18;
+        this.analyserNode.fftSize = 4096;
+        this.analyserNode.smoothingTimeConstant = 0.72;
+        this.analyserNode.minDecibels = -88;
+        this.analyserNode.maxDecibels = -16;
 
-        this.gainNode.connect(this.analyserNode);
-        this.analyserNode.connect(this.audioCtx.destination);
+        this.gainNode = this.audioCtx.createGain();
+        // Pre-fader routing: analyser sits BEFORE gainNode so EQ stays responsive at any volume
+        this.analyserNode.connect(this.gainNode);
+        this.gainNode.connect(this.audioCtx.destination);
       }
 
       this.gainNode.gain.value = this.muted ? 0 : this.volume;
+      // Avoid double attenuation when Web Audio drives output gain
+      el.volume = 1;
 
       if (this.mediaSourceElement !== el) {
         if (this.mediaSource) {
@@ -140,12 +147,13 @@ export class RadioAdapter implements PlaybackAdapter {
         }
         this.mediaSource = this.audioCtx.createMediaElementSource(el);
         this.mediaSourceElement = el;
-        this.mediaSource.connect(this.gainNode);
+        this.mediaSource.connect(this.analyserNode);
       }
 
       this.corsRestricted = false;
       this.onGraphChange?.();
     } catch {
+      el.volume = this.muted ? 0 : this.volume;
       this.corsRestricted = true;
       this.onGraphChange?.();
     }
@@ -175,9 +183,20 @@ export class RadioAdapter implements PlaybackAdapter {
       this.tryAttachWebAudio(this.audioEl);
     }
 
+    if (this.audioCtx && this.audioCtx.state === 'suspended') {
+      await Promise.race([
+        this.audioCtx.resume().catch(() => undefined),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 180)),
+      ]);
+    }
+
+    const activeEl = this.audioEl;
+    if (!activeEl) return;
+
     try {
-      await this.audioEl.play();
+      await activeEl.play();
     } catch (err) {
+      if (this.audioEl !== activeEl) return;
       if (err instanceof DOMException && err.name === 'NotAllowedError') {
         throw err;
       }
@@ -191,6 +210,7 @@ export class RadioAdapter implements PlaybackAdapter {
           await directCorsEl.play();
           return;
         } catch (directErr) {
+          if (this.audioEl !== directCorsEl) return;
           if (directErr instanceof DOMException && directErr.name === 'NotAllowedError') {
             throw directErr;
           }
@@ -223,7 +243,7 @@ export class RadioAdapter implements PlaybackAdapter {
     this.muted = muted;
     const effective = muted ? 0 : this.volume;
     if (this.audioEl) {
-      this.audioEl.volume = effective;
+      this.audioEl.volume = this.corsRestricted ? effective : 1;
     }
     if (this.gainNode && this.audioCtx) {
       this.gainNode.gain.setTargetAtTime(effective, this.audioCtx.currentTime, 0.03);
@@ -244,9 +264,11 @@ export class RadioAdapter implements PlaybackAdapter {
 
   dispose(): void {
     if (this.audioEl) {
-      this.audioEl.pause();
-      this.audioEl.src = '';
+      const prevEl = this.audioEl;
       this.audioEl = null;
+      prevEl.pause();
+      prevEl.removeAttribute('src');
+      prevEl.load();
     }
     if (this.mediaSource) {
       try {

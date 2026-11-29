@@ -6,6 +6,7 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
   readonly label = 'Local Web Audio';
 
   private audioCtx: AudioContext | null = null;
+  private inputBus: GainNode | null = null;
   private gainNode: GainNode | null = null;
   private analyserNode: AnalyserNode | null = null;
 
@@ -14,6 +15,7 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
   private currentTrack: Track | null = null;
   private callbacks: PlaybackCallbacks | null = null;
+  private onGraphChange: (() => void) | null = null;
   private volume = 0.8;
   private muted = false;
 
@@ -27,6 +29,10 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
   private activePadNodes: AudioNode[] = [];
   private activeOscillators: OscillatorNode[] = [];
 
+  setGraphChangeListener(listener: (() => void) | null): void {
+    this.onGraphChange = listener;
+  }
+
   private ensureAudioGraph(): {
     ctx: AudioContext;
     gain: GainNode;
@@ -37,21 +43,27 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.audioCtx = new AudioCtx();
+      this.inputBus = this.audioCtx.createGain();
+      this.inputBus.gain.value = 1;
+
       this.gainNode = this.audioCtx.createGain();
       this.analyserNode = this.audioCtx.createAnalyser();
-      this.analyserNode.fftSize = 2048;
-      this.analyserNode.smoothingTimeConstant = 0.68;
-      this.analyserNode.minDecibels = -85;
-      this.analyserNode.maxDecibels = -18;
+      this.analyserNode.fftSize = 4096;
+      this.analyserNode.smoothingTimeConstant = 0.72;
+      this.analyserNode.minDecibels = -88;
+      this.analyserNode.maxDecibels = -16;
 
       this.gainNode.gain.value = this.muted ? 0 : this.volume;
-      this.gainNode.connect(this.analyserNode);
-      this.analyserNode.connect(this.audioCtx.destination);
+      // Pre-fader routing: inputBus -> analyser -> output gain -> speakers
+      this.inputBus.connect(this.analyserNode);
+      this.analyserNode.connect(this.gainNode);
+      this.gainNode.connect(this.audioCtx.destination);
+      this.onGraphChange?.();
     }
 
     return {
       ctx: this.audioCtx,
-      gain: this.gainNode!,
+      gain: this.inputBus!,
       analyser: this.analyserNode!,
     };
   }
@@ -88,7 +100,7 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
     if (this.audioCtx && !this.mediaSourceNode) {
       this.mediaSourceNode = this.audioCtx.createMediaElementSource(this.audioEl);
-      this.mediaSourceNode.connect(this.gainNode!);
+      this.mediaSourceNode.connect(this.inputBus!);
     }
 
     return this.audioEl;

@@ -90,7 +90,7 @@ export function BottomControlDock({
 
   return (
     <div
-      className={`pointer-events-none fixed inset-x-0 bottom-6 z-40 px-4 sm:px-6 transition-[padding] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+      className={`pointer-events-none fixed inset-x-0 bottom-3 sm:bottom-6 z-40 px-3 sm:px-6 transition-[padding] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
         isSidebarExpanded ? 'md:pl-[264px]' : 'md:pl-[96px]'
       }`}
     >
@@ -148,7 +148,7 @@ export function BottomControlDock({
             initial={{ opacity: 0, y: 10, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ type: 'spring', stiffness: 320, damping: 26 }}
-            className="absolute right-2 bottom-[calc(100%+14px)] w-80 rounded-3xl bg-[#070709]/95 backdrop-blur-2xl border border-white/15 p-4 shadow-[0_24px_64px_rgba(0,0,0,0.9)]"
+            className="absolute right-2 bottom-[calc(100%+14px)] w-80 max-w-[calc(100vw-1.5rem)] rounded-3xl bg-[#070709]/95 backdrop-blur-2xl border border-white/15 p-4 shadow-[0_24px_64px_rgba(0,0,0,0.9)]"
           >
             <div className="flex items-center justify-between pb-3 border-b border-white/10">
               <span className="font-display text-sm font-semibold text-white">
@@ -189,9 +189,19 @@ export function BottomControlDock({
           </motion.div>
         )}
 
-        {/* Solid-Dark Frosted Obsidian Playback Control Bar (Matching Top Nav) */}
-        <div className="flex flex-col gap-2.5 rounded-[28px] bg-[#070709]/95 backdrop-blur-2xl border border-white/15 shadow-[0_18px_48px_rgba(0,0,0,0.88),inset_0_1px_0_0_rgba(255,255,255,0.12)] px-4 py-3 sm:px-6 sm:py-3.5">
-          <div className="flex items-center justify-between gap-4">
+        {/* Solid-Dark Frosted Obsidian Playback Control Bar (Sleek 1-row mini-player on mobile, full dock on desktop) */}
+        <div className="relative overflow-hidden flex flex-col gap-2 sm:gap-2.5 rounded-2xl sm:rounded-[28px] bg-[#070709]/95 backdrop-blur-2xl border border-white/15 shadow-[0_18px_48px_rgba(0,0,0,0.88),inset_0_1px_0_0_rgba(255,255,255,0.12)] px-3.5 py-2 sm:px-6 sm:py-3.5">
+          {/* Sleek top edge progress indicator on mobile (<sm) to stay well within 15% sticky height cap */}
+          {!isLiveRadio && (
+            <div aria-hidden="true" className="sm:hidden absolute inset-x-0 top-0 h-[2px] bg-white/10">
+              <div
+                className="h-full bg-white transition-[width] duration-150"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2.5 sm:gap-4">
             {/* Active Track Mini Info */}
             <button
               type="button"
@@ -202,18 +212,20 @@ export function BottomControlDock({
                 src={currentTrack.coverUrl}
                 alt={currentTrack.title}
                 referrerPolicy="no-referrer"
-                className="h-11 w-11 shrink-0 rounded-xl object-cover border border-white/15 transition-transform duration-200 group-hover:scale-105"
+                className="h-10 w-10 sm:h-11 sm:w-11 shrink-0 rounded-xl object-cover border border-white/15 transition-transform duration-200 group-hover:scale-105"
               />
               <div className="min-w-0">
                 <p className="font-display text-sm font-semibold text-white truncate">
                   {displayTitle}
                 </p>
-                <p className="text-xs text-[#9CA3AF] truncate">{displaySubtitle}</p>
+                <p className="text-xs text-[#9CA3AF] truncate">
+                  {isLiveRadio ? `LIVE · ${displaySubtitle}` : displaySubtitle}
+                </p>
               </div>
             </button>
 
             {/* Center Transport Controls */}
-            <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-4 shrink-0">
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.9 }}
@@ -233,7 +245,7 @@ export function BottomControlDock({
                 whileTap={{ scale: 0.9 }}
                 onClick={onPrev}
                 aria-label="Previous track"
-                className="flex h-10 w-10 items-center justify-center rounded-full text-white/85 hover:bg-white/[0.08] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                className="hidden sm:flex h-10 w-10 items-center justify-center rounded-full text-white/85 hover:bg-white/[0.08] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
               >
                 <SkipBack className="h-5 w-5 fill-current" />
               </motion.button>
@@ -258,7 +270,7 @@ export function BottomControlDock({
                 whileTap={{ scale: 0.9 }}
                 onClick={onNext}
                 aria-label="Next track"
-                className="flex h-10 w-10 items-center justify-center rounded-full text-white/85 hover:bg-white/[0.08] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                className="flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full text-white/85 hover:bg-white/[0.08] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
               >
                 <SkipForward className="h-5 w-5 fill-current" />
               </motion.button>
@@ -282,7 +294,7 @@ export function BottomControlDock({
             </div>
 
             {/* Right Controls: Volume, Quality, AirPlay/Cast, Unified Queue */}
-            <div className="flex flex-1 items-center justify-end gap-2 sm:gap-2.5">
+            <div className="hidden sm:flex flex-1 items-center justify-end gap-2 sm:gap-2.5">
               <div className="hidden lg:flex items-center gap-2 w-24">
                 <button
                   type="button"
@@ -325,7 +337,7 @@ export function BottomControlDock({
                     setShowOutputMenu(false);
                   }}
                   aria-label="Change streaming quality"
-                  className={`hidden sm:inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 font-mono-tabular text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 font-mono-tabular text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                     showQualityMenu
                       ? 'bg-white text-[#070709]'
                       : 'bg-white/[0.08] text-white/90 hover:bg-white/15'
@@ -370,9 +382,9 @@ export function BottomControlDock({
             </div>
           </div>
 
-          {/* Bottom Row: Interactive Scrub Bar OR Pulsing Crimson LIVE · {COUNTRY} Badge for Radio */}
+          {/* Bottom Row (sm+): Interactive Scrub Bar OR Pulsing Crimson LIVE · {COUNTRY} Badge for Radio */}
           {isLiveRadio ? (
-            <div className="flex items-center justify-center gap-3 py-0.5">
+            <div className="hidden sm:flex items-center justify-center gap-3 py-0.5">
               <span className="inline-flex items-center gap-2 rounded-full bg-rose-500/20 border border-rose-500/40 px-3 py-0.5 font-mono-tabular text-[11px] font-semibold tracking-wider text-rose-200 uppercase">
                 <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
                 <span>LIVE · {currentTrack.countryCode || 'GB'}</span>
@@ -382,7 +394,7 @@ export function BottomControlDock({
               </span>
             </div>
           ) : (
-            <div className="flex items-center gap-3">
+            <div className="hidden sm:flex items-center gap-3">
               <span className="font-mono-tabular text-[11px] text-[#9CA3AF] w-10 text-right">
                 {formatTime(currentTime)}
               </span>
