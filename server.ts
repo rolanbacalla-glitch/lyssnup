@@ -1,0 +1,227 @@
+import dns from 'node:dns/promises';
+import net from 'node:net';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = '0.0.0.0';
+const MAX_REDIRECTS = 4;
+
+function isPrivateOrBlockedIp(ip: string): boolean {
+  const clean = ip.replace(/^::ffff:/i, '');
+  const version = net.isIP(clean);
+  if (version === 4) {
+    const parts = clean.split('.').map(Number);
+    if (parts.length !== 4 || parts.some((n) => Number.isNaN(n) || n < 0 || n > 255)) {
+      return true;
+    }
+    const [a, b] = parts;
+    if (a === 0) return true; // 0.0.0.0/8
+    if (a === 10) return true; // 10.0.0.0/8
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64.0.0/10
+    if (a === 127) return true; // Loopback 127.0.0.0/8
+    if (a === 169 && b === 254) return true; // Link-local 169.254.0.0/16
+    if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
+    if (a === 192 && b === 168) return true; // 192.168.0.0/16
+    if (a >= 224) return true; // Multicast / Reserved
+    return false;
+  }
+
+  if (version === 6) {
+    const lower = clean.toLowerCase();
+    if (lower === '::' || lower === '::1') return true;
+    if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // ULA fc00::/7
+    if (lower.startsWith('fe8') || lower.startsWith('fe9') || lower.startsWith('fea') || lower.startsWith('feb')) {
+      return true; // Link-local fe80::/10
+    }
+    if (lower.startsWith('ff')) return true; // Multicast
+    return false;
+  }
+
+  return true;
+}
+
+async function assertSafeExternalHttpsUrl(rawUrl: string): Promise<URL> {
+  if (!rawUrl || rawUrl.length > 2048) {
+    throw new Error('Invalid stream URL');
+  }
+
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol !== 'https:') {
+    throw new Error('Only HTTPS radio stream URLs are permitted');
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('Credentials in stream URL are not permitted');
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+  if (
+    !hostname ||
+    hostname === 'localhost' ||
+    hostname.endsWith('.localhost') ||
+    hostname.endsWith('.local') ||
+    hostname.endsWith('.internal')
+  ) {
+    throw new Error('Restricted hostname');
+  }
+
+  if (net.isIP(hostname) !== 0) {
+    if (isPrivateOrBlockedIp(hostname)) {
+      throw new Error('Blocked IP address');
+    }
+    return parsed;
+  }
+
+  const records = await dns.lookup(hostname, { all: true });
+  if (!records || records.length === 0) {
+    throw new Error('Unable to resolve stream host');
+  }
+  for (const record of records) {
+    if (isPrivateOrBlockedIp(record.address)) {
+      throw new Error('Stream host resolved to a restricted network address');
+    }
+  }
+
+  return parsed;
+}
+
+function isAllowedAudioContentType(contentType: string | null): boolean {
+  if (!contentType) return true; // Some Icecast relays omit Content-Type
+  const lower = contentType.toLowerCase().split(';')[0].trim();
+  if (
+    lower.startsWith('text/html') ||
+    lower.startsWith('application/json') ||
+    lower.startsWith('application/javascript') ||
+    lower.startsWith('text/javascript') ||
+    lower.startsWith('application/xml') ||
+    lower.startsWith('text/xml')
+  ) {
+    return false;
+  }
+  return (
+    lower.startsWith('audio/') ||
+    lower === 'application/ogg' ||
+    lower === 'application/octet-stream' ||
+    lower === 'application/vnd.apple.mpegurl' ||
+    lower === 'application/x-mpegurl' ||
+    lower === 'video/mp2t'
+  );
+}
+
+async function fetchValidatedAudioStream(
+  initialUrl: string,
+  signal: AbortSignal
+): Promise<Response> {
+  let currentUrl = initialUrl;
+
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const safeUrl = await assertSafeExternalHttpsUrl(currentUrl);
+    const upstream = await fetch(safeUrl.toString(), {
+      method: 'GET',
+      redirect: 'manual',
+      signal,
+      headers: {
+        'User-Agent': 'Lyssnup/1.0',
+        Accept: 'audio/*,*/*;q=0.8',
+      },
+    });
+
+    if (
+      upstream.status >= 300 &&
+      upstream.status < 400 &&
+      upstream.headers.has('location')
+    ) {
+      const location = upstream.headers.get('location') || '';
+      currentUrl = new URL(location, safeUrl).toString();
+      continue;
+    }
+
+    if (!upstream.ok || !upstream.body) {
+      throw new Error(`Upstream stream returned HTTP ${upstream.status}`);
+    }
+
+    const contentType = upstream.headers.get('content-type');
+    if (!isAllowedAudioContentType(contentType)) {
+      throw new Error('Upstream response is not an audio stream');
+    }
+
+    return upstream;
+  }
+
+  throw new Error('Too many stream redirects');
+}
+
+async function createAppServer() {
+  const app = express();
+  app.disable('x-powered-by');
+
+  // Same-origin CORS-enabled audio stream relay so Web Audio AnalyserNode
+  // can synchronize the EQ and oscilloscope directly with live radio audio.
+  app.get('/api/radio-stream', async (req, res) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    if (!rawUrl) {
+      res.status(400).json({ error: 'Missing stream url parameter' });
+      return;
+    }
+
+    const controller = new AbortController();
+    req.on('close', () => {
+      controller.abort();
+    });
+
+    try {
+      const upstream = await fetchValidatedAudioStream(rawUrl, controller.signal);
+      const contentType = upstream.headers.get('content-type') || 'audio/mpeg';
+
+      res.status(200);
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.setHeader('Cache-Control', 'no-store');
+
+      const nodeStream = Readable.fromWeb(
+        upstream.body as unknown as import('node:stream/web').ReadableStream<Uint8Array>
+      );
+
+      nodeStream.on('error', () => {
+        if (!res.headersSent) {
+          res.status(502).end();
+        } else {
+          res.end();
+        }
+      });
+
+      nodeStream.pipe(res);
+    } catch {
+      if (!res.headersSent && !controller.signal.aborted) {
+        res.status(502).json({ error: 'Unable to relay live audio stream' });
+      }
+    }
+  });
+
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.join(__dirname, 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, HOST, () => {
+    console.log(`Lyssnup server listening on http://${HOST}:${PORT}`);
+  });
+}
+
+void createAppServer();

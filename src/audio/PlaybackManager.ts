@@ -52,6 +52,10 @@ export class PlaybackManager {
     return this.activeAdapter;
   }
 
+  setAudioGraphListener(listener: (() => void) | null): void {
+    this.radioAdapter.setGraphChangeListener(listener);
+  }
+
   isCorsWaveFallback(): boolean {
     return this.activeAdapter === this.radioAdapter && this.radioAdapter.isCorsRestricted();
   }

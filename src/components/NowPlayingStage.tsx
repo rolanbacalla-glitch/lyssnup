@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  ArrowUpRight,
   Check,
   ChevronDown,
   Disc3,
@@ -8,23 +9,44 @@ import {
   Heart,
   Play,
   Plus,
+  Radio,
   RefreshCw,
   X,
 } from 'lucide-react';
+import {
+  fetchArtistAndTrackContext,
+  fetchSimilarRadioStations,
+  type ContextualArtistInfo,
+} from '../services/contextualInfoService';
+import {
+  stationToTrack,
+  type RadioStationWithQualities,
+} from '../services/radioBrowserService';
 import type {
   AudioSourceType,
+  OutputDevice,
   RecentPlaybackItem,
   StreamingQualityTier,
   Track,
 } from '../types/media';
 import { formatTime, parseLRC } from '../utils/lrcParser';
 import { FrequencyVisualizer } from './FrequencyVisualizer';
+import { HeroTransportControls } from './HeroTransportControls';
 import { SyncedLyricsPanel } from './SyncedLyricsPanel';
 
 interface NowPlayingStageProps {
   currentTrack: Track;
   isPlaying: boolean;
   currentTime: number;
+  duration: number;
+  volume: number;
+  muted: boolean;
+  shuffle: boolean;
+  repeat: 'off' | 'all' | 'one';
+  queueCount: number;
+  isQueueOpen: boolean;
+  outputDevices: OutputDevice[];
+  activeOutputId: string;
   analyser: AnalyserNode | null;
   useOrganicWaveFallback: boolean;
   visualizerBars: number;
@@ -33,6 +55,16 @@ interface NowPlayingStageProps {
   recentItems: RecentPlaybackItem[];
   isFavoriteStation: boolean;
   isEnrichingMetadata: boolean;
+  preferredStreamingQuality: StreamingQualityTier;
+  onTogglePlay: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onVolumeChange: (volume: number) => void;
+  onToggleMute: () => void;
+  onToggleShuffle: () => void;
+  onCycleRepeat: () => void;
+  onToggleQueue: () => void;
+  onSelectOutput: (id: string) => void;
   onPlayTrack: (track: Track) => void;
   onResumeRecentItem: (item: RecentPlaybackItem) => void;
   onRemoveRecentItem: (trackId: string) => void;
@@ -42,6 +74,8 @@ interface NowPlayingStageProps {
   onToggleFavoriteStation: () => void;
   onRefreshRadioMetadata: () => void;
   onSelectTrackQuality: (trackId: string, tier: StreamingQualityTier) => void;
+  onExploreRadioTag: (tag: string) => void;
+  onOpenSourceView: (source: AudioSourceType) => void;
 }
 
 function formatSourceLabel(source: AudioSourceType): string {
@@ -90,6 +124,15 @@ export function NowPlayingStage({
   currentTrack,
   isPlaying,
   currentTime,
+  duration,
+  volume,
+  muted,
+  shuffle,
+  repeat,
+  queueCount,
+  isQueueOpen,
+  outputDevices,
+  activeOutputId,
   analyser,
   useOrganicWaveFallback,
   visualizerBars,
@@ -98,6 +141,16 @@ export function NowPlayingStage({
   recentItems,
   isFavoriteStation,
   isEnrichingMetadata,
+  preferredStreamingQuality,
+  onTogglePlay,
+  onPrev,
+  onNext,
+  onVolumeChange,
+  onToggleMute,
+  onToggleShuffle,
+  onCycleRepeat,
+  onToggleQueue,
+  onSelectOutput,
   onPlayTrack,
   onResumeRecentItem,
   onRemoveRecentItem,
@@ -107,16 +160,85 @@ export function NowPlayingStage({
   onToggleFavoriteStation,
   onRefreshRadioMetadata,
   onSelectTrackQuality,
+  onExploreRadioTag,
+  onOpenSourceView,
 }: NowPlayingStageProps) {
   const [showQualityMenu, setShowQualityMenu] = useState(false);
   const [showLrcInput, setShowLrcInput] = useState(false);
   const [draftLrc, setDraftLrc] = useState('');
+  const [similarStations, setSimilarStations] = useState<RadioStationWithQualities[]>([]);
+  const [primaryRadioTag, setPrimaryRadioTag] = useState<string>('');
+  const [artistContext, setArtistContext] = useState<ContextualArtistInfo | null>(null);
+  const [isLoadingContext, setIsLoadingContext] = useState<boolean>(false);
 
   useEffect(() => {
     setShowQualityMenu(false);
     setShowLrcInput(false);
     setDraftLrc('');
   }, [currentTrack.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setIsLoadingContext(true);
+
+    const loadContext = async () => {
+      try {
+        if (currentTrack.isLiveRadio && currentTrack.radioStation) {
+          const [simRes, artistRes] = await Promise.all([
+            fetchSimilarRadioStations(currentTrack.radioStation, 6),
+            currentTrack.liveTrackArtist
+              ? fetchArtistAndTrackContext(currentTrack)
+              : Promise.resolve(null),
+          ]);
+          if (!cancelled) {
+            setSimilarStations(simRes.stations);
+            setPrimaryRadioTag(simRes.primaryTag);
+            setArtistContext(artistRes);
+          }
+        } else {
+          const artistRes = await fetchArtistAndTrackContext(currentTrack);
+          if (!cancelled) {
+            setSimilarStations([]);
+            setPrimaryRadioTag('');
+            setArtistContext(artistRes);
+          }
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoadingContext(false);
+        }
+      }
+    };
+
+    void loadContext();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    currentTrack,
+    currentTrack.id,
+    currentTrack.isLiveRadio,
+    currentTrack.liveTrackArtist,
+    currentTrack.liveTrackTitle,
+  ]);
+
+  const relatedCatalogTracks = useMemo(() => {
+    const others = catalogTracks.filter((t) => t.id !== currentTrack.id);
+    const sameSource = others.filter((t) => {
+      if (currentTrack.source === 'upnp') {
+        return (
+          t.source === 'upnp' &&
+          (!currentTrack.upnpServerName || t.upnpServerName === currentTrack.upnpServerName)
+        );
+      }
+      return t.source === currentTrack.source;
+    });
+    if (sameSource.length >= 2) {
+      return sameSource.slice(0, 6);
+    }
+    const seen = new Set(sameSource.map((t) => t.id));
+    return [...sameSource, ...others.filter((t) => !seen.has(t.id))].slice(0, 6);
+  }, [catalogTracks, currentTrack.id, currentTrack.source, currentTrack.upnpServerName]);
 
   const lines = useMemo(
     () => parseLRC(currentTrack.lrcLyrics),
@@ -279,6 +401,34 @@ export function NowPlayingStage({
                 barCount={visualizerBars}
                 sensitivity={visualizerSensitivity}
               />
+
+              <div className="pt-2 border-t border-white/10">
+                <HeroTransportControls
+                  currentTrack={currentTrack}
+                  isPlaying={isPlaying}
+                  currentTime={currentTime}
+                  duration={duration}
+                  volume={volume}
+                  muted={muted}
+                  shuffle={shuffle}
+                  repeat={repeat}
+                  queueCount={queueCount}
+                  isQueueOpen={isQueueOpen}
+                  outputDevices={outputDevices}
+                  activeOutputId={activeOutputId}
+                  compact
+                  onTogglePlay={onTogglePlay}
+                  onPrev={onPrev}
+                  onNext={onNext}
+                  onSeek={onSeek}
+                  onVolumeChange={onVolumeChange}
+                  onToggleMute={onToggleMute}
+                  onToggleShuffle={onToggleShuffle}
+                  onCycleRepeat={onCycleRepeat}
+                  onToggleQueue={onToggleQueue}
+                  onSelectOutput={onSelectOutput}
+                />
+              </div>
             </div>
           </div>
 
@@ -464,6 +614,32 @@ export function NowPlayingStage({
                   sensitivity={visualizerSensitivity}
                 />
               </div>
+
+              {/* Integrated Hero Playback Transport */}
+              <HeroTransportControls
+                currentTrack={currentTrack}
+                isPlaying={isPlaying}
+                currentTime={currentTime}
+                duration={duration}
+                volume={volume}
+                muted={muted}
+                shuffle={shuffle}
+                repeat={repeat}
+                queueCount={queueCount}
+                isQueueOpen={isQueueOpen}
+                outputDevices={outputDevices}
+                activeOutputId={activeOutputId}
+                onTogglePlay={onTogglePlay}
+                onPrev={onPrev}
+                onNext={onNext}
+                onSeek={onSeek}
+                onVolumeChange={onVolumeChange}
+                onToggleMute={onToggleMute}
+                onToggleShuffle={onToggleShuffle}
+                onCycleRepeat={onCycleRepeat}
+                onToggleQueue={onToggleQueue}
+                onSelectOutput={onSelectOutput}
+              />
 
               {/* Optional Inline LRC Editor for Non-Radio Tracks Without Lyrics */}
               {!currentTrack.isLiveRadio && showLrcInput && (
@@ -724,92 +900,356 @@ export function NowPlayingStage({
         )}
       </section>
 
-      {/* Curated Spatial Discovery Shelf */}
-      <section aria-label="Curated Sessions" className="space-y-6 pt-4">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <h2 className="font-display text-2xl font-bold tracking-[-0.02em] text-white">
-              Spatial Listening Sessions
-            </h2>
-            <p className="mt-1 text-sm text-[#9CA3AF]">
-              Instant Web Audio master previews synced with live LRC lyrics and flowing artwork mesh
-            </p>
-          </div>
-        </div>
+      {/* Contextual Broadcast / Artist Details & Related Listening Shelf */}
+      <section aria-label="Related to what you are listening to" className="space-y-6 pt-4">
+        {currentTrack.isLiveRadio && station ? (
+          <>
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h2 className="font-display text-2xl font-bold tracking-[-0.02em] text-white">
+                  More Like {station.name}
+                </h2>
+                <p className="mt-1 text-sm text-[#9CA3AF]">
+                  {primaryRadioTag
+                    ? `Live stations matching ${primaryRadioTag} and broadcast context`
+                    : `Live stations from ${normalizeCountryLabel(station.country)} and broadcast context`}
+                </p>
+              </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {catalogTracks.map((track) => {
-            const isCurrent = track.id === currentTrack.id;
-            return (
-              <motion.div
-                key={track.id}
-                whileHover={{ scale: 1.03 }}
-                whileTap={{ scale: 0.98 }}
-                transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-                className={`tvos-glass group relative flex items-center gap-4 overflow-hidden rounded-2xl p-3.5 transition-colors ${
-                  isCurrent ? 'border-white/25 bg-white/[0.08]' : 'hover:border-white/20'
-                }`}
-                style={{
-                  boxShadow: isCurrent
-                    ? `0 20px 44px -12px ${track.palette.glow}`
-                    : undefined,
-                }}
-              >
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/[0.08] via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity"
-                />
-
+              {primaryRadioTag && (
                 <button
                   type="button"
-                  onClick={() => onPlayTrack(track)}
-                  className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                  onClick={() => onExploreRadioTag(primaryRadioTag)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                 >
-                  <img
-                    src={track.coverUrl}
-                    alt={`${track.title} cover`}
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
-                  />
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Play className="h-6 w-6 fill-white text-white" />
-                  </div>
+                  <Radio className="h-3.5 w-3.5" />
+                  <span className="capitalize">Explore {primaryRadioTag} Stations</span>
                 </button>
+              )}
+            </div>
 
-                <div className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => onPlayTrack(track)}
-                    className="block w-full text-left focus-visible:outline-none"
-                  >
-                    <p className="font-display text-base font-semibold text-white truncate">
-                      {track.title}
-                    </p>
-                    <p className="text-sm text-[#9CA3AF] truncate">{track.artist}</p>
-                  </button>
-                  <div className="mt-2 flex items-center gap-2 text-xs text-[#9CA3AF] font-mono-tabular">
-                    <span>{track.format}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{track.sampleRate}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{track.isLiveRadio ? 'LIVE' : formatTime(track.duration)}</span>
+            {isLoadingContext && !artistContext && similarStations.length === 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {Array.from({ length: 3 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="tvos-glass h-24 rounded-2xl animate-pulse bg-white/[0.04]"
+                  />
+                ))}
+              </div>
+            ) : (
+              <>
+                {artistContext ? (
+                  <div className="tvos-glass rounded-2xl p-5 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-0.5">
+                        <p className="text-xs font-medium text-[#9CA3AF]">
+                          On Air Track Context
+                        </p>
+                        <h3 className="font-display text-lg font-semibold text-white">
+                          {currentTrack.liveTrackArtist}
+                          {currentTrack.liveTrackTitle ? ` — ${currentTrack.liveTrackTitle}` : ''}
+                        </h3>
+                      </div>
+
+                      {artistContext.wikipediaUrl && (
+                        <a
+                          href={artistContext.wikipediaUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-white/85 hover:text-white underline decoration-white/30"
+                        >
+                          <span>Wikipedia</span>
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </a>
+                      )}
+                    </div>
+
+                    {(artistContext.releaseAlbum ||
+                      artistContext.releaseYear ||
+                      artistContext.genre) && (
+                      <p className="font-mono-tabular text-xs text-[#9CA3AF]">
+                        {[
+                          artistContext.releaseAlbum,
+                          artistContext.releaseYear,
+                          artistContext.genre,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    )}
+
+                    {artistContext.summary && (
+                      <p className="text-sm leading-relaxed text-white/80 line-clamp-4">
+                        {artistContext.summary}
+                      </p>
+                    )}
                   </div>
+                ) : (
+                  <div className="tvos-glass rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-xs font-medium text-[#9CA3AF]">
+                        Broadcast Profile
+                      </p>
+                      <p className="text-sm text-white/85">
+                        {station.name} broadcasts from {normalizeCountryLabel(station.country)}
+                        {station.tags.length > 0
+                          ? ` covering ${station.tags.slice(0, 4).join(', ')}`
+                          : ''}
+                        {' · '}
+                        <span className="font-mono-tabular">
+                          {station.bitrate || 128} kbps {station.codec}
+                        </span>
+                      </p>
+                    </div>
+                    {station.homepage && (
+                      <a
+                        href={station.homepage}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <Globe className="h-3.5 w-3.5" />
+                        <span>Visit Broadcaster</span>
+                      </a>
+                    )}
+                  </div>
+                )}
+
+                {similarStations.length === 0 ? (
+                  <div className="tvos-glass rounded-2xl px-6 py-5 flex flex-wrap items-center justify-between gap-4 text-sm text-[#9CA3AF]">
+                    <span>
+                      No matching regional streams were returned for this genre right now.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onExploreRadioTag(primaryRadioTag || 'All')}
+                      className="rounded-full bg-white/10 px-4 py-1.5 text-xs font-medium text-white hover:bg-white/20 transition-colors"
+                    >
+                      Browse Live Radio
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {similarStations.map((sim) => {
+                      const simTrack = stationToTrack(sim, preferredStreamingQuality);
+                      return (
+                        <motion.div
+                          key={sim.stationuuid}
+                          whileHover={{ scale: 1.02 }}
+                          whileTap={{ scale: 0.98 }}
+                          transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+                          className="tvos-glass group relative flex items-center gap-4 overflow-hidden rounded-2xl p-3.5 hover:border-white/20 transition-colors"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onPlayTrack(simTrack)}
+                            aria-label={`Play ${sim.name}`}
+                            className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                          >
+                            {simTrack.coverUrl ? (
+                              <img
+                                src={simTrack.coverUrl}
+                                alt={sim.name}
+                                referrerPolicy="no-referrer"
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center">
+                                <Radio className="h-6 w-6 text-white/40" />
+                              </div>
+                            )}
+                            <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <Play className="h-5 w-5 fill-white text-white" />
+                            </div>
+                          </button>
+
+                          <div className="min-w-0 flex-1">
+                            <button
+                              type="button"
+                              onClick={() => onPlayTrack(simTrack)}
+                              className="block w-full text-left focus-visible:outline-none"
+                            >
+                              <p className="font-display text-sm font-semibold text-white truncate">
+                                {sim.name}
+                              </p>
+                              <p className="text-xs text-[#9CA3AF] truncate capitalize">
+                                {sim.tags.slice(0, 3).join(' · ') ||
+                                  normalizeCountryLabel(sim.country)}
+                              </p>
+                            </button>
+                            <p className="mt-1.5 font-mono-tabular text-[11px] text-white/55 truncate">
+                              {sim.countrycode} · {sim.codec} · {sim.bitrate || 128} kbps
+                            </p>
+                          </div>
+
+                          <motion.button
+                            type="button"
+                            whileTap={{ scale: 0.88 }}
+                            onClick={() => onAddToQueue(simTrack)}
+                            title="Add station to queue"
+                            aria-label={`Add ${sim.name} to queue`}
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#9CA3AF] hover:bg-white/15 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                          >
+                            <Plus className="h-4 w-4" />
+                          </motion.button>
+                        </motion.div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h2 className="font-display text-2xl font-bold tracking-[-0.02em] text-white">
+                  About {displayArtist} &amp; More from {formatSourceLabel(currentTrack.source)}
+                </h2>
+                <p className="mt-1 text-sm text-[#9CA3AF]">
+                  Artist background, release context, and related tracks from your {formatSourceLabel(currentTrack.source)} source
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onOpenSourceView(currentTrack.source)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+              >
+                <span>Open {formatSourceLabel(currentTrack.source)}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {isLoadingContext && !artistContext ? (
+              <div className="tvos-glass h-24 rounded-2xl animate-pulse bg-white/[0.04]" />
+            ) : artistContext ? (
+              <div className="tvos-glass rounded-2xl p-5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-medium text-[#9CA3AF]">
+                      Artist &amp; Release Context
+                    </p>
+                    <h3 className="font-display text-lg font-semibold text-white">
+                      {displayArtist}
+                    </h3>
+                  </div>
+
+                  {artistContext.wikipediaUrl && (
+                    <a
+                      href={artistContext.wikipediaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-white/85 hover:text-white underline decoration-white/30"
+                    >
+                      <span>Wikipedia</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </a>
+                  )}
                 </div>
 
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.88 }}
-                  onClick={() => onAddToQueue(track)}
-                  title="Add to Up Next queue"
-                  aria-label={`Add ${track.title} to queue`}
-                  className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#9CA3AF] hover:bg-white/15 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-                >
-                  <Plus className="h-4 w-4" />
-                </motion.button>
-              </motion.div>
-            );
-          })}
-        </div>
+                {(artistContext.releaseAlbum ||
+                  artistContext.releaseYear ||
+                  artistContext.genre) && (
+                  <p className="font-mono-tabular text-xs text-[#9CA3AF]">
+                    {[
+                      artistContext.releaseAlbum,
+                      artistContext.releaseYear,
+                      artistContext.genre,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
+
+                {artistContext.summary && (
+                  <p className="text-sm leading-relaxed text-white/80 line-clamp-4">
+                    {artistContext.summary}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="tvos-glass rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-[#9CA3AF]">
+                    Source Lineage &amp; Mastering
+                  </p>
+                  <p className="text-sm text-white/85">
+                    {currentTrack.album}
+                    {currentTrack.upnpServerName
+                      ? ` · Hosted on ${currentTrack.upnpServerName}`
+                      : ` · ${formatSourceLabel(currentTrack.source)}`}
+                    {' · '}
+                    <span className="font-mono-tabular">
+                      {currentTrack.bitDepth} / {currentTrack.sampleRate} {currentTrack.format}
+                    </span>
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {relatedCatalogTracks.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {relatedCatalogTracks.map((track) => (
+                  <motion.div
+                    key={track.id}
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+                    className="tvos-glass group relative flex items-center gap-4 overflow-hidden rounded-2xl p-3.5 hover:border-white/20 transition-colors"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onPlayTrack(track)}
+                      aria-label={`Play ${track.title}`}
+                      className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                    >
+                      <img
+                        src={track.coverUrl}
+                        alt={`${track.title} cover`}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <Play className="h-5 w-5 fill-white text-white" />
+                      </div>
+                    </button>
+
+                    <div className="min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={() => onPlayTrack(track)}
+                        className="block w-full text-left focus-visible:outline-none"
+                      >
+                        <p className="font-display text-sm font-semibold text-white truncate">
+                          {track.title}
+                        </p>
+                        <p className="text-xs text-[#9CA3AF] truncate">{track.artist}</p>
+                      </button>
+                      <p className="mt-1.5 font-mono-tabular text-[11px] text-white/55 truncate">
+                        {formatSourceLabel(track.source)} · {track.format} ·{' '}
+                        {formatTime(track.duration)}
+                      </p>
+                    </div>
+
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.88 }}
+                      onClick={() => onAddToQueue(track)}
+                      title="Add to Up Next queue"
+                      aria-label={`Add ${track.title} to queue`}
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#9CA3AF] hover:bg-white/15 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </motion.button>
+                  </motion.div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
       </section>
     </div>
   );

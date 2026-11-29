@@ -93,6 +93,8 @@ export function FrequencyVisualizer({
     const bufferLength = analyser ? analyser.frequencyBinCount : 128;
     const freqArray = new Uint8Array(bufferLength);
     const waveArray = new Uint8Array(bufferLength);
+    const sampleRate = analyser?.context?.sampleRate || 48000;
+    const nyquist = sampleRate / 2;
 
     const draw = (now: number) => {
       const dpr = window.devicePixelRatio || 1;
@@ -112,8 +114,8 @@ export function FrequencyVisualizer({
       if (analyser && isPlaying && !useOrganicFallback) {
         analyser.getByteFrequencyData(freqArray);
         analyser.getByteTimeDomainData(waveArray);
-        for (let i = 0; i < Math.min(32, bufferLength); i++) {
-          if (freqArray[i] > 2) {
+        for (let i = 0; i < bufferLength; i++) {
+          if (freqArray[i] > 1 || Math.abs(waveArray[i] - 128) > 1) {
             hasSignal = true;
             break;
           }
@@ -125,46 +127,68 @@ export function FrequencyVisualizer({
       const bars = smoothedBarsRef.current;
       const peaks = peakCapsRef.current;
 
-      // Update smoothed frequency profile (shared across spectral modes)
       let bassSum = 0;
       let midSum = 0;
       let highSum = 0;
 
+      // Logarithmic musical band limits (38 Hz sub-bass -> 13.5 kHz air)
+      const minFreq = 38;
+      const maxFreq = Math.min(13500, nyquist * 0.85);
+
       for (let i = 0; i < count; i++) {
-        let targetLevel = 0.06;
+        let targetLevel = 0.04;
 
         if (isPlaying) {
           if (hasSignal && analyser) {
-            const binIndex = Math.min(
-              bufferLength - 1,
-              Math.floor((i / count) * (bufferLength * 0.72))
-            );
-            targetLevel = Math.min(
+            const fLow = minFreq * Math.pow(maxFreq / minFreq, i / count);
+            const fHigh = minFreq * Math.pow(maxFreq / minFreq, (i + 1) / count);
+            const binLow = Math.max(
               1,
-              Math.max(0.08, (freqArray[binIndex] / 255) * sensitivity)
+              Math.min(bufferLength - 1, Math.floor((fLow / nyquist) * bufferLength))
             );
+            const binHigh = Math.max(
+              binLow,
+              Math.min(bufferLength - 1, Math.ceil((fHigh / nyquist) * bufferLength))
+            );
+
+            let peakBin = 0;
+            let avgBin = 0;
+            const span = binHigh - binLow + 1;
+            for (let b = binLow; b <= binHigh; b++) {
+              const v = freqArray[b];
+              if (v > peakBin) peakBin = v;
+              avgBin += v;
+            }
+            avgBin /= span;
+
+            // Blend peak & mean for snappy transients without jitter
+            const rawNormalized = (peakBin * 0.65 + avgBin * 0.35) / 255;
+            // Subtle Fletcher-Munson upper-mid/treble tilt so vocals & hi-hats read cleanly
+            const tiltBoost = 0.78 + (i / count) * 0.52;
+            const gated = rawNormalized < 0.03 ? rawNormalized * 0.4 : rawNormalized;
+            targetLevel = Math.min(1, Math.max(0.05, gated * tiltBoost * sensitivity));
           } else {
-            // Smooth organic rhythmic wave fallback for CORS-restricted live radio streams
-            const centerBias = 1 - Math.abs((i / (count - 1)) * 2 - 1) * 0.42;
-            const waveA = Math.sin(t * 4.2 + i * 0.45) * 0.28 + 0.34;
-            const waveB = Math.cos(t * 7.6 - i * 0.28) * 0.16;
-            const pulse = Math.pow((Math.sin(t * 2.1) + 1) * 0.5, 2) * 0.25;
+            // Subtle breathing floor when audio samples are unavailable or paused/silent
+            const centerBias = 1 - Math.abs((i / (count - 1)) * 2 - 1) * 0.45;
+            const waveA = Math.sin(t * 2.8 + i * 0.4) * 0.14 + 0.22;
+            const waveB = Math.cos(t * 5.2 - i * 0.25) * 0.08;
             targetLevel = Math.min(
-              1,
-              Math.max(0.1, (waveA + waveB + pulse) * centerBias * sensitivity)
+              0.7,
+              Math.max(0.06, (waveA + waveB) * centerBias * sensitivity)
             );
           }
         }
 
-        const prev = bars[i] ?? 0.06;
-        const alpha = targetLevel > prev ? 0.32 : 0.14;
+        const prev = bars[i] ?? 0.04;
+        // Fast attack so kicks & snares snap to the music, smooth musical decay
+        const alpha = targetLevel > prev ? 0.62 : 0.22;
         const next = prev + (targetLevel - prev) * alpha;
         bars[i] = next;
 
         if (next > (peaks[i] ?? 0)) {
           peaks[i] = next;
         } else {
-          peaks[i] = Math.max(0.06, (peaks[i] ?? 0) - 0.008);
+          peaks[i] = Math.max(0.04, (peaks[i] ?? 0) - 0.011);
         }
 
         if (i < count * 0.25) bassSum += next;
@@ -192,7 +216,7 @@ export function FrequencyVisualizer({
           const y = (height - barHeight) * 0.5;
 
           ctx.fillStyle = gradient;
-          ctx.globalAlpha = isPlaying ? 0.4 + val * 0.6 : 0.22;
+          ctx.globalAlpha = isPlaying ? 0.38 + val * 0.62 : 0.2;
           ctx.beginPath();
           ctx.roundRect(x, y, barWidth, barHeight, barWidth / 2);
           ctx.fill();
@@ -202,27 +226,27 @@ export function FrequencyVisualizer({
         const layers = [
           {
             color: palette.tertiary,
-            amp: (isPlaying ? 0.35 + bassEnergy * 0.65 : 0.12) * (height * 0.42),
+            amp: (isPlaying ? 0.18 + bassEnergy * 0.85 : 0.1) * (height * 0.44),
             freq: 2.1,
-            speed: 2.3,
+            speed: 2.4,
             phase: 0,
-            alpha: isPlaying ? 0.55 : 0.2,
+            alpha: isPlaying ? 0.55 + bassEnergy * 0.3 : 0.2,
           },
           {
             color: palette.primary,
-            amp: (isPlaying ? 0.3 + midEnergy * 0.7 : 0.1) * (height * 0.38),
+            amp: (isPlaying ? 0.16 + midEnergy * 0.88 : 0.08) * (height * 0.4),
             freq: 3.4,
-            speed: -3.1,
+            speed: -3.2,
             phase: 1.7,
-            alpha: isPlaying ? 0.62 : 0.22,
+            alpha: isPlaying ? 0.58 + midEnergy * 0.32 : 0.22,
           },
           {
             color: '#ffffff',
-            amp: (isPlaying ? 0.24 + highEnergy * 0.66 : 0.08) * (height * 0.32),
+            amp: (isPlaying ? 0.14 + highEnergy * 0.88 : 0.06) * (height * 0.36),
             freq: 5.1,
-            speed: 4.2,
+            speed: 4.3,
             phase: 3.2,
-            alpha: isPlaying ? 0.75 : 0.25,
+            alpha: isPlaying ? 0.65 + highEnergy * 0.35 : 0.25,
           },
         ];
 
@@ -231,7 +255,7 @@ export function FrequencyVisualizer({
 
         layers.forEach((layer) => {
           ctx.beginPath();
-          const steps = 72;
+          const steps = 84;
           for (let s = 0; s <= steps; s++) {
             const p = s / steps;
             const x = p * width;
@@ -240,20 +264,19 @@ export function FrequencyVisualizer({
             const harmonic =
               Math.sin(p * Math.PI * layer.freq + t * layer.speed + layer.phase) * 0.65 +
               Math.cos(p * Math.PI * (layer.freq * 1.8) - t * (layer.speed * 0.8)) * 0.35;
-            const y = midY + harmonic * layer.amp * envelope * (0.55 + barSample * 0.65);
+            const y = midY + harmonic * layer.amp * envelope * (0.35 + barSample * 0.9);
 
             if (s === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
           }
 
           ctx.strokeStyle = layer.color;
-          ctx.globalAlpha = layer.alpha;
+          ctx.globalAlpha = Math.min(1, layer.alpha);
           ctx.lineWidth = 2.2;
           ctx.shadowBlur = isPlaying ? 12 : 0;
           ctx.shadowColor = layer.color;
           ctx.stroke();
 
-          // Soft fill ribbon back to baseline
           ctx.lineTo(width, midY);
           ctx.lineTo(0, midY);
           ctx.closePath();
@@ -270,7 +293,6 @@ export function FrequencyVisualizer({
       } else if (activeMode.id === 'oscilloscope') {
         const midY = height * 0.5;
 
-        // Subtle studio zero-crossing axis
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -279,7 +301,18 @@ export function FrequencyVisualizer({
         ctx.stroke();
 
         ctx.beginPath();
-        const points = 96;
+        const points = 160;
+        // Find a rising zero-crossing near the start of waveArray so waveform stabilizes like a pro scope
+        let zeroOffset = 0;
+        if (hasSignal && analyser) {
+          for (let z = 1; z < Math.min(256, bufferLength - points); z++) {
+            if (waveArray[z - 1] < 128 && waveArray[z] >= 128) {
+              zeroOffset = z;
+              break;
+            }
+          }
+        }
+
         for (let i = 0; i <= points; i++) {
           const p = i / points;
           const x = p * width;
@@ -287,32 +320,29 @@ export function FrequencyVisualizer({
 
           if (isPlaying) {
             if (hasSignal && analyser) {
-              const waveIdx = Math.min(
-                bufferLength - 1,
-                Math.floor(p * (bufferLength - 1))
-              );
-              normalized = ((waveArray[waveIdx] - 128) / 128) * sensitivity * 1.45;
+              const span = Math.min(bufferLength - zeroOffset - 1, 512);
+              const waveIdx = zeroOffset + Math.floor(p * span);
+              normalized = ((waveArray[waveIdx] - 128) / 128) * sensitivity * 1.75;
             } else {
               const envelope = Math.sin(p * Math.PI);
               const carrier =
-                Math.sin(p * 26 + t * 9.5) * (0.4 + bassEnergy * 0.5) +
-                Math.sin(p * 52 - t * 14.2) * (0.2 + midEnergy * 0.35) +
-                Math.cos(p * 88 + t * 18) * (0.12 + highEnergy * 0.25);
-              normalized = carrier * envelope * 0.72;
+                Math.sin(p * 24 + t * 8.2) * (0.25 + bassEnergy * 0.55) +
+                Math.sin(p * 48 - t * 12.6) * (0.15 + midEnergy * 0.35);
+              normalized = carrier * envelope * 0.65;
             }
           } else {
-            normalized = Math.sin(p * Math.PI * 4 + t * 1.2) * 0.04;
+            normalized = Math.sin(p * Math.PI * 4 + t * 1.2) * 0.03;
           }
 
           const clamped = Math.max(-0.92, Math.min(0.92, normalized));
-          const y = midY + clamped * (height * 0.44);
+          const y = midY + clamped * (height * 0.45);
           if (i === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
 
         ctx.strokeStyle = gradient;
         ctx.globalAlpha = isPlaying ? 0.95 : 0.35;
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 2.1;
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
         ctx.shadowBlur = isPlaying ? 14 : 0;
@@ -326,7 +356,7 @@ export function FrequencyVisualizer({
         for (let i = 0; i < count; i++) {
           const p = i / (count - 1);
           const x = p * width;
-          const amp = bars[i] * (height * 0.46);
+          const amp = bars[i] * (height * 0.47);
           pts.push({
             x,
             topY: midY - Math.max(2, amp),
@@ -335,9 +365,9 @@ export function FrequencyVisualizer({
         }
 
         const auroraGrad = ctx.createLinearGradient(0, 0, 0, height);
-        auroraGrad.addColorStop(0, hexToRgba(palette.tertiary, isPlaying ? 0.72 : 0.22));
+        auroraGrad.addColorStop(0, hexToRgba(palette.tertiary, isPlaying ? 0.78 : 0.22));
         auroraGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.28)');
-        auroraGrad.addColorStop(1, hexToRgba(palette.primary, isPlaying ? 0.72 : 0.22));
+        auroraGrad.addColorStop(1, hexToRgba(palette.primary, isPlaying ? 0.78 : 0.22));
 
         ctx.beginPath();
         ctx.moveTo(pts[0].x, pts[0].topY);
@@ -364,7 +394,6 @@ export function FrequencyVisualizer({
         ctx.fillStyle = auroraGrad;
         ctx.fill();
 
-        // Crisp luminous top crest stroke
         ctx.beginPath();
         ctx.moveTo(pts[0].x, pts[0].topY);
         for (let i = 1; i < pts.length; i++) {
@@ -374,7 +403,7 @@ export function FrequencyVisualizer({
           ctx.quadraticCurveTo(prev.x, prev.topY, cx, (prev.topY + curr.topY) * 0.5);
         }
         ctx.strokeStyle = gradient;
-        ctx.globalAlpha = isPlaying ? 0.9 : 0.3;
+        ctx.globalAlpha = isPlaying ? 0.92 : 0.3;
         ctx.lineWidth = 1.6;
         ctx.stroke();
       } else if (activeMode.id === 'pulse-matrix') {
@@ -389,7 +418,7 @@ export function FrequencyVisualizer({
           const mappedIdx = Math.floor((c / columns) * count);
           const level = bars[mappedIdx];
           const peakRow = Math.min(rows - 1, Math.floor(peaks[mappedIdx] * rows));
-          const activeRows = Math.max(1, Math.round(level * rows));
+          const activeRows = isPlaying ? Math.max(1, Math.round(level * rows)) : 0;
           const x = c * (colWidth + colGap);
 
           for (let r = 0; r < rows; r++) {
@@ -399,10 +428,10 @@ export function FrequencyVisualizer({
 
             if (isLit) {
               ctx.fillStyle = gradient;
-              ctx.globalAlpha = isPlaying ? 0.45 + (r / rows) * 0.55 : 0.22;
+              ctx.globalAlpha = 0.45 + (r / rows) * 0.55;
             } else if (isPeak) {
               ctx.fillStyle = '#ffffff';
-              ctx.globalAlpha = 0.85;
+              ctx.globalAlpha = 0.88;
             } else {
               ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
               ctx.globalAlpha = 1;

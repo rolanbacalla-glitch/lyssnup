@@ -39,8 +39,10 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       this.audioCtx = new AudioCtx();
       this.gainNode = this.audioCtx.createGain();
       this.analyserNode = this.audioCtx.createAnalyser();
-      this.analyserNode.fftSize = 256;
-      this.analyserNode.smoothingTimeConstant = 0.82;
+      this.analyserNode.fftSize = 2048;
+      this.analyserNode.smoothingTimeConstant = 0.68;
+      this.analyserNode.minDecibels = -85;
+      this.analyserNode.maxDecibels = -18;
 
       this.gainNode.gain.value = this.muted ? 0 : this.volume;
       this.gainNode.connect(this.analyserNode);

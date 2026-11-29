@@ -197,6 +197,7 @@ export default function App() {
   const currentTrack = queue[currentIndex] ?? DEMO_TRACKS[0];
   const [ambientPalette, setAmbientPalette] = useState<ColorPalette>(currentTrack.palette);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [, setAudioGraphVersion] = useState<number>(0);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -274,6 +275,9 @@ export default function App() {
   useEffect(() => {
     const manager = managerRef.current;
     if (!manager) return;
+    manager.setAudioGraphListener(() => {
+      setAudioGraphVersion((v) => v + 1);
+    });
     manager.upnpAdapter.setDiscoveryListener((servers, status, message) => {
       setUpnpServers(servers);
       setUpnpSocketStatus(status);
@@ -282,6 +286,7 @@ export default function App() {
     });
     void pbRef.current?.syncUpnpDevices(INITIAL_UPNP_SERVERS);
     return () => {
+      manager.setAudioGraphListener(null);
       manager.dispose();
     };
   }, []);
@@ -1149,12 +1154,21 @@ export default function App() {
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <main className="flex-1 pb-24">
+          <main className={`flex-1 ${activeTab === 'listen-now' ? 'pb-8' : 'pb-24'}`}>
             {activeTab === 'listen-now' && (
               <NowPlayingStage
                 currentTrack={currentTrack}
                 isPlaying={isPlaying}
                 currentTime={currentTime}
+                duration={duration}
+                volume={volume}
+                muted={muted}
+                shuffle={shuffle}
+                repeat={repeat}
+                queueCount={queue.length}
+                isQueueOpen={isQueueOpen}
+                outputDevices={OUTPUT_DEVICES}
+                activeOutputId={activeOutputId}
                 analyser={managerRef.current?.getAnalyserNode() ?? null}
                 useOrganicWaveFallback={managerRef.current?.isCorsWaveFallback() ?? false}
                 visualizerBars={settings.visualizerBars}
@@ -1163,6 +1177,22 @@ export default function App() {
                 recentItems={recentItems}
                 isFavoriteStation={isCurrentRadioSaved}
                 isEnrichingMetadata={isEnrichingMetadata}
+                preferredStreamingQuality={settings.preferredStreamingQuality}
+                onTogglePlay={() => void handleTogglePlay()}
+                onPrev={handlePrev}
+                onNext={handleNext}
+                onVolumeChange={handleVolumeChange}
+                onToggleMute={handleToggleMute}
+                onToggleShuffle={() => setShuffle((prev) => !prev)}
+                onCycleRepeat={() =>
+                  setRepeat((prev) => (prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off'))
+                }
+                onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
+                onSelectOutput={(id) => {
+                  setActiveOutputId(id);
+                  const device = OUTPUT_DEVICES.find((d) => d.id === id);
+                  if (device) showToast(`Routed audio to ${device.name}`);
+                }}
                 onPlayTrack={handlePlayTrack}
                 onResumeRecentItem={handleResumeRecentItem}
                 onRemoveRecentItem={handleRemoveRecentItem}
@@ -1176,6 +1206,28 @@ export default function App() {
                 }}
                 onRefreshRadioMetadata={() => void enrichActiveRadioOrTrack(currentTrack)}
                 onSelectTrackQuality={handleSelectTrackQuality}
+                onExploreRadioTag={(tag) => {
+                  const formatted =
+                    tag === 'All'
+                      ? 'All'
+                      : tag.replace(/\b\w/g, (ch) => ch.toUpperCase());
+                  setRadioFilters((prev) => ({ ...prev, tag: formatted }));
+                  setActiveTab('live-radio');
+                }}
+                onOpenSourceView={(source) => {
+                  if (source === 'radio') setActiveTab('live-radio');
+                  else if (source === 'upnp') setActiveTab('upnp');
+                  else if (
+                    source === 'spotify' ||
+                    source === 'apple-music' ||
+                    source === 'deezer' ||
+                    source === 'amazon-music'
+                  ) {
+                    setActiveTab('streaming');
+                  } else {
+                    setActiveTab('library');
+                  }
+                }}
               />
             )}
 
@@ -1265,7 +1317,11 @@ export default function App() {
             )}
           </main>
 
-          <footer className="px-6 pb-32 pt-4 text-center">
+          <footer
+            className={`px-6 pt-4 text-center ${
+              activeTab === 'listen-now' ? 'pb-10' : 'pb-32'
+            }`}
+          >
             <p className="text-xs text-white/40">
               Lyssnup is strictly for personal, non-commercial use only. All third-party streams, trademarks, and metadata belong to their respective owners.
             </p>
@@ -1273,39 +1329,41 @@ export default function App() {
         </div>
       </div>
 
-      <BottomControlDock
-        currentTrack={currentTrack}
-        isPlaying={isPlaying}
-        currentTime={currentTime}
-        duration={duration}
-        volume={volume}
-        muted={muted}
-        shuffle={shuffle}
-        repeat={repeat}
-        queueCount={queue.length}
-        isQueueOpen={isQueueOpen}
-        isSidebarExpanded={isSidebarExpanded}
-        outputDevices={OUTPUT_DEVICES}
-        activeOutputId={activeOutputId}
-        onTogglePlay={() => void handleTogglePlay()}
-        onPrev={handlePrev}
-        onNext={handleNext}
-        onSeek={handleSeek}
-        onVolumeChange={handleVolumeChange}
-        onToggleMute={handleToggleMute}
-        onToggleShuffle={() => setShuffle((prev) => !prev)}
-        onCycleRepeat={() =>
-          setRepeat((prev) => (prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off'))
-        }
-        onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
-        onSelectOutput={(id) => {
-          setActiveOutputId(id);
-          const device = OUTPUT_DEVICES.find((d) => d.id === id);
-          if (device) showToast(`Routed audio to ${device.name}`);
-        }}
-        onSelectTrackQuality={handleSelectTrackQuality}
-        onOpenNowPlaying={() => setActiveTab('listen-now')}
-      />
+      {activeTab !== 'listen-now' && (
+        <BottomControlDock
+          currentTrack={currentTrack}
+          isPlaying={isPlaying}
+          currentTime={currentTime}
+          duration={duration}
+          volume={volume}
+          muted={muted}
+          shuffle={shuffle}
+          repeat={repeat}
+          queueCount={queue.length}
+          isQueueOpen={isQueueOpen}
+          isSidebarExpanded={isSidebarExpanded}
+          outputDevices={OUTPUT_DEVICES}
+          activeOutputId={activeOutputId}
+          onTogglePlay={() => void handleTogglePlay()}
+          onPrev={handlePrev}
+          onNext={handleNext}
+          onSeek={handleSeek}
+          onVolumeChange={handleVolumeChange}
+          onToggleMute={handleToggleMute}
+          onToggleShuffle={() => setShuffle((prev) => !prev)}
+          onCycleRepeat={() =>
+            setRepeat((prev) => (prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off'))
+          }
+          onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
+          onSelectOutput={(id) => {
+            setActiveOutputId(id);
+            const device = OUTPUT_DEVICES.find((d) => d.id === id);
+            if (device) showToast(`Routed audio to ${device.name}`);
+          }}
+          onSelectTrackQuality={handleSelectTrackQuality}
+          onOpenNowPlaying={() => setActiveTab('listen-now')}
+        />
+      )}
 
       <QueueDrawer
         isOpen={isQueueOpen}
