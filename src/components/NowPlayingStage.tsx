@@ -891,8 +891,8 @@ export function NowPlayingStage({
           className="flex w-full flex-col lg:flex-row items-center lg:items-start gap-4 sm:gap-9 lg:gap-14"
         >
           {/* Left Focal Top-Down Hi-Fi Turntable Deck or Plain Static Album Cover */}
-          <div className="w-full max-w-[270px] sm:max-w-[360px] lg:w-[428px] lg:max-w-[428px] shrink-0 mx-auto lg:mx-0">
-            {artworkNode('max-w-[270px] sm:max-w-[360px] lg:max-w-[428px]')}
+          <div className="w-full max-w-[270px] sm:max-w-[360px] lg:w-[428px] lg:max-w-[428px] shrink-0 mx-auto lg:mx-0 lg:pt-14">
+            {artworkNode('max-w-[270px] sm:max-w-[360px] lg:w-[428px] lg:max-w-[428px]')}
           </div>
 
           {/* Right Unified Borderless Typography, Actions, Visualizer & Transport */}
