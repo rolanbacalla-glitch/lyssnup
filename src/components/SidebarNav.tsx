@@ -4,6 +4,9 @@ import {
   Disc3,
   FolderPlus,
   Library,
+  ListMusic,
+  PanelLeftClose,
+  PanelLeftOpen,
   Radio,
   Server,
   Settings,
@@ -16,8 +19,13 @@ interface SidebarNavProps {
   activeTab: NavTab;
   isExpanded: boolean;
   isMobileOpen: boolean;
+  isQueueOpen: boolean;
+  queueCount: number;
   onSelectTab: (tab: NavTab) => void;
+  onToggleExpand: () => void;
+  onOpenMobile: () => void;
   onCloseMobile: () => void;
+  onToggleQueue: () => void;
   onTriggerFilePicker: () => void;
 }
 
@@ -38,8 +46,13 @@ export function SidebarNav({
   activeTab,
   isExpanded,
   isMobileOpen,
+  isQueueOpen,
+  queueCount,
   onSelectTab,
+  onToggleExpand,
+  onOpenMobile,
   onCloseMobile,
+  onToggleQueue,
   onTriggerFilePicker,
 }: SidebarNavProps) {
   useEffect(() => {
@@ -55,7 +68,7 @@ export function SidebarNav({
     const pillLayoutId = isMobile ? 'lyssnup-mobile-nav-pill' : 'lyssnup-desktop-nav-pill';
 
     return (
-      <nav aria-label="Main Sidebar Navigation" className="flex-1 px-3 py-4 space-y-2">
+      <nav aria-label="Main Sidebar Navigation" className="flex-1 px-3 py-3 space-y-2 overflow-y-auto no-scrollbar">
         {SIDEBAR_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -140,26 +153,196 @@ export function SidebarNav({
 
   return (
     <>
-      {/* Desktop Collapsible Icon-Rail / Expanded Sidebar */}
+      {/* Mobile-Only Slim Floating Trigger Bar (Since Desktop Sidebar is Hidden on <md) */}
+      <div className="sticky top-0 z-30 flex md:hidden items-center justify-between border-b border-white/10 bg-[#070709]/92 px-3.5 py-2.5 backdrop-blur-2xl">
+        <div className="flex items-center gap-2.5">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.92 }}
+            onClick={onOpenMobile}
+            aria-expanded={isMobileOpen}
+            aria-controls="lyssnup-mobile-sidebar"
+            aria-label="Open navigation menu"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-white"
+          >
+            <PanelLeftOpen className="h-4 w-4" />
+          </motion.button>
+
+          <button
+            type="button"
+            onClick={() => onSelectTab('listen-now')}
+            className="inline-flex items-center gap-2 font-display text-base font-bold tracking-[-0.02em] text-white"
+          >
+            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-white text-[#070709]">
+              <Disc3 className="h-3.5 w-3.5" />
+            </span>
+            <span>Lyssnup</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <motion.button
+            type="button"
+            animate={{ scale: isQueueOpen ? 1.07 : 1 }}
+            whileTap={{ scale: 0.94 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+            onClick={onToggleQueue}
+            aria-pressed={isQueueOpen}
+            aria-label="Toggle Up Next queue"
+            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors ${
+              isQueueOpen
+                ? 'bg-white text-[#070709] border-white font-semibold shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
+                : 'bg-white/[0.06] border-white/15 text-white/90'
+            }`}
+          >
+            <ListMusic className="h-3.5 w-3.5" />
+            <span className="font-mono-tabular">{queueCount}</span>
+          </motion.button>
+
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.94 }}
+            onClick={onTriggerFilePicker}
+            aria-label="Add Audio"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3 text-xs font-semibold text-[#070709]"
+          >
+            <FolderPlus className="h-3.5 w-3.5" />
+            <span>Add</span>
+          </motion.button>
+        </div>
+      </div>
+
+      {/* Desktop Full-Height Collapsible Icon-Rail / Expanded Sidebar (No Top Nav Bar) */}
       <aside
         id="lyssnup-sidebar"
         aria-label="Primary Sidebar"
-        className={`hidden md:flex sticky top-16 h-[calc(100vh-4rem)] shrink-0 z-20 flex-col border-r border-white/15 bg-[#070709]/95 backdrop-blur-2xl transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-          isExpanded ? 'w-60' : 'w-[72px]'
+        className={`hidden md:flex sticky top-0 h-screen shrink-0 z-30 flex-col border-r border-white/15 bg-[#070709]/95 backdrop-blur-2xl transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          isExpanded ? 'w-60' : 'w-[76px]'
         }`}
       >
-        {renderLinks(isExpanded)}
-
-        <div className="border-t border-white/10 p-3 space-y-2">
+        {/* Top Sidebar Brand + Collapse/Expand Toggle */}
+        <div
+          className={`flex items-center border-b border-white/10 px-3 py-4 ${
+            isExpanded ? 'justify-between gap-2' : 'flex-col justify-center gap-2.5'
+          }`}
+        >
           <button
             type="button"
+            onClick={() => onSelectTab('listen-now')}
+            aria-label="Lyssnup Home"
+            className="group relative inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-[-0.03em] text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-xl"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.22)]">
+              <Disc3 className="h-4 w-4" />
+            </span>
+            {isExpanded && <span className="truncate">Lyssnup</span>}
+          </button>
+
+          <motion.button
+            type="button"
+            animate={{ scale: isExpanded ? 1.05 : 1 }}
+            whileHover={{ scale: 1.08 }}
+            whileTap={{ scale: 0.92 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+            onClick={onToggleExpand}
+            aria-expanded={isExpanded}
+            aria-controls="lyssnup-sidebar"
+            aria-label={isExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
+            title={isExpanded ? 'Collapse sidebar (⌘B)' : 'Expand sidebar (⌘B)'}
+            className={`group relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+              isExpanded
+                ? 'border-white/25 bg-white/12 text-white'
+                : 'border-white/15 bg-white/[0.06] text-white/80 hover:bg-white/15 hover:text-white'
+            }`}
+          >
+            {isExpanded ? (
+              <PanelLeftClose className="h-4 w-4" />
+            ) : (
+              <PanelLeftOpen className="h-4 w-4" />
+            )}
+            {!isExpanded && (
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap rounded-xl bg-[#0e0f15] border border-white/15 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100"
+              >
+                Expand Sidebar (⌘B)
+              </span>
+            )}
+          </motion.button>
+        </div>
+
+        {/* Navigation Links */}
+        {renderLinks(isExpanded)}
+
+        {/* Bottom Actions: Queue Toggle + Add Audio */}
+        <div className="border-t border-white/10 p-3 space-y-2">
+          <motion.button
+            type="button"
+            animate={{
+              scale: isQueueOpen ? (isExpanded ? 1.04 : 1.09) : 1,
+            }}
+            whileHover={{
+              scale: isQueueOpen ? (isExpanded ? 1.05 : 1.1) : 1.03,
+            }}
+            whileTap={{ scale: 0.95 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+            aria-pressed={isQueueOpen}
+            aria-label={!isExpanded ? `Up Next Queue (${queueCount})` : undefined}
+            onClick={onToggleQueue}
+            className={`group relative flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+              isQueueOpen
+                ? 'border-white bg-white text-[#070709] font-semibold shadow-[0_6px_20px_rgba(255,255,255,0.26)]'
+                : 'border-white/15 bg-white/[0.05] text-white/85 hover:bg-white/[0.12] hover:text-white'
+            } ${isExpanded ? 'justify-between' : 'justify-center'}`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <ListMusic className="h-[18px] w-[18px] shrink-0" />
+              {isExpanded && <span className="whitespace-nowrap truncate">Up Next Queue</span>}
+            </div>
+            {isExpanded ? (
+              <span
+                className={`rounded-full px-2 py-0.5 font-mono-tabular text-xs ${
+                  isQueueOpen
+                    ? 'bg-[#070709]/15 text-[#070709] font-bold'
+                    : 'bg-white/10 text-white/85'
+                }`}
+              >
+                {queueCount}
+              </span>
+            ) : (
+              <span
+                className={`absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 font-mono-tabular text-[10px] font-bold ${
+                  isQueueOpen
+                    ? 'bg-[#070709] text-white border border-white'
+                    : 'bg-white text-[#070709]'
+                }`}
+              >
+                {queueCount}
+              </span>
+            )}
+
+            {!isExpanded && (
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap rounded-xl bg-[#0e0f15] border border-white/15 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+              >
+                Up Next Queue ({queueCount})
+              </span>
+            )}
+          </motion.button>
+
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.03 }}
+            whileTap={{ scale: 0.95 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
             aria-label={!isExpanded ? 'Add Local Audio' : undefined}
             onClick={onTriggerFilePicker}
-            className={`group relative flex w-full items-center gap-3 rounded-2xl border border-white/15 bg-white/[0.06] px-3 py-2.5 text-sm font-medium text-white hover:bg-white/[0.12] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+            className={`group relative flex w-full items-center gap-3 rounded-2xl border border-white/20 bg-white px-3 py-2.5 text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
               isExpanded ? 'justify-start' : 'justify-center'
             }`}
           >
-            <FolderPlus className="h-[18px] w-[18px] shrink-0 text-white/85" />
+            <FolderPlus className="h-[18px] w-[18px] shrink-0" />
             {isExpanded && <span className="whitespace-nowrap truncate">Add Audio</span>}
             {!isExpanded && (
               <span
@@ -169,10 +352,10 @@ export function SidebarNav({
                 Add Audio
               </span>
             )}
-          </button>
+          </motion.button>
 
           {isExpanded && (
-            <p className="px-2 text-[11px] text-[#9CA3AF] flex items-center justify-between">
+            <p className="px-2 pt-0.5 text-[11px] text-[#9CA3AF] flex items-center justify-between">
               <span>Toggle Sidebar</span>
               <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tabular text-[10px] text-white/80">
                 ⌘B
@@ -192,7 +375,7 @@ export function SidebarNav({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={onCloseMobile}
-              className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+              className="fixed inset-0 bg-black/75 backdrop-blur-sm"
             />
             <motion.aside
               id="lyssnup-mobile-sidebar"
@@ -201,7 +384,7 @@ export function SidebarNav({
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', stiffness: 340, damping: 32 }}
-              className="relative z-10 flex h-full w-64 flex-col border-r border-white/15 bg-[#070709]/98 backdrop-blur-2xl shadow-2xl"
+              className="relative z-10 flex h-full w-68 max-w-[82vw] flex-col border-r border-white/15 bg-[#070709]/98 backdrop-blur-2xl shadow-2xl"
             >
               <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
                 <div className="flex items-center gap-2.5">
@@ -224,14 +407,35 @@ export function SidebarNav({
 
               {renderLinks(true, true)}
 
-              <div className="border-t border-white/10 p-3">
+              <div className="border-t border-white/10 p-3 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onToggleQueue();
+                    onCloseMobile();
+                  }}
+                  className={`flex w-full items-center justify-between rounded-2xl border px-3 py-2.5 text-sm font-medium ${
+                    isQueueOpen
+                      ? 'border-white bg-white text-[#070709] font-semibold'
+                      : 'border-white/15 bg-white/[0.06] text-white'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <ListMusic className="h-[18px] w-[18px]" />
+                    <span>Up Next Queue</span>
+                  </span>
+                  <span className="rounded-full bg-white/15 px-2 py-0.5 font-mono-tabular text-xs">
+                    {queueCount}
+                  </span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
                     onTriggerFilePicker();
                     onCloseMobile();
                   }}
-                  className="flex w-full items-center gap-3 rounded-2xl border border-white/15 bg-white/[0.08] px-3 py-2.5 text-sm font-medium text-white"
+                  className="flex w-full items-center gap-3 rounded-2xl bg-white px-3 py-2.5 text-sm font-semibold text-[#070709]"
                 >
                   <FolderPlus className="h-[18px] w-[18px]" />
                   <span>Add Audio</span>

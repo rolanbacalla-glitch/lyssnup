@@ -226,7 +226,7 @@ export function RoonOutputSelectorPopover({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 8, scale: 0.96 }}
       transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-      className={`absolute ${alignClass} z-50 w-[410px] sm:w-[460px] max-w-[calc(100vw-1.5rem)] rounded-3xl bg-[#090A0F]/98 backdrop-blur-3xl border border-white/20 p-4 text-left shadow-[0_28px_80px_rgba(0,0,0,0.95)]`}
+      className={`fixed inset-x-2.5 bottom-3 sm:inset-x-auto sm:absolute ${alignClass} z-50 w-auto sm:w-[460px] max-w-[calc(100vw-1.25rem)] max-h-[82vh] overflow-y-auto rounded-3xl bg-[#090A0F]/98 backdrop-blur-3xl border border-white/20 p-3.5 sm:p-4 text-left shadow-[0_28px_80px_rgba(0,0,0,0.95)]`}
     >
       {/* Top Header: Roon Audio Zones & Signal Path Summary */}
       <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">

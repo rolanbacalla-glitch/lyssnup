@@ -147,24 +147,16 @@ export function getSupportedAudioFormatsMatrix(): SupportedFormatSpec[] {
   ];
 }
 
+import { isPlaylistOrSidecarFile } from './universalAudioTranscoder';
+
 const KNOWN_UNSUPPORTED_AUDIO_EXTENSIONS: Record<string, string> = {
-  wma: 'Windows Media Audio (.wma) is proprietary and not supported by browser Web Audio',
-  ape: "Monkey's Audio (.ape) requires transcoding to FLAC or WAV for web playback",
-  dsf: 'DSD (.dsf) 1-bit bitstream is not supported natively in Web Audio — use PCM FLAC/WAV',
-  dff: 'DSD (.dff) bitstream is not supported natively in Web Audio — use PCM FLAC/WAV',
-  wv: 'WavPack (.wv) is not natively decoded by browsers — convert to FLAC or WAV',
-  mpc: 'Musepack (.mpc) is not supported by HTML5 audio decoders',
-  tta: 'True Audio (.tta) is not supported by HTML5 audio decoders',
-  shn: 'Shorten (.shn) is not supported by HTML5 audio decoders',
-  ra: 'RealAudio (.ra) is a legacy format not supported by browsers',
-  rm: 'RealMedia (.rm) is a legacy format not supported by browsers',
-  mid: 'MIDI (.mid) contains note events rather than PCM audio samples',
-  midi: 'MIDI (.midi) contains note events rather than PCM audio samples',
-  ac3: 'Dolby AC-3 (.ac3) raw surround stream is not natively decoded by browsers',
-  dts: 'DTS (.dts) raw surround stream is not natively decoded by browsers',
+  mid: 'MIDI (.mid) contains synthesizer note events rather than PCM audio samples',
+  midi: 'MIDI (.midi) contains synthesizer note events rather than PCM audio samples',
+  kar: 'Karaoke MIDI (.kar) contains note events rather than PCM audio samples',
 };
 
 export function checkUnsupportedAudioReason(name: string): string | null {
+  if (isPlaylistOrSidecarFile(name)) return null;
   const match = name.trim().match(/\.([a-z0-9]+)$/i);
   if (!match) return null;
   const ext = match[1].toLowerCase();
@@ -172,9 +164,25 @@ export function checkUnsupportedAudioReason(name: string): string | null {
 }
 
 export function isSupportedAudioFilename(name: string, mimeType = ''): boolean {
-  if (checkUnsupportedAudioReason(name)) return false;
-  if (mimeType && mimeType.startsWith('audio/')) return true;
-  return /\.(mp3|flac|wav|m4a|ogg|oga|opus|aac|alac|aiff|aif|webm|caf)$/i.test(name.trim());
+  const trimmed = name.trim();
+  // Never treat .m3u, .m3u8, .pls, .cue, .accurip, .log, or other sidecars as audio tracks
+  // even when the operating system assigns them `audio/x-mpegurl` or `audio/x-scpls`.
+  if (isPlaylistOrSidecarFile(trimmed, mimeType)) return false;
+  if (checkUnsupportedAudioReason(trimmed)) return false;
+
+  if (
+    /\.(mp3|flac|wav|wave|m4a|mp4|ogg|oga|opus|aac|alac|aiff|aif|aifc|webm|weba|caf|dsf|dff|au|snd|wma|ape|wv|mpc|tta|shn|ac3|dts)$/i.test(
+      trimmed
+    )
+  ) {
+    return true;
+  }
+
+  if (mimeType && mimeType.startsWith('audio/')) {
+    return true;
+  }
+
+  return false;
 }
 
 export async function probeAndVerifyAudioPlayable(

@@ -151,35 +151,73 @@ export function HeroTransportControls({
         }`}
       >
         {/* Primary Playback Cluster (>= 44px touch targets on mobile) */}
+        {/* When listening to Live Radio, only Play/Stop is valid; Shuffle, Previous, Next & Repeat remain visible as greyed-out outline icons and cannot be enabled */}
         <div className="flex w-full sm:w-auto items-center justify-between sm:justify-start gap-1.5 sm:gap-2.5">
           <motion.button
             type="button"
-            animate={{ scale: shuffle ? 1.12 : 1 }}
-            whileHover={{ scale: shuffle ? 1.15 : 1.06 }}
-            whileTap={{ scale: 0.9 }}
+            disabled={isLiveRadio}
+            aria-disabled={isLiveRadio}
+            animate={{
+              scale: !isLiveRadio && shuffle ? 1.12 : 1,
+              opacity: isLiveRadio ? 0.32 : 1,
+            }}
+            whileHover={
+              isLiveRadio ? undefined : { scale: shuffle ? 1.15 : 1.06 }
+            }
+            whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
             transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-            onClick={onToggleShuffle}
+            onClick={() => {
+              if (!isLiveRadio) onToggleShuffle();
+            }}
+            title={
+              isLiveRadio
+                ? 'Shuffle is unavailable during live radio broadcasts'
+                : 'Toggle shuffle'
+            }
             aria-label="Toggle shuffle"
-            aria-pressed={shuffle}
+            aria-pressed={!isLiveRadio && shuffle}
             className={`flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-              shuffle
-                ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
-                : 'border-transparent text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
+              isLiveRadio
+                ? 'border-transparent text-white/40 cursor-not-allowed'
+                : shuffle
+                  ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
+                  : 'border-transparent text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
             }`}
           >
-            <Shuffle className="h-4 w-4" />
+            <Shuffle className="h-4 w-4 stroke-[1.75]" />
           </motion.button>
 
           <motion.button
             type="button"
-            whileHover={{ scale: 1.06 }}
-            whileTap={{ scale: 0.9 }}
+            disabled={isLiveRadio}
+            aria-disabled={isLiveRadio}
+            animate={{
+              scale: 1,
+              opacity: isLiveRadio ? 0.32 : 1,
+            }}
+            whileHover={isLiveRadio ? undefined : { scale: 1.06 }}
+            whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
             transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-            onClick={onPrev}
+            onClick={() => {
+              if (!isLiveRadio) onPrev();
+            }}
+            title={
+              isLiveRadio
+                ? 'Previous track is unavailable during live radio broadcasts'
+                : 'Previous track'
+            }
             aria-label="Previous track"
-            className="flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full text-white/90 hover:bg-white/[0.08] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+            className={`flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+              isLiveRadio
+                ? 'text-white/40 cursor-not-allowed'
+                : 'text-white/90 hover:bg-white/[0.08] hover:text-white'
+            }`}
           >
-            <SkipBack className="h-5 w-5 fill-current" />
+            <SkipBack
+              className={`h-5 w-5 transition-all ${
+                isLiveRadio ? 'fill-none stroke-current stroke-[1.65]' : 'fill-current'
+              }`}
+            />
           </motion.button>
 
           <motion.button
@@ -189,7 +227,8 @@ export function HeroTransportControls({
             whileTap={{ scale: 0.92 }}
             transition={{ type: 'spring', stiffness: 420, damping: 24 }}
             onClick={onTogglePlay}
-            aria-label={isPlaying ? 'Pause' : 'Play'}
+            aria-label={isPlaying ? (isLiveRadio ? 'Stop radio stream' : 'Pause') : 'Play'}
+            title={isPlaying ? (isLiveRadio ? 'Stop live stream' : 'Pause') : 'Play'}
             className={`flex h-14 w-14 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-white text-[#070709] transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
               isPlaying
                 ? 'shadow-[0_10px_32px_rgba(255,255,255,0.38)]'
@@ -205,32 +244,69 @@ export function HeroTransportControls({
 
           <motion.button
             type="button"
-            whileHover={{ scale: 1.06 }}
-            whileTap={{ scale: 0.9 }}
+            disabled={isLiveRadio}
+            aria-disabled={isLiveRadio}
+            animate={{
+              scale: 1,
+              opacity: isLiveRadio ? 0.32 : 1,
+            }}
+            whileHover={isLiveRadio ? undefined : { scale: 1.06 }}
+            whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
             transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-            onClick={onNext}
+            onClick={() => {
+              if (!isLiveRadio) onNext();
+            }}
+            title={
+              isLiveRadio
+                ? 'Next track is unavailable during live radio broadcasts'
+                : 'Next track'
+            }
             aria-label="Next track"
-            className="flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full text-white/90 hover:bg-white/[0.08] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+            className={`flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+              isLiveRadio
+                ? 'text-white/40 cursor-not-allowed'
+                : 'text-white/90 hover:bg-white/[0.08] hover:text-white'
+            }`}
           >
-            <SkipForward className="h-5 w-5 fill-current" />
+            <SkipForward
+              className={`h-5 w-5 transition-all ${
+                isLiveRadio ? 'fill-none stroke-current stroke-[1.65]' : 'fill-current'
+              }`}
+            />
           </motion.button>
 
           <motion.button
             type="button"
-            animate={{ scale: repeat !== 'off' ? 1.12 : 1 }}
-            whileHover={{ scale: repeat !== 'off' ? 1.15 : 1.06 }}
-            whileTap={{ scale: 0.9 }}
+            disabled={isLiveRadio}
+            aria-disabled={isLiveRadio}
+            animate={{
+              scale: !isLiveRadio && repeat !== 'off' ? 1.12 : 1,
+              opacity: isLiveRadio ? 0.32 : 1,
+            }}
+            whileHover={
+              isLiveRadio ? undefined : { scale: repeat !== 'off' ? 1.15 : 1.06 }
+            }
+            whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
             transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-            onClick={onCycleRepeat}
+            onClick={() => {
+              if (!isLiveRadio) onCycleRepeat();
+            }}
+            title={
+              isLiveRadio
+                ? 'Repeat is unavailable during live radio broadcasts'
+                : `Repeat mode: ${repeat}`
+            }
             aria-label={`Repeat mode: ${repeat}`}
             className={`relative flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-              repeat !== 'off'
-                ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
-                : 'border-transparent text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
+              isLiveRadio
+                ? 'border-transparent text-white/40 cursor-not-allowed'
+                : repeat !== 'off'
+                  ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
+                  : 'border-transparent text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
             }`}
           >
-            <Repeat className="h-4 w-4" />
-            {repeat === 'one' && (
+            <Repeat className="h-4 w-4 stroke-[1.75]" />
+            {!isLiveRadio && repeat === 'one' && (
               <span className="absolute bottom-1.5 sm:bottom-1 text-[9px] font-bold">1</span>
             )}
           </motion.button>

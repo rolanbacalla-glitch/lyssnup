@@ -623,7 +623,7 @@ export function LibraryView({
           </section>
         ) : (
           /* Album Grid View (Default View — Click Any Album to Show Tracks) */
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-6">
             {albums.map((album) => {
               const hasActiveTrack = album.tracks.some((t) => t.id === currentTrackId);
 

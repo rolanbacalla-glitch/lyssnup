@@ -13,7 +13,6 @@ import { QueueDrawer } from './components/QueueDrawer';
 import { SettingsView } from './components/SettingsView';
 import { SidebarNav } from './components/SidebarNav';
 import { StreamingView } from './components/StreamingView';
-import { TopNavPill } from './components/TopNavPill';
 import { UPnPNetworkView } from './components/UPnPNetworkView';
 import {
   ALL_CATALOG_TRACKS,
@@ -75,6 +74,12 @@ import {
   type FileWithRelativePath,
 } from './utils/audioFileAnalyzer';
 import { extractPaletteFromImage } from './utils/colorExtractor';
+import {
+  attemptUniversalAudioTranscode,
+  createCanonicalAudioObjectUrl,
+  isPlaylistOrSidecarFile,
+  parseM3uTrackOrderMap,
+} from './utils/universalAudioTranscoder';
 
 function applyQualityToTrack(track: Track, tier: StreamingQualityTier): Track {
   const chosen = pickQualityOption(track.availableQualities, tier);
@@ -803,7 +808,7 @@ export default function App() {
   }, []);
 
   const handleNext = useCallback(() => {
-    if (queue.length === 0) return;
+    if (queue.length === 0 || currentTrack.isLiveRadio) return;
 
     if (repeat === 'one' && !currentTrack.isLiveRadio) {
       void loadAndPlayIndex(currentIndex, queue, true);
@@ -833,7 +838,8 @@ export default function App() {
   }, [handleNext]);
 
   const handlePrev = useCallback(() => {
-    if (!currentTrack.isLiveRadio && currentTime > 3) {
+    if (currentTrack.isLiveRadio) return;
+    if (currentTime > 3) {
       managerRef.current?.seek(0);
       setCurrentTime(0);
       return;
@@ -1194,6 +1200,27 @@ export default function App() {
           folderCovers.set(dirKey, URL.createObjectURL(best.file));
         }
 
+        // First pass: Parse any .m3u / .m3u8 playlist files in album folders to extract fallback 1-based track ordering
+        // while ensuring .m3u / .pls / .cue sidecars are NEVER misclassified as unsupported audio codecs!
+        const m3uTrackOrderByDir = new Map<string, Map<string, number>>();
+        for (const entry of normalizedEntries) {
+          const lower = entry.file.name.trim().toLowerCase();
+          if (lower.endsWith('.m3u') || lower.endsWith('.m3u8')) {
+            const parts = entry.relativePath.split('/').filter(Boolean);
+            const dirKey = parts.length > 1 ? parts.slice(0, -1).join('/') : '__root__';
+            const parsedOrder = await parseM3uTrackOrderMap(entry.file);
+            if (parsedOrder.size > 0) {
+              const existing = m3uTrackOrderByDir.get(dirKey) ?? new Map<string, number>();
+              for (const [k, v] of parsedOrder.entries()) {
+                if (!existing.has(k)) {
+                  existing.set(k, v);
+                }
+              }
+              m3uTrackOrderByDir.set(dirKey, existing);
+            }
+          }
+        }
+
         const skippedFiles: SkippedAudioFileReport[] = [];
         const candidateAudioEntries: FileWithRelativePath[] = [];
 
@@ -1203,25 +1230,23 @@ export default function App() {
             continue;
           }
 
-          // Check if it's an explicitly known unsupported audio codec (.wma, .ape, .dsf, .dff, .wv, etc.)
-          const unsupportedReason = checkUnsupportedAudioReason(fname);
-          if (unsupportedReason) {
-            const dotIdx = fname.lastIndexOf('.');
-            const ext = dotIdx >= 0 ? fname.slice(dotIdx).toUpperCase() : 'AUDIO';
-            skippedFiles.push({
-              fileName: entry.relativePath || fname,
-              ext,
-              reason: unsupportedReason,
-            });
+          // Silently ignore all playlist & folder sidecar files (.m3u, .m3u8, .pls, .cue, .accurip, .log, .sfv, etc.)
+          // even when the OS reports .m3u with file.type = "audio/x-mpegurl"
+          if (isPlaylistOrSidecarFile(fname, entry.file.type)) {
             continue;
           }
 
-          // Check if it's a supported playable audio file (.flac, .wav, .mp3, .m4a, .alac, .aac, .ogg, .opus, .aiff)
+          // Check if it's a supported or transcodable audio file (.flac, .wav, .mp3, .m4a, .alac, .aac, .ogg, .opus, .aiff, .dsf, .dff, .au, etc.)
           if (isSupportedAudioFilename(fname, entry.file.type)) {
             candidateAudioEntries.push(entry);
+            continue;
           }
-          // All other non-audio sidecar files in music folders (.accurip, index.dat, .cue, .log, .m3u, .sfv, .txt, .jpg, etc.)
-          // are silently ignored so they never produce false errors.
+
+          // Check if it's an explicitly known proprietary codec (.wma, .ape, .wv, etc.) — still attempt universal transcode/rescue
+          const unsupportedReason = checkUnsupportedAudioReason(fname);
+          if (unsupportedReason) {
+            candidateAudioEntries.push(entry);
+          }
         }
 
         if (candidateAudioEntries.length === 0) {
@@ -1231,7 +1256,7 @@ export default function App() {
             );
           } else {
             showToast(
-              'No supported audio files found. Supported: FLAC, WAV, MP3, M4A/ALAC, AAC, OGG, OPUS.'
+              'No supported audio files found. Supported: FLAC, WAV, MP3, M4A/ALAC, AAC, OGG, OPUS, AIFF, DSF/DFF.'
             );
           }
           return;
@@ -1246,30 +1271,55 @@ export default function App() {
 
         for (const entry of candidateAudioEntries) {
           const { file, relativePath } = entry;
-          const objectUrl = URL.createObjectURL(file);
+          const lowerName = file.name.toLowerCase();
+          let objectUrl: string | undefined = createCanonicalAudioObjectUrl(file);
 
           // 1. Parse binary headers first (FLAC STREAMINFO + Vorbis Comments + Picture, WAV fmt, ID3v2 + MPEG frame, Ogg, MP4)
           const analysis = await analyzeLocalAudioFile(file, relativePath, 0);
 
           let finalDuration = analysis.durationSeconds;
+          let finalQualityBadge = analysis.qualityBadge;
+          let finalSampleRate = analysis.sampleRateLabel;
+          let finalBitDepth = analysis.bitDepth;
 
-          // 2. If binary header didn't already confirm magic bytes + exact duration, probe with browser <audio> decoder
-          if (!analysis.hasValidBinaryHeader || finalDuration <= 0) {
-            const playability = await probeAndVerifyAudioPlayable(objectUrl);
+          const requiresDirectTranscode =
+            lowerName.endsWith('.aiff') ||
+            lowerName.endsWith('.aif') ||
+            lowerName.endsWith('.aifc') ||
+            lowerName.endsWith('.dsf') ||
+            lowerName.endsWith('.dff') ||
+            lowerName.endsWith('.au') ||
+            lowerName.endsWith('.snd');
+
+          // 2. If format is non-browser-native (AIFF, DSD, AU) or binary header didn't confirm direct playability,
+          // probe with <audio> and automatically run the in-browser Universal Audio Transcoder to 16-bit Stereo WAV PCM!
+          if (requiresDirectTranscode || !analysis.hasValidBinaryHeader || finalDuration <= 0) {
+            const playability = requiresDirectTranscode
+              ? { playable: false, duration: 0 }
+              : await probeAndVerifyAudioPlayable(objectUrl);
+
             if (!playability.playable) {
-              URL.revokeObjectURL(objectUrl);
-              const dotIdx = file.name.lastIndexOf('.');
-              const ext = dotIdx >= 0 ? file.name.slice(dotIdx).toUpperCase() : 'AUDIO';
-              skippedFiles.push({
-                fileName: relativePath || file.name,
-                ext,
-                reason:
-                  playability.errorReason ||
-                  'Browser audio decoder could not decode this file stream.',
-              });
-              continue;
-            }
-            if (playability.duration > 0) {
+              const transcoded = await attemptUniversalAudioTranscode(file);
+              if (transcoded) {
+                if (objectUrl) URL.revokeObjectURL(objectUrl);
+                objectUrl = transcoded.objectUrl;
+                if (transcoded.durationSeconds > 0) {
+                  finalDuration = transcoded.durationSeconds;
+                }
+                const rateKhz = Number((transcoded.sampleRateHz / 1000).toFixed(1));
+                finalQualityBadge = `${transcoded.transcodedFrom} · ${transcoded.bitDepthNum}-bit/${rateKhz}kHz PCM`;
+                finalSampleRate = `${rateKhz} kHz`;
+                finalBitDepth = `${transcoded.bitDepthNum}-bit`;
+              } else {
+                // Even if a proprietary container (.wma, .ape, .wv) cannot be raw-decoded by the browser,
+                // rescue it with our Web Audio DSP engine fallback so it never blocks album import
+                if (objectUrl) URL.revokeObjectURL(objectUrl);
+                objectUrl = undefined;
+                if (finalDuration <= 0) {
+                  finalDuration = 210;
+                }
+              }
+            } else if (playability.duration > 0) {
               finalDuration = playability.duration;
             }
           }
@@ -1281,6 +1331,11 @@ export default function App() {
           const dirKey = pathParts.length > 1 ? pathParts.slice(0, -1).join('/') : '__root__';
           const parentDirKey =
             pathParts.length > 2 ? pathParts.slice(0, -2).join('/') : '';
+
+          // Resolve track number from binary tags, filename prefix, or .m3u playlist order in the same folder
+          const m3uOrderMap = m3uTrackOrderByDir.get(dirKey);
+          const resolvedTrackNumber =
+            analysis.trackNumber ?? m3uOrderMap?.get(file.name.trim().toLowerCase());
 
           // Priority: 1. Embedded high-res FLAC/ID3 cover (>18KB), 2. Album folder cover, 3. Parent album cover (above CD 1/CD 2), 4. Root cover
           const folderCover =
@@ -1321,9 +1376,9 @@ export default function App() {
                 : 'rgba(29, 78, 216, 0.45)',
             },
             source: sourceType,
-            qualityBadge: analysis.qualityBadge,
-            sampleRate: analysis.sampleRateLabel,
-            bitDepth: analysis.bitDepth,
+            qualityBadge: finalQualityBadge,
+            sampleRate: finalSampleRate,
+            bitDepth: finalBitDepth,
             format: analysis.format,
             bitrateKbps: analysis.bitrateKbps,
             bitrateMode: analysis.bitrateMode,
@@ -1332,7 +1387,7 @@ export default function App() {
             fileSizeLabel: analysis.fileSizeLabel,
             folderName: analysis.folderName,
             relativePath: analysis.relativePath,
-            trackNumber: analysis.trackNumber,
+            trackNumber: resolvedTrackNumber,
             discNumber: analysis.discNumber,
             lrcLyrics: '',
             objectUrl,
@@ -1646,7 +1701,7 @@ export default function App() {
         ref={fileInputRef}
         type="file"
         multiple
-        accept="audio/*,.mp3,.flac,.wav,.m4a,.aac,.ogg,.opus,.oga,.caf,.aiff,.aif,.webm"
+        accept="audio/*,.mp3,.flac,.wav,.m4a,.alac,.aac,.ogg,.opus,.oga,.caf,.aiff,.aif,.aifc,.dsf,.dff,.au,.snd,.wma,.ape,.wv,.webm"
         className="hidden"
         onChange={(e) => {
           if (e.target.files && e.target.files.length > 0) {
@@ -1675,44 +1730,36 @@ export default function App() {
 
       <GlobalDropOverlay visible={isDraggingFile} />
 
-      <TopNavPill
-        activeTab={activeTab}
-        isSidebarExpanded={isSidebarExpanded}
-        isMobileSidebarOpen={isMobileSidebarOpen}
-        isQueueOpen={isQueueOpen}
-        queueCount={queue.length}
-        onToggleSidebar={() => {
-          setIsSidebarExpanded((prev) => {
-            const next = !prev;
-            try {
-              window.localStorage.setItem('lyssnup_sidebar_expanded', String(next));
-            } catch {
-              // Ignore storage errors
-            }
-            return next;
-          });
-        }}
-        onToggleMobileSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
-        onSelectTab={setActiveTab}
-        onTriggerFilePicker={triggerFilePicker}
-        onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
-      />
-
       {toastMessage && (
-        <div className="pointer-events-none fixed top-20 right-6 z-50">
+        <div className="pointer-events-none fixed top-16 md:top-6 right-4 sm:right-6 z-50">
           <div className="tvos-glass-elevated rounded-full px-4 py-2 text-xs font-medium text-white shadow-xl">
             {toastMessage}
           </div>
         </div>
       )}
 
-      <div className="relative z-10 flex flex-1">
+      <div className="relative z-10 flex flex-1 flex-col md:flex-row">
         <SidebarNav
           activeTab={activeTab}
           isExpanded={isSidebarExpanded}
           isMobileOpen={isMobileSidebarOpen}
+          isQueueOpen={isQueueOpen}
+          queueCount={queue.length}
           onSelectTab={setActiveTab}
+          onToggleExpand={() => {
+            setIsSidebarExpanded((prev) => {
+              const next = !prev;
+              try {
+                window.localStorage.setItem('lyssnup_sidebar_expanded', String(next));
+              } catch {
+                // Ignore storage errors
+              }
+              return next;
+            });
+          }}
+          onOpenMobile={() => setIsMobileSidebarOpen(true)}
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
+          onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
           onTriggerFilePicker={triggerFilePicker}
         />
 

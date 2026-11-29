@@ -222,34 +222,73 @@ export function BottomControlDock({
             </button>
 
             {/* Center Transport Controls */}
+            {/* When listening to Live Radio, only Play/Stop is valid; Shuffle, Previous, Next & Repeat remain visible as greyed-out outline icons and cannot be enabled */}
             <div className="flex items-center gap-1 sm:gap-4 shrink-0">
               <motion.button
                 type="button"
-                animate={{ scale: shuffle ? 1.12 : 1 }}
-                whileHover={{ scale: shuffle ? 1.15 : 1.06 }}
-                whileTap={{ scale: 0.9 }}
+                disabled={isLiveRadio}
+                aria-disabled={isLiveRadio}
+                animate={{
+                  scale: !isLiveRadio && shuffle ? 1.12 : 1,
+                  opacity: isLiveRadio ? 0.32 : 1,
+                }}
+                whileHover={
+                  isLiveRadio ? undefined : { scale: shuffle ? 1.15 : 1.06 }
+                }
+                whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                onClick={onToggleShuffle}
+                onClick={() => {
+                  if (!isLiveRadio) onToggleShuffle();
+                }}
+                title={
+                  isLiveRadio
+                    ? 'Shuffle is unavailable during live radio broadcasts'
+                    : 'Toggle shuffle'
+                }
                 aria-label="Toggle shuffle"
+                aria-pressed={!isLiveRadio && shuffle}
                 className={`hidden sm:flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-                  shuffle
-                    ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
-                    : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
+                  isLiveRadio
+                    ? 'text-white/40 cursor-not-allowed'
+                    : shuffle
+                      ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
+                      : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
                 }`}
               >
-                <Shuffle className="h-4 w-4" />
+                <Shuffle className="h-4 w-4 stroke-[1.75]" />
               </motion.button>
 
               <motion.button
                 type="button"
-                whileHover={{ scale: 1.06 }}
-                whileTap={{ scale: 0.9 }}
+                disabled={isLiveRadio}
+                aria-disabled={isLiveRadio}
+                animate={{
+                  scale: 1,
+                  opacity: isLiveRadio ? 0.32 : 1,
+                }}
+                whileHover={isLiveRadio ? undefined : { scale: 1.06 }}
+                whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                onClick={onPrev}
+                onClick={() => {
+                  if (!isLiveRadio) onPrev();
+                }}
+                title={
+                  isLiveRadio
+                    ? 'Previous track is unavailable during live radio broadcasts'
+                    : 'Previous track'
+                }
                 aria-label="Previous track"
-                className="hidden sm:flex h-10 w-10 items-center justify-center rounded-full text-white/85 hover:bg-white/[0.08] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                className={`hidden sm:flex h-10 w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                  isLiveRadio
+                    ? 'text-white/40 cursor-not-allowed'
+                    : 'text-white/85 hover:bg-white/[0.08] hover:text-white'
+                }`}
               >
-                <SkipBack className="h-5 w-5 fill-current" />
+                <SkipBack
+                  className={`h-5 w-5 transition-all ${
+                    isLiveRadio ? 'fill-none stroke-current stroke-[1.65]' : 'fill-current'
+                  }`}
+                />
               </motion.button>
 
               <motion.button
@@ -259,7 +298,8 @@ export function BottomControlDock({
                 whileTap={{ scale: 0.92 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={onTogglePlay}
-                aria-label={isPlaying ? 'Pause' : 'Play'}
+                aria-label={isPlaying ? (isLiveRadio ? 'Stop radio stream' : 'Pause') : 'Play'}
+                title={isPlaying ? (isLiveRadio ? 'Stop live stream' : 'Pause') : 'Play'}
                 className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#070709] shadow-[0_6px_22px_rgba(255,255,255,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 {isPlaying ? (
@@ -271,39 +311,76 @@ export function BottomControlDock({
 
               <motion.button
                 type="button"
-                whileHover={{ scale: 1.06 }}
-                whileTap={{ scale: 0.9 }}
+                disabled={isLiveRadio}
+                aria-disabled={isLiveRadio}
+                animate={{
+                  scale: 1,
+                  opacity: isLiveRadio ? 0.32 : 1,
+                }}
+                whileHover={isLiveRadio ? undefined : { scale: 1.06 }}
+                whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                onClick={onNext}
+                onClick={() => {
+                  if (!isLiveRadio) onNext();
+                }}
+                title={
+                  isLiveRadio
+                    ? 'Next track is unavailable during live radio broadcasts'
+                    : 'Next track'
+                }
                 aria-label="Next track"
-                className="flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full text-white/85 hover:bg-white/[0.08] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                className={`flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                  isLiveRadio
+                    ? 'text-white/40 cursor-not-allowed'
+                    : 'text-white/85 hover:bg-white/[0.08] hover:text-white'
+                }`}
               >
-                <SkipForward className="h-5 w-5 fill-current" />
+                <SkipForward
+                  className={`h-5 w-5 transition-all ${
+                    isLiveRadio ? 'fill-none stroke-current stroke-[1.65]' : 'fill-current'
+                  }`}
+                />
               </motion.button>
 
               <motion.button
                 type="button"
-                animate={{ scale: repeat !== 'off' ? 1.12 : 1 }}
-                whileHover={{ scale: repeat !== 'off' ? 1.15 : 1.06 }}
-                whileTap={{ scale: 0.9 }}
+                disabled={isLiveRadio}
+                aria-disabled={isLiveRadio}
+                animate={{
+                  scale: !isLiveRadio && repeat !== 'off' ? 1.12 : 1,
+                  opacity: isLiveRadio ? 0.32 : 1,
+                }}
+                whileHover={
+                  isLiveRadio ? undefined : { scale: repeat !== 'off' ? 1.15 : 1.06 }
+                }
+                whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                onClick={onCycleRepeat}
+                onClick={() => {
+                  if (!isLiveRadio) onCycleRepeat();
+                }}
+                title={
+                  isLiveRadio
+                    ? 'Repeat is unavailable during live radio broadcasts'
+                    : `Repeat mode: ${repeat}`
+                }
                 aria-label={`Repeat mode: ${repeat}`}
                 className={`hidden sm:flex relative h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-                  repeat !== 'off'
-                    ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
-                    : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
+                  isLiveRadio
+                    ? 'text-white/40 cursor-not-allowed'
+                    : repeat !== 'off'
+                      ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
+                      : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
                 }`}
               >
-                <Repeat className="h-4 w-4" />
-                {repeat === 'one' && (
+                <Repeat className="h-4 w-4 stroke-[1.75]" />
+                {!isLiveRadio && repeat === 'one' && (
                   <span className="absolute -bottom-0.5 text-[9px] font-bold">1</span>
                 )}
               </motion.button>
             </div>
 
             {/* Right Controls: Volume, Quality, AirPlay/Cast, Unified Queue */}
-            <div className="hidden sm:flex flex-1 items-center justify-end gap-2 sm:gap-2.5">
+            <div className="flex sm:flex-1 items-center justify-end gap-1.5 sm:gap-2.5 shrink-0">
               <div className="hidden lg:flex items-center gap-2 w-24">
                 <button
                   type="button"
@@ -349,7 +426,7 @@ export function BottomControlDock({
                     setShowOutputMenu(false);
                   }}
                   aria-label="Change streaming quality"
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 font-mono-tabular text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                  className={`hidden sm:inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 font-mono-tabular text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                     showQualityMenu
                       ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
                       : 'bg-white/[0.08] text-white/90 hover:bg-white/15'
@@ -391,7 +468,7 @@ export function BottomControlDock({
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={onToggleQueue}
                 aria-label="Toggle Up Next queue"
-                className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                className={`hidden sm:inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isQueueOpen
                     ? 'bg-white text-[#070709] font-semibold shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
                     : 'bg-white/[0.08] text-white/90 hover:bg-white/15'

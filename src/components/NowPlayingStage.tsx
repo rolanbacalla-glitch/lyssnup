@@ -8,7 +8,6 @@ import {
   Film,
   Globe,
   Heart,
-  Image as ImageIcon,
   MicVocal,
   Play,
   Plus,
@@ -218,10 +217,13 @@ export function NowPlayingStage({
   const [artistContext, setArtistContext] = useState<ContextualArtistInfo | null>(null);
   const [isLoadingContext, setIsLoadingContext] = useState<boolean>(false);
 
-  const handleSelectArtworkMode = (mode: ArtworkDisplayMode) => {
-    setArtworkDisplayMode(mode);
+  const isVinylDeckEnabled = artworkDisplayMode === 'turntable';
+
+  const handleToggleVinylDeck = () => {
+    const nextMode: ArtworkDisplayMode = isVinylDeckEnabled ? 'plain' : 'turntable';
+    setArtworkDisplayMode(nextMode);
     try {
-      window.localStorage.setItem('lyssnup_artwork_display_mode', mode);
+      window.localStorage.setItem('lyssnup_artwork_display_mode', nextMode);
     } catch {
       // Ignore storage error
     }
@@ -320,505 +322,462 @@ export function NowPlayingStage({
   const tonearmRotationDeg = isPlaying ? 22.5 + playbackProgressRatio * 4.5 : 0;
 
   const artworkNode = (sizeClass: string) => (
-    <div className={`relative w-full ${sizeClass} select-none space-y-3`}>
-      {artworkDisplayMode === 'plain' ? (
-        /* Option 2: Normal Plain Artwork (Static Square Album Cover without Animation) */
-        <div className="relative aspect-square w-full overflow-hidden rounded-[22px] border border-white/15 bg-[#0C0D10] shadow-[0_26px_64px_-14px_rgba(0,0,0,0.92),inset_0_1px_0_0_rgba(255,255,255,0.14)]">
-          {currentTrack.coverUrl ? (
-            <img
-              src={currentTrack.coverUrl}
-              alt={`${currentTrack.title} album cover`}
-              referrerPolicy="no-referrer"
-              className="h-full w-full object-cover"
-            />
+    <div className={`relative w-full ${sizeClass} select-none`}>
+      {/* Dynamic Radial Ambient Halo (Active only when Vinyl Deck is enabled) */}
+      <motion.div
+        aria-hidden="true"
+        animate={{
+          opacity: isVinylDeckEnabled ? (isPlaying ? 0.78 : 0.32) : 0,
+          scale: isVinylDeckEnabled && isPlaying ? 1.04 : 0.96,
+        }}
+        transition={{ type: 'spring', stiffness: 240, damping: 28 }}
+        className="pointer-events-none absolute -inset-6 rounded-3xl blur-3xl"
+        style={{ backgroundColor: currentTrack.palette.glow }}
+      />
+
+      {/* Shared Fixed-Dimension Frame: Exact Same Size (aspect-[1.12/1] w-full rounded-[22px]) for Both Vinyl Deck & Plain Artwork */}
+      <div
+        className="relative aspect-[1.12/1] w-full overflow-hidden rounded-[22px] border border-white/15 bg-[#0C0D10]"
+        style={{
+          boxShadow:
+            isVinylDeckEnabled && isPlaying
+              ? `0 36px 84px -16px ${currentTrack.palette.glow}, 0 28px 64px -12px rgba(0,0,0,0.95), inset 0 1px 0 0 rgba(255,255,255,0.18), inset 0 -2px 12px rgba(0,0,0,0.85)`
+              : '0 26px 64px -14px rgba(0,0,0,0.92), inset 0 1px 0 0 rgba(255,255,255,0.14)',
+        }}
+      >
+        <AnimatePresence initial={false} mode="sync">
+          {!isVinylDeckEnabled ? (
+            /* Disabled Vinyl Deck -> Normal Plain Artwork Fitted to the Exact Deck Dimensions */
+            <motion.div
+              key="plain-artwork"
+              initial={{ opacity: 0, scale: 0.985 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.985 }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute inset-0 h-full w-full overflow-hidden rounded-[22px] bg-[#0C0D10]"
+            >
+              {currentTrack.coverUrl ? (
+                <img
+                  src={currentTrack.coverUrl}
+                  alt={`${currentTrack.title} album cover`}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div
+                  className="flex h-full w-full items-center justify-center"
+                  style={{
+                    background: `linear-gradient(135deg, ${currentTrack.palette.primary}, ${currentTrack.palette.secondary})`,
+                  }}
+                >
+                  <Disc3 className="h-20 w-20 text-white/40" />
+                </div>
+              )}
+
+              {/* Subtle Inner Edge Highlight */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-[22px] ring-1 ring-inset ring-white/15"
+              />
+            </motion.div>
           ) : (
-            <div
-              className="flex h-full w-full items-center justify-center"
-              style={{
-                background: `linear-gradient(135deg, ${currentTrack.palette.primary}, ${currentTrack.palette.secondary})`,
-              }}
+            /* Enabled Vinyl Deck -> Top-Down Matte-Black Hi-Fi Turntable Plinth Deck with Rotating Vinyl Disc */
+            <motion.div
+              key="vinyl-deck"
+              initial={{ opacity: 0, scale: 0.985 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.985 }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute inset-0 h-full w-full overflow-hidden rounded-[22px] bg-gradient-to-br from-[#16171B] via-[#0E0F12] to-[#08080A]"
             >
-              <Disc3 className="h-20 w-20 text-white/40" />
-            </div>
-          )}
-
-          {/* Subtle Inner Edge Highlight */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-[22px] ring-1 ring-inset ring-white/15"
-          />
-        </div>
-      ) : (
-        /* Option 1: Top-Down Matte-Black Hi-Fi Turntable Plinth Deck with Rotating Vinyl Disc */
-        <div className="relative">
-          {/* Dynamic Radial Ambient Halo */}
-          <motion.div
-            aria-hidden="true"
-            animate={{
-              opacity: isPlaying ? 0.78 : 0.32,
-              scale: isPlaying ? 1.05 : 0.95,
-            }}
-            transition={{ type: 'spring', stiffness: 220, damping: 26 }}
-            className="absolute -inset-6 rounded-3xl blur-3xl"
-            style={{ backgroundColor: currentTrack.palette.glow }}
-          />
-
-          <motion.div
-            animate={{
-              scale: isPlaying ? 1.01 : 0.985,
-            }}
-            transition={{ type: 'spring', stiffness: 260, damping: 28 }}
-            className="relative aspect-[1.12/1] w-full overflow-hidden rounded-[22px] border border-white/15 bg-gradient-to-br from-[#16171B] via-[#0E0F12] to-[#08080A]"
-            style={{
-              boxShadow: isPlaying
-                ? `0 36px 84px -16px ${currentTrack.palette.glow}, 0 28px 64px -12px rgba(0,0,0,0.95), inset 0 1px 0 0 rgba(255,255,255,0.18), inset 0 -2px 12px rgba(0,0,0,0.85)`
-                : '0 24px 52px -14px rgba(0,0,0,0.92), inset 0 1px 0 0 rgba(255,255,255,0.12), inset 0 -2px 12px rgba(0,0,0,0.85)',
-            }}
-          >
-        {/* Subtle Brushed Anodized Plinth Surface Highlight */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_24%_18%,rgba(255,255,255,0.06),transparent_58%)]"
-        />
-
-        {/* Circular Platter & Vinyl Record Assembly (Balanced Left Zone leaving a 22% Right Control Bay) */}
-        <div className="absolute left-[3.5%] top-1/2 -translate-y-1/2 w-[74.5%] aspect-square rounded-full bg-[#040406] p-[1.8%] shadow-[0_18px_40px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,255,255,0.08)]">
-          {/* Machined Aluminum Platter Outer Lip */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-full"
-            style={{
-              background:
-                'conic-gradient(from 130deg, rgba(255,255,255,0.15) 0deg, rgba(255,255,255,0.75) 38deg, rgba(255,255,255,0.12) 95deg, rgba(255,255,255,0.45) 180deg, rgba(255,255,255,0.08) 260deg, rgba(255,255,255,0.6) 322deg, rgba(255,255,255,0.15) 360deg)',
-            }}
-          />
-
-          {/* Inner Dark Platter Recess */}
-          <div className="relative h-full w-full rounded-full bg-[#060608] p-[2.2%] shadow-[inset_0_0_18px_rgba(0,0,0,0.95)]">
-            {/* Clockwise Rotating Vinyl Record + Pressed Album Artwork */}
-            <div
-              className="lyssnup-disc-spin relative h-full w-full overflow-hidden rounded-full border border-white/15 lyssnup-vinyl-grooves shadow-[0_8px_24px_rgba(0,0,0,0.9)]"
-              style={{
-                animationPlayState: isPlaying ? 'running' : 'paused',
-              }}
-            >
-              {/* Concentric Vinyl Track Band Grooves Across Outer Dark Vinyl Area */}
+              {/* Subtle Brushed Anodized Plinth Surface Highlight */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-[3.5%] rounded-full border border-white/[0.08]"
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-[7.5%] rounded-full border border-white/[0.06]"
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-[11.5%] rounded-full border border-white/[0.09]"
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-[15.5%] rounded-full border border-white/[0.06]"
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-[19.5%] rounded-full border border-white/[0.08]"
+                className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_24%_18%,rgba(255,255,255,0.06),transparent_58%)]"
               />
 
-              {/* Circular Album Cover Artwork Pressed onto Center of Rotating Vinyl Disc */}
-              <div className="absolute inset-[23.5%] overflow-hidden rounded-full border border-white/20 bg-[#070709] shadow-[0_0_28px_rgba(0,0,0,0.92)]">
-                {currentTrack.coverUrl ? (
-                  <img
-                    src={currentTrack.coverUrl}
-                    alt={`${currentTrack.title} album disc`}
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <div
-                    className="flex h-full w-full items-center justify-center"
-                    style={{
-                      background: `linear-gradient(135deg, ${currentTrack.palette.primary}, ${currentTrack.palette.secondary})`,
-                    }}
-                  >
-                    <Disc3 className="h-16 w-16 text-white/40" />
-                  </div>
-                )}
-
-                {/* Subtle Circular Edge Rim on the Album Cover */}
+              {/* Circular Platter & Vinyl Record Assembly (Balanced Left Zone leaving a 22% Right Control Bay) */}
+              <div className="absolute left-[3.5%] top-1/2 -translate-y-1/2 w-[74.5%] aspect-square rounded-full bg-[#040406] p-[1.8%] shadow-[0_18px_40px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,255,255,0.08)]">
+                {/* Machined Aluminum Platter Outer Lip */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-inset ring-white/20"
+                  className="pointer-events-none absolute inset-0 rounded-full"
+                  style={{
+                    background:
+                      'conic-gradient(from 130deg, rgba(255,255,255,0.15) 0deg, rgba(255,255,255,0.75) 38deg, rgba(255,255,255,0.12) 95deg, rgba(255,255,255,0.45) 180deg, rgba(255,255,255,0.08) 260deg, rgba(255,255,255,0.6) 322deg, rgba(255,255,255,0.15) 360deg)',
+                  }}
                 />
+
+                {/* Inner Dark Platter Recess */}
+                <div className="relative h-full w-full rounded-full bg-[#060608] p-[2.2%] shadow-[inset_0_0_18px_rgba(0,0,0,0.95)]">
+                  {/* Clockwise Rotating Vinyl Record + Pressed Album Artwork */}
+                  <div
+                    className="lyssnup-disc-spin relative h-full w-full overflow-hidden rounded-full border border-white/15 lyssnup-vinyl-grooves shadow-[0_8px_24px_rgba(0,0,0,0.9)]"
+                    style={{
+                      animationPlayState: isPlaying ? 'running' : 'paused',
+                    }}
+                  >
+                    {/* Concentric Vinyl Track Band Grooves Across Outer Dark Vinyl Area */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-[3.5%] rounded-full border border-white/[0.08]"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-[7.5%] rounded-full border border-white/[0.06]"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-[11.5%] rounded-full border border-white/[0.09]"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-[15.5%] rounded-full border border-white/[0.06]"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-[19.5%] rounded-full border border-white/[0.08]"
+                    />
+
+                    {/* Circular Album Cover Artwork Pressed onto Center of Rotating Vinyl Disc */}
+                    <div className="absolute inset-[23.5%] overflow-hidden rounded-full border border-white/20 bg-[#070709] shadow-[0_0_28px_rgba(0,0,0,0.92)]">
+                      {currentTrack.coverUrl ? (
+                        <img
+                          src={currentTrack.coverUrl}
+                          alt={`${currentTrack.title} album disc`}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div
+                          className="flex h-full w-full items-center justify-center"
+                          style={{
+                            background: `linear-gradient(135deg, ${currentTrack.palette.primary}, ${currentTrack.palette.secondary})`,
+                          }}
+                        >
+                          <Disc3 className="h-16 w-16 text-white/40" />
+                        </div>
+                      )}
+
+                      {/* Subtle Circular Edge Rim on the Album Cover */}
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-inset ring-white/20"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Stationary Anisotropic Vinyl Light Sheen Across Grooves */}
+                  <div
+                    aria-hidden="true"
+                    className="lyssnup-vinyl-sheen pointer-events-none absolute inset-[2.2%] rounded-full mix-blend-screen opacity-90"
+                  />
+                </div>
               </div>
-            </div>
 
-            {/* Stationary Anisotropic Vinyl Light Sheen Across Grooves */}
-            <div
-              aria-hidden="true"
-              className="lyssnup-vinyl-sheen pointer-events-none absolute inset-[2.2%] rounded-full mix-blend-screen opacity-90"
-            />
-          </div>
-        </div>
+              {/* Right-Hand Hardware Control Column — Vertically Centered Along the 84% Horizontal Axis */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute left-[84%] bottom-[8.5%] -translate-x-1/2 flex flex-col items-center gap-3.5 sm:gap-4"
+              >
+                {/* Power / Speed Toggle Push Button (Centered on Column Axis) */}
+                <div className="flex flex-col items-center gap-1">
+                  <span className="font-mono-tabular text-[5.5px] font-semibold tracking-widest text-white/60 uppercase">
+                    SPEED
+                  </span>
+                  <div className="relative flex items-center justify-center">
+                    <span className="absolute right-[calc(100%+5px)] font-mono-tabular text-[5px] text-white/50">
+                      33
+                    </span>
+                    <div className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-white/25 bg-gradient-to-b from-[#2A2C32] to-[#101115] shadow-[0_2px_6px_rgba(0,0,0,0.85)]">
+                      <div
+                        className={`h-1.5 w-1.5 rounded-full transition-colors ${
+                          isPlaying
+                            ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
+                            : 'bg-white/30'
+                        }`}
+                      />
+                    </div>
+                    <span className="absolute left-[calc(100%+5px)] font-mono-tabular text-[5px] text-white/50">
+                      45
+                    </span>
+                  </div>
+                </div>
 
-        {/* Right-Hand Hardware Control Column — Vertically Centered Along the 84% Horizontal Axis */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute left-[84%] bottom-[8.5%] -translate-x-1/2 flex flex-col items-center gap-3.5 sm:gap-4"
-        >
-          {/* Power / Speed Toggle Push Button (Centered on Column Axis) */}
-          <div className="flex flex-col items-center gap-1">
-            <span className="font-mono-tabular text-[5.5px] font-semibold tracking-widest text-white/60 uppercase">
-              SPEED
-            </span>
-            <div className="relative flex items-center justify-center">
-              <span className="absolute right-[calc(100%+5px)] font-mono-tabular text-[5px] text-white/50">
-                33
-              </span>
-              <div className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-white/25 bg-gradient-to-b from-[#2A2C32] to-[#101115] shadow-[0_2px_6px_rgba(0,0,0,0.85)]">
-                <div
-                  className={`h-1.5 w-1.5 rounded-full transition-colors ${
+                {/* Brushed Stainless Steel Pitch / Mode Rotary Knob (Centered on Same Column Axis) */}
+                <div className="flex flex-col items-center">
+                  <span className="mb-1.5 font-mono-tabular text-[5.5px] font-semibold tracking-widest text-white/65 uppercase">
+                    PITCH
+                  </span>
+                  <div className="relative flex items-center justify-center">
+                    <span className="absolute -left-3.5 -top-0.5 font-mono-tabular text-[5px] text-white/55">
+                      33
+                    </span>
+                    <span className="absolute -right-3.5 -top-0.5 font-mono-tabular text-[5px] text-white/55">
+                      45
+                    </span>
+                    <span className="absolute -right-3.5 bottom-0.5 font-mono-tabular text-[5px] text-white/55">
+                      78
+                    </span>
+
+                    {/* Machined Conic Brushed Steel Knob */}
+                    <div
+                      className="relative h-8 w-8 sm:h-9 sm:w-9 rounded-full border border-white/35 shadow-[0_8px_18px_rgba(0,0,0,0.9),0_0_0_2px_rgba(12,13,16,0.95)]"
+                      style={{
+                        background:
+                          'conic-gradient(from 25deg, #d6d3cd 0deg, #6e6c68 45deg, #f3f1ed 92deg, #52514e 142deg, #dedbd5 185deg, #676561 232deg, #f5f3ef 275deg, #4b4a47 320deg, #d6d3cd 360deg)',
+                      }}
+                    >
+                      <div className="absolute inset-[1.5px] rounded-full border border-white/25" />
+                      {/* Indicator Notch */}
+                      <div className="absolute left-1/2 top-1 -translate-x-1/2 h-2.5 w-[1.5px] rounded-full bg-[#18181B] shadow-[0_0_1px_rgba(255,255,255,0.6)]" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Bottom-Left Subtle Deck Wordmark & Status LED */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-3 left-3.5 z-10 flex items-center gap-1.5"
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
                     isPlaying
-                      ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
+                      ? 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.95)] animate-pulse'
                       : 'bg-white/30'
                   }`}
                 />
+                <span className="font-mono-tabular text-[8px] font-semibold tracking-[0.22em] text-white/50 uppercase">
+                  LYSSNUP
+                </span>
               </div>
-              <span className="absolute left-[calc(100%+5px)] font-mono-tabular text-[5px] text-white/50">
-                45
-              </span>
-            </div>
-          </div>
 
-          {/* Brushed Stainless Steel Pitch / Mode Rotary Knob (Centered on Same Column Axis) */}
-          <div className="flex flex-col items-center">
-            <span className="mb-1.5 font-mono-tabular text-[5.5px] font-semibold tracking-widest text-white/65 uppercase">
-              PITCH
-            </span>
-            <div className="relative flex items-center justify-center">
-              <span className="absolute -left-3.5 -top-0.5 font-mono-tabular text-[5px] text-white/55">
-                33
-              </span>
-              <span className="absolute -right-3.5 -top-0.5 font-mono-tabular text-[5px] text-white/55">
-                45
-              </span>
-              <span className="absolute -right-3.5 bottom-0.5 font-mono-tabular text-[5px] text-white/55">
-                78
-              </span>
-
-              {/* Machined Conic Brushed Steel Knob */}
-              <div
-                className="relative h-8 w-8 sm:h-9 sm:w-9 rounded-full border border-white/35 shadow-[0_8px_18px_rgba(0,0,0,0.9),0_0_0_2px_rgba(12,13,16,0.95)]"
-                style={{
-                  background:
-                    'conic-gradient(from 25deg, #d6d3cd 0deg, #6e6c68 45deg, #f3f1ed 92deg, #52514e 142deg, #dedbd5 185deg, #676561 232deg, #f5f3ef 275deg, #4b4a47 320deg, #d6d3cd 360deg)',
-                }}
+              {/* Precision Top-Right Gimbal Tonearm & Red Cartridge Assembly (SVG Overlay, Centered on x = 336 / 84%) */}
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 400 356"
+                className="pointer-events-none absolute inset-0 z-20 h-full w-full overflow-visible"
               >
-                <div className="absolute inset-[1.5px] rounded-full border border-white/25" />
-                {/* Indicator Notch */}
-                <div className="absolute left-1/2 top-1 -translate-x-1/2 h-2.5 w-[1.5px] rounded-full bg-[#18181B] shadow-[0_0_1px_rgba(255,255,255,0.6)]" />
-              </div>
-            </div>
-          </div>
-        </div>
+                <defs>
+                  {/* Metallic Silver Tonearm Tube Gradient */}
+                  <linearGradient id="lyssnupTonearmTube" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#8F939D" />
+                    <stop offset="28%" stopColor="#F8FAFC" />
+                    <stop offset="52%" stopColor="#52555E" />
+                    <stop offset="78%" stopColor="#E2E8F0" />
+                    <stop offset="100%" stopColor="#272930" />
+                  </linearGradient>
 
-        {/* Bottom-Left Subtle Deck Wordmark & Status LED */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-3 left-3.5 z-10 flex items-center gap-1.5"
-        >
-          <span
-            className={`h-1.5 w-1.5 rounded-full ${
-              isPlaying
-                ? 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.95)] animate-pulse'
-                : 'bg-white/30'
-            }`}
-          />
-          <span className="font-mono-tabular text-[8px] font-semibold tracking-[0.22em] text-white/50 uppercase">
-            LYSSNUP
-          </span>
-        </div>
+                  {/* Dark Anodized Counterweight & Gimbal Gradient */}
+                  <linearGradient id="lyssnupGimbalMetal" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#3B3E47" />
+                    <stop offset="45%" stopColor="#16181D" />
+                    <stop offset="100%" stopColor="#07080A" />
+                  </linearGradient>
 
-        {/* Precision Top-Right Gimbal Tonearm & Red Cartridge Assembly (SVG Overlay, Centered on x = 336 / 84%) */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 400 356"
-          className="pointer-events-none absolute inset-0 z-20 h-full w-full overflow-visible"
-        >
-          <defs>
-            {/* Metallic Silver Tonearm Tube Gradient */}
-            <linearGradient id="lyssnupTonearmTube" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#8F939D" />
-              <stop offset="28%" stopColor="#F8FAFC" />
-              <stop offset="52%" stopColor="#52555E" />
-              <stop offset="78%" stopColor="#E2E8F0" />
-              <stop offset="100%" stopColor="#272930" />
-            </linearGradient>
+                  {/* Crimson Red Stylus Cartridge Gradient */}
+                  <linearGradient id="lyssnupRedCartridge" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#FF3B30" />
+                    <stop offset="55%" stopColor="#DC2626" />
+                    <stop offset="100%" stopColor="#7F1D1D" />
+                  </linearGradient>
 
-            {/* Dark Anodized Counterweight & Gimbal Gradient */}
-            <linearGradient id="lyssnupGimbalMetal" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#3B3E47" />
-              <stop offset="45%" stopColor="#16181D" />
-              <stop offset="100%" stopColor="#07080A" />
-            </linearGradient>
+                  {/* Tonearm Cast Shadow over Vinyl Platter */}
+                  <filter id="lyssnupTonearmShadow" x="-30%" y="-30%" width="160%" height="160%">
+                    <feDropShadow dx="-5" dy="10" stdDeviation="6" floodColor="#000000" floodOpacity="0.78" />
+                  </filter>
+                </defs>
 
-            {/* Crimson Red Stylus Cartridge Gradient */}
-            <linearGradient id="lyssnupRedCartridge" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#FF3B30" />
-              <stop offset="55%" stopColor="#DC2626" />
-              <stop offset="100%" stopColor="#7F1D1D" />
-            </linearGradient>
+                {/* Stationary Tonearm Base Collar & Vertical Armrest Cradle (Top-Right, Aligned on x = 336) */}
+                <g>
+                  {/* Outer Base Turret Ring */}
+                  <circle
+                    cx="336"
+                    cy="64"
+                    r="30"
+                    fill="#0D0E12"
+                    stroke="rgba(255,255,255,0.16)"
+                    strokeWidth="1.2"
+                  />
+                  <circle
+                    cx="336"
+                    cy="64"
+                    r="22"
+                    fill="url(#lyssnupGimbalMetal)"
+                    stroke="rgba(255,255,255,0.12)"
+                    strokeWidth="1"
+                  />
+                  {/* Vertical Resting Cradle Post (Underneath Tonearm at 0 deg Rest Position) */}
+                  <circle
+                    cx="336"
+                    cy="142"
+                    r="6.5"
+                    fill="#0D0E12"
+                    stroke="rgba(255,255,255,0.18)"
+                    strokeWidth="1"
+                  />
+                  <rect
+                    x="330.5"
+                    y="139"
+                    width="11"
+                    height="6"
+                    rx="1.5"
+                    fill="#23262E"
+                    stroke="rgba(255,255,255,0.22)"
+                    strokeWidth="0.7"
+                  />
+                </g>
 
-            {/* Tonearm Cast Shadow over Vinyl Platter */}
-            <filter id="lyssnupTonearmShadow" x="-30%" y="-30%" width="160%" height="160%">
-              <feDropShadow dx="-5" dy="10" stdDeviation="6" floodColor="#000000" floodOpacity="0.78" />
-            </filter>
-          </defs>
+                {/* Pivoting Gimbal, Counterweight, Silver Arm Tube, Black Headshell & Red Cartridge */}
+                {/* At 0 deg (paused), the tonearm rests vertically straight down along x=336 (aligned with SPEED and PITCH). */}
+                {/* When playing, it pivots clockwise (22.5 deg - 27 deg) onto the dark vinyl groove ring, clear of the album cover. */}
+                <g
+                  filter="url(#lyssnupTonearmShadow)"
+                  style={{
+                    transformOrigin: '336px 64px',
+                    transform: `rotate(${tonearmRotationDeg}deg)`,
+                    transition: 'transform 700ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  }}
+                >
+                  <g transform="translate(336, 64)">
+                    {/* Rear Counterweight Shaft */}
+                    <rect
+                      x="-5.5"
+                      y="-44"
+                      width="11"
+                      height="22"
+                      rx="2"
+                      fill="url(#lyssnupTonearmTube)"
+                    />
+                    {/* Heavy Black Anodized Counterweight Cylinder */}
+                    <rect
+                      x="-15.5"
+                      y="-40"
+                      width="31"
+                      height="16"
+                      rx="3"
+                      fill="url(#lyssnupGimbalMetal)"
+                      stroke="rgba(255,255,255,0.22)"
+                      strokeWidth="0.9"
+                    />
+                    {/* Gimbal Yoke Bridge */}
+                    <rect
+                      x="-19.5"
+                      y="-15"
+                      width="39"
+                      height="20"
+                      rx="4"
+                      fill="url(#lyssnupGimbalMetal)"
+                      stroke="rgba(255,255,255,0.24)"
+                      strokeWidth="1"
+                    />
+                    {/* Silver Gimbal Pivot Cap */}
+                    <circle
+                      cx="0"
+                      cy="-5"
+                      r="4"
+                      fill="#D1D5DB"
+                      stroke="#111827"
+                      strokeWidth="1"
+                    />
 
-          {/* Stationary Tonearm Base Collar & Vertical Armrest Cradle (Top-Right, Aligned on x = 336) */}
-          <g>
-            {/* Outer Base Turret Ring */}
-            <circle
-              cx="336"
-              cy="64"
-              r="30"
-              fill="#0D0E12"
-              stroke="rgba(255,255,255,0.16)"
-              strokeWidth="1.2"
-            />
-            <circle
-              cx="336"
-              cy="64"
-              r="22"
-              fill="url(#lyssnupGimbalMetal)"
-              stroke="rgba(255,255,255,0.12)"
-              strokeWidth="1"
-            />
-            {/* Vertical Resting Cradle Post (Underneath Tonearm at 0 deg Rest Position) */}
-            <circle
-              cx="336"
-              cy="142"
-              r="6.5"
-              fill="#0D0E12"
-              stroke="rgba(255,255,255,0.18)"
-              strokeWidth="1"
-            />
-            <rect
-              x="330.5"
-              y="139"
-              width="11"
-              height="6"
-              rx="1.5"
-              fill="#23262E"
-              stroke="rgba(255,255,255,0.22)"
-              strokeWidth="0.7"
-            />
-          </g>
+                    {/* Main Chromed Tubular Tonearm Shaft Extending Vertically Downward */}
+                    <rect
+                      x="-4.2"
+                      y="5"
+                      width="8.4"
+                      height="134"
+                      rx="4"
+                      fill="url(#lyssnupTonearmTube)"
+                      stroke="rgba(0,0,0,0.55)"
+                      strokeWidth="0.6"
+                    />
+                    {/* Specular Highlight Line Along Tonearm Shaft */}
+                    <line
+                      x1="-1.4"
+                      y1="8"
+                      x2="-1.4"
+                      y2="137"
+                      stroke="rgba(255,255,255,0.85)"
+                      strokeWidth="1.2"
+                    />
 
-          {/* Pivoting Gimbal, Counterweight, Silver Arm Tube, Black Headshell & Red Cartridge */}
-          {/* At 0 deg (paused), the tonearm rests vertically straight down along x=336 (aligned with SPEED and PITCH). */}
-          {/* When playing, it pivots clockwise (22.5 deg - 27 deg) onto the dark vinyl groove ring, clear of the album cover. */}
-          <g
-            filter="url(#lyssnupTonearmShadow)"
-            style={{
-              transformOrigin: '336px 64px',
-              transform: `rotate(${tonearmRotationDeg}deg)`,
-              transition: 'transform 700ms cubic-bezier(0.22, 1, 0.36, 1)',
-            }}
-          >
-            <g transform="translate(336, 64)">
-              {/* Rear Counterweight Shaft */}
-              <rect
-                x="-5.5"
-                y="-44"
-                width="11"
-                height="22"
-                rx="2"
-                fill="url(#lyssnupTonearmTube)"
-              />
-              {/* Heavy Black Anodized Counterweight Cylinder */}
-              <rect
-                x="-15.5"
-                y="-40"
-                width="31"
-                height="16"
-                rx="3"
-                fill="url(#lyssnupGimbalMetal)"
-                stroke="rgba(255,255,255,0.22)"
-                strokeWidth="0.9"
-              />
-              {/* Gimbal Yoke Bridge */}
-              <rect
-                x="-19.5"
-                y="-15"
-                width="39"
-                height="20"
-                rx="4"
-                fill="url(#lyssnupGimbalMetal)"
-                stroke="rgba(255,255,255,0.24)"
-                strokeWidth="1"
-              />
-              {/* Silver Gimbal Pivot Cap */}
-              <circle
-                cx="0"
-                cy="-5"
-                r="4"
-                fill="#D1D5DB"
-                stroke="#111827"
-                strokeWidth="1"
-              />
+                    {/* Tonearm Damper Collar Ring */}
+                    <rect
+                      x="-8.5"
+                      y="22"
+                      width="17"
+                      height="12"
+                      rx="2.5"
+                      fill="url(#lyssnupGimbalMetal)"
+                      stroke="rgba(255,255,255,0.18)"
+                      strokeWidth="0.8"
+                    />
 
-              {/* Main Chromed Tubular Tonearm Shaft Extending Vertically Downward */}
-              <rect
-                x="-4.2"
-                y="5"
-                width="8.4"
-                height="134"
-                rx="4"
-                fill="url(#lyssnupTonearmTube)"
-                stroke="rgba(0,0,0,0.55)"
-                strokeWidth="0.6"
-              />
-              {/* Specular Highlight Line Along Tonearm Shaft */}
-              <line
-                x1="-1.4"
-                y1="8"
-                x2="-1.4"
-                y2="137"
-                stroke="rgba(255,255,255,0.85)"
-                strokeWidth="1.2"
-              />
+                    {/* Offset Headshell & Crimson Red Dual-Screw Phono Cartridge */}
+                    {/* angled at 21 deg inward for tangential groove tracking */}
+                    <g transform="translate(0, 137) rotate(21)">
+                      {/* Matte Black Tapered Headshell Body */}
+                      <polygon
+                        points="-5.2,-2 5.2,-2 9.5,27 -9.5,27"
+                        fill="#17191E"
+                        stroke="rgba(255,255,255,0.22)"
+                        strokeWidth="0.9"
+                      />
 
-              {/* Tonearm Damper Collar Ring */}
-              <rect
-                x="-8.5"
-                y="22"
-                width="17"
-                height="12"
-                rx="2.5"
-                fill="url(#lyssnupGimbalMetal)"
-                stroke="rgba(255,255,255,0.18)"
-                strokeWidth="0.8"
-              />
+                      {/* Red Finger-Lift Lever Extending to the Right */}
+                      <path
+                        d="M 8 16 L 20 18.5 L 24 26.5"
+                        fill="none"
+                        stroke="#EF4444"
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
 
-              {/* Offset Headshell & Crimson Red Dual-Screw Phono Cartridge */}
-              {/* angled at 21 deg inward for tangential groove tracking */}
-              <g transform="translate(0, 137) rotate(21)">
-                {/* Matte Black Tapered Headshell Body */}
-                <polygon
-                  points="-5.2,-2 5.2,-2 9.5,27 -9.5,27"
-                  fill="#17191E"
-                  stroke="rgba(255,255,255,0.22)"
-                  strokeWidth="0.9"
-                />
+                      {/* Crimson Red Phono Cartridge Block */}
+                      <rect
+                        x="-10"
+                        y="25"
+                        width="20"
+                        height="21"
+                        rx="2.2"
+                        fill="url(#lyssnupRedCartridge)"
+                        stroke="#FCA5A5"
+                        strokeWidth="0.7"
+                      />
 
-                {/* Red Finger-Lift Lever Extending to the Right */}
-                <path
-                  d="M 8 16 L 20 18.5 L 24 26.5"
-                  fill="none"
-                  stroke="#EF4444"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
+                      {/* Recessed Cartridge Cutouts */}
+                      <rect x="-7.4" y="38" width="5.6" height="5" rx="0.9" fill="#450A0A" />
+                      <rect x="1.8" y="38" width="5.6" height="5" rx="0.9" fill="#450A0A" />
 
-                {/* Crimson Red Phono Cartridge Block */}
-                <rect
-                  x="-10"
-                  y="25"
-                  width="20"
-                  height="21"
-                  rx="2.2"
-                  fill="url(#lyssnupRedCartridge)"
-                  stroke="#FCA5A5"
-                  strokeWidth="0.7"
-                />
-
-                {/* Recessed Cartridge Cutouts */}
-                <rect x="-7.4" y="38" width="5.6" height="5" rx="0.9" fill="#450A0A" />
-                <rect x="1.8" y="38" width="5.6" height="5" rx="0.9" fill="#450A0A" />
-
-                {/* Twin Silver Cartridge Mounting Screws */}
-                <circle
-                  cx="-4.5"
-                  cy="31.5"
-                  r="2.8"
-                  fill="#E5E7EB"
-                  stroke="#374151"
-                  strokeWidth="0.7"
-                />
-                <circle cx="-4.5" cy="31.5" r="1" fill="#1F2937" />
-                <circle
-                  cx="4.5"
-                  cy="31.5"
-                  r="2.8"
-                  fill="#E5E7EB"
-                  stroke="#374151"
-                  strokeWidth="0.7"
-                />
-                <circle cx="4.5" cy="31.5" r="1" fill="#1F2937" />
-              </g>
-            </g>
-          </g>
-        </svg>
-          </motion.div>
-        </div>
-      )}
-
-      {/* Artwork Style Switcher: Option 1 (Vinyl Deck) vs Option 2 (Plain Artwork without animation) */}
-      <div className="flex items-center justify-center">
-        <div
-          role="group"
-          aria-label="Artwork display style"
-          className="inline-flex items-center gap-1 rounded-full bg-white/[0.04] border border-white/12 p-1 backdrop-blur-xl"
-        >
-          <motion.button
-            type="button"
-            onClick={() => handleSelectArtworkMode('turntable')}
-            animate={{ scale: artworkDisplayMode === 'turntable' ? 1.05 : 1 }}
-            whileTap={{ scale: 0.95 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-            aria-pressed={artworkDisplayMode === 'turntable'}
-            className={`relative inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-              artworkDisplayMode === 'turntable'
-                ? 'text-[#070709] font-semibold'
-                : 'text-[#9CA3AF] hover:text-white'
-            }`}
-          >
-            {artworkDisplayMode === 'turntable' && (
-              <motion.span
-                layoutId="lyssnup-artwork-mode-pill"
-                transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-                className="absolute inset-0 rounded-full bg-white shadow-[0_4px_14px_rgba(255,255,255,0.28)]"
-              />
-            )}
-            <Disc3 className="relative z-10 h-3.5 w-3.5" />
-            <span className="relative z-10">Option 1 · Vinyl Deck</span>
-          </motion.button>
-
-          <motion.button
-            type="button"
-            onClick={() => handleSelectArtworkMode('plain')}
-            animate={{ scale: artworkDisplayMode === 'plain' ? 1.05 : 1 }}
-            whileTap={{ scale: 0.95 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-            aria-pressed={artworkDisplayMode === 'plain'}
-            className={`relative inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-              artworkDisplayMode === 'plain'
-                ? 'text-[#070709] font-semibold'
-                : 'text-[#9CA3AF] hover:text-white'
-            }`}
-          >
-            {artworkDisplayMode === 'plain' && (
-              <motion.span
-                layoutId="lyssnup-artwork-mode-pill"
-                transition={{ type: 'spring', stiffness: 420, damping: 30 }}
-                className="absolute inset-0 rounded-full bg-white shadow-[0_4px_14px_rgba(255,255,255,0.28)]"
-              />
-            )}
-            <ImageIcon className="relative z-10 h-3.5 w-3.5" />
-            <span className="relative z-10">Option 2 · Plain Artwork</span>
-          </motion.button>
-        </div>
+                      {/* Twin Silver Cartridge Mounting Screws */}
+                      <circle
+                        cx="-4.5"
+                        cy="31.5"
+                        r="2.8"
+                        fill="#E5E7EB"
+                        stroke="#374151"
+                        strokeWidth="0.7"
+                      />
+                      <circle cx="-4.5" cy="31.5" r="1" fill="#1F2937" />
+                      <circle
+                        cx="4.5"
+                        cy="31.5"
+                        r="2.8"
+                        fill="#E5E7EB"
+                        stroke="#374151"
+                        strokeWidth="0.7"
+                      />
+                      <circle cx="4.5" cy="31.5" r="1" fill="#1F2937" />
+                    </g>
+                  </g>
+                </g>
+              </svg>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </div>
   );
@@ -883,7 +842,7 @@ export function NowPlayingStage({
   const hasVideoCapability = Boolean(currentTrack.videoUrl || currentTrack.hasVideo);
 
   return (
-    <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-4 sm:pt-6 pb-10 sm:pb-12 space-y-12 sm:space-y-16">
+    <div className="mx-auto max-w-[1320px] px-3.5 sm:px-6 pt-3 sm:pt-6 pb-8 sm:pb-12 space-y-10 sm:space-y-16">
       {/* Unified Radio-Station Template Now Playing Stage (Consistent Across All Sources) */}
       <section
         aria-label="Now Playing"
@@ -894,18 +853,18 @@ export function NowPlayingStage({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ type: 'spring', stiffness: 260, damping: 28 }}
-          className="flex w-full flex-col lg:flex-row items-center gap-6 sm:gap-10 lg:gap-14"
+          className="flex w-full flex-col lg:flex-row items-center gap-4 sm:gap-9 lg:gap-14"
         >
-          {/* Left Focal Top-Down Hi-Fi Turntable Deck with Rotating Album Disc */}
-          <div className="w-full max-w-[300px] sm:max-w-[380px] lg:w-[428px] shrink-0 mx-auto lg:mx-0">
-            {artworkNode('max-w-[300px] sm:max-w-[380px] lg:max-w-[428px]')}
+          {/* Left Focal Top-Down Hi-Fi Turntable Deck or Plain Static Album Cover */}
+          <div className="w-full max-w-[270px] sm:max-w-[360px] lg:w-[428px] lg:max-w-[428px] shrink-0 mx-auto lg:mx-0">
+            {artworkNode('max-w-[270px] sm:max-w-[360px] lg:max-w-[428px]')}
           </div>
 
           {/* Right Unified Borderless Typography, Actions, Visualizer & Transport */}
-          <div className="w-full flex-1 min-w-0 space-y-4 sm:space-y-6 text-left">
-            {/* Top Broadcast / Format Status + Conditional Capability & Radio Icons */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center justify-start gap-2.5 text-xs text-[#D1D5DB]">
+          <div className="w-full flex-1 min-w-0 space-y-3.5 sm:space-y-5 text-left">
+            {/* Top Broadcast / Format Status + Vinyl Deck Toggle & Conditional Capability Icons */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center justify-start gap-2 text-xs text-[#D1D5DB]">
                 {currentTrack.isLiveRadio ? (
                   <>
                     <span
@@ -954,88 +913,125 @@ export function NowPlayingStage({
                 )}
               </div>
 
-              {(currentTrack.isLiveRadio || hasSyncedLyrics || hasVideoCapability) && (
-                <div className="flex flex-wrap items-center justify-start gap-2 shrink-0">
-                  {hasSyncedLyrics && (
+              <div className="flex flex-wrap items-center justify-start gap-2 shrink-0">
+                {/* Single Sleek 'Vinyl Deck' Enabled / Disabled Toggle Button */}
+                <motion.button
+                  type="button"
+                  animate={{ scale: isVinylDeckEnabled ? 1.07 : 1 }}
+                  whileHover={{ scale: isVinylDeckEnabled ? 1.09 : 1.04 }}
+                  whileTap={{ scale: 0.93 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                  onClick={handleToggleVinylDeck}
+                  aria-pressed={isVinylDeckEnabled}
+                  title={
+                    isVinylDeckEnabled
+                      ? 'Vinyl Deck enabled — click to show plain static artwork'
+                      : 'Vinyl Deck disabled — click to enable animated turntable deck'
+                  }
+                  className={`inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                    isVinylDeckEnabled
+                      ? 'bg-white text-[#070709] border-white font-semibold shadow-[0_6px_20px_rgba(255,255,255,0.3)]'
+                      : 'bg-white/[0.06] border-white/15 text-[#9CA3AF] hover:bg-white/15 hover:text-white'
+                  }`}
+                >
+                  <Disc3
+                    className={`h-3.5 w-3.5 ${
+                      isVinylDeckEnabled && isPlaying ? 'animate-spin' : ''
+                    }`}
+                    style={
+                      isVinylDeckEnabled && isPlaying
+                        ? { animationDuration: '5s' }
+                        : undefined
+                    }
+                  />
+                  <span>Vinyl Deck</span>
+                </motion.button>
+
+                {hasSyncedLyrics && (
+                  <motion.button
+                    type="button"
+                    animate={{ scale: isLyricsOpen ? 1.08 : 1 }}
+                    whileTap={{ scale: 0.94 }}
+                    transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                    onClick={() => {
+                      setIsLyricsOpen((prev) => !prev);
+                      setIsVideoOpen(false);
+                    }}
+                    title={isLyricsOpen ? 'Hide synced lyrics' : 'Show synced lyrics'}
+                    aria-label={isLyricsOpen ? 'Hide synced lyrics' : 'Show synced lyrics'}
+                    aria-pressed={isLyricsOpen}
+                    className={`inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                      isLyricsOpen
+                        ? 'bg-white text-[#070709] border-white shadow-[0_0_20px_rgba(255,255,255,0.35)]'
+                        : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                    }`}
+                  >
+                    <MicVocal className="h-4 w-4" />
+                  </motion.button>
+                )}
+
+                {hasVideoCapability && (
+                  <motion.button
+                    type="button"
+                    animate={{ scale: isVideoOpen ? 1.08 : 1 }}
+                    whileTap={{ scale: 0.94 }}
+                    transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                    onClick={() => {
+                      setIsVideoOpen((prev) => !prev);
+                      setIsLyricsOpen(false);
+                    }}
+                    title={isVideoOpen ? 'Hide track video' : 'Show track video'}
+                    aria-label={isVideoOpen ? 'Hide track video' : 'Show track video'}
+                    aria-pressed={isVideoOpen}
+                    className={`inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                      isVideoOpen
+                        ? 'bg-white text-[#070709] border-white shadow-[0_0_20px_rgba(255,255,255,0.35)]'
+                        : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                    }`}
+                  >
+                    <Film className="h-4 w-4" />
+                  </motion.button>
+                )}
+
+                {currentTrack.isLiveRadio && (
+                  <>
                     <motion.button
                       type="button"
+                      animate={{ scale: isFavoriteStation ? 1.07 : 1 }}
                       whileTap={{ scale: 0.94 }}
-                      onClick={() => {
-                        setIsLyricsOpen((prev) => !prev);
-                        setIsVideoOpen(false);
-                      }}
-                      title={isLyricsOpen ? 'Hide synced lyrics' : 'Show synced lyrics'}
-                      aria-label={isLyricsOpen ? 'Hide synced lyrics' : 'Show synced lyrics'}
-                      aria-pressed={isLyricsOpen}
-                      className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-                        isLyricsOpen
-                          ? 'bg-white text-[#070709] border-white shadow-[0_0_20px_rgba(255,255,255,0.35)]'
+                      transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                      onClick={onToggleFavoriteStation}
+                      className={`inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                        isFavoriteStation
+                          ? 'bg-rose-500/20 border-rose-400/40 text-white'
                           : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
                       }`}
                     >
-                      <MicVocal className="h-4 w-4" />
-                    </motion.button>
-                  )}
-
-                  {hasVideoCapability && (
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.94 }}
-                      onClick={() => {
-                        setIsVideoOpen((prev) => !prev);
-                        setIsLyricsOpen(false);
-                      }}
-                      title={isVideoOpen ? 'Hide track video' : 'Show track video'}
-                      aria-label={isVideoOpen ? 'Hide track video' : 'Show track video'}
-                      aria-pressed={isVideoOpen}
-                      className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-                        isVideoOpen
-                          ? 'bg-white text-[#070709] border-white shadow-[0_0_20px_rgba(255,255,255,0.35)]'
-                          : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
-                      }`}
-                    >
-                      <Film className="h-4 w-4" />
-                    </motion.button>
-                  )}
-
-                  {currentTrack.isLiveRadio && (
-                    <>
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.94 }}
-                        onClick={onToggleFavoriteStation}
-                        className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 sm:px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-                          isFavoriteStation
-                            ? 'bg-rose-500/20 border-rose-400/40 text-white'
-                            : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                      <Heart
+                        className={`h-3.5 w-3.5 ${
+                          isFavoriteStation ? 'fill-rose-400 text-rose-400' : ''
                         }`}
-                      >
-                        <Heart
-                          className={`h-3.5 w-3.5 ${
-                            isFavoriteStation ? 'fill-rose-400 text-rose-400' : ''
-                          }`}
-                        />
-                        <span>{isFavoriteStation ? 'Saved' : 'Save Station'}</span>
-                      </motion.button>
+                      />
+                      <span>{isFavoriteStation ? 'Saved' : 'Save'}</span>
+                    </motion.button>
 
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.94 }}
-                        onClick={onRefreshRadioMetadata}
-                        disabled={isEnrichingMetadata}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 px-3.5 sm:px-4 py-2 text-xs font-medium text-white/90 hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-                      >
-                        <RefreshCw
-                          className={`h-3.5 w-3.5 ${
-                            isEnrichingMetadata ? 'animate-spin' : ''
-                          }`}
-                        />
-                        <span>Identify Track</span>
-                      </motion.button>
-                    </>
-                  )}
-                </div>
-              )}
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.94 }}
+                      onClick={onRefreshRadioMetadata}
+                      disabled={isEnrichingMetadata}
+                      className="inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 px-3.5 py-1.5 text-xs font-medium text-white/90 hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${
+                          isEnrichingMetadata ? 'animate-spin' : ''
+                        }`}
+                      />
+                      <span className="hidden xs:inline">Identify</span>
+                    </motion.button>
+                  </>
+                )}
+              </div>
             </div>
 
             {/* Primary Display Typography & Unboxed Metadata */}
@@ -1257,7 +1253,7 @@ export function NowPlayingStage({
             Stations and tracks you listen to will appear here so you can resume any previous source with one click.
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
             {recentItems.slice(0, 8).map((item) => {
               const { track, playedAt, progressSeconds } = item;
               const isCurrent = track.id === currentTrack.id;
@@ -1291,7 +1287,7 @@ export function NowPlayingStage({
                   whileHover={{ scale: isActivelyStreaming ? 1.045 : 1.02, y: -3 }}
                   whileTap={{ scale: 0.98 }}
                   transition={{ type: 'spring', stiffness: 360, damping: 28, mass: 0.85 }}
-                  className={`tvos-glass group relative flex flex-col overflow-hidden rounded-2xl p-3.5 transition-colors duration-300 ${
+                  className={`tvos-glass group relative flex flex-col overflow-hidden rounded-2xl p-2.5 sm:p-3.5 transition-colors duration-300 ${
                     isActivelyStreaming
                       ? 'border-white/35 bg-white/[0.1] z-10'
                       : isCurrent
