@@ -1,8 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, ChevronDown, Disc3, Play, Plus } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  Disc3,
+  Globe,
+  Heart,
+  Play,
+  Plus,
+  RefreshCw,
+} from 'lucide-react';
 import type { StreamingQualityTier, Track } from '../types/media';
-import { formatTime } from '../utils/lrcParser';
+import { formatTime, parseLRC } from '../utils/lrcParser';
 import { FrequencyVisualizer } from './FrequencyVisualizer';
 import { SyncedLyricsPanel } from './SyncedLyricsPanel';
 
@@ -26,6 +35,17 @@ interface NowPlayingStageProps {
   onSelectTrackQuality: (trackId: string, tier: StreamingQualityTier) => void;
 }
 
+function normalizeCountryLabel(country?: string): string {
+  if (!country) return 'United Kingdom';
+  if (
+    country.toLowerCase() ===
+    'the united kingdom of great britain and northern ireland'
+  ) {
+    return 'United Kingdom';
+  }
+  return country;
+}
+
 export function NowPlayingStage({
   currentTrack,
   isPlaying,
@@ -46,169 +66,454 @@ export function NowPlayingStage({
   onSelectTrackQuality,
 }: NowPlayingStageProps) {
   const [showQualityMenu, setShowQualityMenu] = useState(false);
+  const [showLrcInput, setShowLrcInput] = useState(false);
+  const [draftLrc, setDraftLrc] = useState('');
+
+  useEffect(() => {
+    setShowQualityMenu(false);
+    setShowLrcInput(false);
+    setDraftLrc('');
+  }, [currentTrack.id]);
+
+  const lines = useMemo(
+    () => parseLRC(currentTrack.lrcLyrics),
+    [currentTrack.lrcLyrics]
+  );
+  const hasSyncedLyrics = lines.length > 0;
 
   const displayTitle = currentTrack.liveTrackTitle || currentTrack.title;
   const displayArtist = currentTrack.liveTrackArtist || currentTrack.artist;
   const qualities = currentTrack.availableQualities ?? [];
   const hasMultipleQualities = qualities.length > 1;
+  const station = currentTrack.radioStation;
+
+  const artworkNode = (sizeClass: string) => (
+    <div className={`relative w-full ${sizeClass}`}>
+      <motion.div
+        aria-hidden="true"
+        animate={{
+          opacity: isPlaying ? 0.78 : 0.35,
+          scale: isPlaying ? 1.05 : 0.94,
+        }}
+        transition={{ type: 'spring', stiffness: 220, damping: 26 }}
+        className="absolute -inset-5 rounded-[40px] blur-3xl"
+        style={{ backgroundColor: currentTrack.palette.glow }}
+      />
+
+      <motion.div
+        animate={{
+          scale: isPlaying ? 1.03 : 0.96,
+        }}
+        transition={{ type: 'spring', stiffness: 260, damping: 28 }}
+        className="relative aspect-square w-full overflow-hidden rounded-[28px] border border-white/15 bg-white/[0.04]"
+        style={{
+          boxShadow: isPlaying
+            ? `0 36px 80px -16px ${currentTrack.palette.glow}, 0 24px 60px -12px rgba(0,0,0,0.9)`
+            : '0 20px 44px -14px rgba(0,0,0,0.85)',
+        }}
+      >
+        {currentTrack.coverUrl ? (
+          <img
+            src={currentTrack.coverUrl}
+            alt={`${currentTrack.album} cover art`}
+            referrerPolicy="no-referrer"
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <div
+            className="flex h-full w-full items-center justify-center"
+            style={{
+              background: `linear-gradient(135deg, ${currentTrack.palette.primary}, ${currentTrack.palette.secondary})`,
+            }}
+          >
+            <Disc3 className="h-20 w-20 text-white/40" />
+          </div>
+        )}
+
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-[28px] ring-1 ring-inset ring-white/15 bg-gradient-to-br from-white/[0.16] via-transparent to-black/20"
+        />
+      </motion.div>
+    </div>
+  );
+
+  const qualitySelectorNode = hasMultipleQualities ? (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setShowQualityMenu((prev) => !prev)}
+        aria-expanded={showQualityMenu}
+        aria-label="Change streaming quality"
+        className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.1] border border-white/20 px-3 py-1 font-mono-tabular text-[11px] font-medium tracking-wider text-white uppercase shadow-[inset_0_1px_0_0_rgba(255,255,255,0.14)] hover:bg-white/[0.18] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+      >
+        <span>{currentTrack.qualityBadge}</span>
+        <ChevronDown className="h-3.5 w-3.5 text-white/80" />
+      </button>
+
+      {showQualityMenu && (
+        <div className="tvos-glass-elevated absolute left-0 top-[calc(100%+8px)] z-30 w-64 rounded-2xl p-2 text-left shadow-2xl">
+          <p className="px-2.5 py-1.5 text-[11px] font-medium text-[#9CA3AF]">
+            Stream Quality
+          </p>
+          <div className="space-y-1">
+            {qualities.map((q) => {
+              const selected = q.id === (currentTrack.selectedQualityId ?? 'best');
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectTrackQuality(currentTrack.id, q.id);
+                    setShowQualityMenu(false);
+                  }}
+                  className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left transition-colors ${
+                    selected
+                      ? 'bg-white/15 text-white'
+                      : 'text-[#9CA3AF] hover:bg-white/[0.07] hover:text-white'
+                  }`}
+                >
+                  <div className="min-w-0 pr-2">
+                    <p className="text-xs font-semibold text-white truncate">
+                      {q.label}
+                    </p>
+                    <p className="font-mono-tabular text-[10px] text-[#9CA3AF]">
+                      {q.bitDepth} · {q.sampleRate} {q.format}
+                    </p>
+                  </div>
+                  {selected && <Check className="h-3.5 w-3.5 shrink-0 text-white" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  ) : (
+    <span className="font-mono-tabular text-[11px] font-medium tracking-wider text-white/85 uppercase whitespace-nowrap">
+      {currentTrack.qualityBadge}
+    </span>
+  );
 
   return (
     <div className="mx-auto max-w-[1320px] px-6 pt-6 pb-12 space-y-16">
-      {/* Split-Screen Apple Music TV Now Playing Stage */}
-      <section
-        aria-label="Now Playing"
-        className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center min-h-[540px]"
-      >
-        {/* Left Column: Tactile Spring Artwork, Track Identity, Quality Selector & Frequency Visualizer */}
-        <div className="lg:col-span-5 flex flex-col items-center lg:items-start">
-          <div className="relative w-full max-w-[380px]">
-            <motion.div
-              aria-hidden="true"
-              animate={{
-                opacity: isPlaying ? 0.78 : 0.35,
-                scale: isPlaying ? 1.05 : 0.94,
-              }}
-              transition={{ type: 'spring', stiffness: 220, damping: 26 }}
-              className="absolute -inset-5 rounded-[40px] blur-3xl"
-              style={{ backgroundColor: currentTrack.palette.glow }}
-            />
+      {hasSyncedLyrics ? (
+        /* Split-Screen Apple Music TV Now Playing Stage (Synced Lyrics Active) */
+        <section
+          aria-label="Now Playing"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center min-h-[540px]"
+        >
+          {/* Left Column: Tactile Spring Artwork, Track Identity, Quality Selector & Frequency Visualizer */}
+          <div className="lg:col-span-5 flex flex-col items-center lg:items-start">
+            {artworkNode('max-w-[380px]')}
 
-            <motion.div
-              animate={{
-                scale: isPlaying ? 1.03 : 0.96,
-              }}
-              transition={{ type: 'spring', stiffness: 260, damping: 28 }}
-              className="relative aspect-square w-full overflow-hidden rounded-[28px] border border-white/15 bg-white/[0.04]"
-              style={{
-                boxShadow: isPlaying
-                  ? `0 36px 80px -16px ${currentTrack.palette.glow}, 0 24px 60px -12px rgba(0,0,0,0.9)`
-                  : '0 20px 44px -14px rgba(0,0,0,0.85)',
-              }}
-            >
-              {currentTrack.coverUrl ? (
-                <img
-                  src={currentTrack.coverUrl}
-                  alt={`${currentTrack.album} cover art`}
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div
-                  className="flex h-full w-full items-center justify-center"
-                  style={{
-                    background: `linear-gradient(135deg, ${currentTrack.palette.primary}, ${currentTrack.palette.secondary})`,
-                  }}
-                >
-                  <Disc3 className="h-20 w-20 text-white/40" />
-                </div>
-              )}
+            <div className="mt-8 w-full max-w-[380px] space-y-2.5 text-center lg:text-left">
+              <div className="relative flex flex-wrap items-center justify-center lg:justify-start gap-2.5">
+                {qualitySelectorNode}
+                <span aria-hidden="true" className="text-white/25">
+                  ·
+                </span>
+                <span className="font-mono-tabular text-xs text-[#9CA3AF]">
+                  {currentTrack.sampleRate} · {currentTrack.bitDepth}
+                </span>
+              </div>
 
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 rounded-[28px] ring-1 ring-inset ring-white/15 bg-gradient-to-br from-white/[0.16] via-transparent to-black/20"
+              <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-white text-balance">
+                {displayTitle}
+              </h1>
+              <p className="text-base sm:text-lg text-[#9CA3AF] font-medium truncate">
+                {displayArtist} <span className="mx-1.5 text-white/30">·</span>{' '}
+                <span className="text-white/70">
+                  {currentTrack.isLiveRadio ? currentTrack.title : currentTrack.album}
+                </span>
+              </p>
+
+              <FrequencyVisualizer
+                analyser={analyser}
+                isPlaying={isPlaying}
+                useOrganicFallback={useOrganicWaveFallback}
+                palette={currentTrack.palette}
+                barCount={visualizerBars}
+                sensitivity={visualizerSensitivity}
               />
-            </motion.div>
+            </div>
           </div>
 
-          <div className="mt-8 w-full max-w-[380px] space-y-2.5 text-center lg:text-left">
-            <div className="relative flex flex-wrap items-center justify-center lg:justify-start gap-2.5">
-              {hasMultipleQualities ? (
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setShowQualityMenu((prev) => !prev)}
-                    aria-expanded={showQualityMenu}
-                    aria-label="Change streaming quality"
-                    className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.1] border border-white/20 px-3 py-1 font-mono-tabular text-[11px] font-medium tracking-wider text-white uppercase shadow-[inset_0_1px_0_0_rgba(255,255,255,0.14)] hover:bg-white/[0.18] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-                  >
-                    <span>{currentTrack.qualityBadge}</span>
-                    <ChevronDown className="h-3.5 w-3.5 text-white/80" />
-                  </button>
-
-                  {showQualityMenu && (
-                    <div className="tvos-glass-elevated absolute left-0 top-[calc(100%+8px)] z-30 w-64 rounded-2xl p-2 text-left shadow-2xl">
-                      <p className="px-2.5 py-1.5 text-[11px] font-medium text-[#9CA3AF]">
-                        Stream Quality
-                      </p>
-                      <div className="space-y-1">
-                        {qualities.map((q) => {
-                          const selected = q.id === (currentTrack.selectedQualityId ?? 'best');
-                          return (
-                            <button
-                              key={q.id}
-                              type="button"
-                              onClick={() => {
-                                onSelectTrackQuality(currentTrack.id, q.id);
-                                setShowQualityMenu(false);
-                              }}
-                              className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left transition-colors ${
-                                selected
-                                  ? 'bg-white/15 text-white'
-                                  : 'text-[#9CA3AF] hover:bg-white/[0.07] hover:text-white'
-                              }`}
-                            >
-                              <div className="min-w-0 pr-2">
-                                <p className="text-xs font-semibold text-white truncate">
-                                  {q.label}
-                                </p>
-                                <p className="font-mono-tabular text-[10px] text-[#9CA3AF]">
-                                  {q.bitDepth} · {q.sampleRate} {q.format}
-                                </p>
-                              </div>
-                              {selected && <Check className="h-3.5 w-3.5 shrink-0 text-white" />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <span className="inline-flex items-center rounded-full bg-white/[0.08] border border-white/15 px-3 py-1 font-mono-tabular text-[11px] font-medium tracking-wider text-white/90 uppercase shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)]">
-                  {currentTrack.qualityBadge}
-                </span>
-              )}
-
-              <span className="font-mono-tabular text-xs text-[#9CA3AF]">
-                {currentTrack.sampleRate} · {currentTrack.bitDepth}
-              </span>
+          {/* Right Column: Staggered Apple tvOS Synced Lyrics */}
+          <div className="lg:col-span-7">
+            <SyncedLyricsPanel
+              track={currentTrack}
+              currentTime={currentTime}
+              onSeek={onSeek}
+              onUpdateLrc={(lrc) => onUpdateTrackLrc(currentTrack.id, lrc)}
+            />
+          </div>
+        </section>
+      ) : (
+        /* Unified Borderless Spatial Group (Live Radio On Air / Instrumental Without Lyrics) */
+        <section
+          aria-label="Now Playing"
+          className="mx-auto max-w-[1100px] min-h-[480px] flex items-center"
+        >
+          <motion.div
+            key={currentTrack.id}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ type: 'spring', stiffness: 260, damping: 28 }}
+            className="flex w-full flex-col lg:flex-row items-center gap-10 lg:gap-14"
+          >
+            {/* Left Focal Artwork */}
+            <div className="w-full max-w-[350px] lg:w-[376px] shrink-0">
+              {artworkNode('max-w-[376px]')}
             </div>
 
-            <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-white text-balance">
-              {displayTitle}
-            </h1>
-            <p className="text-base sm:text-lg text-[#9CA3AF] font-medium truncate">
-              {displayArtist} <span className="mx-1.5 text-white/30">·</span>{' '}
-              <span className="text-white/70">
-                {currentTrack.isLiveRadio ? currentTrack.title : currentTrack.album}
-              </span>
-            </p>
+            {/* Right Unified Borderless Typography, Actions & Visualizer */}
+            <div className="w-full flex-1 min-w-0 space-y-6 text-center lg:text-left">
+              {/* Top Broadcast / Format Status + Primary Actions */}
+              <div className="flex flex-wrap items-center justify-center lg:justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 text-xs text-[#D1D5DB]">
+                  {currentTrack.isLiveRadio ? (
+                    <>
+                      <span className="inline-flex items-center gap-2 font-mono-tabular font-semibold tracking-wider text-rose-300 uppercase whitespace-nowrap">
+                        <span
+                          aria-hidden="true"
+                          className="h-2 w-2 rounded-full bg-rose-400 animate-pulse"
+                        />
+                        <span>
+                          On Air · {station?.countrycode || currentTrack.countryCode || 'GB'}
+                        </span>
+                      </span>
+                      <span aria-hidden="true" className="text-white/25">
+                        ·
+                      </span>
+                      <span className="text-[#9CA3AF]">
+                        {station?.bbcServiceId
+                          ? 'BBC Live Track Polling'
+                          : 'Live Internet Radio'}
+                      </span>
+                      {hasMultipleQualities && (
+                        <>
+                          <span aria-hidden="true" className="text-white/25">
+                            ·
+                          </span>
+                          {qualitySelectorNode}
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      {qualitySelectorNode}
+                      <span aria-hidden="true" className="text-white/25">
+                        ·
+                      </span>
+                      <span className="font-mono-tabular text-[#9CA3AF]">
+                        {currentTrack.sampleRate} · {currentTrack.bitDepth}
+                      </span>
+                    </>
+                  )}
+                </div>
 
-            <FrequencyVisualizer
-              analyser={analyser}
-              isPlaying={isPlaying}
-              useOrganicFallback={useOrganicWaveFallback}
-              palette={currentTrack.palette}
-              barCount={visualizerBars}
-              sensitivity={visualizerSensitivity}
-            />
-          </div>
-        </div>
+                <div className="flex flex-wrap items-center justify-center gap-2.5 shrink-0">
+                  {currentTrack.isLiveRadio ? (
+                    <>
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.94 }}
+                        onClick={onToggleFavoriteStation}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                          isFavoriteStation
+                            ? 'bg-rose-500/20 border-rose-400/40 text-white'
+                            : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                        }`}
+                      >
+                        <Heart
+                          className={`h-3.5 w-3.5 ${
+                            isFavoriteStation ? 'fill-rose-400 text-rose-400' : ''
+                          }`}
+                        />
+                        <span>{isFavoriteStation ? 'Saved' : 'Save Station'}</span>
+                      </motion.button>
 
-        {/* Right Column: Staggered Apple tvOS Synced Lyrics or On Air Card */}
-        <div className="lg:col-span-7">
-          <SyncedLyricsPanel
-            track={currentTrack}
-            currentTime={currentTime}
-            isFavoriteStation={isFavoriteStation}
-            isEnrichingMetadata={isEnrichingMetadata}
-            onSeek={onSeek}
-            onUpdateLrc={(lrc) => onUpdateTrackLrc(currentTrack.id, lrc)}
-            onToggleFavoriteStation={onToggleFavoriteStation}
-            onRefreshRadioMetadata={onRefreshRadioMetadata}
-          />
-        </div>
-      </section>
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.94 }}
+                        onClick={onRefreshRadioMetadata}
+                        disabled={isEnrichingMetadata}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 px-4 py-2 text-xs font-medium text-white/90 hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                      >
+                        <RefreshCw
+                          className={`h-3.5 w-3.5 ${
+                            isEnrichingMetadata ? 'animate-spin' : ''
+                          }`}
+                        />
+                        <span>Identify Track</span>
+                      </motion.button>
+                    </>
+                  ) : (
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.94 }}
+                      onClick={() => setShowLrcInput((prev) => !prev)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 px-4 py-2 text-xs font-medium text-white/90 hover:bg-white/15 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>{showLrcInput ? 'Close Lyrics' : 'Attach LRC Lyrics'}</span>
+                    </motion.button>
+                  )}
+                </div>
+              </div>
+
+              {/* Primary Display Typography & Unboxed Metadata */}
+              <div className="space-y-2.5">
+                <h1 className="font-display text-3xl sm:text-4xl lg:text-[3rem] font-bold leading-[1.08] tracking-[-0.03em] text-white text-balance">
+                  {displayTitle}
+                </h1>
+
+                <p className="text-base sm:text-lg text-white/75 font-medium">
+                  {currentTrack.isLiveRadio ? (
+                    currentTrack.liveTrackArtist ? (
+                      <>
+                        <span>{currentTrack.liveTrackArtist}</span>
+                        <span className="mx-2 text-white/30" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-[#9CA3AF]">
+                          via {station?.name || currentTrack.title}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span>{normalizeCountryLabel(station?.country)}</span>
+                        <span className="mx-2 text-white/30" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="font-mono-tabular text-[#9CA3AF]">
+                          {station?.bitrate || 128} kbps {station?.codec || currentTrack.format}
+                        </span>
+                      </>
+                    )
+                  ) : (
+                    <>
+                      <span>{displayArtist}</span>
+                      <span className="mx-2 text-white/30" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="text-[#9CA3AF]">{currentTrack.album}</span>
+                    </>
+                  )}
+                </p>
+
+                {currentTrack.isLiveRadio && station?.tags && station.tags.length > 0 && (
+                  <p className="pt-0.5 text-xs tracking-wide text-[#9CA3AF] capitalize">
+                    {station.tags.slice(0, 5).join('  ·  ')}
+                  </p>
+                )}
+              </div>
+
+              {/* Integrated 60fps Frequency Visualizer */}
+              <div className="pt-1">
+                <FrequencyVisualizer
+                  analyser={analyser}
+                  isPlaying={isPlaying}
+                  useOrganicFallback={useOrganicWaveFallback}
+                  palette={currentTrack.palette}
+                  barCount={visualizerBars}
+                  sensitivity={visualizerSensitivity}
+                />
+              </div>
+
+              {/* Optional Inline LRC Editor for Non-Radio Tracks Without Lyrics */}
+              {!currentTrack.isLiveRadio && showLrcInput && (
+                <div className="space-y-3 pt-1 text-left">
+                  <textarea
+                    value={draftLrc}
+                    onChange={(e) => setDraftLrc(e.target.value)}
+                    rows={4}
+                    placeholder="[00:04.00] Paste timestamped LRC lines here..."
+                    className="w-full rounded-2xl bg-black/50 border border-white/15 p-3.5 text-sm text-white placeholder-[#9CA3AF]/60 focus:border-white/40 focus:outline-none"
+                  />
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowLrcInput(false)}
+                      className="rounded-full px-4 py-1.5 text-xs text-[#9CA3AF] hover:text-white"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (draftLrc.trim()) {
+                          onUpdateTrackLrc(currentTrack.id, draftLrc);
+                          setShowLrcInput(false);
+                        }
+                      }}
+                      className="rounded-full bg-white px-4 py-1.5 text-xs font-medium text-[#070709] hover:bg-white/90"
+                    >
+                      Save Lyrics
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Borderless Hairline Technical Spec Strip */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-6 border-t border-white/10 pt-5 text-left text-xs">
+                {currentTrack.isLiveRadio ? (
+                  <>
+                    <div>
+                      <p className="text-[#9CA3AF]">Stream Codec</p>
+                      <p className="mt-1 font-mono-tabular text-sm font-medium text-white">
+                        {station?.codec || currentTrack.format} · {station?.bitrate || 128} kbps
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[#9CA3AF]">Metadata Engine</p>
+                      <p className="mt-1 text-sm font-medium text-white">
+                        {station?.bbcServiceId ? 'BBC RMS + LRCLIB' : 'MusicBrainz + iTunes'}
+                      </p>
+                    </div>
+                    {station?.homepage && (
+                      <div className="col-span-2 sm:col-span-1">
+                        <p className="text-[#9CA3AF]">Broadcaster</p>
+                        <a
+                          href={station.homepage}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-white/90 hover:text-white underline decoration-white/30"
+                        >
+                          <Globe className="h-3.5 w-3.5" />
+                          <span>Station Site</span>
+                        </a>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <p className="text-[#9CA3AF]">Audio Format</p>
+                      <p className="mt-1 font-mono-tabular text-sm font-medium text-white">
+                        {currentTrack.format} · {currentTrack.bitDepth}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[#9CA3AF]">Sample Rate</p>
+                      <p className="mt-1 font-mono-tabular text-sm font-medium text-white">
+                        {currentTrack.sampleRate}
+                      </p>
+                    </div>
+                    <div className="col-span-2 sm:col-span-1">
+                      <p className="text-[#9CA3AF]">Duration</p>
+                      <p className="mt-1 font-mono-tabular text-sm font-medium text-white">
+                        {formatTime(currentTrack.duration)}
+                      </p>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </motion.div>
+        </section>
+      )}
 
       {/* Curated Spatial Discovery Shelf */}
       <section aria-label="Curated Sessions" className="space-y-6 pt-4">
