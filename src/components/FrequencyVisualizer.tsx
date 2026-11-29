@@ -442,16 +442,14 @@ export function FrequencyVisualizer({
         }
         ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].topY);
 
-        for (let i = pts.length - 1; i >= 0; i--) {
-          if (i === pts.length - 1) {
-            ctx.lineTo(pts[i].x, pts[i].botY);
-          } else {
-            const prev = pts[i + 1];
-            const curr = pts[i];
-            const cx = (prev.x + curr.x) * 0.5;
-            ctx.quadraticCurveTo(prev.x, prev.botY, cx, (prev.botY + curr.botY) * 0.5);
-          }
+        ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].botY);
+        for (let i = pts.length - 2; i >= 0; i--) {
+          const prev = pts[i + 1];
+          const curr = pts[i];
+          const cx = (prev.x + curr.x) * 0.5;
+          ctx.quadraticCurveTo(prev.x, prev.botY, cx, (prev.botY + curr.botY) * 0.5);
         }
+        ctx.lineTo(pts[0].x, pts[0].botY);
         ctx.closePath();
 
         ctx.fillStyle = auroraGrad;
@@ -465,6 +463,17 @@ export function FrequencyVisualizer({
           const cx = (prev.x + curr.x) * 0.5;
           ctx.quadraticCurveTo(prev.x, prev.topY, cx, (prev.topY + curr.topY) * 0.5);
         }
+        ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].topY);
+
+        ctx.moveTo(pts[0].x, pts[0].botY);
+        for (let i = 1; i < pts.length; i++) {
+          const prev = pts[i - 1];
+          const curr = pts[i];
+          const cx = (prev.x + curr.x) * 0.5;
+          ctx.quadraticCurveTo(prev.x, prev.botY, cx, (prev.botY + curr.botY) * 0.5);
+        }
+        ctx.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].botY);
+
         ctx.strokeStyle = gradient;
         ctx.globalAlpha = isPlaying ? 0.94 : 0.3;
         ctx.lineWidth = 1.6;
