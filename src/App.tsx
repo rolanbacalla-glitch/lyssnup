@@ -629,6 +629,10 @@ export default function App() {
 
       if (autoPlay) {
         try {
+          if (!options?.isInitialRestore) {
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            if (playbackRequestIdRef.current !== requestId) return;
+          }
           await manager.play();
           if (playbackRequestIdRef.current !== requestId) return;
           setIsPlaying(true);
