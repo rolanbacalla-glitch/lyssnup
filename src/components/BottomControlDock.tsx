@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Airplay,
   Check,
@@ -14,8 +14,14 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { OutputDevice, StreamingQualityTier, Track } from '../types/media';
+import type {
+  OutputDevice,
+  OutputProtocolType,
+  StreamingQualityTier,
+  Track,
+} from '../types/media';
 import { formatTime } from '../utils/lrcParser';
+import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
 
 interface BottomControlDockProps {
   currentTrack: Track;
@@ -31,6 +37,7 @@ interface BottomControlDockProps {
   isSidebarExpanded: boolean;
   outputDevices: OutputDevice[];
   activeOutputId: string;
+  isScanningOutputs?: boolean;
   onTogglePlay: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -41,6 +48,15 @@ interface BottomControlDockProps {
   onCycleRepeat: () => void;
   onToggleQueue: () => void;
   onSelectOutput: (id: string) => void;
+  onScanOutputs?: (requestBrowserPrompt?: boolean) => void;
+  onAddCustomOutput?: (params: {
+    name: string;
+    protocol: OutputProtocolType;
+    ipAddress: string;
+    port?: number;
+    maxResolution?: string;
+  }) => void;
+  onRemoveCustomOutput?: (id: string) => void;
   onSelectTrackQuality: (trackId: string, tier: StreamingQualityTier) => void;
   onOpenNowPlaying: () => void;
 }
@@ -59,6 +75,7 @@ export function BottomControlDock({
   isSidebarExpanded,
   outputDevices,
   activeOutputId,
+  isScanningOutputs = false,
   onTogglePlay,
   onPrev,
   onNext,
@@ -69,6 +86,9 @@ export function BottomControlDock({
   onCycleRepeat,
   onToggleQueue,
   onSelectOutput,
+  onScanOutputs,
+  onAddCustomOutput,
+  onRemoveCustomOutput,
   onSelectTrackQuality,
   onOpenNowPlaying,
 }: BottomControlDockProps) {
@@ -144,52 +164,23 @@ export function BottomControlDock({
           </motion.div>
         )}
 
-        {/* AirPlay / Cast Output Popover */}
-        {showOutputMenu && (
-          <motion.div
-            initial={{ opacity: 0, y: 10, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 26 }}
-            className="absolute right-2 bottom-[calc(100%+14px)] w-80 max-w-[calc(100vw-1.5rem)] rounded-3xl bg-[#070709]/95 backdrop-blur-2xl border border-white/15 p-4 shadow-[0_24px_64px_rgba(0,0,0,0.9)]"
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-white/10">
-              <span className="font-display text-sm font-semibold text-white">
-                Audio Output
-              </span>
-              <span className="text-xs text-[#9CA3AF]">Spatial Routing</span>
-            </div>
-            <div className="mt-2.5 space-y-1.5">
-              {outputDevices.map((device) => {
-                const selected = device.id === activeOutputId;
-                return (
-                  <button
-                    key={device.id}
-                    type="button"
-                    onClick={() => {
-                      onSelectOutput(device.id);
-                      setShowOutputMenu(false);
-                    }}
-                    className={`flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-left transition-colors ${
-                      selected
-                        ? 'bg-white/15 text-white'
-                        : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
-                    }`}
-                  >
-                    <div className="min-w-0 pr-3">
-                      <p className="text-sm font-medium text-white truncate">
-                        {device.name}
-                      </p>
-                      <p className="text-xs text-[#9CA3AF] truncate">
-                        {device.protocol} · {device.detail}
-                      </p>
-                    </div>
-                    {selected && <Check className="h-4 w-4 shrink-0 text-white" />}
-                  </button>
-                );
-              })}
-            </div>
-          </motion.div>
-        )}
+        {/* Roon-Style Audio Zones & Signal Path Popover */}
+        <AnimatePresence>
+          {showOutputMenu && (
+            <RoonOutputSelectorPopover
+              outputDevices={outputDevices}
+              activeOutputId={activeOutputId}
+              currentTrack={currentTrack}
+              isScanning={isScanningOutputs}
+              onSelectOutput={onSelectOutput}
+              onScanDevices={onScanOutputs}
+              onAddCustomEndpoint={onAddCustomOutput}
+              onRemoveCustomEndpoint={onRemoveCustomOutput}
+              onClose={() => setShowOutputMenu(false)}
+              alignClass="right-2 bottom-[calc(100%+14px)]"
+            />
+          )}
+        </AnimatePresence>
 
         {/* Solid-Dark Frosted Obsidian Playback Control Bar (Sleek 1-row mini-player on mobile, full dock on desktop) */}
         <div className="relative overflow-hidden flex flex-col gap-2 sm:gap-2.5 rounded-2xl sm:rounded-[28px] bg-[#070709]/95 backdrop-blur-2xl border border-white/15 shadow-[0_18px_48px_rgba(0,0,0,0.88),inset_0_1px_0_0_rgba(255,255,255,0.12)] px-3.5 py-2 sm:px-6 sm:py-3.5">
@@ -221,7 +212,11 @@ export function BottomControlDock({
                   {displayTitle}
                 </p>
                 <p className="text-xs text-[#9CA3AF] truncate">
-                  {isLiveRadio ? `LIVE · ${displaySubtitle}` : displaySubtitle}
+                  {isLiveRadio
+                    ? isPlaying
+                      ? `LIVE · ${displaySubtitle}`
+                      : `PAUSED · ${displaySubtitle}`
+                    : displaySubtitle}
                 </p>
               </div>
             </button>
@@ -230,12 +225,15 @@ export function BottomControlDock({
             <div className="flex items-center gap-1 sm:gap-4 shrink-0">
               <motion.button
                 type="button"
+                animate={{ scale: shuffle ? 1.12 : 1 }}
+                whileHover={{ scale: shuffle ? 1.15 : 1.06 }}
                 whileTap={{ scale: 0.9 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={onToggleShuffle}
                 aria-label="Toggle shuffle"
                 className={`hidden sm:flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   shuffle
-                    ? 'bg-white/15 text-white'
+                    ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
                     : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
                 }`}
               >
@@ -244,7 +242,9 @@ export function BottomControlDock({
 
               <motion.button
                 type="button"
+                whileHover={{ scale: 1.06 }}
                 whileTap={{ scale: 0.9 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={onPrev}
                 aria-label="Previous track"
                 className="hidden sm:flex h-10 w-10 items-center justify-center rounded-full text-white/85 hover:bg-white/[0.08] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
@@ -254,8 +254,10 @@ export function BottomControlDock({
 
               <motion.button
                 type="button"
-                whileHover={{ scale: 1.06 }}
+                animate={{ scale: isPlaying ? 1.08 : 1 }}
+                whileHover={{ scale: isPlaying ? 1.12 : 1.06 }}
                 whileTap={{ scale: 0.92 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={onTogglePlay}
                 aria-label={isPlaying ? 'Pause' : 'Play'}
                 className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#070709] shadow-[0_6px_22px_rgba(255,255,255,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
@@ -269,7 +271,9 @@ export function BottomControlDock({
 
               <motion.button
                 type="button"
+                whileHover={{ scale: 1.06 }}
                 whileTap={{ scale: 0.9 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={onNext}
                 aria-label="Next track"
                 className="flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full text-white/85 hover:bg-white/[0.08] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
@@ -279,12 +283,15 @@ export function BottomControlDock({
 
               <motion.button
                 type="button"
+                animate={{ scale: repeat !== 'off' ? 1.12 : 1 }}
+                whileHover={{ scale: repeat !== 'off' ? 1.15 : 1.06 }}
                 whileTap={{ scale: 0.9 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={onCycleRepeat}
                 aria-label={`Repeat mode: ${repeat}`}
                 className={`hidden sm:flex relative h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   repeat !== 'off'
-                    ? 'bg-white/15 text-white'
+                    ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
                     : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
                 }`}
               >
@@ -333,7 +340,10 @@ export function BottomControlDock({
               {hasMultipleQualities && (
                 <motion.button
                   type="button"
+                  animate={{ scale: showQualityMenu ? 1.08 : 1 }}
+                  whileHover={{ scale: showQualityMenu ? 1.1 : 1.04 }}
                   whileTap={{ scale: 0.92 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                   onClick={() => {
                     setShowQualityMenu((prev) => !prev);
                     setShowOutputMenu(false);
@@ -341,7 +351,7 @@ export function BottomControlDock({
                   aria-label="Change streaming quality"
                   className={`inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 font-mono-tabular text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                     showQualityMenu
-                      ? 'bg-white text-[#070709]'
+                      ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
                       : 'bg-white/[0.08] text-white/90 hover:bg-white/15'
                   }`}
                 >
@@ -352,7 +362,13 @@ export function BottomControlDock({
 
               <motion.button
                 type="button"
+                animate={{
+                  scale:
+                    showOutputMenu || activeOutputId !== 'browser-webaudio' ? 1.1 : 1,
+                }}
+                whileHover={{ scale: 1.08 }}
                 whileTap={{ scale: 0.9 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={() => {
                   setShowOutputMenu((prev) => !prev);
                   setShowQualityMenu(false);
@@ -360,7 +376,7 @@ export function BottomControlDock({
                 aria-label="Select audio output device"
                 className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   showOutputMenu || activeOutputId !== 'browser-webaudio'
-                    ? 'bg-white/15 text-white'
+                    ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
                     : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
                 }`}
               >
@@ -369,12 +385,15 @@ export function BottomControlDock({
 
               <motion.button
                 type="button"
+                animate={{ scale: isQueueOpen ? 1.08 : 1 }}
+                whileHover={{ scale: isQueueOpen ? 1.1 : 1.05 }}
                 whileTap={{ scale: 0.94 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={onToggleQueue}
                 aria-label="Toggle Up Next queue"
                 className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isQueueOpen
-                    ? 'bg-white text-[#070709]'
+                    ? 'bg-white text-[#070709] font-semibold shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
                     : 'bg-white/[0.08] text-white/90 hover:bg-white/15'
                 }`}
               >
@@ -387,12 +406,22 @@ export function BottomControlDock({
           {/* Bottom Row (sm+): Interactive Scrub Bar OR Pulsing Crimson LIVE Badge for Radio */}
           {isLiveRadio ? (
             <div className="hidden sm:flex items-center justify-center gap-3 py-0.5">
-              <span className="inline-flex items-center gap-2 rounded-full bg-rose-500/20 border border-rose-500/40 px-3 py-0.5 font-mono-tabular text-[11px] font-semibold tracking-wider text-rose-200 uppercase">
-                <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
-                <span>LIVE</span>
+              <span
+                className={`inline-flex items-center gap-2 rounded-full border px-3 py-0.5 font-mono-tabular text-[11px] font-semibold tracking-wider uppercase transition-colors ${
+                  isPlaying
+                    ? 'bg-rose-500/20 border-rose-500/40 text-rose-200'
+                    : 'bg-white/[0.06] border-white/15 text-white/55'
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    isPlaying ? 'bg-rose-500 animate-pulse' : 'bg-white/35'
+                  }`}
+                />
+                <span>{isPlaying ? 'LIVE' : 'PAUSED'}</span>
               </span>
               <span className="font-mono-tabular text-[11px] text-[#9CA3AF]">
-                Continuous Stream
+                {isPlaying ? 'Continuous Stream' : 'Stream Standby'}
               </span>
             </div>
           ) : (

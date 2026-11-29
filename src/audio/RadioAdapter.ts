@@ -17,6 +17,36 @@ export class RadioAdapter implements PlaybackAdapter {
   private onGraphChange: (() => void) | null = null;
   private volume = 0.8;
   private muted = false;
+  private currentSinkId = '';
+
+  async setOutputSinkId(sinkId: string): Promise<boolean> {
+    this.currentSinkId = sinkId;
+    let applied = false;
+
+    if (this.audioCtx && 'setSinkId' in this.audioCtx) {
+      try {
+        await (
+          this.audioCtx as AudioContext & { setSinkId: (id: string) => Promise<void> }
+        ).setSinkId(sinkId);
+        applied = true;
+      } catch {
+        // Ignore
+      }
+    }
+
+    if (this.audioEl && 'setSinkId' in this.audioEl) {
+      try {
+        await (
+          this.audioEl as HTMLAudioElement & { setSinkId: (id: string) => Promise<void> }
+        ).setSinkId(sinkId);
+        applied = true;
+      } catch {
+        // Ignore
+      }
+    }
+
+    return applied;
+  }
   private corsRestricted = true;
   private fallbackStep: 'proxy' | 'direct-cors' | 'direct-nocors' = 'proxy';
   private loadSequence = 0;
@@ -63,6 +93,11 @@ export class RadioAdapter implements PlaybackAdapter {
     }
     el.preload = 'none';
     el.volume = useCors ? 1 : this.muted ? 0 : this.volume;
+    if (this.currentSinkId && 'setSinkId' in el) {
+      void (el as HTMLAudioElement & { setSinkId: (id: string) => Promise<void> })
+        .setSinkId(this.currentSinkId)
+        .catch(() => undefined);
+    }
 
     el.addEventListener('playing', () => {
       if (this.audioEl !== el || this.loadSequence !== expectedSeq) return;

@@ -162,11 +162,41 @@ export interface StreamingProviderState {
   developerToken?: string;
 }
 
+export type OutputDeviceCategory =
+  | 'this-computer'
+  | 'usb-dac'
+  | 'roon-raat'
+  | 'airplay'
+  | 'chromecast'
+  | 'upnp-dlna';
+
+export type OutputProtocolType =
+  | 'Web Audio'
+  | 'USB DAC / CoreAudio'
+  | 'ASIO / WASAPI Exclusive'
+  | 'Roon Ready (RAAT)'
+  | 'AirPlay 2'
+  | 'Chromecast Built-in'
+  | 'UPnP / DLNA Renderer';
+
 export interface OutputDevice {
   id: string;
   name: string;
-  protocol: 'Web Audio' | 'AirPlay 2' | 'Google Cast' | 'USB DAC';
+  protocol: OutputProtocolType;
   detail: string;
+  category?: OutputDeviceCategory;
+  sinkId?: string;
+  ipAddress?: string;
+  port?: number;
+  manufacturer?: string;
+  model?: string;
+  maxResolution?: string;
+  signalPathQuality?: 'lossless' | 'enhanced' | 'high-quality';
+  signalPathSummary?: string;
+  isSystemHardware?: boolean;
+  isNetworkDiscovered?: boolean;
+  isCustomEndpoint?: boolean;
+  exclusiveMode?: boolean;
 }
 
 export interface AudioSettings {

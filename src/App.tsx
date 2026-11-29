@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import cobaltHorizonCover from './assets/images/album_cobalt_horizon_1795936405558.jpg';
 import { PlaybackManager } from './audio/PlaybackManager';
 import type { UPnPBridgeMode, UPnPSocketStatus } from './audio/UPnPBridgeAdapter';
@@ -29,6 +30,12 @@ import {
   fetchBbcLatestSegment,
   probeImageResolution,
 } from './services/metadataEnrichmentService';
+import {
+  createCustomNetworkOutputEndpoint,
+  discoverAttachedHardwareOutputs,
+  loadSavedCustomOutputEndpoints,
+  saveCustomOutputEndpoints,
+} from './services/outputDeviceDiscoveryService';
 import { PocketBaseRepository } from './services/pocketbaseService';
 import {
   fetchRandomRadioStation,
@@ -42,6 +49,8 @@ import type {
   FolderImportSummary,
   ListeningHistoryEntry,
   NavTab,
+  OutputDevice,
+  OutputProtocolType,
   PersistedPlaybackState,
   RadioStation,
   RecentPlaybackItem,
@@ -129,6 +138,11 @@ export default function App() {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
 
   const [activeOutputId, setActiveOutputId] = useState<string>(OUTPUT_DEVICES[0].id);
+  const [hardwareOutputs, setHardwareOutputs] = useState<OutputDevice[]>([]);
+  const [customOutputs, setCustomOutputs] = useState<OutputDevice[]>(() =>
+    loadSavedCustomOutputEndpoints()
+  );
+  const [isScanningOutputs, setIsScanningOutputs] = useState<boolean>(false);
   const [streamingProviders, setStreamingProviders] = useState<StreamingProviderState[]>(
     INITIAL_STREAMING_PROVIDERS
   );
@@ -272,7 +286,13 @@ export default function App() {
       setAudioGraphVersion((v) => v + 1);
     });
     manager.upnpAdapter.setDiscoveryListener((servers, status, message) => {
-      setUpnpServers(servers);
+      // Preserve any mounted local computer drive ('upnp-local-drive') so pressing Scan
+      // never wipes out the user's loaded local folder!
+      setUpnpServers((prev) => {
+        const mountedLocalDrive = prev.find((s) => s.id === 'upnp-local-drive');
+        const networkServers = servers.filter((s) => s.id !== 'upnp-local-drive');
+        return mountedLocalDrive ? [mountedLocalDrive, ...networkServers] : networkServers;
+      });
       setUpnpSocketStatus(status);
       if (message) setUpnpStatusMessage(message);
       void pbRef.current?.syncUpnpDevices(servers);
@@ -283,6 +303,152 @@ export default function App() {
       manager.dispose();
     };
   }, []);
+
+  const handleScanOutputDevices = useCallback(
+    async (requestBrowserPrompt = false) => {
+      setIsScanningOutputs(true);
+      try {
+        const discovered = await discoverAttachedHardwareOutputs(requestBrowserPrompt);
+        setHardwareOutputs(discovered);
+        if (requestBrowserPrompt) {
+          showToast(
+            discovered.length > 0
+              ? `Discovered ${discovered.length} hardware DAC / audio output sink${discovered.length === 1 ? '' : 's'}`
+              : 'Hardware audio scan complete'
+          );
+        }
+      } finally {
+        setIsScanningOutputs(false);
+      }
+    },
+    [showToast]
+  );
+
+  useEffect(() => {
+    void handleScanOutputDevices(false);
+    if (
+      typeof navigator !== 'undefined' &&
+      navigator.mediaDevices &&
+      typeof navigator.mediaDevices.addEventListener === 'function'
+    ) {
+      const onDeviceChange = () => {
+        void handleScanOutputDevices(false);
+      };
+      navigator.mediaDevices.addEventListener('devicechange', onDeviceChange);
+      return () => {
+        navigator.mediaDevices.removeEventListener('devicechange', onDeviceChange);
+      };
+    }
+    return undefined;
+  }, [handleScanOutputDevices]);
+
+  const allOutputDevices = useMemo<OutputDevice[]>(() => {
+    const merged: OutputDevice[] = [];
+    const seen = new Set<string>();
+    const pushUnique = (dev: OutputDevice) => {
+      if (!seen.has(dev.id)) {
+        seen.add(dev.id);
+        merged.push(dev);
+      }
+    };
+
+    // 1. Default Web Audio Core + Attached Physical Hardware DACs & Sinks
+    pushUnique(OUTPUT_DEVICES[0]);
+    for (const hw of hardwareOutputs) {
+      pushUnique(hw);
+    }
+
+    // 2. User-registered Custom Network / USB DAC Endpoints
+    for (const custom of customOutputs) {
+      pushUnique(custom);
+    }
+
+    // 3. Discovered UPnP / DLNA Network Media Renderers
+    for (const srv of upnpServers) {
+      if (srv.id === 'upnp-local-drive') continue;
+      pushUnique({
+        id: `upnp-renderer-${srv.id}`,
+        name: srv.name,
+        category: 'upnp-dlna',
+        protocol: 'UPnP / DLNA Renderer',
+        detail: `${srv.model} · AVTransport Renderer`,
+        manufacturer: srv.manufacturer,
+        model: srv.model,
+        ipAddress: srv.ipAddress,
+        maxResolution: '24-bit / 192 kHz',
+        signalPathQuality: 'lossless',
+        signalPathSummary: `FLAC / PCM Source → UPnP AVTransport 2.0 → ${srv.name} (${srv.ipAddress})`,
+        isNetworkDiscovered: true,
+      });
+    }
+
+    // 4. Built-in Roon Ready RAAT, AirPlay 2, Chromecast, and Reference DAC Zones
+    for (const preset of OUTPUT_DEVICES.slice(1)) {
+      pushUnique(preset);
+    }
+
+    return merged;
+  }, [customOutputs, hardwareOutputs, upnpServers]);
+
+  const handleSelectOutput = useCallback(
+    (id: string) => {
+      setActiveOutputId(id);
+      const device = allOutputDevices.find((d) => d.id === id);
+      if (!device) return;
+
+      // Route real browser audio sink if this is a physical computer / USB DAC sink
+      if (device.sinkId !== undefined) {
+        const sinkTarget = device.sinkId === 'default' ? '' : device.sinkId;
+        void managerRef.current?.setOutputSinkId(sinkTarget);
+      } else if (id === 'browser-webaudio') {
+        void managerRef.current?.setOutputSinkId('');
+      }
+
+      const qualityTag =
+        device.signalPathQuality === 'lossless'
+          ? 'Lossless Bit-Perfect'
+          : device.signalPathQuality === 'enhanced'
+            ? 'Enhanced 64-bit DSP'
+            : 'High-Quality Wireless';
+      showToast(`Routed audio to ${device.name} (${qualityTag})`);
+    },
+    [allOutputDevices, showToast]
+  );
+
+  const handleAddCustomOutput = useCallback(
+    (params: {
+      name: string;
+      protocol: OutputProtocolType;
+      ipAddress: string;
+      port?: number;
+      maxResolution?: string;
+    }) => {
+      const created = createCustomNetworkOutputEndpoint(params);
+      setCustomOutputs((prev) => {
+        const next = [created, ...prev];
+        saveCustomOutputEndpoints(next);
+        return next;
+      });
+      setActiveOutputId(created.id);
+      showToast(`Added & activated ${created.name} (${created.protocol})`);
+    },
+    [showToast]
+  );
+
+  const handleRemoveCustomOutput = useCallback(
+    (id: string) => {
+      setCustomOutputs((prev) => {
+        const next = prev.filter((item) => item.id !== id);
+        saveCustomOutputEndpoints(next);
+        return next;
+      });
+      if (activeOutputId === id) {
+        setActiveOutputId(OUTPUT_DEVICES[0].id);
+      }
+      showToast('Removed custom output zone');
+    },
+    [activeOutputId, showToast]
+  );
 
   const patchTrackInQueue = useCallback((trackId: string, patch: Partial<Track>) => {
     setQueue((prev) =>
@@ -1513,6 +1679,7 @@ export default function App() {
         activeTab={activeTab}
         isSidebarExpanded={isSidebarExpanded}
         isMobileSidebarOpen={isMobileSidebarOpen}
+        isQueueOpen={isQueueOpen}
         queueCount={queue.length}
         onToggleSidebar={() => {
           setIsSidebarExpanded((prev) => {
@@ -1551,177 +1718,188 @@ export default function App() {
 
         <div className="flex min-w-0 flex-1 flex-col">
           <main className={`flex-1 ${activeTab === 'listen-now' ? 'pb-8' : 'pb-24'}`}>
-            {activeTab === 'listen-now' && (
-              <NowPlayingStage
-                currentTrack={currentTrack}
-                isPlaying={isPlaying}
-                currentTime={currentTime}
-                duration={duration}
-                volume={volume}
-                muted={muted}
-                shuffle={shuffle}
-                repeat={repeat}
-                queueCount={queue.length}
-                isQueueOpen={isQueueOpen}
-                outputDevices={OUTPUT_DEVICES}
-                activeOutputId={activeOutputId}
-                analyser={managerRef.current?.getAnalyserNode() ?? null}
-                useOrganicWaveFallback={managerRef.current?.isCorsWaveFallback() ?? false}
-                visualizerBars={settings.visualizerBars}
-                visualizerSensitivity={settings.visualizerSensitivity}
-                catalogTracks={catalogTracks}
-                recentItems={recentItems}
-                isFavoriteStation={isCurrentRadioSaved}
-                isEnrichingMetadata={isEnrichingMetadata}
-                preferredStreamingQuality={settings.preferredStreamingQuality}
-                onTogglePlay={() => void handleTogglePlay()}
-                onPrev={handlePrev}
-                onNext={handleNext}
-                onVolumeChange={handleVolumeChange}
-                onToggleMute={handleToggleMute}
-                onToggleShuffle={() => setShuffle((prev) => !prev)}
-                onCycleRepeat={() =>
-                  setRepeat((prev) => (prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off'))
-                }
-                onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
-                onSelectOutput={(id) => {
-                  setActiveOutputId(id);
-                  const device = OUTPUT_DEVICES.find((d) => d.id === id);
-                  if (device) showToast(`Routed audio to ${device.name}`);
-                }}
-                onPlayTrack={handlePlayTrack}
-                onResumeRecentItem={handleResumeRecentItem}
-                onRemoveRecentItem={handleRemoveRecentItem}
-                onAddToQueue={handleAddToQueue}
-                onSeek={handleSeek}
-                onUpdateTrackLrc={handleUpdateTrackLrc}
-                onToggleFavoriteStation={() => {
-                  if (currentTrack.radioStation) {
-                    void handleToggleFavoriteStation(currentTrack.radioStation);
-                  }
-                }}
-                onRefreshRadioMetadata={() => void enrichActiveRadioOrTrack(currentTrack)}
-                onSelectTrackQuality={handleSelectTrackQuality}
-                onExploreRadioTag={(tag) => {
-                  const formatted =
-                    tag === 'All'
-                      ? 'All'
-                      : tag.replace(/\b\w/g, (ch) => ch.toUpperCase());
-                  setRadioFilters((prev) => ({ ...prev, tag: formatted }));
-                  setActiveTab('live-radio');
-                }}
-                onOpenSourceView={(source) => {
-                  if (source === 'radio') setActiveTab('live-radio');
-                  else if (source === 'upnp') setActiveTab('upnp');
-                  else if (
-                    source === 'spotify' ||
-                    source === 'apple-music' ||
-                    source === 'deezer' ||
-                    source === 'amazon-music'
-                  ) {
-                    setActiveTab('streaming');
-                  } else {
-                    setActiveTab('library');
-                  }
-                }}
-              />
-            )}
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeTab}
+                initial={{ opacity: 0, y: 10, scale: 0.992 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -8, scale: 0.992 }}
+                transition={{ type: 'spring', stiffness: 360, damping: 30, mass: 0.85 }}
+              >
+                {activeTab === 'listen-now' && (
+                  <NowPlayingStage
+                    currentTrack={currentTrack}
+                    isPlaying={isPlaying}
+                    currentTime={currentTime}
+                    duration={duration}
+                    volume={volume}
+                    muted={muted}
+                    shuffle={shuffle}
+                    repeat={repeat}
+                    queueCount={queue.length}
+                    isQueueOpen={isQueueOpen}
+                    outputDevices={allOutputDevices}
+                    activeOutputId={activeOutputId}
+                    isScanningOutputs={isScanningOutputs}
+                    analyser={managerRef.current?.getAnalyserNode() ?? null}
+                    useOrganicWaveFallback={managerRef.current?.isCorsWaveFallback() ?? false}
+                    visualizerBars={settings.visualizerBars}
+                    visualizerSensitivity={settings.visualizerSensitivity}
+                    catalogTracks={catalogTracks}
+                    recentItems={recentItems}
+                    isFavoriteStation={isCurrentRadioSaved}
+                    isEnrichingMetadata={isEnrichingMetadata}
+                    preferredStreamingQuality={settings.preferredStreamingQuality}
+                    onTogglePlay={() => void handleTogglePlay()}
+                    onPrev={handlePrev}
+                    onNext={handleNext}
+                    onVolumeChange={handleVolumeChange}
+                    onToggleMute={handleToggleMute}
+                    onToggleShuffle={() => setShuffle((prev) => !prev)}
+                    onCycleRepeat={() =>
+                      setRepeat((prev) =>
+                        prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off'
+                      )
+                    }
+                    onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
+                    onSelectOutput={handleSelectOutput}
+                    onScanOutputs={(prompt) => void handleScanOutputDevices(prompt)}
+                    onAddCustomOutput={handleAddCustomOutput}
+                    onRemoveCustomOutput={handleRemoveCustomOutput}
+                    onPlayTrack={handlePlayTrack}
+                    onResumeRecentItem={handleResumeRecentItem}
+                    onRemoveRecentItem={handleRemoveRecentItem}
+                    onAddToQueue={handleAddToQueue}
+                    onSeek={handleSeek}
+                    onUpdateTrackLrc={handleUpdateTrackLrc}
+                    onToggleFavoriteStation={() => {
+                      if (currentTrack.radioStation) {
+                        void handleToggleFavoriteStation(currentTrack.radioStation);
+                      }
+                    }}
+                    onRefreshRadioMetadata={() => void enrichActiveRadioOrTrack(currentTrack)}
+                    onSelectTrackQuality={handleSelectTrackQuality}
+                    onExploreRadioTag={(tag) => {
+                      const formatted =
+                        tag === 'All'
+                          ? 'All'
+                          : tag.replace(/\b\w/g, (ch) => ch.toUpperCase());
+                      setRadioFilters((prev) => ({ ...prev, tag: formatted }));
+                      setActiveTab('live-radio');
+                    }}
+                    onOpenSourceView={(source) => {
+                      if (source === 'radio') setActiveTab('live-radio');
+                      else if (source === 'upnp') setActiveTab('upnp');
+                      else if (
+                        source === 'spotify' ||
+                        source === 'apple-music' ||
+                        source === 'deezer' ||
+                        source === 'amazon-music'
+                      ) {
+                        setActiveTab('streaming');
+                      } else {
+                        setActiveTab('library');
+                      }
+                    }}
+                  />
+                )}
 
-            {activeTab === 'live-radio' && (
-              <LiveRadioView
-                countryCode={countryCode}
-                stations={radioStations}
-                favoriteStations={favoriteStations}
-                filters={radioFilters}
-                isLoading={isLoadingRadio}
-                isLoadingMore={isLoadingMoreRadio}
-                hasMore={hasMoreRadio}
-                isSurprising={isSurprisingRadio}
-                currentTrackId={currentTrack.id}
-                preferredStreamingQuality={settings.preferredStreamingQuality}
-                onCountryChange={(code) => setCountryCode(code)}
-                onFiltersChange={(next) => setRadioFilters(next)}
-                onRefreshStations={() => void loadStations(countryCode, radioFilters)}
-                onLoadMoreStations={() => void handleLoadMoreStations()}
-                onSurpriseStation={() => void handleSurpriseStation()}
-                onPlayStation={handlePlayTrack}
-                onAddToQueue={handleAddToQueue}
-                onToggleFavorite={(station) => void handleToggleFavoriteStation(station)}
-              />
-            )}
+                {activeTab === 'live-radio' && (
+                  <LiveRadioView
+                    countryCode={countryCode}
+                    stations={radioStations}
+                    favoriteStations={favoriteStations}
+                    filters={radioFilters}
+                    isLoading={isLoadingRadio}
+                    isLoadingMore={isLoadingMoreRadio}
+                    hasMore={hasMoreRadio}
+                    isSurprising={isSurprisingRadio}
+                    currentTrackId={currentTrack.id}
+                    preferredStreamingQuality={settings.preferredStreamingQuality}
+                    onCountryChange={(code) => setCountryCode(code)}
+                    onFiltersChange={(next) => setRadioFilters(next)}
+                    onRefreshStations={() => void loadStations(countryCode, radioFilters)}
+                    onLoadMoreStations={() => void handleLoadMoreStations()}
+                    onSurpriseStation={() => void handleSurpriseStation()}
+                    onPlayStation={handlePlayTrack}
+                    onAddToQueue={handleAddToQueue}
+                    onToggleFavorite={(station) => void handleToggleFavoriteStation(station)}
+                  />
+                )}
 
-            {activeTab === 'upnp' && (
-              <UPnPNetworkView
-                mode={upnpMode}
-                wsUrl={settings.upnpBridgeUrl}
-                socketStatus={upnpSocketStatus}
-                statusMessage={upnpStatusMessage}
-                servers={upnpServers}
-                currentTrackId={currentTrack.id}
-                folderImportSummary={folderImportSummary}
-                isImportingFolder={isImportingFolder}
-                onModeChange={handleUpnpModeChange}
-                onWsUrlChange={handleUpnpWsUrlChange}
-                onRefresh={handleUpnpRefresh}
-                onPlayTrack={handlePlayTrack}
-                onPlayAlbum={handlePlayAlbum}
-                onAddToQueue={handleAddToQueue}
-                onQueueAlbum={handleQueueAlbum}
-                onTriggerFolderPicker={triggerFolderPicker}
-                onOpenLibrary={() => setActiveTab('library')}
-              />
-            )}
+                {activeTab === 'upnp' && (
+                  <UPnPNetworkView
+                    mode={upnpMode}
+                    wsUrl={settings.upnpBridgeUrl}
+                    socketStatus={upnpSocketStatus}
+                    statusMessage={upnpStatusMessage}
+                    servers={upnpServers}
+                    currentTrackId={currentTrack.id}
+                    folderImportSummary={folderImportSummary}
+                    isImportingFolder={isImportingFolder}
+                    onModeChange={handleUpnpModeChange}
+                    onWsUrlChange={handleUpnpWsUrlChange}
+                    onRefresh={handleUpnpRefresh}
+                    onPlayTrack={handlePlayTrack}
+                    onPlayAlbum={handlePlayAlbum}
+                    onAddToQueue={handleAddToQueue}
+                    onQueueAlbum={handleQueueAlbum}
+                    onTriggerFolderPicker={triggerFolderPicker}
+                    onOpenLibrary={() => setActiveTab('library')}
+                  />
+                )}
 
-            {activeTab === 'streaming' && (
-              <StreamingView
-                providers={streamingProviders}
-                catalogTracks={catalogTracks}
-                currentTrackId={currentTrack.id}
-                onUpdateProvider={handleUpdateProvider}
-                onChangeProviderQuality={handleChangeProviderQuality}
-                onPlayTrack={handlePlayTrack}
-                onAddToQueue={handleAddToQueue}
-              />
-            )}
+                {activeTab === 'streaming' && (
+                  <StreamingView
+                    providers={streamingProviders}
+                    catalogTracks={catalogTracks}
+                    currentTrackId={currentTrack.id}
+                    onUpdateProvider={handleUpdateProvider}
+                    onChangeProviderQuality={handleChangeProviderQuality}
+                    onPlayTrack={handlePlayTrack}
+                    onAddToQueue={handleAddToQueue}
+                  />
+                )}
 
-            {activeTab === 'library' && (
-              <LibraryView
-                tracks={catalogTracks}
-                playlists={savedPlaylists}
-                history={listeningHistory}
-                currentTrackId={currentTrack.id}
-                folderImportSummary={folderImportSummary}
-                isImportingFolder={isImportingFolder}
-                onPlayTrack={handlePlayTrack}
-                onPlayAlbum={handlePlayAlbum}
-                onAddToQueue={handleAddToQueue}
-                onQueueAlbum={handleQueueAlbum}
-                onLoadPlaylist={handleLoadPlaylist}
-                onDeletePlaylist={(id) => void handleDeletePlaylist(id)}
-                onTriggerFilePicker={triggerFilePicker}
-                onTriggerFolderPicker={triggerFolderPicker}
-              />
-            )}
+                {activeTab === 'library' && (
+                  <LibraryView
+                    tracks={catalogTracks}
+                    playlists={savedPlaylists}
+                    history={listeningHistory}
+                    currentTrackId={currentTrack.id}
+                    folderImportSummary={folderImportSummary}
+                    isImportingFolder={isImportingFolder}
+                    onPlayTrack={handlePlayTrack}
+                    onPlayAlbum={handlePlayAlbum}
+                    onAddToQueue={handleAddToQueue}
+                    onQueueAlbum={handleQueueAlbum}
+                    onLoadPlaylist={handleLoadPlaylist}
+                    onDeletePlaylist={(id) => void handleDeletePlaylist(id)}
+                    onTriggerFilePicker={triggerFilePicker}
+                    onTriggerFolderPicker={triggerFolderPicker}
+                  />
+                )}
 
-            {activeTab === 'settings' && (
-              <SettingsView
-                settings={settings}
-                outputDevices={OUTPUT_DEVICES}
-                activeOutputId={activeOutputId}
-                pocketbaseOnline={pocketbaseOnline}
-                onUpdateSettings={handleUpdateSettings}
-                onSelectOutput={(id) => {
-                  setActiveOutputId(id);
-                  const device = OUTPUT_DEVICES.find((d) => d.id === id);
-                  if (device) showToast(`Switched output to ${device.name}`);
-                }}
-                onTestPocketbase={() => {
-                  void syncPocketBase(settings.pocketbaseUrl).then(() => {
-                    showToast('PocketBase sync check completed');
-                  });
-                }}
-              />
-            )}
+                {activeTab === 'settings' && (
+                  <SettingsView
+                    settings={settings}
+                    outputDevices={allOutputDevices}
+                    activeOutputId={activeOutputId}
+                    pocketbaseOnline={pocketbaseOnline}
+                    isScanningOutputs={isScanningOutputs}
+                    onUpdateSettings={handleUpdateSettings}
+                    onSelectOutput={handleSelectOutput}
+                    onScanOutputs={(prompt) => void handleScanOutputDevices(prompt)}
+                    onRemoveCustomOutput={handleRemoveCustomOutput}
+                    onTestPocketbase={() => {
+                      void syncPocketBase(settings.pocketbaseUrl).then(() => {
+                        showToast('PocketBase sync check completed');
+                      });
+                    }}
+                  />
+                )}
+              </motion.div>
+            </AnimatePresence>
           </main>
 
           <footer
@@ -1749,8 +1927,9 @@ export default function App() {
           queueCount={queue.length}
           isQueueOpen={isQueueOpen}
           isSidebarExpanded={isSidebarExpanded}
-          outputDevices={OUTPUT_DEVICES}
+          outputDevices={allOutputDevices}
           activeOutputId={activeOutputId}
+          isScanningOutputs={isScanningOutputs}
           onTogglePlay={() => void handleTogglePlay()}
           onPrev={handlePrev}
           onNext={handleNext}
@@ -1762,11 +1941,10 @@ export default function App() {
             setRepeat((prev) => (prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off'))
           }
           onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
-          onSelectOutput={(id) => {
-            setActiveOutputId(id);
-            const device = OUTPUT_DEVICES.find((d) => d.id === id);
-            if (device) showToast(`Routed audio to ${device.name}`);
-          }}
+          onSelectOutput={handleSelectOutput}
+          onScanOutputs={(prompt) => void handleScanOutputDevices(prompt)}
+          onAddCustomOutput={handleAddCustomOutput}
+          onRemoveCustomOutput={handleRemoveCustomOutput}
           onSelectTrackQuality={handleSelectTrackQuality}
           onOpenNowPlaying={() => setActiveTab('listen-now')}
         />

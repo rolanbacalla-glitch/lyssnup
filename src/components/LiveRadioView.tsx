@@ -249,15 +249,22 @@ export function LiveRadioView({
     return (
       <motion.div
         key={station.stationuuid}
-        whileHover={{ scale: 1.02 }}
-        whileTap={{ scale: 0.985 }}
-        transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-        className={`tvos-glass group relative flex items-center gap-4 overflow-hidden rounded-3xl p-4 transition-colors ${
-          isPlayingNow ? 'border-rose-400/40 bg-white/[0.09]' : 'hover:border-white/25'
+        layout
+        animate={{
+          scale: isPlayingNow ? 1.035 : 1,
+          y: isPlayingNow ? -2 : 0,
+        }}
+        whileHover={{ scale: isPlayingNow ? 1.045 : 1.02, y: -2 }}
+        whileTap={{ scale: 0.98 }}
+        transition={{ type: 'spring', stiffness: 380, damping: 28, mass: 0.85 }}
+        className={`tvos-glass group relative flex items-center gap-4 overflow-hidden rounded-3xl p-4 transition-colors duration-300 ${
+          isPlayingNow
+            ? 'border-rose-400/50 bg-white/[0.11] z-10'
+            : 'hover:border-white/25'
         }`}
         style={{
           boxShadow: isPlayingNow
-            ? '0 22px 48px -14px rgba(225, 29, 72, 0.45)'
+            ? '0 24px 52px -12px rgba(225, 29, 72, 0.5)'
             : undefined,
         }}
       >
@@ -279,23 +286,39 @@ export function LiveRadioView({
             onError={(e) => {
               e.currentTarget.src = getStationFallbackCover(index);
             }}
-            className="h-full w-full object-cover"
+            className={`h-full w-full object-cover transition-transform duration-500 ${
+              isPlayingNow ? 'scale-105' : 'group-hover:scale-105'
+            }`}
           />
-          <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity">
+          <div
+            className={`absolute inset-0 flex items-center justify-center transition-opacity ${
+              isPlayingNow
+                ? 'bg-black/35 opacity-100'
+                : 'bg-black/50 opacity-0 group-hover:opacity-100'
+            }`}
+          >
             <Play className="h-5 w-5 fill-white text-white translate-x-[1px]" />
           </div>
         </button>
 
         <div className="min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={() => onPlayStation(track)}
-            className="block w-full text-left focus-visible:outline-none"
-          >
-            <p className="font-display text-base font-bold text-white truncate">
-              {station.name}
-            </p>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onPlayStation(track)}
+              className="min-w-0 flex-1 text-left focus-visible:outline-none"
+            >
+              <p className="font-display text-base font-bold text-white truncate">
+                {station.name}
+              </p>
+            </button>
+            {isPlayingNow && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/20 border border-rose-400/40 px-2 py-0.5 font-mono-tabular text-[10px] font-semibold tracking-wider text-rose-200 uppercase shrink-0">
+                <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse" />
+                <span>LIVE</span>
+              </span>
+            )}
+          </div>
 
           {/* Interactive Tag Quick-Filter Links */}
           <div className="mt-1 flex items-center gap-1.5 overflow-hidden text-xs text-[#9CA3AF]">
@@ -319,7 +342,7 @@ export function LiveRadioView({
                 </span>
               ))
             ) : (
-              <span className="truncate">Live Radio</span>
+              <span className="truncate">Radio Station</span>
             )}
           </div>
         </div>
@@ -327,12 +350,15 @@ export function LiveRadioView({
         <div className="relative z-10 flex items-center gap-1.5 shrink-0">
           <motion.button
             type="button"
+            animate={{ scale: isFav ? 1.12 : 1 }}
+            whileHover={{ scale: isFav ? 1.15 : 1.06 }}
             whileTap={{ scale: 0.86 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
             onClick={() => onToggleFavorite(station)}
             aria-label={isFav ? `Remove ${station.name} from favorites` : `Save ${station.name}`}
             className={`flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${
               isFav
-                ? 'bg-rose-500/20 border-rose-400/35 text-rose-300'
+                ? 'bg-rose-500/20 border-rose-400/45 text-rose-300 shadow-[0_0_14px_rgba(244,63,94,0.3)]'
                 : 'bg-white/[0.06] border-white/10 text-[#9CA3AF] hover:text-white'
             }`}
           >
@@ -341,7 +367,9 @@ export function LiveRadioView({
 
           <motion.button
             type="button"
+            whileHover={{ scale: 1.08 }}
             whileTap={{ scale: 0.86 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
             onClick={() => onAddToQueue(track)}
             aria-label={`Add ${station.name} to queue`}
             className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#9CA3AF] hover:bg-white/15 hover:text-white transition-colors"

@@ -18,6 +18,36 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
   private onGraphChange: (() => void) | null = null;
   private volume = 0.8;
   private muted = false;
+  private currentSinkId = '';
+
+  async setOutputSinkId(sinkId: string): Promise<boolean> {
+    this.currentSinkId = sinkId;
+    let applied = false;
+
+    if (this.audioCtx && 'setSinkId' in this.audioCtx) {
+      try {
+        await (
+          this.audioCtx as AudioContext & { setSinkId: (id: string) => Promise<void> }
+        ).setSinkId(sinkId);
+        applied = true;
+      } catch {
+        // Fallback to HTMLAudioElement setSinkId if AudioContext.setSinkId is restricted
+      }
+    }
+
+    if (this.audioEl && 'setSinkId' in this.audioEl) {
+      try {
+        await (
+          this.audioEl as HTMLAudioElement & { setSinkId: (id: string) => Promise<void> }
+        ).setSinkId(sinkId);
+        applied = true;
+      } catch {
+        // Ignore if device id is not a browser MediaDeviceInfo sink
+      }
+    }
+
+    return applied;
+  }
 
   // Synth engine state (used for curated demo tracks without external MP3 URLs)
   private isPlaying = false;
@@ -59,6 +89,13 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       this.inputBus.connect(this.analyserNode);
       this.analyserNode.connect(this.gainNode);
       this.gainNode.connect(this.audioCtx.destination);
+      if (this.currentSinkId && 'setSinkId' in this.audioCtx) {
+        void (
+          this.audioCtx as AudioContext & { setSinkId: (id: string) => Promise<void> }
+        )
+          .setSinkId(this.currentSinkId)
+          .catch(() => undefined);
+      }
       this.onGraphChange?.();
     }
 
@@ -74,6 +111,13 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       this.audioEl = new Audio();
       this.audioEl.crossOrigin = 'anonymous';
       this.audioEl.preload = 'metadata';
+      if (this.currentSinkId && 'setSinkId' in this.audioEl) {
+        void (
+          this.audioEl as HTMLAudioElement & { setSinkId: (id: string) => Promise<void> }
+        )
+          .setSinkId(this.currentSinkId)
+          .catch(() => undefined);
+      }
 
       this.audioEl.addEventListener('timeupdate', () => {
         if (this.audioEl && this.currentTrack && (this.currentTrack.objectUrl || this.currentTrack.streamUrl)) {

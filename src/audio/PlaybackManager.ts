@@ -103,6 +103,14 @@ export class PlaybackManager {
     this.activeAdapter.setVolume(volume, muted);
   }
 
+  async setOutputSinkId(sinkId: string): Promise<boolean> {
+    const [localApplied, radioApplied] = await Promise.all([
+      this.localAdapter.setOutputSinkId(sinkId),
+      this.radioAdapter.setOutputSinkId(sinkId),
+    ]);
+    return localApplied || radioApplied;
+  }
+
   getAnalyserNode(): AnalyserNode | null {
     return this.activeAdapter.getAnalyserNode();
   }

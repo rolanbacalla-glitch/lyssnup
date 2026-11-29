@@ -1,4 +1,13 @@
-import { Database, RefreshCw, SlidersHorizontal, Speaker, Volume2, Wifi } from 'lucide-react';
+import {
+  Cpu,
+  Database,
+  RefreshCw,
+  SlidersHorizontal,
+  Speaker,
+  Trash2,
+  Volume2,
+  Wifi,
+} from 'lucide-react';
 import type { AudioSettings, OutputDevice } from '../types/media';
 
 interface SettingsViewProps {
@@ -6,8 +15,11 @@ interface SettingsViewProps {
   outputDevices: OutputDevice[];
   activeOutputId: string;
   pocketbaseOnline: boolean;
+  isScanningOutputs?: boolean;
   onUpdateSettings: (patch: Partial<AudioSettings>) => void;
   onSelectOutput: (id: string) => void;
+  onScanOutputs?: (requestBrowserPrompt?: boolean) => void;
+  onRemoveCustomOutput?: (id: string) => void;
   onTestPocketbase: () => void;
 }
 
@@ -16,8 +28,11 @@ export function SettingsView({
   outputDevices,
   activeOutputId,
   pocketbaseOnline,
+  isScanningOutputs = false,
   onUpdateSettings,
   onSelectOutput,
+  onScanOutputs,
+  onRemoveCustomOutput,
   onTestPocketbase,
 }: SettingsViewProps) {
   return (
@@ -262,39 +277,97 @@ export function SettingsView({
 
         {/* Output Routing */}
         <section className="tvos-glass rounded-3xl p-6 space-y-4 md:col-span-2">
-          <div className="flex items-center gap-3">
-            <Speaker className="h-5 w-5 text-white" />
-            <h2 className="font-display text-lg font-semibold text-white">
-              Default Output Hardware
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <Speaker className="h-5 w-5 text-white" />
+              <div>
+                <h2 className="font-display text-lg font-semibold text-white">
+                  Roon-Style Audio Zones &amp; Hardware DAC Routing ({outputDevices.length})
+                </h2>
+                <p className="text-xs text-[#9CA3AF]">
+                  Enumerates attached USB DACs, CoreAudio/WASAPI sinks, Roon Ready RAAT bridges, AirPlay 2 speakers, Chromecast receivers, and UPnP renderers
+                </p>
+              </div>
+            </div>
+
+            {onScanOutputs && (
+              <button
+                type="button"
+                onClick={() => onScanOutputs(true)}
+                disabled={isScanningOutputs}
+                className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 transition-colors disabled:opacity-50"
+              >
+                <Cpu className={`h-3.5 w-3.5 ${isScanningOutputs ? 'animate-spin' : ''}`} />
+                <span>{isScanningOutputs ? 'Scanning Audio Sinks...' : 'Scan USB DACs & Hardware'}</span>
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {outputDevices.map((device) => {
               const selected = device.id === activeOutputId;
+              const qualityColor =
+                device.signalPathQuality === 'lossless'
+                  ? 'bg-purple-400 shadow-[0_0_8px_rgba(192,132,252,0.9)]'
+                  : device.signalPathQuality === 'enhanced'
+                    ? 'bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.9)]'
+                    : 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]';
+
               return (
-                <button
+                <div
                   key={device.id}
-                  type="button"
-                  onClick={() => onSelectOutput(device.id)}
-                  className={`flex items-center justify-between rounded-2xl border p-4 text-left transition-colors ${
+                  className={`flex items-center justify-between gap-3 rounded-2xl border p-4 text-left transition-colors ${
                     selected
                       ? 'bg-white/12 border-white/30'
                       : 'bg-white/[0.03] border-white/10 hover:bg-white/[0.07]'
                   }`}
                 >
-                  <div>
-                    <p className="font-display text-sm font-semibold text-white">
-                      {device.name}
-                    </p>
-                    <p className="text-xs text-[#9CA3AF]">
+                  <button
+                    type="button"
+                    onClick={() => onSelectOutput(device.id)}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${qualityColor}`} />
+                      <p className="font-display text-sm font-semibold text-white truncate">
+                        {device.name}
+                      </p>
+                      {device.isSystemHardware && (
+                        <span className="rounded-full bg-emerald-500/20 border border-emerald-400/35 px-2 py-0.5 font-mono-tabular text-[9px] font-semibold uppercase text-emerald-200 shrink-0">
+                          Hardware Sink
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs text-[#9CA3AF] truncate">
                       {device.protocol} · {device.detail}
                     </p>
+                    {(device.maxResolution || device.ipAddress) && (
+                      <p className="mt-0.5 font-mono-tabular text-[11px] text-white/60 truncate">
+                        {[device.maxResolution, device.ipAddress].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
+                  </button>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {device.isCustomEndpoint && onRemoveCustomOutput && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveCustomOutput(device.id)}
+                        aria-label={`Remove ${device.name}`}
+                        className="flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.06] text-white/55 hover:bg-rose-500/20 hover:text-rose-300 transition-colors"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onSelectOutput(device.id)}
+                      className="font-mono-tabular text-xs text-white/85"
+                    >
+                      {selected ? 'Active' : 'Select'}
+                    </button>
                   </div>
-                  <span className="font-mono-tabular text-xs text-white/80">
-                    {selected ? 'Active' : 'Select'}
-                  </span>
-                </button>
+                </div>
               );
             })}
           </div>

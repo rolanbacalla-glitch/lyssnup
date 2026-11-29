@@ -51,48 +51,92 @@ export function SidebarNav({
     return () => window.removeEventListener('keydown', onKey);
   }, [isMobileOpen, onCloseMobile]);
 
-  const renderLinks = (expanded: boolean, isMobile = false) => (
-    <nav aria-label="Main Sidebar Navigation" className="flex-1 px-3 py-4 space-y-1.5">
-      {SIDEBAR_ITEMS.map((item) => {
-        const Icon = item.icon;
-        const isActive = activeTab === item.id;
+  const renderLinks = (expanded: boolean, isMobile = false) => {
+    const pillLayoutId = isMobile ? 'lyssnup-mobile-nav-pill' : 'lyssnup-desktop-nav-pill';
 
-        return (
-          <button
-            key={item.id}
-            type="button"
-            aria-current={isActive ? 'page' : undefined}
-            aria-label={!expanded ? item.label : undefined}
-            onClick={() => {
-              onSelectTab(item.id);
-              if (isMobile) onCloseMobile();
-            }}
-            className={`group relative flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-              isActive
-                ? 'bg-white text-[#070709] shadow-[0_6px_20px_rgba(255,255,255,0.18)]'
-                : 'text-white/75 hover:bg-white/[0.08] hover:text-white'
-            } ${expanded ? 'justify-start' : 'justify-center'}`}
-          >
-            <Icon className="h-[18px] w-[18px] shrink-0" />
+    return (
+      <nav aria-label="Main Sidebar Navigation" className="flex-1 px-3 py-4 space-y-2">
+        {SIDEBAR_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeTab === item.id;
 
-            {expanded && (
-              <span className="whitespace-nowrap truncate">{item.label}</span>
-            )}
+          return (
+            <motion.button
+              key={item.id}
+              type="button"
+              layout
+              aria-current={isActive ? 'page' : undefined}
+              aria-label={!expanded ? item.label : undefined}
+              onClick={() => {
+                onSelectTab(item.id);
+                if (isMobile) onCloseMobile();
+              }}
+              animate={{
+                scale: isActive ? (expanded ? 1.045 : 1.09) : 1,
+                x: isActive && expanded ? 3 : 0,
+              }}
+              whileHover={{
+                scale: isActive ? (expanded ? 1.055 : 1.1) : 1.025,
+              }}
+              whileTap={{ scale: 0.96 }}
+              transition={{
+                type: 'spring',
+                stiffness: 420,
+                damping: 28,
+                mass: 0.8,
+              }}
+              className={`group relative flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                isActive
+                  ? 'text-[#070709] font-semibold'
+                  : 'text-white/70 hover:bg-white/[0.07] hover:text-white'
+              } ${expanded ? 'justify-start' : 'justify-center'}`}
+            >
+              {/* Shared Layout Sliding Active Indicator Pill */}
+              {isActive && (
+                <motion.span
+                  layoutId={pillLayoutId}
+                  aria-hidden="true"
+                  transition={{
+                    type: 'spring',
+                    stiffness: 440,
+                    damping: 32,
+                    mass: 0.85,
+                  }}
+                  className="absolute inset-0 rounded-2xl bg-white shadow-[0_8px_24px_rgba(255,255,255,0.24)]"
+                />
+              )}
 
-            {/* Accessible floating tooltip when collapsed to icon rail */}
-            {!expanded && (
-              <span
-                role="tooltip"
-                className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap rounded-xl bg-[#0e0f15] border border-white/15 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+              <motion.span
+                animate={{
+                  scale: isActive ? 1.12 : 1,
+                }}
+                transition={{ type: 'spring', stiffness: 450, damping: 24 }}
+                className="relative z-10 flex items-center justify-center shrink-0"
               >
-                {item.label}
-              </span>
-            )}
-          </button>
-        );
-      })}
-    </nav>
-  );
+                <Icon className="h-[18px] w-[18px] shrink-0" />
+              </motion.span>
+
+              {expanded && (
+                <span className="relative z-10 whitespace-nowrap truncate">
+                  {item.label}
+                </span>
+              )}
+
+              {/* Accessible floating tooltip when collapsed to icon rail */}
+              {!expanded && (
+                <span
+                  role="tooltip"
+                  className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap rounded-xl bg-[#0e0f15] border border-white/15 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+                >
+                  {item.label}
+                </span>
+              )}
+            </motion.button>
+          );
+        })}
+      </nav>
+    );
+  };
 
   return (
     <>

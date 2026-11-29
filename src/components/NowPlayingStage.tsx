@@ -8,6 +8,7 @@ import {
   Film,
   Globe,
   Heart,
+  Image as ImageIcon,
   MicVocal,
   Play,
   Plus,
@@ -27,6 +28,7 @@ import {
 import type {
   AudioSourceType,
   OutputDevice,
+  OutputProtocolType,
   RecentPlaybackItem,
   StreamingQualityTier,
   Track,
@@ -35,6 +37,8 @@ import { formatTime, parseLRC } from '../utils/lrcParser';
 import { FrequencyVisualizer } from './FrequencyVisualizer';
 import { HeroTransportControls } from './HeroTransportControls';
 import { SyncedLyricsPanel } from './SyncedLyricsPanel';
+
+export type ArtworkDisplayMode = 'turntable' | 'plain';
 
 interface NowPlayingStageProps {
   currentTrack: Track;
@@ -49,6 +53,7 @@ interface NowPlayingStageProps {
   isQueueOpen: boolean;
   outputDevices: OutputDevice[];
   activeOutputId: string;
+  isScanningOutputs?: boolean;
   analyser: AnalyserNode | null;
   useOrganicWaveFallback: boolean;
   visualizerBars: number;
@@ -67,6 +72,15 @@ interface NowPlayingStageProps {
   onCycleRepeat: () => void;
   onToggleQueue: () => void;
   onSelectOutput: (id: string) => void;
+  onScanOutputs?: (requestBrowserPrompt?: boolean) => void;
+  onAddCustomOutput?: (params: {
+    name: string;
+    protocol: OutputProtocolType;
+    ipAddress: string;
+    port?: number;
+    maxResolution?: string;
+  }) => void;
+  onRemoveCustomOutput?: (id: string) => void;
   onPlayTrack: (track: Track) => void;
   onResumeRecentItem: (item: RecentPlaybackItem) => void;
   onRemoveRecentItem: (trackId: string) => void;
@@ -154,6 +168,7 @@ export function NowPlayingStage({
   isQueueOpen,
   outputDevices,
   activeOutputId,
+  isScanningOutputs = false,
   analyser,
   useOrganicWaveFallback,
   visualizerBars,
@@ -172,6 +187,9 @@ export function NowPlayingStage({
   onCycleRepeat,
   onToggleQueue,
   onSelectOutput,
+  onScanOutputs,
+  onAddCustomOutput,
+  onRemoveCustomOutput,
   onPlayTrack,
   onResumeRecentItem,
   onRemoveRecentItem,
@@ -184,6 +202,14 @@ export function NowPlayingStage({
   onExploreRadioTag,
   onOpenSourceView,
 }: NowPlayingStageProps) {
+  const [artworkDisplayMode, setArtworkDisplayMode] = useState<ArtworkDisplayMode>(() => {
+    try {
+      const saved = window.localStorage.getItem('lyssnup_artwork_display_mode');
+      return saved === 'plain' ? 'plain' : 'turntable';
+    } catch {
+      return 'turntable';
+    }
+  });
   const [showQualityMenu, setShowQualityMenu] = useState(false);
   const [isLyricsOpen, setIsLyricsOpen] = useState(false);
   const [isVideoOpen, setIsVideoOpen] = useState(false);
@@ -191,6 +217,15 @@ export function NowPlayingStage({
   const [primaryRadioTag, setPrimaryRadioTag] = useState<string>('');
   const [artistContext, setArtistContext] = useState<ContextualArtistInfo | null>(null);
   const [isLoadingContext, setIsLoadingContext] = useState<boolean>(false);
+
+  const handleSelectArtworkMode = (mode: ArtworkDisplayMode) => {
+    setArtworkDisplayMode(mode);
+    try {
+      window.localStorage.setItem('lyssnup_artwork_display_mode', mode);
+    } catch {
+      // Ignore storage error
+    }
+  };
 
   useEffect(() => {
     setShowQualityMenu(false);
@@ -285,32 +320,61 @@ export function NowPlayingStage({
   const tonearmRotationDeg = isPlaying ? 22.5 + playbackProgressRatio * 4.5 : 0;
 
   const artworkNode = (sizeClass: string) => (
-    <div className={`relative w-full ${sizeClass} select-none`}>
-      {/* Dynamic Radial Ambient Halo */}
-      <motion.div
-        aria-hidden="true"
-        animate={{
-          opacity: isPlaying ? 0.78 : 0.32,
-          scale: isPlaying ? 1.05 : 0.95,
-        }}
-        transition={{ type: 'spring', stiffness: 220, damping: 26 }}
-        className="absolute -inset-6 rounded-3xl blur-3xl"
-        style={{ backgroundColor: currentTrack.palette.glow }}
-      />
+    <div className={`relative w-full ${sizeClass} select-none space-y-3`}>
+      {artworkDisplayMode === 'plain' ? (
+        /* Option 2: Normal Plain Artwork (Static Square Album Cover without Animation) */
+        <div className="relative aspect-square w-full overflow-hidden rounded-[22px] border border-white/15 bg-[#0C0D10] shadow-[0_26px_64px_-14px_rgba(0,0,0,0.92),inset_0_1px_0_0_rgba(255,255,255,0.14)]">
+          {currentTrack.coverUrl ? (
+            <img
+              src={currentTrack.coverUrl}
+              alt={`${currentTrack.title} album cover`}
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <div
+              className="flex h-full w-full items-center justify-center"
+              style={{
+                background: `linear-gradient(135deg, ${currentTrack.palette.primary}, ${currentTrack.palette.secondary})`,
+              }}
+            >
+              <Disc3 className="h-20 w-20 text-white/40" />
+            </div>
+          )}
 
-      {/* Top-Down Matte-Black Hi-Fi Turntable Plinth Deck */}
-      <motion.div
-        animate={{
-          scale: isPlaying ? 1.01 : 0.985,
-        }}
-        transition={{ type: 'spring', stiffness: 260, damping: 28 }}
-        className="relative aspect-[1.12/1] w-full overflow-hidden rounded-[22px] border border-white/15 bg-gradient-to-br from-[#16171B] via-[#0E0F12] to-[#08080A]"
-        style={{
-          boxShadow: isPlaying
-            ? `0 36px 84px -16px ${currentTrack.palette.glow}, 0 28px 64px -12px rgba(0,0,0,0.95), inset 0 1px 0 0 rgba(255,255,255,0.18), inset 0 -2px 12px rgba(0,0,0,0.85)`
-            : '0 24px 52px -14px rgba(0,0,0,0.92), inset 0 1px 0 0 rgba(255,255,255,0.12), inset 0 -2px 12px rgba(0,0,0,0.85)',
-        }}
-      >
+          {/* Subtle Inner Edge Highlight */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-[22px] ring-1 ring-inset ring-white/15"
+          />
+        </div>
+      ) : (
+        /* Option 1: Top-Down Matte-Black Hi-Fi Turntable Plinth Deck with Rotating Vinyl Disc */
+        <div className="relative">
+          {/* Dynamic Radial Ambient Halo */}
+          <motion.div
+            aria-hidden="true"
+            animate={{
+              opacity: isPlaying ? 0.78 : 0.32,
+              scale: isPlaying ? 1.05 : 0.95,
+            }}
+            transition={{ type: 'spring', stiffness: 220, damping: 26 }}
+            className="absolute -inset-6 rounded-3xl blur-3xl"
+            style={{ backgroundColor: currentTrack.palette.glow }}
+          />
+
+          <motion.div
+            animate={{
+              scale: isPlaying ? 1.01 : 0.985,
+            }}
+            transition={{ type: 'spring', stiffness: 260, damping: 28 }}
+            className="relative aspect-[1.12/1] w-full overflow-hidden rounded-[22px] border border-white/15 bg-gradient-to-br from-[#16171B] via-[#0E0F12] to-[#08080A]"
+            style={{
+              boxShadow: isPlaying
+                ? `0 36px 84px -16px ${currentTrack.palette.glow}, 0 28px 64px -12px rgba(0,0,0,0.95), inset 0 1px 0 0 rgba(255,255,255,0.18), inset 0 -2px 12px rgba(0,0,0,0.85)`
+                : '0 24px 52px -14px rgba(0,0,0,0.92), inset 0 1px 0 0 rgba(255,255,255,0.12), inset 0 -2px 12px rgba(0,0,0,0.85)',
+            }}
+          >
         {/* Subtle Brushed Anodized Plinth Surface Highlight */}
         <div
           aria-hidden="true"
@@ -696,7 +760,66 @@ export function NowPlayingStage({
             </g>
           </g>
         </svg>
-      </motion.div>
+          </motion.div>
+        </div>
+      )}
+
+      {/* Artwork Style Switcher: Option 1 (Vinyl Deck) vs Option 2 (Plain Artwork without animation) */}
+      <div className="flex items-center justify-center">
+        <div
+          role="group"
+          aria-label="Artwork display style"
+          className="inline-flex items-center gap-1 rounded-full bg-white/[0.04] border border-white/12 p-1 backdrop-blur-xl"
+        >
+          <motion.button
+            type="button"
+            onClick={() => handleSelectArtworkMode('turntable')}
+            animate={{ scale: artworkDisplayMode === 'turntable' ? 1.05 : 1 }}
+            whileTap={{ scale: 0.95 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+            aria-pressed={artworkDisplayMode === 'turntable'}
+            className={`relative inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+              artworkDisplayMode === 'turntable'
+                ? 'text-[#070709] font-semibold'
+                : 'text-[#9CA3AF] hover:text-white'
+            }`}
+          >
+            {artworkDisplayMode === 'turntable' && (
+              <motion.span
+                layoutId="lyssnup-artwork-mode-pill"
+                transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                className="absolute inset-0 rounded-full bg-white shadow-[0_4px_14px_rgba(255,255,255,0.28)]"
+              />
+            )}
+            <Disc3 className="relative z-10 h-3.5 w-3.5" />
+            <span className="relative z-10">Option 1 · Vinyl Deck</span>
+          </motion.button>
+
+          <motion.button
+            type="button"
+            onClick={() => handleSelectArtworkMode('plain')}
+            animate={{ scale: artworkDisplayMode === 'plain' ? 1.05 : 1 }}
+            whileTap={{ scale: 0.95 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+            aria-pressed={artworkDisplayMode === 'plain'}
+            className={`relative inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+              artworkDisplayMode === 'plain'
+                ? 'text-[#070709] font-semibold'
+                : 'text-[#9CA3AF] hover:text-white'
+            }`}
+          >
+            {artworkDisplayMode === 'plain' && (
+              <motion.span
+                layoutId="lyssnup-artwork-mode-pill"
+                transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                className="absolute inset-0 rounded-full bg-white shadow-[0_4px_14px_rgba(255,255,255,0.28)]"
+              />
+            )}
+            <ImageIcon className="relative z-10 h-3.5 w-3.5" />
+            <span className="relative z-10">Option 2 · Plain Artwork</span>
+          </motion.button>
+        </div>
+      </div>
     </div>
   );
 
@@ -785,12 +908,20 @@ export function NowPlayingStage({
               <div className="flex flex-wrap items-center justify-start gap-2.5 text-xs text-[#D1D5DB]">
                 {currentTrack.isLiveRadio ? (
                   <>
-                    <span className="inline-flex items-center gap-2 font-mono-tabular font-semibold tracking-wider text-rose-300 uppercase whitespace-nowrap">
+                    <span
+                      className={`inline-flex items-center gap-2 font-mono-tabular font-semibold tracking-wider uppercase whitespace-nowrap transition-colors ${
+                        isPlaying ? 'text-rose-300' : 'text-white/55'
+                      }`}
+                    >
                       <span
                         aria-hidden="true"
-                        className="h-2 w-2 rounded-full bg-rose-400 animate-pulse"
+                        className={`h-2 w-2 rounded-full transition-colors ${
+                          isPlaying
+                            ? 'bg-rose-400 shadow-[0_0_8px_rgba(244,63,94,0.9)] animate-pulse'
+                            : 'bg-white/35'
+                        }`}
                       />
-                      <span>On Air</span>
+                      <span>{isPlaying ? 'On Air' : 'Stream Paused'}</span>
                     </span>
                     <span aria-hidden="true" className="text-white/25">
                       ·
@@ -970,6 +1101,7 @@ export function NowPlayingStage({
               isQueueOpen={isQueueOpen}
               outputDevices={outputDevices}
               activeOutputId={activeOutputId}
+              isScanningOutputs={isScanningOutputs}
               onTogglePlay={onTogglePlay}
               onPrev={onPrev}
               onNext={onNext}
@@ -980,6 +1112,9 @@ export function NowPlayingStage({
               onCycleRepeat={onCycleRepeat}
               onToggleQueue={onToggleQueue}
               onSelectOutput={onSelectOutput}
+              onScanOutputs={onScanOutputs}
+              onAddCustomOutput={onAddCustomOutput}
+              onRemoveCustomOutput={onRemoveCustomOutput}
             />
 
             {/* Borderless Hairline Ecosystem & Metadata Strip */}
@@ -1143,18 +1278,29 @@ export function NowPlayingStage({
                   : filteredRadioTags.slice(0, 3).join(' · ') || 'Live Broadcast'
                 : track.artist;
 
+              const isActivelyStreaming = isCurrent && isPlaying;
+
               return (
                 <motion.div
                   key={track.id}
-                  whileHover={{ scale: 1.03 }}
+                  layout
+                  animate={{
+                    scale: isActivelyStreaming ? 1.035 : isCurrent ? 1.01 : 1,
+                    y: isActivelyStreaming ? -3 : 0,
+                  }}
+                  whileHover={{ scale: isActivelyStreaming ? 1.045 : 1.02, y: -3 }}
                   whileTap={{ scale: 0.98 }}
-                  transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-                  className={`tvos-glass group relative flex flex-col overflow-hidden rounded-2xl p-3.5 transition-colors ${
-                    isCurrent ? 'border-white/25 bg-white/[0.08]' : 'hover:border-white/20'
+                  transition={{ type: 'spring', stiffness: 360, damping: 28, mass: 0.85 }}
+                  className={`tvos-glass group relative flex flex-col overflow-hidden rounded-2xl p-3.5 transition-colors duration-300 ${
+                    isActivelyStreaming
+                      ? 'border-white/35 bg-white/[0.1] z-10'
+                      : isCurrent
+                        ? 'border-white/20 bg-white/[0.06]'
+                        : 'opacity-85 hover:opacity-100 hover:border-white/20'
                   }`}
                   style={{
-                    boxShadow: isCurrent
-                      ? `0 20px 44px -12px ${track.palette.glow}`
+                    boxShadow: isActivelyStreaming
+                      ? `0 24px 52px -12px ${track.palette.glow}`
                       : undefined,
                   }}
                 >
@@ -1170,7 +1316,9 @@ export function NowPlayingStage({
                           src={track.coverUrl}
                           alt={`${recentTitle} artwork`}
                           referrerPolicy="no-referrer"
-                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                          className={`h-full w-full object-cover transition-transform duration-500 ${
+                            isActivelyStreaming ? 'scale-[1.03]' : 'group-hover:scale-105'
+                          }`}
                         />
                       ) : (
                         <div
@@ -1189,26 +1337,47 @@ export function NowPlayingStage({
                       />
 
                       <div className="absolute bottom-2.5 left-3 right-12 flex items-center gap-1.5 text-[11px] font-medium text-white/90">
-                        {track.isLiveRadio && (
+                        {isActivelyStreaming ? (
                           <span
                             aria-hidden="true"
-                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400 animate-pulse"
+                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400 shadow-[0_0_8px_rgba(244,63,94,0.95)] animate-pulse"
+                          />
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-white/30"
                           />
                         )}
-                        <span className="truncate">
+                        <span
+                          className={`truncate ${
+                            isActivelyStreaming ? 'text-white font-semibold' : 'text-white/70'
+                          }`}
+                        >
                           {isCurrent
                             ? isPlaying
-                              ? 'Now Playing'
-                              : 'Loaded'
+                              ? track.isLiveRadio
+                                ? 'Live · Now Playing'
+                                : 'Now Playing'
+                              : 'Paused'
                             : track.isLiveRadio
-                              ? 'Live Radio'
-                              : formatSourceLabel(track.source)}
+                              ? 'Radio Station · Stopped'
+                              : `${formatSourceLabel(track.source)} · Stopped`}
                         </span>
                       </div>
 
-                      <span className="absolute bottom-2.5 right-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#070709] shadow-lg opacity-85 group-hover:opacity-100 transition-opacity">
+                      <motion.span
+                        animate={{
+                          scale: isActivelyStreaming ? 1.08 : 1,
+                        }}
+                        transition={{ type: 'spring', stiffness: 380, damping: 24 }}
+                        className={`absolute bottom-2.5 right-2.5 flex h-8 w-8 items-center justify-center rounded-full shadow-lg transition-all ${
+                          isActivelyStreaming
+                            ? 'bg-rose-500 text-white opacity-100'
+                            : 'bg-white text-[#070709] opacity-85 group-hover:opacity-100'
+                        }`}
+                      >
                         <Play className="h-3.5 w-3.5 fill-current translate-x-[1px]" />
-                      </span>
+                      </motion.span>
                     </button>
 
                     <button
