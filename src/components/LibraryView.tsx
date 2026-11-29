@@ -50,7 +50,15 @@ interface LibraryViewProps {
   onTriggerFolderPicker: () => void;
 }
 
-type SourceFilter = 'all' | 'local' | 'upnp' | 'streaming';
+type SourceFilter =
+  | 'all'
+  | 'local'
+  | 'upnp'
+  | 'streaming'
+  | 'spotify'
+  | 'apple-music'
+  | 'deezer'
+  | 'amazon-music';
 type DisplayMode = 'albums' | 'tracks';
 
 const STREAMING_SOURCES: AudioSourceType[] = [
@@ -342,7 +350,11 @@ export function LibraryView({
               { id: 'all', label: 'All Sources' },
               { id: 'local', label: 'Local Drive Collection' },
               { id: 'upnp', label: 'UPnP Network' },
-              { id: 'streaming', label: 'Streaming' },
+              { id: 'spotify', label: 'Spotify' },
+              { id: 'apple-music', label: 'Apple Music' },
+              { id: 'deezer', label: 'Deezer' },
+              { id: 'amazon-music', label: 'Amazon Music' },
+              { id: 'streaming', label: 'All Streaming' },
             ] as { id: SourceFilter; label: string }[]
           ).map((item) => (
             <button
