@@ -85,7 +85,7 @@ export function LibraryView({
   onTriggerFilePicker,
   onTriggerFolderPicker,
 }: LibraryViewProps) {
-  const [filter, setFilter] = useState<SourceFilter>('all');
+  const [filter, setFilter] = useState<SourceFilter>('local');
   const [displayMode, setDisplayMode] = useState<DisplayMode>('albums');
   const [selectedAlbumKey, setSelectedAlbumKey] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -348,7 +348,6 @@ export function LibraryView({
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-full bg-white/[0.04] border border-white/10 p-1 w-fit max-w-full">
           {(
             [
-              { id: 'all', label: 'All Sources' },
               { id: 'local', label: 'Local Drive Collection', icon: HardDrive },
               { id: 'upnp', label: 'UPnP Network', icon: Disc3 },
               { id: 'spotify', label: 'Spotify', brand: 'spotify' },
