@@ -32,6 +32,7 @@ import type {
 import { groupTracksIntoAlbums, type AlbumGroup } from '../utils/albumGrouping';
 import { getSupportedAudioFormatsMatrix } from '../utils/audioFileAnalyzer';
 import { formatTime } from '../utils/lrcParser';
+import { StreamingBrandLogo, type StreamingBrandId } from './StreamingBrandLogo';
 
 interface LibraryViewProps {
   tracks: Track[];
@@ -348,31 +349,44 @@ export function LibraryView({
           {(
             [
               { id: 'all', label: 'All Sources' },
-              { id: 'local', label: 'Local Drive Collection' },
-              { id: 'upnp', label: 'UPnP Network' },
-              { id: 'spotify', label: 'Spotify' },
-              { id: 'apple-music', label: 'Apple Music' },
-              { id: 'deezer', label: 'Deezer' },
-              { id: 'amazon-music', label: 'Amazon Music' },
-              { id: 'streaming', label: 'All Streaming' },
-            ] as { id: SourceFilter; label: string }[]
-          ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setFilter(item.id);
-                setSelectedAlbumKey(null);
-              }}
-              className={`whitespace-nowrap shrink-0 rounded-full px-4 py-1.5 text-xs font-medium transition-colors ${
-                filter === item.id
-                  ? 'bg-white text-[#070709]'
-                  : 'text-[#9CA3AF] hover:text-white'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+              { id: 'local', label: 'Local Drive Collection', icon: HardDrive },
+              { id: 'upnp', label: 'UPnP Network', icon: Disc3 },
+              { id: 'spotify', label: 'Spotify', brand: 'spotify' },
+              { id: 'apple-music', label: 'Apple Music', brand: 'apple-music' },
+              { id: 'deezer', label: 'Deezer', brand: 'deezer' },
+              { id: 'amazon-music', label: 'Amazon Music', brand: 'amazon-music' },
+              { id: 'streaming', label: 'All Streaming', icon: Sparkles },
+            ] as {
+              id: SourceFilter;
+              label: string;
+              icon?: React.ComponentType<{ className?: string }>;
+              brand?: StreamingBrandId;
+            }[]
+          ).map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setFilter(item.id);
+                  setSelectedAlbumKey(null);
+                }}
+                className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 rounded-full px-4 py-1.5 text-xs font-medium transition-colors ${
+                  filter === item.id
+                    ? 'bg-white text-[#070709]'
+                    : 'text-[#9CA3AF] hover:text-white'
+                }`}
+              >
+                {item.brand ? (
+                  <StreamingBrandLogo brand={item.brand} size="sm" />
+                ) : Icon ? (
+                  <Icon className="h-3.5 w-3.5" />
+                ) : null}
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Display Mode Switch: Album Format (Default) vs Flat Tracklist */}
