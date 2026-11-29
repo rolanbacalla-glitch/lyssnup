@@ -888,7 +888,7 @@ export function NowPlayingStage({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ type: 'spring', stiffness: 260, damping: 28 }}
-          className="flex w-full flex-col lg:flex-row items-center gap-4 sm:gap-9 lg:gap-14"
+          className="flex w-full flex-col lg:flex-row items-center lg:items-start gap-4 sm:gap-9 lg:gap-14"
         >
           {/* Left Focal Top-Down Hi-Fi Turntable Deck or Plain Static Album Cover */}
           <div className="w-full max-w-[270px] sm:max-w-[360px] lg:w-[428px] lg:max-w-[428px] shrink-0 mx-auto lg:mx-0">
