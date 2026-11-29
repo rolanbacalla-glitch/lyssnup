@@ -10,6 +10,7 @@ import { LiveRadioView } from './components/LiveRadioView';
 import { NowPlayingStage } from './components/NowPlayingStage';
 import { QueueDrawer } from './components/QueueDrawer';
 import { SettingsView } from './components/SettingsView';
+import { SidebarNav } from './components/SidebarNav';
 import { StreamingView } from './components/StreamingView';
 import { TopNavPill } from './components/TopNavPill';
 import { UPnPNetworkView } from './components/UPnPNetworkView';
@@ -19,6 +20,7 @@ import {
   INITIAL_STREAMING_PROVIDERS,
   INITIAL_UPNP_SERVERS,
   OUTPUT_DEVICES,
+  pickQualityOption,
 } from './data/demoLibrary';
 import { detectPreferredCountryCode } from './services/localeService';
 import {
@@ -26,7 +28,10 @@ import {
   fetchBbcLatestSegment,
 } from './services/metadataEnrichmentService';
 import { PocketBaseRepository } from './services/pocketbaseService';
-import { fetchStationsByCountry } from './services/radioBrowserService';
+import {
+  fetchStationsByCountry,
+  type RadioStationWithQualities,
+} from './services/radioBrowserService';
 import type {
   AudioSettings,
   ColorPalette,
@@ -36,6 +41,7 @@ import type {
   SavedPlaylist,
   StreamingProviderId,
   StreamingProviderState,
+  StreamingQualityTier,
   Track,
   UPnPServer,
 } from './types/media';
@@ -73,6 +79,20 @@ function probeAudioDuration(objectUrl: string): Promise<number> {
   });
 }
 
+function applyQualityToTrack(track: Track, tier: StreamingQualityTier): Track {
+  const chosen = pickQualityOption(track.availableQualities, tier);
+  if (!chosen) return track;
+  return {
+    ...track,
+    selectedQualityId: chosen.id,
+    qualityBadge: chosen.badge,
+    sampleRate: chosen.sampleRate,
+    bitDepth: chosen.bitDepth,
+    format: chosen.format,
+    ...(chosen.streamUrl ? { streamUrl: chosen.streamUrl } : {}),
+  };
+}
+
 export default function App() {
   const managerRef = useRef<PlaybackManager | null>(null);
   if (!managerRef.current) {
@@ -101,6 +121,14 @@ export default function App() {
   const [repeat, setRepeat] = useState<'off' | 'all' | 'one'>('all');
   const [isQueueOpen, setIsQueueOpen] = useState<boolean>(false);
   const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false);
+  const [isSidebarExpanded, setIsSidebarExpanded] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('lyssnup_sidebar_expanded') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
 
   const [activeOutputId, setActiveOutputId] = useState<string>(OUTPUT_DEVICES[0].id);
   const [streamingProviders, setStreamingProviders] = useState<StreamingProviderState[]>(
@@ -116,7 +144,7 @@ export default function App() {
 
   // Locale-Aware Live Radio State (Defaults to detected locale / GB)
   const [countryCode, setCountryCode] = useState<string>(() => detectPreferredCountryCode());
-  const [radioStations, setRadioStations] = useState<RadioStation[]>([]);
+  const [radioStations, setRadioStations] = useState<RadioStationWithQualities[]>([]);
   const [isLoadingRadio, setIsLoadingRadio] = useState<boolean>(false);
   const [isEnrichingMetadata, setIsEnrichingMetadata] = useState<boolean>(false);
 
@@ -129,6 +157,7 @@ export default function App() {
   const [settings, setSettings] = useState<AudioSettings>({
     crossfadeSeconds: 4,
     loudnessNormalization: true,
+    preferredStreamingQuality: 'best',
     visualizerBars: 44,
     visualizerSensitivity: 1.1,
     targetSampleRate: '96 kHz',
@@ -150,7 +179,6 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
-  // Initialize PocketBase health check & load persisted collections
   const syncPocketBase = useCallback(async (customUrl?: string) => {
     const repo = pbRef.current;
     if (!repo) return;
@@ -173,7 +201,6 @@ export default function App() {
     void syncPocketBase();
   }, [syncPocketBase]);
 
-  // Load Radio Browser stations when country changes
   const loadStations = useCallback(async (code: string) => {
     setIsLoadingRadio(true);
     const list = await fetchStationsByCountry(code);
@@ -185,7 +212,6 @@ export default function App() {
     void loadStations(countryCode);
   }, [countryCode, loadStations]);
 
-  // Extract 3-4 dominant colors dynamically from active artwork
   useEffect(() => {
     let cancelled = false;
     setAmbientPalette(currentTrack.palette);
@@ -201,7 +227,6 @@ export default function App() {
     };
   }, [currentTrack.id, currentTrack.coverUrl, currentTrack.palette]);
 
-  // Subscribe to UPnP bridge discovery updates & persist to PocketBase
   useEffect(() => {
     const manager = managerRef.current;
     if (!manager) return;
@@ -217,14 +242,12 @@ export default function App() {
     };
   }, []);
 
-  // Patch active track metadata cleanly in queue
   const patchTrackInQueue = useCallback((trackId: string, patch: Partial<Track>) => {
     setQueue((prev) =>
       prev.map((item) => (item.id === trackId ? { ...item, ...patch } : item))
     );
   }, []);
 
-  // BBC Live Segment Polling + MusicBrainz / iTunes / LRCLIB Enrichment
   const enrichActiveRadioOrTrack = useCallback(
     async (track: Track) => {
       setIsEnrichingMetadata(true);
@@ -243,7 +266,6 @@ export default function App() {
           }
         }
 
-        // For local or UPnP tracks without lyrics or cover art, enrich automatically
         if (!track.isLiveRadio && (!track.lrcLyrics || track.album === 'Local File Drop')) {
           const enriched = await enrichTrackMetadata(
             track.artist,
@@ -264,7 +286,6 @@ export default function App() {
     [patchTrackInQueue]
   );
 
-  // Poll BBC live segments every 30 seconds when a BBC UK station is playing
   useEffect(() => {
     if (!currentTrack.isLiveRadio || !currentTrack.radioStation?.bbcServiceId) {
       return;
@@ -282,13 +303,13 @@ export default function App() {
   const handleNextRef = useRef<() => void>(() => {});
 
   const loadAndPlayIndex = useCallback(
-    async (nextIndex: number, nextQueue: Track[], autoPlay: boolean) => {
+    async (nextIndex: number, nextQueue: Track[], autoPlay: boolean, seekStart = 0) => {
       const manager = managerRef.current;
       const track = nextQueue[nextIndex];
       if (!manager || !track) return;
 
       setCurrentIndex(nextIndex);
-      setCurrentTime(0);
+      setCurrentTime(seekStart);
       setDuration(track.duration);
 
       await manager.loadTrack(track, {
@@ -302,6 +323,9 @@ export default function App() {
       });
 
       manager.setVolume(volume, muted);
+      if (seekStart > 0 && !track.isLiveRadio) {
+        manager.seek(seekStart);
+      }
 
       if (autoPlay) {
         try {
@@ -319,7 +343,6 @@ export default function App() {
     [muted, showToast, volume]
   );
 
-  // Initialize first demo track on mount
   useEffect(() => {
     void loadAndPlayIndex(0, DEMO_TRACKS, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -410,29 +433,109 @@ export default function App() {
 
   const handlePlayTrack = useCallback(
     (track: Track) => {
-      const existingIdx = queue.findIndex((item) => item.id === track.id);
+      const prepared = applyQualityToTrack(track, track.selectedQualityId ?? settings.preferredStreamingQuality);
+      const existingIdx = queue.findIndex((item) => item.id === prepared.id);
       if (existingIdx >= 0) {
-        void loadAndPlayIndex(existingIdx, queue, true);
+        const updatedQueue = queue.map((item, idx) => (idx === existingIdx ? prepared : item));
+        setQueue(updatedQueue);
+        void loadAndPlayIndex(existingIdx, updatedQueue, true);
       } else {
         const nextQueue = [...queue];
         const insertAt = currentIndex + 1;
-        nextQueue.splice(insertAt, 0, track);
+        nextQueue.splice(insertAt, 0, prepared);
         setQueue(nextQueue);
         void loadAndPlayIndex(insertAt, nextQueue, true);
       }
-      if (track.isLiveRadio) {
+      if (prepared.isLiveRadio) {
         setActiveTab('listen-now');
       }
     },
-    [currentIndex, loadAndPlayIndex, queue]
+    [currentIndex, loadAndPlayIndex, queue, settings.preferredStreamingQuality]
   );
 
   const handleAddToQueue = useCallback(
     (track: Track) => {
-      setQueue((prev) => [...prev, track]);
-      showToast(`Added "${track.title}" to Up Next`);
+      const prepared = applyQualityToTrack(track, track.selectedQualityId ?? settings.preferredStreamingQuality);
+      setQueue((prev) => [...prev, prepared]);
+      showToast(`Added "${prepared.title}" to Up Next`);
+    },
+    [settings.preferredStreamingQuality, showToast]
+  );
+
+  const handleSelectTrackQuality = useCallback(
+    (trackId: string, tier: StreamingQualityTier) => {
+      const target = queue.find((t) => t.id === trackId);
+      if (!target) return;
+      const updated = applyQualityToTrack(target, tier);
+      const streamChanged = updated.streamUrl !== target.streamUrl;
+      const nextQueue = queue.map((t) => (t.id === trackId ? updated : t));
+      setQueue(nextQueue);
+      setCatalogTracks((prev) =>
+        prev.map((t) => (t.id === trackId ? applyQualityToTrack(t, tier) : t))
+      );
+
+      const chosen = pickQualityOption(updated.availableQualities, tier);
+      if (chosen) {
+        showToast(`Quality set to ${chosen.label}`);
+      }
+
+      // Reload active stream seamlessly if quality points to a different stream URL or synth bandwidth
+      if (target.id === currentTrack.id && (streamChanged || !target.objectUrl)) {
+        const resumeAt = target.isLiveRadio ? 0 : currentTime;
+        void loadAndPlayIndex(currentIndex, nextQueue, isPlaying, resumeAt);
+      }
+    },
+    [currentIndex, currentTime, currentTrack.id, isPlaying, loadAndPlayIndex, queue, showToast]
+  );
+
+  const handleChangeProviderQuality = useCallback(
+    (providerId: StreamingProviderId, tier: StreamingQualityTier) => {
+      setStreamingProviders((prev) =>
+        prev.map((p) => {
+          if (p.id !== providerId) return p;
+          const chosen = pickQualityOption(p.availableQualities, tier);
+          return {
+            ...p,
+            selectedQuality: tier,
+            qualitySpec: chosen
+              ? `${chosen.bitDepth} / ${chosen.sampleRate} ${chosen.format} · ${chosen.label}`
+              : p.qualitySpec,
+          };
+        })
+      );
+      setQueue((prev) =>
+        prev.map((t) => (t.source === providerId ? applyQualityToTrack(t, tier) : t))
+      );
+      setCatalogTracks((prev) =>
+        prev.map((t) => (t.source === providerId ? applyQualityToTrack(t, tier) : t))
+      );
+      showToast(`Updated ${providerId.replace('-', ' ')} quality to ${tier}`);
     },
     [showToast]
+  );
+
+  const handleUpdateSettings = useCallback(
+    (patch: Partial<AudioSettings>) => {
+      setSettings((prev) => ({ ...prev, ...patch }));
+      if (patch.preferredStreamingQuality) {
+        const nextTier = patch.preferredStreamingQuality;
+        setStreamingProviders((prev) =>
+          prev.map((p) => {
+            const chosen = pickQualityOption(p.availableQualities, nextTier);
+            return {
+              ...p,
+              selectedQuality: nextTier,
+              qualitySpec: chosen
+                ? `${chosen.bitDepth} / ${chosen.sampleRate} ${chosen.format} · ${chosen.label}`
+                : p.qualitySpec,
+            };
+          })
+        );
+        setQueue((prev) => prev.map((t) => applyQualityToTrack(t, nextTier)));
+        setCatalogTracks((prev) => prev.map((t) => applyQualityToTrack(t, nextTier)));
+      }
+    },
+    []
   );
 
   const handleUpdateTrackLrc = useCallback((trackId: string, lrc: string) => {
@@ -580,7 +683,6 @@ export default function App() {
     [enrichActiveRadioOrTrack, loadAndPlayIndex, queue, showToast]
   );
 
-  // Window-wide Drag & Drop support
   useEffect(() => {
     const onDragEnter = (e: DragEvent) => {
       if (e.dataTransfer?.types?.includes('Files')) {
@@ -628,9 +730,22 @@ export default function App() {
     };
   }, [handleIngestAudioFiles]);
 
-  // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setIsSidebarExpanded((prev) => {
+          const next = !prev;
+          try {
+            window.localStorage.setItem('lyssnup_sidebar_expanded', String(next));
+          } catch {
+            // Ignore storage errors
+          }
+          return next;
+        });
+        return;
+      }
+
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -718,7 +833,6 @@ export default function App() {
 
   return (
     <div className="relative min-h-screen flex flex-col bg-[#070709] text-white selection:bg-white/25">
-      {/* Hidden File Input for Local Audio Selection */}
       <input
         ref={fileInputRef}
         type="file"
@@ -733,23 +847,35 @@ export default function App() {
         }}
       />
 
-      {/* 60fps Flowing Album-Art Mesh Background */}
       <AmbientMeshBackground
         coverUrl={currentTrack.coverUrl}
         palette={ambientPalette}
       />
 
-      {/* Global Drag-and-Drop Overlay */}
       <GlobalDropOverlay visible={isDraggingFile} />
 
-      {/* Floating tvOS Top Pill Navigation */}
       <TopNavPill
         activeTab={activeTab}
+        isSidebarExpanded={isSidebarExpanded}
+        isMobileSidebarOpen={isMobileSidebarOpen}
+        queueCount={queue.length}
+        onToggleSidebar={() => {
+          setIsSidebarExpanded((prev) => {
+            const next = !prev;
+            try {
+              window.localStorage.setItem('lyssnup_sidebar_expanded', String(next));
+            } catch {
+              // Ignore storage errors
+            }
+            return next;
+          });
+        }}
+        onToggleMobileSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
         onSelectTab={setActiveTab}
         onTriggerFilePicker={triggerFilePicker}
+        onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
       />
 
-      {/* Action Feedback Toast */}
       {toastMessage && (
         <div className="pointer-events-none fixed top-20 right-6 z-50">
           <div className="tvos-glass-elevated rounded-full px-4 py-2 text-xs font-medium text-white shadow-xl">
@@ -758,120 +884,131 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Content Stage */}
-      <main className="relative z-10 flex-1 pb-24">
-        {activeTab === 'listen-now' && (
-          <NowPlayingStage
-            currentTrack={currentTrack}
-            isPlaying={isPlaying}
-            currentTime={currentTime}
-            analyser={managerRef.current?.getAnalyserNode() ?? null}
-            useOrganicWaveFallback={managerRef.current?.isCorsWaveFallback() ?? false}
-            visualizerBars={settings.visualizerBars}
-            visualizerSensitivity={settings.visualizerSensitivity}
-            catalogTracks={catalogTracks}
-            isFavoriteStation={isCurrentRadioSaved}
-            isEnrichingMetadata={isEnrichingMetadata}
-            onPlayTrack={handlePlayTrack}
-            onAddToQueue={handleAddToQueue}
-            onSeek={handleSeek}
-            onUpdateTrackLrc={handleUpdateTrackLrc}
-            onToggleFavoriteStation={() => {
-              if (currentTrack.radioStation) {
-                void handleToggleFavoriteStation(currentTrack.radioStation);
-              }
-            }}
-            onRefreshRadioMetadata={() => void enrichActiveRadioOrTrack(currentTrack)}
-          />
-        )}
+      <div className="relative z-10 flex flex-1">
+        <SidebarNav
+          activeTab={activeTab}
+          isExpanded={isSidebarExpanded}
+          isMobileOpen={isMobileSidebarOpen}
+          onSelectTab={setActiveTab}
+          onCloseMobile={() => setIsMobileSidebarOpen(false)}
+          onTriggerFilePicker={triggerFilePicker}
+        />
 
-        {activeTab === 'live-radio' && (
-          <LiveRadioView
-            countryCode={countryCode}
-            stations={radioStations}
-            favoriteStations={favoriteStations}
-            isLoading={isLoadingRadio}
-            currentTrackId={currentTrack.id}
-            onCountryChange={(code) => setCountryCode(code)}
-            onRefreshStations={() => void loadStations(countryCode)}
-            onPlayStation={handlePlayTrack}
-            onAddToQueue={handleAddToQueue}
-            onToggleFavorite={(station) => void handleToggleFavoriteStation(station)}
-          />
-        )}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <main className="flex-1 pb-24">
+            {activeTab === 'listen-now' && (
+              <NowPlayingStage
+                currentTrack={currentTrack}
+                isPlaying={isPlaying}
+                currentTime={currentTime}
+                analyser={managerRef.current?.getAnalyserNode() ?? null}
+                useOrganicWaveFallback={managerRef.current?.isCorsWaveFallback() ?? false}
+                visualizerBars={settings.visualizerBars}
+                visualizerSensitivity={settings.visualizerSensitivity}
+                catalogTracks={catalogTracks}
+                isFavoriteStation={isCurrentRadioSaved}
+                isEnrichingMetadata={isEnrichingMetadata}
+                onPlayTrack={handlePlayTrack}
+                onAddToQueue={handleAddToQueue}
+                onSeek={handleSeek}
+                onUpdateTrackLrc={handleUpdateTrackLrc}
+                onToggleFavoriteStation={() => {
+                  if (currentTrack.radioStation) {
+                    void handleToggleFavoriteStation(currentTrack.radioStation);
+                  }
+                }}
+                onRefreshRadioMetadata={() => void enrichActiveRadioOrTrack(currentTrack)}
+                onSelectTrackQuality={handleSelectTrackQuality}
+              />
+            )}
 
-        {activeTab === 'upnp' && (
-          <UPnPNetworkView
-            mode={upnpMode}
-            wsUrl={settings.upnpBridgeUrl}
-            socketStatus={upnpSocketStatus}
-            statusMessage={upnpStatusMessage}
-            servers={upnpServers}
-            currentTrackId={currentTrack.id}
-            onModeChange={handleUpnpModeChange}
-            onWsUrlChange={handleUpnpWsUrlChange}
-            onRefresh={handleUpnpRefresh}
-            onPlayTrack={handlePlayTrack}
-            onAddToQueue={handleAddToQueue}
-          />
-        )}
+            {activeTab === 'live-radio' && (
+              <LiveRadioView
+                countryCode={countryCode}
+                stations={radioStations}
+                favoriteStations={favoriteStations}
+                isLoading={isLoadingRadio}
+                currentTrackId={currentTrack.id}
+                preferredStreamingQuality={settings.preferredStreamingQuality}
+                onCountryChange={(code) => setCountryCode(code)}
+                onRefreshStations={() => void loadStations(countryCode)}
+                onPlayStation={handlePlayTrack}
+                onAddToQueue={handleAddToQueue}
+                onToggleFavorite={(station) => void handleToggleFavoriteStation(station)}
+              />
+            )}
 
-        {activeTab === 'streaming' && (
-          <StreamingView
-            providers={streamingProviders}
-            catalogTracks={catalogTracks}
-            currentTrackId={currentTrack.id}
-            onUpdateProvider={handleUpdateProvider}
-            onPlayTrack={handlePlayTrack}
-            onAddToQueue={handleAddToQueue}
-          />
-        )}
+            {activeTab === 'upnp' && (
+              <UPnPNetworkView
+                mode={upnpMode}
+                wsUrl={settings.upnpBridgeUrl}
+                socketStatus={upnpSocketStatus}
+                statusMessage={upnpStatusMessage}
+                servers={upnpServers}
+                currentTrackId={currentTrack.id}
+                onModeChange={handleUpnpModeChange}
+                onWsUrlChange={handleUpnpWsUrlChange}
+                onRefresh={handleUpnpRefresh}
+                onPlayTrack={handlePlayTrack}
+                onAddToQueue={handleAddToQueue}
+              />
+            )}
 
-        {activeTab === 'library' && (
-          <LibraryView
-            tracks={catalogTracks}
-            playlists={savedPlaylists}
-            history={listeningHistory}
-            currentTrackId={currentTrack.id}
-            onPlayTrack={handlePlayTrack}
-            onAddToQueue={handleAddToQueue}
-            onLoadPlaylist={handleLoadPlaylist}
-            onDeletePlaylist={(id) => void handleDeletePlaylist(id)}
-            onTriggerFilePicker={triggerFilePicker}
-          />
-        )}
+            {activeTab === 'streaming' && (
+              <StreamingView
+                providers={streamingProviders}
+                catalogTracks={catalogTracks}
+                currentTrackId={currentTrack.id}
+                onUpdateProvider={handleUpdateProvider}
+                onChangeProviderQuality={handleChangeProviderQuality}
+                onPlayTrack={handlePlayTrack}
+                onAddToQueue={handleAddToQueue}
+              />
+            )}
 
-        {activeTab === 'settings' && (
-          <SettingsView
-            settings={settings}
-            outputDevices={OUTPUT_DEVICES}
-            activeOutputId={activeOutputId}
-            pocketbaseOnline={pocketbaseOnline}
-            onUpdateSettings={(patch) =>
-              setSettings((prev) => ({ ...prev, ...patch }))
-            }
-            onSelectOutput={(id) => {
-              setActiveOutputId(id);
-              const device = OUTPUT_DEVICES.find((d) => d.id === id);
-              if (device) showToast(`Switched output to ${device.name}`);
-            }}
-            onTestPocketbase={() => {
-              void syncPocketBase(settings.pocketbaseUrl).then(() => {
-                showToast('PocketBase sync check completed');
-              });
-            }}
-          />
-        )}
-      </main>
+            {activeTab === 'library' && (
+              <LibraryView
+                tracks={catalogTracks}
+                playlists={savedPlaylists}
+                history={listeningHistory}
+                currentTrackId={currentTrack.id}
+                onPlayTrack={handlePlayTrack}
+                onAddToQueue={handleAddToQueue}
+                onLoadPlaylist={handleLoadPlaylist}
+                onDeletePlaylist={(id) => void handleDeletePlaylist(id)}
+                onTriggerFilePicker={triggerFilePicker}
+              />
+            )}
 
-      {/* Personal Use Disclaimer Footer */}
-      <footer className="relative z-10 px-6 pb-32 pt-4 text-center">
-        <p className="text-xs text-white/40">
-          Lyssnup is strictly for personal, non-commercial use only. All third-party streams, trademarks, and metadata belong to their respective owners.
-        </p>
-      </footer>
+            {activeTab === 'settings' && (
+              <SettingsView
+                settings={settings}
+                outputDevices={OUTPUT_DEVICES}
+                activeOutputId={activeOutputId}
+                pocketbaseOnline={pocketbaseOnline}
+                onUpdateSettings={handleUpdateSettings}
+                onSelectOutput={(id) => {
+                  setActiveOutputId(id);
+                  const device = OUTPUT_DEVICES.find((d) => d.id === id);
+                  if (device) showToast(`Switched output to ${device.name}`);
+                }}
+                onTestPocketbase={() => {
+                  void syncPocketBase(settings.pocketbaseUrl).then(() => {
+                    showToast('PocketBase sync check completed');
+                  });
+                }}
+              />
+            )}
+          </main>
 
-      {/* Detached Bottom Floating Control Dock */}
+          <footer className="px-6 pb-32 pt-4 text-center">
+            <p className="text-xs text-white/40">
+              Lyssnup is strictly for personal, non-commercial use only. All third-party streams, trademarks, and metadata belong to their respective owners.
+            </p>
+          </footer>
+        </div>
+      </div>
+
       <BottomControlDock
         currentTrack={currentTrack}
         isPlaying={isPlaying}
@@ -883,6 +1020,7 @@ export default function App() {
         repeat={repeat}
         queueCount={queue.length}
         isQueueOpen={isQueueOpen}
+        isSidebarExpanded={isSidebarExpanded}
         outputDevices={OUTPUT_DEVICES}
         activeOutputId={activeOutputId}
         onTogglePlay={() => void handleTogglePlay()}
@@ -901,10 +1039,10 @@ export default function App() {
           const device = OUTPUT_DEVICES.find((d) => d.id === id);
           if (device) showToast(`Routed audio to ${device.name}`);
         }}
+        onSelectTrackQuality={handleSelectTrackQuality}
         onOpenNowPlaying={() => setActiveTab('listen-now')}
       />
 
-      {/* Slide-Over Up Next Unified Queue Drawer */}
       <QueueDrawer
         isOpen={isQueueOpen}
         queue={queue}

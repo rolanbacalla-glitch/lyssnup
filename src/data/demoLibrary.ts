@@ -7,10 +7,142 @@ import cobaltHorizonCover from '../assets/images/album_cobalt_horizon_1795936405
 
 import type {
   OutputDevice,
+  QualityOption,
+  StreamingProviderId,
   StreamingProviderState,
+  StreamingQualityTier,
   Track,
   UPnPServer,
 } from '../types/media';
+
+export const PROVIDER_QUALITY_OPTIONS: Record<StreamingProviderId, QualityOption[]> = {
+  spotify: [
+    {
+      id: 'best',
+      label: 'Very High (Best)',
+      badge: '320KBPS OGG · SPOTIFY',
+      sampleRate: '44.1 kHz',
+      bitDepth: '320 kbps',
+      format: 'OGG',
+      bitrateKbps: 320,
+    },
+    {
+      id: 'high',
+      label: 'High',
+      badge: '160KBPS OGG · SPOTIFY',
+      sampleRate: '44.1 kHz',
+      bitDepth: '160 kbps',
+      format: 'OGG',
+      bitrateKbps: 160,
+    },
+    {
+      id: 'standard',
+      label: 'Standard',
+      badge: '96KBPS OGG · SPOTIFY',
+      sampleRate: '44.1 kHz',
+      bitDepth: '96 kbps',
+      format: 'OGG',
+      bitrateKbps: 96,
+    },
+  ],
+  'apple-music': [
+    {
+      id: 'best',
+      label: 'Hi-Res Lossless (Best)',
+      badge: '24-BIT ALAC · APPLE MUSIC',
+      sampleRate: '192 kHz',
+      bitDepth: '24-bit',
+      format: 'ALAC',
+      bitrateKbps: 9216,
+    },
+    {
+      id: 'high',
+      label: 'Lossless',
+      badge: '24-BIT / 48KHZ ALAC · APPLE MUSIC',
+      sampleRate: '48 kHz',
+      bitDepth: '24-bit',
+      format: 'ALAC',
+      bitrateKbps: 2304,
+    },
+    {
+      id: 'standard',
+      label: 'High Efficiency',
+      badge: '256KBPS AAC · APPLE MUSIC',
+      sampleRate: '44.1 kHz',
+      bitDepth: '256 kbps',
+      format: 'AAC',
+      bitrateKbps: 256,
+    },
+  ],
+  deezer: [
+    {
+      id: 'best',
+      label: 'HiFi Lossless (Best)',
+      badge: '16-BIT FLAC · DEEZER HIFI',
+      sampleRate: '44.1 kHz',
+      bitDepth: '16-bit',
+      format: 'FLAC',
+      bitrateKbps: 1411,
+    },
+    {
+      id: 'high',
+      label: 'High Quality',
+      badge: '320KBPS MP3 · DEEZER',
+      sampleRate: '44.1 kHz',
+      bitDepth: '320 kbps',
+      format: 'MP3',
+      bitrateKbps: 320,
+    },
+    {
+      id: 'standard',
+      label: 'Standard',
+      badge: '128KBPS MP3 · DEEZER',
+      sampleRate: '44.1 kHz',
+      bitDepth: '128 kbps',
+      format: 'MP3',
+      bitrateKbps: 128,
+    },
+  ],
+  'amazon-music': [
+    {
+      id: 'best',
+      label: 'Ultra HD (Best)',
+      badge: '24-BIT ULTRA HD · AMAZON',
+      sampleRate: '96 kHz',
+      bitDepth: '24-bit',
+      format: 'FLAC',
+      bitrateKbps: 4608,
+    },
+    {
+      id: 'high',
+      label: 'HD Lossless',
+      badge: '16-BIT HD · AMAZON',
+      sampleRate: '44.1 kHz',
+      bitDepth: '16-bit',
+      format: 'FLAC',
+      bitrateKbps: 1411,
+    },
+    {
+      id: 'standard',
+      label: 'Standard',
+      badge: '256KBPS OPUS · AMAZON',
+      sampleRate: '48 kHz',
+      bitDepth: '256 kbps',
+      format: 'OPUS',
+      bitrateKbps: 256,
+    },
+  ],
+};
+
+export function pickQualityOption(
+  options: QualityOption[] | undefined,
+  tier: StreamingQualityTier
+): QualityOption | undefined {
+  if (!options || options.length === 0) return undefined;
+  const sorted = [...options].sort((a, b) => b.bitrateKbps - a.bitrateKbps);
+  if (tier === 'best') return sorted[0];
+  return sorted.find((o) => o.id === tier) ?? sorted[0];
+}
 
 export const DEMO_TRACKS: Track[] = [
   {
@@ -31,10 +163,40 @@ export const DEMO_TRACKS: Track[] = [
     sampleRate: '96 kHz',
     bitDepth: '24-bit',
     format: 'FLAC',
+    selectedQualityId: 'best',
+    availableQualities: [
+      {
+        id: 'best',
+        label: 'Direct Master (Best)',
+        badge: '24-BIT FLAC · UPNP',
+        sampleRate: '96 kHz',
+        bitDepth: '24-bit',
+        format: 'FLAC',
+        bitrateKbps: 4608,
+      },
+      {
+        id: 'high',
+        label: 'CD Lossless',
+        badge: '16-BIT FLAC · UPNP',
+        sampleRate: '44.1 kHz',
+        bitDepth: '16-bit',
+        format: 'FLAC',
+        bitrateKbps: 1411,
+      },
+      {
+        id: 'standard',
+        label: 'Transcoded Stream',
+        badge: '320KBPS MP3 · UPNP',
+        sampleRate: '44.1 kHz',
+        bitDepth: '320 kbps',
+        format: 'MP3',
+        bitrateKbps: 320,
+      },
+    ],
     upnpServerName: 'Home NAS',
     synthProfile: {
-      rootHz: 73.42, // D2
-      chordRatios: [1, 1.5, 2.25, 2.378], // Dm9 shimmer
+      rootHz: 73.42,
+      chordRatios: [1, 1.5, 2.25, 2.378],
       arpRatios: [2, 3, 3.56, 4.5, 6],
       tempoBpm: 72,
       waveform: 'sine',
@@ -78,9 +240,11 @@ export const DEMO_TRACKS: Track[] = [
     sampleRate: '192 kHz',
     bitDepth: '24-bit',
     format: 'ALAC',
+    selectedQualityId: 'best',
+    availableQualities: PROVIDER_QUALITY_OPTIONS['apple-music'],
     synthProfile: {
-      rootHz: 87.31, // F2
-      chordRatios: [1, 1.5, 1.875, 2.5], // Fmaj7 warm analog
+      rootHz: 87.31,
+      chordRatios: [1, 1.5, 1.875, 2.5],
       arpRatios: [2, 2.5, 3, 3.75, 5],
       tempoBpm: 84,
       waveform: 'triangle',
@@ -123,9 +287,10 @@ export const DEMO_TRACKS: Track[] = [
     sampleRate: '96 kHz',
     bitDepth: '24-bit',
     format: 'WAV',
+    selectedQualityId: 'best',
     synthProfile: {
-      rootHz: 110.0, // A2
-      chordRatios: [1, 1.189, 1.498, 1.782], // Am7 lush soul
+      rootHz: 110.0,
+      chordRatios: [1, 1.189, 1.498, 1.782],
       arpRatios: [1.5, 2, 2.378, 3, 3.564],
       tempoBpm: 76,
       waveform: 'sawtooth',
@@ -166,11 +331,13 @@ export const DEMO_TRACKS: Track[] = [
     source: 'spotify',
     qualityBadge: '320KBPS OGG · SPOTIFY',
     sampleRate: '44.1 kHz',
-    bitDepth: '16-bit',
+    bitDepth: '320 kbps',
     format: 'OGG',
+    selectedQualityId: 'best',
+    availableQualities: PROVIDER_QUALITY_OPTIONS.spotify,
     synthProfile: {
-      rootHz: 69.3, // C#2
-      chordRatios: [1, 1.498, 2.245, 2.996], // C#m9 open fifths
+      rootHz: 69.3,
+      chordRatios: [1, 1.498, 2.245, 2.996],
       arpRatios: [2, 2.996, 3.56, 4.49, 5.99],
       tempoBpm: 92,
       waveform: 'sine',
@@ -215,8 +382,10 @@ export const EXTRA_CATALOG_TRACKS: Track[] = [
     sampleRate: '44.1 kHz',
     bitDepth: '16-bit',
     format: 'FLAC',
+    selectedQualityId: 'best',
+    availableQualities: PROVIDER_QUALITY_OPTIONS.deezer,
     synthProfile: {
-      rootHz: 82.41, // E2
+      rootHz: 82.41,
       chordRatios: [1, 1.5, 1.875, 2.25],
       arpRatios: [2, 3, 3.75, 4.5, 6],
       tempoBpm: 78,
@@ -251,8 +420,10 @@ export const EXTRA_CATALOG_TRACKS: Track[] = [
     sampleRate: '96 kHz',
     bitDepth: '24-bit',
     format: 'FLAC',
+    selectedQualityId: 'best',
+    availableQualities: PROVIDER_QUALITY_OPTIONS['amazon-music'],
     synthProfile: {
-      rootHz: 65.41, // C2
+      rootHz: 65.41,
       chordRatios: [1, 1.5, 2.25, 2.5],
       arpRatios: [2, 2.5, 3, 4.5, 5],
       tempoBpm: 80,
@@ -294,6 +465,8 @@ export const INITIAL_UPNP_SERVERS: UPnPServer[] = [
             sampleRate: '96 kHz',
             bitDepth: '24-bit',
             upnpServerName: 'Home NAS',
+            availableQualities: DEMO_TRACKS[0].availableQualities,
+            selectedQualityId: 'best',
           },
           {
             ...EXTRA_CATALOG_TRACKS[1],
@@ -303,6 +476,8 @@ export const INITIAL_UPNP_SERVERS: UPnPServer[] = [
             sampleRate: '192 kHz',
             bitDepth: '24-bit',
             upnpServerName: 'Home NAS',
+            availableQualities: DEMO_TRACKS[0].availableQualities,
+            selectedQualityId: 'best',
           },
         ],
       },
@@ -317,6 +492,8 @@ export const INITIAL_UPNP_SERVERS: UPnPServer[] = [
             source: 'upnp',
             qualityBadge: '24-BIT FLAC · UPNP',
             upnpServerName: 'Home NAS',
+            availableQualities: DEMO_TRACKS[0].availableQualities,
+            selectedQualityId: 'best',
           },
           {
             ...DEMO_TRACKS[3],
@@ -324,6 +501,8 @@ export const INITIAL_UPNP_SERVERS: UPnPServer[] = [
             source: 'upnp',
             qualityBadge: '16-BIT FLAC · UPNP',
             upnpServerName: 'Home NAS',
+            availableQualities: DEMO_TRACKS[0].availableQualities,
+            selectedQualityId: 'best',
           },
         ],
       },
@@ -348,6 +527,8 @@ export const INITIAL_UPNP_SERVERS: UPnPServer[] = [
             source: 'upnp',
             qualityBadge: '24-BIT WAV · UPNP',
             upnpServerName: 'Living Room Media Server',
+            availableQualities: DEMO_TRACKS[0].availableQualities,
+            selectedQualityId: 'best',
           },
           {
             ...EXTRA_CATALOG_TRACKS[0],
@@ -355,6 +536,8 @@ export const INITIAL_UPNP_SERVERS: UPnPServer[] = [
             source: 'upnp',
             qualityBadge: '24-BIT WAV · UPNP',
             upnpServerName: 'Living Room Media Server',
+            availableQualities: DEMO_TRACKS[0].availableQualities,
+            selectedQualityId: 'best',
           },
         ],
       },
@@ -367,37 +550,45 @@ export const INITIAL_STREAMING_PROVIDERS: StreamingProviderState[] = [
     id: 'spotify',
     name: 'Spotify',
     sdkLabel: 'Web Playback SDK',
-    qualitySpec: '320 kbps Ogg Vorbis · Connect',
+    qualitySpec: '320 kbps Ogg Vorbis · Best Available',
     accentColor: '#1DB954',
     status: 'demo',
     accountLabel: 'Demo Connect Active',
+    selectedQuality: 'best',
+    availableQualities: PROVIDER_QUALITY_OPTIONS.spotify,
   },
   {
     id: 'apple-music',
     name: 'Apple Music',
     sdkLabel: 'MusicKit JS v3',
-    qualitySpec: '24-bit / 192 kHz ALAC Lossless',
+    qualitySpec: '24-bit / 192 kHz ALAC · Best Available',
     accentColor: '#FA243C',
     status: 'demo',
     accountLabel: 'MusicKit Demo Ready',
+    selectedQuality: 'best',
+    availableQualities: PROVIDER_QUALITY_OPTIONS['apple-music'],
   },
   {
     id: 'deezer',
     name: 'Deezer',
     sdkLabel: 'Deezer Web SDK',
-    qualitySpec: '16-bit / 44.1 kHz FLAC HiFi',
+    qualitySpec: '16-bit / 44.1 kHz FLAC HiFi · Best Available',
     accentColor: '#A238FF',
     status: 'demo',
     accountLabel: 'HiFi Preview Mode',
+    selectedQuality: 'best',
+    availableQualities: PROVIDER_QUALITY_OPTIONS.deezer,
   },
   {
     id: 'amazon-music',
     name: 'Amazon Music',
     sdkLabel: 'Amazon Music HD API',
-    qualitySpec: '24-bit / 96 kHz Ultra HD',
+    qualitySpec: '24-bit / 96 kHz Ultra HD · Best Available',
     accentColor: '#00A8E1',
     status: 'demo',
     accountLabel: 'Ultra HD Preview Mode',
+    selectedQuality: 'best',
+    availableQualities: PROVIDER_QUALITY_OPTIONS['amazon-music'],
   },
 ];
 

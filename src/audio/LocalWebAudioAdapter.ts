@@ -131,9 +131,16 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
     masterBus.gain.setValueAtTime(0.001, ctx.currentTime);
     masterBus.gain.exponentialRampToValueAtTime(0.55, ctx.currentTime + 1.2);
 
+    const qualityScale =
+      this.currentTrack?.selectedQualityId === 'standard'
+        ? 0.65
+        : this.currentTrack?.selectedQualityId === 'high'
+          ? 0.85
+          : 1.0;
+
     const lowpass = ctx.createBiquadFilter();
     lowpass.type = 'lowpass';
-    lowpass.frequency.value = profile.filterBaseHz;
+    lowpass.frequency.value = profile.filterBaseHz * qualityScale;
     lowpass.Q.value = 1.4;
 
     // Gentle LFO modulating filter cutoff for breathing ambient texture

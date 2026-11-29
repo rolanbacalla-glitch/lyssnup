@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { Check, Link2, Play, Plus, Radio, Settings2, X } from 'lucide-react';
-import type { StreamingProviderId, StreamingProviderState, Track } from '../types/media';
+import { pickQualityOption } from '../data/demoLibrary';
+import type {
+  StreamingProviderId,
+  StreamingProviderState,
+  StreamingQualityTier,
+  Track,
+} from '../types/media';
 import { formatTime } from '../utils/lrcParser';
 
 interface StreamingViewProps {
@@ -11,6 +17,10 @@ interface StreamingViewProps {
     id: StreamingProviderId,
     patch: Partial<StreamingProviderState>
   ) => void;
+  onChangeProviderQuality: (
+    id: StreamingProviderId,
+    tier: StreamingQualityTier
+  ) => void;
   onPlayTrack: (track: Track) => void;
   onAddToQueue: (track: Track) => void;
 }
@@ -20,6 +30,7 @@ export function StreamingView({
   catalogTracks,
   currentTrackId,
   onUpdateProvider,
+  onChangeProviderQuality,
   onPlayTrack,
   onAddToQueue,
 }: StreamingViewProps) {
@@ -49,36 +60,51 @@ export function StreamingView({
     setModalProvider(null);
   };
 
-  const getTracksForProvider = (providerId: StreamingProviderId): Track[] => {
-    const exact = catalogTracks.filter((t) => t.source === providerId);
-    if (exact.length > 0) return exact;
-    return catalogTracks.slice(0, 2).map((t) => ({
+  const getTracksForProvider = (provider: StreamingProviderState): Track[] => {
+    const exact = catalogTracks.filter((t) => t.source === provider.id);
+    const chosenQuality = pickQualityOption(
+      provider.availableQualities,
+      provider.selectedQuality
+    );
+    const sourceTracks =
+      exact.length > 0
+        ? exact
+        : catalogTracks.slice(0, 2).map((t) => ({
+            ...t,
+            id: `${provider.id}-${t.id}`,
+            source: provider.id,
+          }));
+
+    return sourceTracks.map((t) => ({
       ...t,
-      id: `${providerId}-${t.id}`,
-      source: providerId,
-      qualityBadge: `${providerId.toUpperCase()} · HI-RES`,
+      availableQualities: provider.availableQualities,
+      selectedQualityId: chosenQuality?.id ?? provider.selectedQuality,
+      qualityBadge: chosenQuality?.badge ?? t.qualityBadge,
+      sampleRate: chosenQuality?.sampleRate ?? t.sampleRate,
+      bitDepth: chosenQuality?.bitDepth ?? t.bitDepth,
+      format: chosenQuality?.format ?? t.format,
     }));
   };
 
   return (
-    <div className="mx-auto max-w-[1320px] px-6 pt-6 pb-36 space-y-10">
+    <div className="mx-auto max-w-[1320px] px-6 pt-6 pb-16 space-y-10">
       <div className="space-y-1.5">
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
           Streaming Integrations
         </h1>
         <p className="text-sm text-[#9CA3AF]">
-          Unified adapter modules for Spotify Web Playback SDK, Apple MusicKit JS, Deezer, and Amazon Music. Queue any source into the shared Up Next timeline.
+          Unified adapter modules for Spotify Web Playback SDK, Apple MusicKit JS, Deezer, and Amazon Music. All services default to highest available audio quality.
         </p>
       </div>
 
       {/* 4 Streaming Adapter Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {providers.map((provider) => {
-          const providerTracks = getTracksForProvider(provider.id);
+          const providerTracks = getTracksForProvider(provider);
           return (
             <section
               key={provider.id}
-              className="tvos-glass rounded-3xl p-6 flex flex-col justify-between gap-6"
+              className="tvos-glass rounded-3xl p-6 flex flex-col justify-between gap-5"
             >
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-3.5">
@@ -120,6 +146,34 @@ export function StreamingView({
                 </span>
               </div>
 
+              {/* Per-Provider Streaming Quality Selector */}
+              {provider.availableQualities.length > 1 && (
+                <div className="space-y-2">
+                  <span className="text-xs font-medium text-[#9CA3AF]">
+                    Streaming Quality
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {provider.availableQualities.map((q) => {
+                      const active = provider.selectedQuality === q.id;
+                      return (
+                        <button
+                          key={q.id}
+                          type="button"
+                          onClick={() => onChangeProviderQuality(provider.id, q.id)}
+                          className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors border ${
+                            active
+                              ? 'bg-white text-[#070709] border-white'
+                              : 'bg-white/[0.05] text-[#9CA3AF] border-white/10 hover:text-white'
+                          }`}
+                        >
+                          {q.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Service Tracks */}
               <div className="space-y-2">
                 {providerTracks.map((track) => {
@@ -156,7 +210,7 @@ export function StreamingView({
                           {track.title}
                         </p>
                         <p className="text-xs text-[#9CA3AF] truncate">
-                          {track.artist} · {formatTime(track.duration)}
+                          {track.artist} · {track.bitDepth} {track.format} · {formatTime(track.duration)}
                         </p>
                       </button>
 

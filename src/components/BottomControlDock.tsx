@@ -10,10 +10,11 @@ import {
   Shuffle,
   SkipBack,
   SkipForward,
+  Sliders,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { OutputDevice, Track } from '../types/media';
+import type { OutputDevice, StreamingQualityTier, Track } from '../types/media';
 import { formatTime } from '../utils/lrcParser';
 
 interface BottomControlDockProps {
@@ -27,6 +28,7 @@ interface BottomControlDockProps {
   repeat: 'off' | 'all' | 'one';
   queueCount: number;
   isQueueOpen: boolean;
+  isSidebarExpanded: boolean;
   outputDevices: OutputDevice[];
   activeOutputId: string;
   onTogglePlay: () => void;
@@ -39,6 +41,7 @@ interface BottomControlDockProps {
   onCycleRepeat: () => void;
   onToggleQueue: () => void;
   onSelectOutput: (id: string) => void;
+  onSelectTrackQuality: (trackId: string, tier: StreamingQualityTier) => void;
   onOpenNowPlaying: () => void;
 }
 
@@ -53,6 +56,7 @@ export function BottomControlDock({
   repeat,
   queueCount,
   isQueueOpen,
+  isSidebarExpanded,
   outputDevices,
   activeOutputId,
   onTogglePlay,
@@ -65,9 +69,11 @@ export function BottomControlDock({
   onCycleRepeat,
   onToggleQueue,
   onSelectOutput,
+  onSelectTrackQuality,
   onOpenNowPlaying,
 }: BottomControlDockProps) {
   const [showOutputMenu, setShowOutputMenu] = useState(false);
+  const [showQualityMenu, setShowQualityMenu] = useState(false);
 
   const isLiveRadio = Boolean(currentTrack.isLiveRadio);
   const safeDuration = Math.max(1, duration || currentTrack.duration);
@@ -79,16 +85,70 @@ export function BottomControlDock({
     ? `${currentTrack.liveTrackArtist} · ${currentTrack.title}`
     : currentTrack.artist;
 
+  const qualities = currentTrack.availableQualities ?? [];
+  const hasMultipleQualities = qualities.length > 1;
+
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-9 z-40 px-4 sm:px-6">
+    <div
+      className={`pointer-events-none fixed inset-x-0 bottom-6 z-40 px-4 sm:px-6 transition-[padding] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        isSidebarExpanded ? 'md:pl-[264px]' : 'md:pl-[96px]'
+      }`}
+    >
       <div className="pointer-events-auto relative mx-auto max-w-[1160px]">
+        {/* Quality Selector Popover */}
+        {showQualityMenu && hasMultipleQualities && (
+          <motion.div
+            initial={{ opacity: 0, y: 10, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+            className="absolute right-14 bottom-[calc(100%+14px)] w-72 rounded-3xl bg-[#070709]/95 backdrop-blur-2xl border border-white/15 p-4 shadow-[0_24px_64px_rgba(0,0,0,0.9)]"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-white/10">
+              <span className="font-display text-sm font-semibold text-white">
+                Streaming Quality
+              </span>
+              <span className="text-xs text-[#9CA3AF]">Best Default</span>
+            </div>
+            <div className="mt-2.5 space-y-1.5">
+              {qualities.map((q) => {
+                const selected = q.id === (currentTrack.selectedQualityId ?? 'best');
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectTrackQuality(currentTrack.id, q.id);
+                      setShowQualityMenu(false);
+                    }}
+                    className={`flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-left transition-colors ${
+                      selected
+                        ? 'bg-white/15 text-white'
+                        : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
+                    }`}
+                  >
+                    <div className="min-w-0 pr-3">
+                      <p className="text-sm font-medium text-white truncate">
+                        {q.label}
+                      </p>
+                      <p className="font-mono-tabular text-xs text-[#9CA3AF] truncate">
+                        {q.bitDepth} · {q.sampleRate} {q.format}
+                      </p>
+                    </div>
+                    {selected && <Check className="h-4 w-4 shrink-0 text-white" />}
+                  </button>
+                );
+              })}
+            </div>
+          </motion.div>
+        )}
+
         {/* AirPlay / Cast Output Popover */}
         {showOutputMenu && (
           <motion.div
             initial={{ opacity: 0, y: 10, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ type: 'spring', stiffness: 320, damping: 26 }}
-            className="tvos-glass-elevated absolute right-2 bottom-[calc(100%+14px)] w-80 rounded-3xl p-4 shadow-2xl"
+            className="absolute right-2 bottom-[calc(100%+14px)] w-80 rounded-3xl bg-[#070709]/95 backdrop-blur-2xl border border-white/15 p-4 shadow-[0_24px_64px_rgba(0,0,0,0.9)]"
           >
             <div className="flex items-center justify-between pb-3 border-b border-white/10">
               <span className="font-display text-sm font-semibold text-white">
@@ -109,8 +169,8 @@ export function BottomControlDock({
                     }}
                     className={`flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-left transition-colors ${
                       selected
-                        ? 'bg-white/12 text-white'
-                        : 'text-[#9CA3AF] hover:bg-white/[0.06] hover:text-white'
+                        ? 'bg-white/15 text-white'
+                        : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
                     }`}
                   >
                     <div className="min-w-0 pr-3">
@@ -129,8 +189,8 @@ export function BottomControlDock({
           </motion.div>
         )}
 
-        {/* Detached Frosted-Glass Pill Bar */}
-        <div className="tvos-glass-elevated flex flex-col gap-2.5 rounded-[28px] px-4 py-3 sm:px-6 sm:py-3.5">
+        {/* Solid-Dark Frosted Obsidian Playback Control Bar (Matching Top Nav) */}
+        <div className="flex flex-col gap-2.5 rounded-[28px] bg-[#070709]/95 backdrop-blur-2xl border border-white/15 shadow-[0_18px_48px_rgba(0,0,0,0.88),inset_0_1px_0_0_rgba(255,255,255,0.12)] px-4 py-3 sm:px-6 sm:py-3.5">
           <div className="flex items-center justify-between gap-4">
             {/* Active Track Mini Info */}
             <button
@@ -221,9 +281,9 @@ export function BottomControlDock({
               </motion.button>
             </div>
 
-            {/* Right Controls: Volume, AirPlay/Cast, Unified Queue */}
-            <div className="flex flex-1 items-center justify-end gap-2 sm:gap-3">
-              <div className="hidden md:flex items-center gap-2 w-28">
+            {/* Right Controls: Volume, Quality, AirPlay/Cast, Unified Queue */}
+            <div className="flex flex-1 items-center justify-end gap-2 sm:gap-2.5">
+              <div className="hidden lg:flex items-center gap-2 w-24">
                 <button
                   type="button"
                   onClick={onToggleMute}
@@ -256,10 +316,33 @@ export function BottomControlDock({
                 </div>
               </div>
 
+              {hasMultipleQualities && (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.92 }}
+                  onClick={() => {
+                    setShowQualityMenu((prev) => !prev);
+                    setShowOutputMenu(false);
+                  }}
+                  aria-label="Change streaming quality"
+                  className={`hidden sm:inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 font-mono-tabular text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                    showQualityMenu
+                      ? 'bg-white text-[#070709]'
+                      : 'bg-white/[0.08] text-white/90 hover:bg-white/15'
+                  }`}
+                >
+                  <Sliders className="h-3.5 w-3.5" />
+                  <span>{currentTrack.format}</span>
+                </motion.button>
+              )}
+
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.9 }}
-                onClick={() => setShowOutputMenu((prev) => !prev)}
+                onClick={() => {
+                  setShowOutputMenu((prev) => !prev);
+                  setShowQualityMenu(false);
+                }}
                 aria-label="Select audio output device"
                 className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   showOutputMenu || activeOutputId !== 'browser-webaudio'

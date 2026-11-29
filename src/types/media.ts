@@ -54,6 +54,19 @@ export interface RadioStation {
   isHighlightedUK?: boolean;
 }
 
+export type StreamingQualityTier = 'best' | 'high' | 'standard';
+
+export interface QualityOption {
+  id: StreamingQualityTier;
+  label: string;
+  badge: string;
+  sampleRate: string;
+  bitDepth: string;
+  format: string;
+  bitrateKbps: number;
+  streamUrl?: string;
+}
+
 export interface Track {
   id: string;
   title: string;
@@ -67,6 +80,8 @@ export interface Track {
   sampleRate: string;
   bitDepth: string;
   format: string;
+  availableQualities?: QualityOption[];
+  selectedQualityId?: StreamingQualityTier;
   lrcLyrics: string;
   objectUrl?: string;
   streamUrl?: string;
@@ -106,6 +121,8 @@ export interface StreamingProviderState {
   accentColor: string;
   status: 'connected' | 'demo' | 'disconnected';
   accountLabel: string;
+  selectedQuality: StreamingQualityTier;
+  availableQualities: QualityOption[];
   clientId?: string;
   developerToken?: string;
 }
@@ -120,6 +137,7 @@ export interface OutputDevice {
 export interface AudioSettings {
   crossfadeSeconds: number;
   loudnessNormalization: boolean;
+  preferredStreamingQuality: StreamingQualityTier;
   visualizerBars: number;
   visualizerSensitivity: number;
   targetSampleRate: '48 kHz' | '96 kHz' | '192 kHz';

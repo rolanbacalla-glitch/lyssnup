@@ -95,6 +95,37 @@ export function SettingsView({
             </div>
 
             <div className="space-y-2 border-t border-white/10 pt-4">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-medium text-white">Default Streaming Quality</p>
+                <span className="text-xs text-[#9CA3AF]">Auto-selects best if available</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    { id: 'best', label: 'Best Available (Default)' },
+                    { id: 'high', label: 'High' },
+                    { id: 'standard', label: 'Standard' },
+                  ] as const
+                ).map((tier) => (
+                  <button
+                    key={tier.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({ preferredStreamingQuality: tier.id })
+                    }
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                      settings.preferredStreamingQuality === tier.id
+                        ? 'bg-white text-[#070709]'
+                        : 'bg-white/[0.06] text-[#9CA3AF] hover:text-white'
+                    }`}
+                  >
+                    {tier.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t border-white/10 pt-4">
               <p className="text-sm font-medium text-white">Target Sample Rate</p>
               <div className="flex items-center gap-2">
                 {(['48 kHz', '96 kHz', '192 kHz'] as const).map((rate) => (

@@ -8,7 +8,7 @@ import {
   type RadioGenre,
 } from '../services/localeService';
 import { getStationFallbackCover, stationToTrack } from '../services/radioBrowserService';
-import type { RadioStation, Track } from '../types/media';
+import type { RadioStation, StreamingQualityTier, Track } from '../types/media';
 
 interface LiveRadioViewProps {
   countryCode: string;
@@ -16,6 +16,7 @@ interface LiveRadioViewProps {
   favoriteStations: RadioStation[];
   isLoading: boolean;
   currentTrackId: string;
+  preferredStreamingQuality: StreamingQualityTier;
   onCountryChange: (code: string) => void;
   onRefreshStations: () => void;
   onPlayStation: (track: Track) => void;
@@ -29,6 +30,7 @@ export function LiveRadioView({
   favoriteStations,
   isLoading,
   currentTrackId,
+  preferredStreamingQuality,
   onCountryChange,
   onRefreshStations,
   onPlayStation,
@@ -73,7 +75,7 @@ export function LiveRadioView({
   );
 
   const renderStationCard = (station: RadioStation, index: number) => {
-    const track = stationToTrack(station);
+    const track = stationToTrack(station, preferredStreamingQuality);
     const isPlayingNow = track.id === currentTrackId;
     const isFav = favoriteIds.has(station.stationuuid);
 

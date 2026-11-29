@@ -5,7 +5,12 @@ import emeraldStaticCover from '../assets/images/album_emerald_static_1795936405
 import quartzNocturneCover from '../assets/images/album_quartz_nocturne_1795936406231.jpg';
 import cobaltHorizonCover from '../assets/images/album_cobalt_horizon_1795936405558.jpg';
 
-import type { RadioStation, Track } from '../types/media';
+import type {
+  QualityOption,
+  RadioStation,
+  StreamingQualityTier,
+  Track,
+} from '../types/media';
 
 interface RawRadioBrowserStation {
   stationuuid: string;
@@ -22,22 +27,48 @@ interface RawRadioBrowserStation {
   votes: number;
 }
 
-const UK_FEATURED_STATIONS: RadioStation[] = [
+export interface RadioStationWithQualities extends RadioStation {
+  availableQualities?: QualityOption[];
+}
+
+const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
   {
     stationuuid: 'uk-bbc-6music',
     name: 'BBC Radio 6 Music',
-    url: 'https://as-hls-ww-live.akamaized.net/pool_81827798/live/ww/bbc_6music/bbc_6music.isml/bbc_6music-audio=320000.norewind.m3u8',
+    url: 'https://stream.live.vc.bbcmedia.co.uk/bbc_6music',
     urlResolved: 'https://stream.live.vc.bbcmedia.co.uk/bbc_6music',
     homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_6music',
     favicon: obsidianTideCover,
     countrycode: 'GB',
     country: 'United Kingdom',
     tags: ['alternative', 'electronic', 'indie', 'uk'],
-    codec: 'AAC',
+    codec: 'MP3',
     bitrate: 320,
     votes: 9800,
     bbcServiceId: 'bbc_6music',
     isHighlightedUK: true,
+    availableQualities: [
+      {
+        id: 'best',
+        label: 'HD Broadcast (Best)',
+        badge: 'LIVE RADIO · GB · 320KBPS',
+        sampleRate: '320 kbps MP3',
+        bitDepth: 'Live Stream',
+        format: 'MP3',
+        bitrateKbps: 320,
+        streamUrl: 'https://stream.live.vc.bbcmedia.co.uk/bbc_6music',
+      },
+      {
+        id: 'high',
+        label: 'Standard FM',
+        badge: 'LIVE RADIO · GB · 128KBPS',
+        sampleRate: '128 kbps MP3',
+        bitDepth: 'Live Stream',
+        format: 'MP3',
+        bitrateKbps: 128,
+        streamUrl: 'https://stream.live.vc.bbcmedia.co.uk/bbc_6music',
+      },
+    ],
   },
   {
     stationuuid: 'uk-nts-1',
@@ -53,6 +84,28 @@ const UK_FEATURED_STATIONS: RadioStation[] = [
     bitrate: 192,
     votes: 9400,
     isHighlightedUK: true,
+    availableQualities: [
+      {
+        id: 'best',
+        label: 'High Bitrate (Best)',
+        badge: 'LIVE RADIO · GB · 192KBPS',
+        sampleRate: '192 kbps MP3',
+        bitDepth: 'Live Stream',
+        format: 'MP3',
+        bitrateKbps: 192,
+        streamUrl: 'https://stream-relay-geo.ntslive.net/stream',
+      },
+      {
+        id: 'standard',
+        label: 'Data Saver',
+        badge: 'LIVE RADIO · GB · 96KBPS',
+        sampleRate: '96 kbps MP3',
+        bitDepth: 'Live Stream',
+        format: 'MP3',
+        bitrateKbps: 96,
+        streamUrl: 'https://stream-relay-geo.ntslive.net/stream',
+      },
+    ],
   },
   {
     stationuuid: 'uk-capital-fm',
@@ -68,6 +121,28 @@ const UK_FEATURED_STATIONS: RadioStation[] = [
     bitrate: 128,
     votes: 8600,
     isHighlightedUK: true,
+    availableQualities: [
+      {
+        id: 'best',
+        label: 'MP3 High (Best)',
+        badge: 'LIVE RADIO · GB · 128KBPS',
+        sampleRate: '128 kbps MP3',
+        bitDepth: 'Live Stream',
+        format: 'MP3',
+        bitrateKbps: 128,
+        streamUrl: 'https://media-ice.musicradio.com/CapitalUKMP3',
+      },
+      {
+        id: 'standard',
+        label: 'AAC Low Bandwidth',
+        badge: 'LIVE RADIO · GB · 48KBPS',
+        sampleRate: '48 kbps AAC',
+        bitDepth: 'Live Stream',
+        format: 'AAC',
+        bitrateKbps: 48,
+        streamUrl: 'https://media-ice.musicradio.com/CapitalUK',
+      },
+    ],
   },
   {
     stationuuid: 'uk-jazz-fm',
@@ -98,6 +173,28 @@ const UK_FEATURED_STATIONS: RadioStation[] = [
     bitrate: 128,
     votes: 8200,
     isHighlightedUK: true,
+    availableQualities: [
+      {
+        id: 'best',
+        label: 'MP3 High (Best)',
+        badge: 'LIVE RADIO · GB · 128KBPS',
+        sampleRate: '128 kbps MP3',
+        bitDepth: 'Live Stream',
+        format: 'MP3',
+        bitrateKbps: 128,
+        streamUrl: 'https://media-ice.musicradio.com/ClassicFMMP3',
+      },
+      {
+        id: 'standard',
+        label: 'AAC Compact',
+        badge: 'LIVE RADIO · GB · 48KBPS',
+        sampleRate: '48 kbps AAC',
+        bitDepth: 'Live Stream',
+        format: 'AAC',
+        bitrateKbps: 48,
+        streamUrl: 'https://media-ice.musicradio.com/ClassicFM',
+      },
+    ],
   },
   {
     stationuuid: 'uk-bbc-radio1',
@@ -174,11 +271,11 @@ export function getStationFallbackCover(index: number): string {
 
 export async function fetchStationsByCountry(
   countryCode: string
-): Promise<RadioStation[]> {
+): Promise<RadioStationWithQualities[]> {
   const upper = countryCode.toUpperCase();
   const endpoint = `https://de1.api.radio-browser.info/json/stations/bycountrycodeexact/${encodeURIComponent(
     upper
-  )}?limit=24&order=clickcount&reverse=true`;
+  )}?limit=40&order=clickcount&reverse=true`;
 
   try {
     const res = await fetch(endpoint, {
@@ -189,17 +286,18 @@ export async function fetchStationsByCountry(
     }
     const rawList = (await res.json()) as RawRadioBrowserStation[];
 
-    const mapped: RadioStation[] = [];
-    const seenNames = new Set<string>();
+    // Group stations by normalized name so alternate bitrates become selectable quality options,
+    // and always pick the highest bitrate stream as the primary default!
+    const grouped = new Map<string, RadioStationWithQualities[]>();
 
     rawList.forEach((raw, idx) => {
       const streamUrl = raw.url_resolved || raw.url || '';
       if (!streamUrl.startsWith('https://')) return;
 
       const cleanName = raw.name.trim();
-      if (!cleanName || seenNames.has(cleanName.toLowerCase())) return;
-      seenNames.add(cleanName.toLowerCase());
+      if (!cleanName) return;
 
+      const key = cleanName.toLowerCase();
       const bbcServiceId = inferBbcServiceId(cleanName, streamUrl);
       const isHighlightedUK =
         upper === 'GB' &&
@@ -207,7 +305,7 @@ export async function fetchStationsByCountry(
           cleanName
         );
 
-      mapped.push({
+      const entry: RadioStationWithQualities = {
         stationuuid: raw.stationuuid,
         name: cleanName,
         url: raw.url,
@@ -230,12 +328,53 @@ export async function fetchStationsByCountry(
         votes: raw.votes || 0,
         bbcServiceId,
         isHighlightedUK,
-      });
+      };
+
+      const bucket = grouped.get(key) ?? [];
+      bucket.push(entry);
+      grouped.set(key, bucket);
     });
 
+    const mapped: RadioStationWithQualities[] = [];
+    for (const variants of grouped.values()) {
+      // Sort descending by bitrate so best quality is always first / default
+      const sorted = [...variants].sort((a, b) => b.bitrate - a.bitrate);
+      const best = sorted[0];
+
+      if (sorted.length > 1) {
+        const tiers: StreamingQualityTier[] = ['best', 'high', 'standard'];
+        const seenBitrates = new Set<number>();
+        const options: QualityOption[] = [];
+
+        sorted.forEach((v) => {
+          if (seenBitrates.has(v.bitrate) || options.length >= 3) return;
+          seenBitrates.add(v.bitrate);
+          const tier = tiers[options.length];
+          options.push({
+            id: tier,
+            label:
+              options.length === 0
+                ? `${v.bitrate} kbps ${v.codec} (Best)`
+                : `${v.bitrate} kbps ${v.codec}`,
+            badge: `LIVE RADIO · ${v.countrycode} · ${v.bitrate}KBPS`,
+            sampleRate: `${v.bitrate} kbps ${v.codec}`,
+            bitDepth: 'Live Stream',
+            format: v.codec,
+            bitrateKbps: v.bitrate,
+            streamUrl: v.urlResolved,
+          });
+        });
+
+        if (options.length > 1) {
+          best.availableQualities = options;
+        }
+      }
+
+      mapped.push(best);
+    }
+
     if (upper === 'GB') {
-      // Ensure highlighted UK flagship stations are always present at top
-      const combined = [...UK_FEATURED_STATIONS];
+      const combined: RadioStationWithQualities[] = [...UK_FEATURED_STATIONS];
       const existingLower = new Set(combined.map((s) => s.name.toLowerCase()));
       for (const st of mapped) {
         if (!existingLower.has(st.name.toLowerCase())) {
@@ -246,15 +385,32 @@ export async function fetchStationsByCountry(
       return combined.slice(0, 24);
     }
 
-    return mapped.length > 0 ? mapped : UK_FEATURED_STATIONS;
+    return mapped.length > 0 ? mapped.slice(0, 24) : UK_FEATURED_STATIONS;
   } catch {
-    return upper === 'GB' ? UK_FEATURED_STATIONS : UK_FEATURED_STATIONS;
+    return UK_FEATURED_STATIONS;
   }
 }
 
-export function stationToTrack(station: RadioStation): Track {
-  const codec = station.codec || 'STREAM';
-  const bitrate = station.bitrate > 0 ? `${station.bitrate}KBPS ` : '';
+export function stationToTrack(
+  station: RadioStationWithQualities,
+  preferredTier: StreamingQualityTier = 'best'
+): Track {
+  const qualities = station.availableQualities;
+  const sortedQualities = qualities
+    ? [...qualities].sort((a, b) => b.bitrateKbps - a.bitrateKbps)
+    : undefined;
+
+  const chosen =
+    sortedQualities && sortedQualities.length > 0
+      ? preferredTier === 'best'
+        ? sortedQualities[0]
+        : sortedQualities.find((q) => q.id === preferredTier) ?? sortedQualities[0]
+      : undefined;
+
+  const codec = chosen?.format || station.codec || 'STREAM';
+  const bitrateNum = chosen?.bitrateKbps || station.bitrate;
+  const bitrateLabel = bitrateNum > 0 ? `${bitrateNum}KBPS ` : '';
+
   return {
     id: `radio-${station.stationuuid}`,
     title: station.name,
@@ -269,12 +425,14 @@ export function stationToTrack(station: RadioStation): Track {
       glow: 'rgba(190, 18, 60, 0.45)',
     },
     source: 'radio',
-    qualityBadge: `LIVE RADIO · ${station.countrycode}`,
-    sampleRate: `${bitrate}${codec}`.trim(),
+    qualityBadge: chosen?.badge || `LIVE RADIO · ${station.countrycode}`,
+    sampleRate: chosen?.sampleRate || `${bitrateLabel}${codec}`.trim(),
     bitDepth: 'Live Stream',
     format: codec,
+    availableQualities: sortedQualities,
+    selectedQualityId: chosen?.id ?? 'best',
     lrcLyrics: '',
-    streamUrl: station.urlResolved || station.url,
+    streamUrl: chosen?.streamUrl || station.urlResolved || station.url,
     isLiveRadio: true,
     radioStation: station,
     countryCode: station.countrycode,
