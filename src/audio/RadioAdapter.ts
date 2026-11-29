@@ -19,6 +19,7 @@ export class RadioAdapter implements PlaybackAdapter {
   private muted = false;
   private corsRestricted = true;
   private fallbackStep: 'proxy' | 'direct-cors' | 'direct-nocors' = 'proxy';
+  private loadSequence = 0;
 
   setGraphChangeListener(listener: (() => void) | null): void {
     this.onGraphChange = listener;
@@ -33,8 +34,7 @@ export class RadioAdapter implements PlaybackAdapter {
     return raw;
   }
 
-  private ensureAudioElement(useCors: boolean): HTMLAudioElement {
-    // Detach previous element reference BEFORE clearing src so queued error events from it are ignored.
+  private teardownActiveElement(): void {
     if (this.audioEl) {
       const prevEl = this.audioEl;
       this.audioEl = null;
@@ -52,6 +52,10 @@ export class RadioAdapter implements PlaybackAdapter {
       this.mediaSource = null;
       this.mediaSourceElement = null;
     }
+  }
+
+  private ensureAudioElement(useCors: boolean, expectedSeq: number): HTMLAudioElement {
+    this.teardownActiveElement();
 
     const el = new Audio();
     if (useCors) {
@@ -61,28 +65,34 @@ export class RadioAdapter implements PlaybackAdapter {
     el.volume = useCors ? 1 : this.muted ? 0 : this.volume;
 
     el.addEventListener('playing', () => {
-      if (this.audioEl !== el) return;
+      if (this.audioEl !== el || this.loadSequence !== expectedSeq) return;
       this.callbacks?.onTimeUpdate(0);
     });
 
     el.addEventListener('error', () => {
-      if (this.audioEl !== el || !this.currentTrack?.streamUrl) return;
+      if (
+        this.audioEl !== el ||
+        this.loadSequence !== expectedSeq ||
+        !this.currentTrack?.streamUrl
+      ) {
+        return;
+      }
 
       if (this.fallbackStep === 'proxy') {
         this.fallbackStep = 'direct-cors';
-        const directCorsEl = this.ensureAudioElement(true);
+        const directCorsEl = this.ensureAudioElement(true, expectedSeq);
         directCorsEl.src = this.getTargetSrc('direct-cors');
         this.tryAttachWebAudio(directCorsEl);
         void directCorsEl.play().catch((err) => {
-          if (this.audioEl !== directCorsEl) return;
+          if (this.audioEl !== directCorsEl || this.loadSequence !== expectedSeq) return;
           if (err instanceof DOMException && err.name === 'NotAllowedError') return;
-          this.fallbackToDirectNoCors();
+          this.fallbackToDirectNoCors(expectedSeq);
         });
         return;
       }
 
       if (this.fallbackStep === 'direct-cors') {
-        this.fallbackToDirectNoCors();
+        this.fallbackToDirectNoCors(expectedSeq);
         return;
       }
 
@@ -95,15 +105,15 @@ export class RadioAdapter implements PlaybackAdapter {
     return el;
   }
 
-  private fallbackToDirectNoCors(): void {
-    if (!this.currentTrack?.streamUrl) return;
+  private fallbackToDirectNoCors(expectedSeq: number): void {
+    if (this.loadSequence !== expectedSeq || !this.currentTrack?.streamUrl) return;
     this.fallbackStep = 'direct-nocors';
     this.corsRestricted = true;
     this.onGraphChange?.();
-    const fallbackEl = this.ensureAudioElement(false);
+    const fallbackEl = this.ensureAudioElement(false, expectedSeq);
     fallbackEl.src = this.getTargetSrc('direct-nocors');
     void fallbackEl.play().catch((err) => {
-      if (this.audioEl !== fallbackEl) return;
+      if (this.audioEl !== fallbackEl || this.loadSequence !== expectedSeq) return;
       if (err instanceof DOMException && err.name === 'NotAllowedError') return;
       this.callbacks?.onError(
         `Live stream unavailable for "${this.currentTrack?.title ?? 'station'}". Try another station.`
@@ -163,13 +173,23 @@ export class RadioAdapter implements PlaybackAdapter {
     return this.corsRestricted;
   }
 
+  stop(): void {
+    this.loadSequence += 1;
+    this.currentTrack = null;
+    this.callbacks = null;
+    this.teardownActiveElement();
+  }
+
   async load(track: Track, callbacks: PlaybackCallbacks): Promise<void> {
+    this.stop();
+    const seq = this.loadSequence;
+
     this.currentTrack = track;
     this.callbacks = callbacks;
     this.fallbackStep = track.streamUrl?.startsWith('https://') ? 'proxy' : 'direct-cors';
     this.corsRestricted = true;
 
-    const el = this.ensureAudioElement(true);
+    const el = this.ensureAudioElement(true, seq);
     el.src = this.getTargetSrc(this.fallbackStep);
     callbacks.onTimeUpdate(0);
     callbacks.onDurationChange(0);
@@ -178,6 +198,7 @@ export class RadioAdapter implements PlaybackAdapter {
 
   async play(): Promise<void> {
     if (!this.audioEl || !this.currentTrack) return;
+    const seq = this.loadSequence;
 
     if (this.fallbackStep !== 'direct-nocors' && this.audioEl.crossOrigin === 'anonymous') {
       this.tryAttachWebAudio(this.audioEl);
@@ -190,40 +211,51 @@ export class RadioAdapter implements PlaybackAdapter {
       ]);
     }
 
+    if (this.loadSequence !== seq || !this.audioEl || !this.currentTrack) return;
     const activeEl = this.audioEl;
-    if (!activeEl) return;
 
     try {
       await activeEl.play();
+      if (this.loadSequence !== seq || this.audioEl !== activeEl) {
+        activeEl.pause();
+      }
     } catch (err) {
-      if (this.audioEl !== activeEl) return;
+      if (this.loadSequence !== seq || this.audioEl !== activeEl) return;
       if (err instanceof DOMException && err.name === 'NotAllowedError') {
         throw err;
       }
 
       if (this.fallbackStep === 'proxy' && this.currentTrack.streamUrl) {
         this.fallbackStep = 'direct-cors';
-        const directCorsEl = this.ensureAudioElement(true);
+        const directCorsEl = this.ensureAudioElement(true, seq);
         directCorsEl.src = this.getTargetSrc('direct-cors');
         this.tryAttachWebAudio(directCorsEl);
         try {
           await directCorsEl.play();
+          if (this.loadSequence !== seq || this.audioEl !== directCorsEl) {
+            directCorsEl.pause();
+          }
           return;
         } catch (directErr) {
-          if (this.audioEl !== directCorsEl) return;
+          if (this.loadSequence !== seq || this.audioEl !== directCorsEl) return;
           if (directErr instanceof DOMException && directErr.name === 'NotAllowedError') {
             throw directErr;
           }
         }
       }
 
-      if (this.fallbackStep !== 'direct-nocors' && this.currentTrack.streamUrl) {
+      if (this.loadSequence !== seq) return;
+
+      if (this.fallbackStep !== 'direct-nocors' && this.currentTrack?.streamUrl) {
         this.fallbackStep = 'direct-nocors';
         this.corsRestricted = true;
         this.onGraphChange?.();
-        const fallbackEl = this.ensureAudioElement(false);
+        const fallbackEl = this.ensureAudioElement(false, seq);
         fallbackEl.src = this.getTargetSrc('direct-nocors');
         await fallbackEl.play();
+        if (this.loadSequence !== seq || this.audioEl !== fallbackEl) {
+          fallbackEl.pause();
+        }
       } else {
         throw new Error('Playback blocked or stream offline');
       }
@@ -263,22 +295,7 @@ export class RadioAdapter implements PlaybackAdapter {
   }
 
   dispose(): void {
-    if (this.audioEl) {
-      const prevEl = this.audioEl;
-      this.audioEl = null;
-      prevEl.pause();
-      prevEl.removeAttribute('src');
-      prevEl.load();
-    }
-    if (this.mediaSource) {
-      try {
-        this.mediaSource.disconnect();
-      } catch {
-        // Ignore
-      }
-      this.mediaSource = null;
-      this.mediaSourceElement = null;
-    }
+    this.stop();
     if (this.audioCtx) {
       void this.audioCtx.close();
       this.audioCtx = null;

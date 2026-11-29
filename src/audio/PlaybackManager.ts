@@ -22,6 +22,7 @@ export class PlaybackManager {
   private activeAdapter: PlaybackAdapter;
   private adapters: Record<AudioSourceType, PlaybackAdapter>;
   private onGraphChange: (() => void) | null = null;
+  private switchSequence = 0;
 
   constructor() {
     this.localAdapter = new LocalWebAudioAdapter();
@@ -63,15 +64,31 @@ export class PlaybackManager {
     return this.activeAdapter === this.radioAdapter && this.radioAdapter.isCorsRestricted();
   }
 
+  stopAll(): void {
+    this.radioAdapter.stop();
+    this.localAdapter.stop();
+  }
+
   async loadTrack(track: Track, callbacks: PlaybackCallbacks): Promise<void> {
-    this.activeAdapter.pause();
+    const seq = ++this.switchSequence;
+    // Completely stop and unload all sources (radio streams, local files, synth voices, UPnP, streaming)
+    this.stopAll();
     this.activeAdapter = this.getAdapterForSource(track.source);
     await this.activeAdapter.load(track, callbacks);
+    if (seq !== this.switchSequence) {
+      this.activeAdapter.stop();
+      return;
+    }
     this.onGraphChange?.();
   }
 
   async play(): Promise<void> {
-    await this.activeAdapter.play();
+    const seq = this.switchSequence;
+    const adapter = this.activeAdapter;
+    await adapter.play();
+    if (seq !== this.switchSequence || this.activeAdapter !== adapter) {
+      adapter.stop();
+    }
   }
 
   pause(): void {

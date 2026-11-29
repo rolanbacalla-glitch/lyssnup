@@ -149,6 +149,44 @@ input[type='range'].lyssnup-slider:hover::-webkit-slider-thumb {
   }
 }
 
+@keyframes lyssnup-disc-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.lyssnup-disc-spin {
+  animation: lyssnup-disc-spin 16s linear infinite;
+  will-change: transform;
+}
+
+.lyssnup-vinyl-grooves {
+  background-image:
+    repeating-radial-gradient(
+      circle at center,
+      rgba(255, 255, 255, 0.045) 0px,
+      rgba(255, 255, 255, 0.045) 1px,
+      rgba(7, 7, 9, 0.92) 2px,
+      rgba(7, 7, 9, 0.92) 4px
+    );
+}
+
+.lyssnup-vinyl-sheen {
+  background: conic-gradient(
+    from 35deg at 50% 50%,
+    transparent 0deg,
+    rgba(255, 255, 255, 0.14) 38deg,
+    transparent 76deg,
+    transparent 180deg,
+    rgba(255, 255, 255, 0.12) 218deg,
+    transparent 256deg,
+    transparent 360deg
+  );
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-mesh-1,
   .animate-mesh-2,
@@ -159,3 +197,4 @@ input[type='range'].lyssnup-slider:hover::-webkit-slider-thumb {
     transition: none;
   }
 }
+

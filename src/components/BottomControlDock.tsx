@@ -81,8 +81,10 @@ export function BottomControlDock({
   const remaining = Math.max(0, safeDuration - currentTime);
 
   const displayTitle = currentTrack.liveTrackTitle || currentTrack.title;
-  const displaySubtitle = currentTrack.liveTrackArtist
-    ? `${currentTrack.liveTrackArtist} · ${currentTrack.title}`
+  const displaySubtitle = currentTrack.isLiveRadio
+    ? currentTrack.liveTrackArtist
+      ? `${currentTrack.liveTrackArtist} · ${currentTrack.title}`
+      : currentTrack.radioStation?.tags?.slice(0, 2).join(' · ') || 'Live Broadcast'
     : currentTrack.artist;
 
   const qualities = currentTrack.availableQualities ?? [];
@@ -382,15 +384,15 @@ export function BottomControlDock({
             </div>
           </div>
 
-          {/* Bottom Row (sm+): Interactive Scrub Bar OR Pulsing Crimson LIVE · {COUNTRY} Badge for Radio */}
+          {/* Bottom Row (sm+): Interactive Scrub Bar OR Pulsing Crimson LIVE Badge for Radio */}
           {isLiveRadio ? (
             <div className="hidden sm:flex items-center justify-center gap-3 py-0.5">
               <span className="inline-flex items-center gap-2 rounded-full bg-rose-500/20 border border-rose-500/40 px-3 py-0.5 font-mono-tabular text-[11px] font-semibold tracking-wider text-rose-200 uppercase">
                 <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
-                <span>LIVE · {currentTrack.countryCode || 'GB'}</span>
+                <span>LIVE</span>
               </span>
               <span className="font-mono-tabular text-[11px] text-[#9CA3AF]">
-                {currentTrack.sampleRate} · Continuous Stream
+                Continuous Stream
               </span>
             </div>
           ) : (

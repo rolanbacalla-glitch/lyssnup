@@ -283,7 +283,7 @@ export function LiveRadioView({
           </button>
 
           {/* Interactive Tag Quick-Filter Links */}
-          <div className="mt-0.5 flex items-center gap-1.5 overflow-hidden text-xs text-[#9CA3AF]">
+          <div className="mt-1 flex items-center gap-1.5 overflow-hidden text-xs text-[#9CA3AF]">
             {station.tags.length > 0 ? (
               station.tags.slice(0, 3).map((tag, tIdx) => (
                 <span key={`${station.stationuuid}-${tag}-${tIdx}`} className="inline-flex items-center gap-1.5 truncate">
@@ -304,19 +304,7 @@ export function LiveRadioView({
                 </span>
               ))
             ) : (
-              <span className="truncate">{station.country}</span>
-            )}
-          </div>
-
-          <div className="mt-2 flex items-center gap-2 font-mono-tabular text-[11px] text-white/70">
-            <span>{station.countrycode}</span>
-            <span aria-hidden="true">·</span>
-            <span>{station.codec || 'STREAM'}</span>
-            {station.bitrate > 0 && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>{station.bitrate} kbps</span>
-              </>
+              <span className="truncate">Live Radio</span>
             )}
           </div>
         </div>

@@ -32,6 +32,7 @@ import type {
 import { formatTime, parseLRC } from '../utils/lrcParser';
 import { FrequencyVisualizer } from './FrequencyVisualizer';
 import { HeroTransportControls } from './HeroTransportControls';
+import { DecorativeStreamingBrandsStrip } from './StreamingBrandLogo';
 import { SyncedLyricsPanel } from './SyncedLyricsPanel';
 
 interface NowPlayingStageProps {
@@ -109,15 +110,34 @@ function formatRelativeTime(iso: string): string {
   return `${days}d ago`;
 }
 
-function normalizeCountryLabel(country?: string): string {
-  if (!country) return 'United Kingdom';
-  if (
-    country.toLowerCase() ===
-    'the united kingdom of great britain and northern ireland'
-  ) {
-    return 'United Kingdom';
-  }
-  return country;
+const LOCATION_TAG_NOISE = new Set([
+  'uk',
+  'gb',
+  'united kingdom',
+  'great britain',
+  'england',
+  'scotland',
+  'wales',
+  'northern ireland',
+  'london',
+  'usa',
+  'us',
+  'united states',
+]);
+
+function cleanStationTags(tags?: string[], country?: string, countryCode?: string): string[] {
+  if (!tags || tags.length === 0) return [];
+  const cLower = (country || '').trim().toLowerCase();
+  const ccLower = (countryCode || '').trim().toLowerCase();
+  return tags.filter((t) => {
+    const clean = t.trim().toLowerCase();
+    return (
+      Boolean(clean) &&
+      !LOCATION_TAG_NOISE.has(clean) &&
+      clean !== cLower &&
+      clean !== ccLower
+    );
+  });
 }
 
 export function NowPlayingStage({
@@ -253,52 +273,134 @@ export function NowPlayingStage({
   const station = currentTrack.radioStation;
 
   const artworkNode = (sizeClass: string) => (
-    <div className={`relative w-full ${sizeClass}`}>
+    <div className={`relative w-full ${sizeClass} select-none`}>
+      {/* Dynamic Radial Ambient Halo */}
       <motion.div
         aria-hidden="true"
         animate={{
-          opacity: isPlaying ? 0.78 : 0.35,
-          scale: isPlaying ? 1.05 : 0.94,
+          opacity: isPlaying ? 0.82 : 0.35,
+          scale: isPlaying ? 1.06 : 0.94,
         }}
         transition={{ type: 'spring', stiffness: 220, damping: 26 }}
-        className="absolute -inset-5 rounded-[40px] blur-3xl"
+        className="absolute -inset-6 rounded-full blur-3xl"
         style={{ backgroundColor: currentTrack.palette.glow }}
       />
 
+      {/* Precision Turntable Platter Bezel */}
       <motion.div
         animate={{
-          scale: isPlaying ? 1.03 : 0.96,
+          scale: isPlaying ? 1.02 : 0.97,
         }}
         transition={{ type: 'spring', stiffness: 260, damping: 28 }}
-        className="relative aspect-square w-full overflow-hidden rounded-[28px] border border-white/15 bg-white/[0.04]"
+        className="relative aspect-square w-full rounded-full border border-white/15 bg-[#090A0F]/90 p-2.5 sm:p-3.5"
         style={{
           boxShadow: isPlaying
-            ? `0 36px 80px -16px ${currentTrack.palette.glow}, 0 24px 60px -12px rgba(0,0,0,0.9)`
-            : '0 20px 44px -14px rgba(0,0,0,0.85)',
+            ? `0 36px 84px -16px ${currentTrack.palette.glow}, 0 24px 60px -12px rgba(0,0,0,0.92), inset 0 1px 0 0 rgba(255,255,255,0.18)`
+            : '0 22px 48px -14px rgba(0,0,0,0.88), inset 0 1px 0 0 rgba(255,255,255,0.12)',
         }}
       >
-        {currentTrack.coverUrl ? (
-          <img
-            src={currentTrack.coverUrl}
-            alt={`${currentTrack.album} cover art`}
-            referrerPolicy="no-referrer"
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <div
-            className="flex h-full w-full items-center justify-center"
-            style={{
-              background: `linear-gradient(135deg, ${currentTrack.palette.primary}, ${currentTrack.palette.secondary})`,
-            }}
-          >
-            <Disc3 className="h-20 w-20 text-white/40" />
-          </div>
-        )}
-
+        {/* Outer Stroboscopic Platter Rim Ring */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 rounded-[28px] ring-1 ring-inset ring-white/15 bg-gradient-to-br from-white/[0.16] via-transparent to-black/20"
+          className="pointer-events-none absolute inset-1.5 rounded-full border border-dashed border-white/15 opacity-60"
         />
+
+        {/* Clockwise Rotating Vinyl / Master Disc with Source Branding */}
+        <div
+          className="lyssnup-disc-spin relative h-full w-full overflow-hidden rounded-full border border-white/20 lyssnup-vinyl-grooves shadow-[inset_0_0_30px_rgba(0,0,0,0.9)]"
+          style={{
+            animationPlayState: isPlaying ? 'running' : 'paused',
+          }}
+        >
+          {/* Outer & Mid Concentric Groove Divider Rings */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-[4%] rounded-full border border-white/[0.08]"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-[7.5%] rounded-full border border-white/[0.06]"
+          />
+
+          {/* Circular Pressed Source Branding / Artwork */}
+          <div className="absolute inset-[10.5%] overflow-hidden rounded-full border border-white/25 bg-[#070709] shadow-[0_0_32px_rgba(0,0,0,0.9)]">
+            {currentTrack.coverUrl ? (
+              <img
+                src={currentTrack.coverUrl}
+                alt={`${currentTrack.title} disc branding`}
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div
+                className="flex h-full w-full items-center justify-center"
+                style={{
+                  background: `linear-gradient(135deg, ${currentTrack.palette.primary}, ${currentTrack.palette.secondary})`,
+                }}
+              >
+                <Disc3 className="h-20 w-20 text-white/40" />
+              </div>
+            )}
+
+            {/* Subtle Circular Vignette & Specular Rim on Source Branding */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-inset ring-white/20 bg-radial from-transparent via-transparent to-black/40"
+            />
+          </div>
+
+          {/* Center Machined Spindle Clamp & Bore Hole */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 flex items-center justify-center"
+          >
+            <div className="flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full border border-white/25 bg-[#070709]/85 backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.25)]">
+              <div className="flex h-6 w-6 items-center justify-center rounded-full border border-white/20 bg-gradient-to-br from-white/25 via-white/5 to-black/90">
+                <div className="h-2.5 w-2.5 rounded-full bg-[#070709] ring-1 ring-white/30" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Stationary Anisotropic Vinyl Light Reflection Overlay */}
+        <div
+          aria-hidden="true"
+          className="lyssnup-vinyl-sheen pointer-events-none absolute inset-2.5 sm:inset-3.5 rounded-full mix-blend-screen"
+        />
+
+        {/* Minimalist Pivoting Tonearm / Stylus Head (Top-Right Corner) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-3 right-3 sm:top-4 sm:right-4 z-10 flex flex-col items-center"
+        >
+          <div className="relative flex h-6 w-6 items-center justify-center rounded-full border border-white/25 bg-[#12131A] shadow-lg">
+            <div
+              className={`h-2 w-2 rounded-full transition-colors duration-300 ${
+                isPlaying
+                  ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]'
+                  : 'bg-white/30'
+              }`}
+            />
+            <div
+              className={`absolute top-3 right-2.5 h-16 sm:h-20 w-[2.5px] origin-top rounded-full bg-gradient-to-b from-white/70 via-white/40 to-rose-400/90 shadow-md transition-transform duration-500 ease-out ${
+                isPlaying ? 'rotate-[24deg]' : 'rotate-[4deg]'
+              }`}
+            />
+          </div>
+        </div>
+
+        {/* Bottom-Left Strobe Speed / Lock Indicator */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-3 left-3 sm:bottom-4 sm:left-4 z-10 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#070709]/85 backdrop-blur-md px-2.5 py-1 font-mono-tabular text-[10px] font-medium tracking-wider text-white/80 uppercase shadow-lg"
+        >
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              isPlaying ? 'bg-rose-400 animate-pulse' : 'bg-white/35'
+            }`}
+          />
+          <span>{isPlaying ? 'DISC LOCK' : 'PAUSED'}</span>
+        </div>
       </motion.div>
     </div>
   );
@@ -472,9 +574,7 @@ export function NowPlayingStage({
                           aria-hidden="true"
                           className="h-2 w-2 rounded-full bg-rose-400 animate-pulse"
                         />
-                        <span>
-                          On Air · {station?.countrycode || currentTrack.countryCode || 'GB'}
-                        </span>
+                        <span>On Air</span>
                       </span>
                       <span aria-hidden="true" className="text-white/25">
                         ·
@@ -562,9 +662,9 @@ export function NowPlayingStage({
                   {displayTitle}
                 </h1>
 
-                <p className="text-sm sm:text-lg text-white/75 font-medium">
-                  {currentTrack.isLiveRadio ? (
-                    currentTrack.liveTrackArtist ? (
+                {(!currentTrack.isLiveRadio || Boolean(currentTrack.liveTrackArtist)) && (
+                  <p className="text-sm sm:text-lg text-white/75 font-medium">
+                    {currentTrack.isLiveRadio ? (
                       <>
                         <span>{currentTrack.liveTrackArtist}</span>
                         <span className="mx-2 text-white/30" aria-hidden="true">
@@ -576,25 +676,15 @@ export function NowPlayingStage({
                       </>
                     ) : (
                       <>
-                        <span>{normalizeCountryLabel(station?.country)}</span>
+                        <span>{displayArtist}</span>
                         <span className="mx-2 text-white/30" aria-hidden="true">
                           ·
                         </span>
-                        <span className="font-mono-tabular text-[#9CA3AF]">
-                          {station?.bitrate || 128} kbps {station?.codec || currentTrack.format}
-                        </span>
+                        <span className="text-[#9CA3AF]">{currentTrack.album}</span>
                       </>
-                    )
-                  ) : (
-                    <>
-                      <span>{displayArtist}</span>
-                      <span className="mx-2 text-white/30" aria-hidden="true">
-                        ·
-                      </span>
-                      <span className="text-[#9CA3AF]">{currentTrack.album}</span>
-                    </>
-                  )}
-                </p>
+                    )}
+                  </p>
+                )}
 
                 {currentTrack.isLiveRadio && station?.tags && station.tags.length > 0 && (
                   <p className="pt-0.5 text-xs tracking-wide text-[#9CA3AF] capitalize">
@@ -675,59 +765,56 @@ export function NowPlayingStage({
                 </div>
               )}
 
-              {/* Borderless Hairline Technical Spec Strip */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-6 border-t border-white/10 pt-5 text-left text-xs">
-                {currentTrack.isLiveRadio ? (
-                  <>
-                    <div>
-                      <p className="text-[#9CA3AF]">Stream Codec</p>
-                      <p className="mt-1 font-mono-tabular text-sm font-medium text-white">
-                        {station?.codec || currentTrack.format} · {station?.bitrate || 128} kbps
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[#9CA3AF]">Metadata Engine</p>
-                      <p className="mt-1 text-sm font-medium text-white">
-                        {station?.bbcServiceId ? 'BBC RMS + LRCLIB' : 'MusicBrainz + iTunes'}
-                      </p>
-                    </div>
-                    {station?.homepage && (
-                      <div className="col-span-2 sm:col-span-1">
-                        <p className="text-[#9CA3AF]">Broadcaster</p>
-                        <a
-                          href={station.homepage}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-white/90 hover:text-white underline decoration-white/30"
-                        >
-                          <Globe className="h-3.5 w-3.5" />
-                          <span>Station Site</span>
-                        </a>
+              {/* Borderless Hairline Ecosystem & Metadata Strip */}
+              <div className="space-y-4 border-t border-white/10 pt-5 text-left text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  {currentTrack.isLiveRadio ? (
+                    <>
+                      <div>
+                        <p className="text-[#9CA3AF]">Metadata Engine</p>
+                        <p className="mt-1 text-sm font-medium text-white">
+                          {station?.bbcServiceId ? 'BBC RMS + LRCLIB' : 'MusicBrainz + iTunes'}
+                        </p>
                       </div>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <div>
-                      <p className="text-[#9CA3AF]">Audio Format</p>
-                      <p className="mt-1 font-mono-tabular text-sm font-medium text-white">
-                        {currentTrack.format} · {currentTrack.bitDepth}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[#9CA3AF]">Sample Rate</p>
-                      <p className="mt-1 font-mono-tabular text-sm font-medium text-white">
-                        {currentTrack.sampleRate}
-                      </p>
-                    </div>
-                    <div className="col-span-2 sm:col-span-1">
-                      <p className="text-[#9CA3AF]">Duration</p>
-                      <p className="mt-1 font-mono-tabular text-sm font-medium text-white">
-                        {formatTime(currentTrack.duration)}
-                      </p>
-                    </div>
-                  </>
-                )}
+                      {station?.homepage && (
+                        <div>
+                          <p className="text-[#9CA3AF]">Broadcaster</p>
+                          <a
+                            href={station.homepage}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-white/90 hover:text-white underline decoration-white/30"
+                          >
+                            <Globe className="h-3.5 w-3.5" />
+                            <span>Station Site</span>
+                          </a>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <p className="text-[#9CA3AF]">Audio Format</p>
+                        <p className="mt-1 font-mono-tabular text-sm font-medium text-white">
+                          {currentTrack.format}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[#9CA3AF]">Duration</p>
+                        <p className="mt-1 font-mono-tabular text-sm font-medium text-white">
+                          {formatTime(currentTrack.duration)}
+                        </p>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                <div className="space-y-2 pt-1">
+                  <p className="text-[11px] font-medium text-[#9CA3AF]">
+                    Streaming &amp; Wireless Ecosystem
+                  </p>
+                  <DecorativeStreamingBrandsStrip compact />
+                </div>
               </div>
             </div>
           </motion.div>
@@ -762,10 +849,15 @@ export function NowPlayingStage({
                 ? Math.min(100, Math.max(4, (progressSeconds / track.duration) * 100))
                 : 0;
               const recentTitle = track.liveTrackTitle || track.title;
+              const filteredRadioTags = cleanStationTags(
+                track.radioStation?.tags,
+                track.radioStation?.country,
+                track.radioStation?.countrycode
+              );
               const recentSubtitle = track.isLiveRadio
                 ? track.liveTrackArtist
                   ? `${track.liveTrackArtist} · ${track.title}`
-                  : normalizeCountryLabel(track.radioStation?.country)
+                  : filteredRadioTags.slice(0, 3).join(' · ') || 'Live Broadcast'
                 : track.artist;
 
               return (
@@ -826,7 +918,7 @@ export function NowPlayingStage({
                               ? 'Now Playing'
                               : 'Loaded'
                             : track.isLiveRadio
-                              ? `Live Radio · ${track.countryCode || track.radioStation?.countrycode || 'GB'}`
+                              ? 'Live Radio'
                               : formatSourceLabel(track.source)}
                         </span>
                       </div>
@@ -868,17 +960,19 @@ export function NowPlayingStage({
                       <p className="font-display text-sm font-semibold text-white truncate">
                         {recentTitle}
                       </p>
-                      <p className="mt-0.5 text-xs text-[#9CA3AF] truncate">
+                      <p className="mt-0.5 text-xs text-[#9CA3AF] truncate capitalize">
                         {recentSubtitle}
                       </p>
                       <p className="mt-1.5 font-mono-tabular text-[11px] text-white/55 truncate">
                         {formatRelativeTime(playedAt)}
-                        <span aria-hidden="true"> · </span>
-                        {hasProgress
-                          ? `Paused at ${formatTime(progressSeconds)}`
-                          : track.isLiveRadio
-                            ? `${track.radioStation?.bitrate || 128} kbps ${track.format}`
-                            : formatTime(track.duration)}
+                        {!track.isLiveRadio && (
+                          <>
+                            <span aria-hidden="true"> · </span>
+                            {hasProgress
+                              ? `Paused at ${formatTime(progressSeconds)}`
+                              : formatTime(track.duration)}
+                          </>
+                        )}
                       </p>
                     </button>
 
@@ -912,7 +1006,7 @@ export function NowPlayingStage({
                 <p className="mt-1 text-sm text-[#9CA3AF]">
                   {primaryRadioTag
                     ? `Live stations matching ${primaryRadioTag} and broadcast context`
-                    : `Live stations from ${normalizeCountryLabel(station.country)} and broadcast context`}
+                    : 'Live stations matching your current broadcast context'}
                 </p>
               </div>
 
@@ -992,14 +1086,10 @@ export function NowPlayingStage({
                         Broadcast Profile
                       </p>
                       <p className="text-sm text-white/85">
-                        {station.name} broadcasts from {normalizeCountryLabel(station.country)}
+                        {station.name}
                         {station.tags.length > 0
-                          ? ` covering ${station.tags.slice(0, 4).join(', ')}`
-                          : ''}
-                        {' · '}
-                        <span className="font-mono-tabular">
-                          {station.bitrate || 128} kbps {station.codec}
-                        </span>
+                          ? ` · Live broadcast covering ${station.tags.slice(0, 4).join(', ')}`
+                          : ' · Live Internet Radio Broadcast'}
                       </p>
                     </div>
                     {station.homepage && (
@@ -1073,14 +1163,10 @@ export function NowPlayingStage({
                               <p className="font-display text-sm font-semibold text-white truncate">
                                 {sim.name}
                               </p>
-                              <p className="text-xs text-[#9CA3AF] truncate capitalize">
-                                {sim.tags.slice(0, 3).join(' · ') ||
-                                  normalizeCountryLabel(sim.country)}
+                              <p className="mt-1 text-xs text-[#9CA3AF] truncate capitalize">
+                                {sim.tags.slice(0, 3).join(' · ') || 'Live Radio'}
                               </p>
                             </button>
-                            <p className="mt-1.5 font-mono-tabular text-[11px] text-white/55 truncate">
-                              {sim.countrycode} · {sim.codec} · {sim.bitrate || 128} kbps
-                            </p>
                           </div>
 
                           <motion.button

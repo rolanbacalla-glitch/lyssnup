@@ -28,6 +28,7 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
   private arpStep = 0;
   private activePadNodes: AudioNode[] = [];
   private activeOscillators: OscillatorNode[] = [];
+  private loadSequence = 0;
 
   setGraphChangeListener(listener: (() => void) | null): void {
     this.onGraphChange = listener;
@@ -250,11 +251,19 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
     }, 100);
   }
 
-  async load(track: Track, callbacks: PlaybackCallbacks): Promise<void> {
+  stop(): void {
+    this.loadSequence += 1;
+    this.isPlaying = false;
     this.stopSynthVoices();
     if (this.audioEl) {
       this.audioEl.pause();
+      this.audioEl.removeAttribute('src');
+      this.audioEl.load();
     }
+  }
+
+  async load(track: Track, callbacks: PlaybackCallbacks): Promise<void> {
+    this.stop();
 
     this.currentTrack = track;
     this.callbacks = callbacks;
@@ -277,6 +286,7 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
   async play(): Promise<void> {
     if (!this.currentTrack) return;
+    const seq = this.loadSequence;
 
     const { ctx } = this.ensureAudioGraph();
     if (ctx.state === 'suspended') {
@@ -289,10 +299,15 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       }
     }
 
+    if (this.loadSequence !== seq || !this.currentTrack) return;
+
     if (this.currentTrack.objectUrl || this.currentTrack.streamUrl) {
       const el = this.ensureAudioElement();
       this.isPlaying = true;
       await el.play();
+      if (this.loadSequence !== seq) {
+        el.pause();
+      }
       return;
     }
 
@@ -312,11 +327,8 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
   pause(): void {
     this.isPlaying = false;
-    if (this.currentTrack && (this.currentTrack.objectUrl || this.currentTrack.streamUrl)) {
-      this.audioEl?.pause();
-    } else {
-      this.stopSynthVoices();
-    }
+    this.stopSynthVoices();
+    this.audioEl?.pause();
   }
 
   seek(seconds: number): void {
@@ -364,8 +376,7 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
   }
 
   dispose(): void {
-    this.pause();
-    this.stopSynthVoices();
+    this.stop();
     if (this.audioCtx) {
       void this.audioCtx.close();
       this.audioCtx = null;

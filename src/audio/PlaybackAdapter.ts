@@ -13,6 +13,7 @@ export interface PlaybackAdapter {
   load(track: Track, callbacks: PlaybackCallbacks): Promise<void>;
   play(): Promise<void>;
   pause(): void;
+  stop(): void;
   seek(seconds: number): void;
   setVolume(volume: number, muted: boolean): void;
   getAnalyserNode(): AnalyserNode | null;

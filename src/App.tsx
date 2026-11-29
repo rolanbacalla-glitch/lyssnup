@@ -357,6 +357,7 @@ export default function App() {
   }, [currentTrack.id, currentTrack.radioStation?.bbcServiceId]);
 
   const handleNextRef = useRef<() => void>(() => {});
+  const playbackRequestIdRef = useRef(0);
 
   const loadAndPlayIndex = useCallback(
     async (
@@ -370,19 +371,37 @@ export default function App() {
       const track = nextQueue[nextIndex];
       if (!manager || !track) return;
 
+      const requestId = ++playbackRequestIdRef.current;
+
       setCurrentIndex(nextIndex);
       setCurrentTime(seekStart);
       setDuration(track.duration);
 
       await manager.loadTrack(track, {
-        onTimeUpdate: (time) => setCurrentTime(time),
-        onDurationChange: (dur) => setDuration(dur),
-        onEnded: () => handleNextRef.current(),
+        onTimeUpdate: (time) => {
+          if (playbackRequestIdRef.current === requestId) {
+            setCurrentTime(time);
+          }
+        },
+        onDurationChange: (dur) => {
+          if (playbackRequestIdRef.current === requestId) {
+            setDuration(dur);
+          }
+        },
+        onEnded: () => {
+          if (playbackRequestIdRef.current === requestId) {
+            handleNextRef.current();
+          }
+        },
         onError: (msg) => {
-          setIsPlaying(false);
-          showToast(msg);
+          if (playbackRequestIdRef.current === requestId) {
+            setIsPlaying(false);
+            showToast(msg);
+          }
         },
       });
+
+      if (playbackRequestIdRef.current !== requestId) return;
 
       manager.setVolume(volume, muted);
       if (seekStart > 0 && !track.isLiveRadio) {
@@ -392,12 +411,14 @@ export default function App() {
       if (autoPlay) {
         try {
           await manager.play();
+          if (playbackRequestIdRef.current !== requestId) return;
           setIsPlaying(true);
           const updatedRecent = pbRef.current?.recordRecentPlayback(track, seekStart);
           if (updatedRecent) setRecentItems(updatedRecent);
           const updatedHist = await pbRef.current?.recordHistory(track);
           if (updatedHist) setListeningHistory(updatedHist);
         } catch {
+          if (playbackRequestIdRef.current !== requestId) return;
           setIsPlaying(false);
           if (options?.isInitialRestore) {
             showToast(`Restored "${track.title}" — press Play to resume`);

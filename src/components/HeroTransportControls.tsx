@@ -84,13 +84,13 @@ export function HeroTransportControls({
               aria-hidden="true"
               className="h-2 w-2 rounded-full bg-rose-500 animate-pulse"
             />
-            <span>LIVE · {currentTrack.countryCode || 'GB'}</span>
+            <span>LIVE BROADCAST</span>
           </span>
           <span aria-hidden="true" className="hidden sm:inline text-white/25">
             ·
           </span>
           <span className="font-mono-tabular text-[#9CA3AF]">
-            {currentTrack.sampleRate} · Continuous Broadcast
+            Continuous Stream
           </span>
         </div>
       ) : (

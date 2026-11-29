@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Link2, Play, Plus, Radio, Settings2, X } from 'lucide-react';
+import { Check, Link2, Play, Plus, Settings2, X } from 'lucide-react';
 import { pickQualityOption } from '../data/demoLibrary';
 import type {
   StreamingProviderId,
@@ -8,6 +8,10 @@ import type {
   Track,
 } from '../types/media';
 import { formatTime } from '../utils/lrcParser';
+import {
+  StreamingBrandLogo,
+  type StreamingBrandId,
+} from './StreamingBrandLogo';
 
 interface StreamingViewProps {
   providers: StreamingProviderState[];
@@ -24,6 +28,50 @@ interface StreamingViewProps {
   onPlayTrack: (track: Track) => void;
   onAddToQueue: (track: Track) => void;
 }
+
+const UPCOMING_ECOSYSTEM_SERVICES: {
+  id: StreamingBrandId;
+  name: string;
+  sdkLabel: string;
+  accentColor: string;
+  statusLabel: string;
+}[] = [
+  {
+    id: 'airplay',
+    name: 'Apple AirPlay 2',
+    sdkLabel: 'Multi-Room Wireless Spatial Audio',
+    accentColor: '#38BDF8',
+    statusLabel: 'Roadmap · Ecosystem Ready',
+  },
+  {
+    id: 'youtube-music',
+    name: 'YouTube Music',
+    sdkLabel: 'YouTube Music Web Player & Audio Cast',
+    accentColor: '#FF0033',
+    statusLabel: 'Roadmap · Future Integration',
+  },
+  {
+    id: 'tidal',
+    name: 'TIDAL',
+    sdkLabel: 'TIDAL Connect & HiRes FLAC SDK',
+    accentColor: '#F3F4F6',
+    statusLabel: 'Roadmap · Future Integration',
+  },
+  {
+    id: 'soundcloud',
+    name: 'SoundCloud',
+    sdkLabel: 'SoundCloud Go+ & Creator Streams',
+    accentColor: '#FF5500',
+    statusLabel: 'Roadmap · Future Integration',
+  },
+  {
+    id: 'qobuz',
+    name: 'Qobuz',
+    sdkLabel: 'Qobuz Studio Premier Connect',
+    accentColor: '#60A5FA',
+    statusLabel: 'Roadmap · Future Integration',
+  },
+];
 
 export function StreamingView({
   providers,
@@ -93,11 +141,11 @@ export function StreamingView({
           Streaming Integrations
         </h1>
         <p className="text-sm text-[#9CA3AF]">
-          Unified adapter modules for Spotify Web Playback SDK, Apple MusicKit JS, Deezer, and Amazon Music. All services default to highest available audio quality.
+          Unified adapter modules for Spotify, Apple Music, Deezer, Amazon Music, AirPlay, and YouTube Music.
         </p>
       </div>
 
-      {/* 4 Streaming Adapter Cards */}
+      {/* 4 Active Streaming Adapter Cards with Official Brand Logos */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {providers.map((provider) => {
           const providerTracks = getTracksForProvider(provider);
@@ -109,17 +157,17 @@ export function StreamingView({
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-3.5">
                   <div
-                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/15"
-                    style={{ backgroundColor: `${provider.accentColor}26` }}
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/15 shadow-inner"
+                    style={{ backgroundColor: `${provider.accentColor}22` }}
                   >
-                    <Radio className="h-5 w-5" style={{ color: provider.accentColor }} />
+                    <StreamingBrandLogo brand={provider.id} size="lg" />
                   </div>
                   <div>
                     <h2 className="font-display text-xl font-bold text-white">
                       {provider.name}
                     </h2>
                     <p className="text-xs text-[#9CA3AF]">
-                      {provider.sdkLabel} · {provider.qualitySpec}
+                      {provider.sdkLabel}
                     </p>
                   </div>
                 </div>
@@ -210,7 +258,7 @@ export function StreamingView({
                           {track.title}
                         </p>
                         <p className="text-xs text-[#9CA3AF] truncate">
-                          {track.artist} · {track.bitDepth} {track.format} · {formatTime(track.duration)}
+                          {track.artist} · {formatTime(track.duration)}
                         </p>
                       </button>
 
@@ -231,6 +279,52 @@ export function StreamingView({
         })}
       </div>
 
+      {/* Decorative Ecosystem & Upcoming Services Showcase */}
+      <section aria-label="Upcoming Ecosystem Services" className="space-y-4 pt-2">
+        <div>
+          <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-white">
+            Ecosystem &amp; Upcoming Services
+          </h2>
+          <p className="mt-1 text-xs text-[#9CA3AF]">
+            Decorative preview of upcoming streaming and wireless casting modules
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          {UPCOMING_ECOSYSTEM_SERVICES.map((svc) => (
+            <div
+              key={svc.id}
+              className="tvos-glass rounded-2xl p-4 flex flex-col justify-between gap-3.5 border border-white/10"
+            >
+              <div className="flex items-center gap-3">
+                <div
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15"
+                  style={{ backgroundColor: `${svc.accentColor}1F` }}
+                >
+                  <StreamingBrandLogo brand={svc.id} size="md" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-display text-sm font-bold text-white truncate">
+                    {svc.name}
+                  </p>
+                  <p className="text-[11px] text-[#9CA3AF] truncate">
+                    {svc.sdkLabel}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-white/10 pt-2.5 text-[11px]">
+                <span className="text-[#9CA3AF]">{svc.statusLabel}</span>
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: svc.accentColor }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {/* Streaming SDK Connection Modal */}
       {modalProvider && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -246,16 +340,24 @@ export function StreamingView({
             className="tvos-glass-elevated relative z-10 w-full max-w-lg rounded-3xl p-6 space-y-5 shadow-2xl"
           >
             <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2
-                  id="streaming-modal-title"
-                  className="font-display text-xl font-bold text-white"
+              <div className="flex items-center gap-3">
+                <div
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15"
+                  style={{ backgroundColor: `${modalProvider.accentColor}22` }}
                 >
-                  {modalProvider.name} Integration
-                </h2>
-                <p className="mt-1 text-xs text-[#9CA3AF]">
-                  {modalProvider.sdkLabel} · {modalProvider.qualitySpec}
-                </p>
+                  <StreamingBrandLogo brand={modalProvider.id} size="md" />
+                </div>
+                <div>
+                  <h2
+                    id="streaming-modal-title"
+                    className="font-display text-xl font-bold text-white"
+                  >
+                    {modalProvider.name} Integration
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#9CA3AF]">
+                    {modalProvider.sdkLabel}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"

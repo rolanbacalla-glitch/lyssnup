@@ -67,7 +67,7 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
     favicon: obsidianTideCover,
     countrycode: 'GB',
     country: 'United Kingdom',
-    tags: ['alternative', 'electronic', 'indie', 'uk'],
+    tags: ['alternative', 'electronic', 'indie'],
     codec: 'MP3',
     bitrate: 320,
     votes: 9800,
@@ -105,7 +105,7 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
     favicon: emeraldStaticCover,
     countrycode: 'GB',
     country: 'United Kingdom',
-    tags: ['electronic', 'ambient', 'experimental', 'london'],
+    tags: ['electronic', 'ambient', 'experimental'],
     codec: 'MP3',
     bitrate: 192,
     votes: 9400,
@@ -142,7 +142,7 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
     favicon: velvetEchoCover,
     countrycode: 'GB',
     country: 'United Kingdom',
-    tags: ['pop', 'hits', 'london', 'uk'],
+    tags: ['pop', 'hits', 'dance'],
     codec: 'MP3',
     bitrate: 128,
     votes: 8600,
@@ -179,7 +179,7 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
     favicon: solarDriftCover,
     countrycode: 'GB',
     country: 'United Kingdom',
-    tags: ['jazz', 'soul', 'blues', 'uk'],
+    tags: ['jazz', 'soul', 'blues'],
     codec: 'MP3',
     bitrate: 128,
     votes: 7900,
@@ -194,7 +194,7 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
     favicon: quartzNocturneCover,
     countrycode: 'GB',
     country: 'United Kingdom',
-    tags: ['classical', 'orchestral', 'ambient', 'uk'],
+    tags: ['classical', 'orchestral', 'ambient'],
     codec: 'MP3',
     bitrate: 128,
     votes: 8200,
@@ -231,7 +231,7 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
     favicon: cobaltHorizonCover,
     countrycode: 'GB',
     country: 'United Kingdom',
-    tags: ['pop', 'electronic', 'uk'],
+    tags: ['pop', 'electronic', 'dance'],
     codec: 'MP3',
     bitrate: 128,
     votes: 9100,
@@ -247,7 +247,7 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
     favicon: solarDriftCover,
     countrycode: 'GB',
     country: 'United Kingdom',
-    tags: ['pop', 'soul', 'alternative', 'uk'],
+    tags: ['pop', 'soul', 'alternative'],
     codec: 'MP3',
     bitrate: 128,
     votes: 8800,
@@ -263,7 +263,7 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
     favicon: velvetEchoCover,
     countrycode: 'GB',
     country: 'United Kingdom',
-    tags: ['electronic', 'soul', 'uk'],
+    tags: ['electronic', 'soul', 'hip-hop'],
     codec: 'MP3',
     bitrate: 128,
     votes: 7600,
@@ -317,6 +317,23 @@ function groupRawStations(
         cleanName
       );
 
+    const locationNoise = new Set([
+      cc.toLowerCase(),
+      (raw.country || '').trim().toLowerCase(),
+      'uk',
+      'gb',
+      'united kingdom',
+      'great britain',
+      'england',
+      'scotland',
+      'wales',
+      'northern ireland',
+      'london',
+      'usa',
+      'us',
+      'united states',
+    ]);
+
     const entry: RadioStationWithQualities = {
       stationuuid: raw.stationuuid,
       name: cleanName,
@@ -333,7 +350,7 @@ function groupRawStations(
         ? raw.tags
             .split(',')
             .map((t) => t.trim().toLowerCase())
-            .filter(Boolean)
+            .filter((t) => Boolean(t) && !locationNoise.has(t))
         : [],
       codec: (raw.codec || 'MP3').toUpperCase(),
       bitrate: raw.bitrate || 128,
@@ -559,7 +576,7 @@ export function stationToTrack(
   return {
     id: `radio-${station.stationuuid}`,
     title: station.name,
-    artist: `${station.country || station.countrycode} · Live Broadcast`,
+    artist: station.tags.slice(0, 2).join(' · ') || 'Live Broadcast',
     album: station.tags.slice(0, 2).join(' · ') || 'Live FM / Internet Radio',
     duration: 0,
     coverUrl: station.favicon || obsidianTideCover,

@@ -38,6 +38,10 @@ class BaseStreamingAdapter implements PlaybackAdapter {
     this.sharedAudio.pause();
   }
 
+  stop(): void {
+    this.sharedAudio.stop();
+  }
+
   seek(seconds: number): void {
     this.sharedAudio.seek(seconds);
   }
