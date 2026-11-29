@@ -266,7 +266,13 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
     const { ctx } = this.ensureAudioGraph();
     if (ctx.state === 'suspended') {
-      await ctx.resume();
+      await Promise.race([
+        ctx.resume(),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 180)),
+      ]);
+      if (ctx.state === 'suspended') {
+        throw new Error('Playback awaiting user gesture');
+      }
     }
 
     if (this.currentTrack.objectUrl || this.currentTrack.streamUrl) {

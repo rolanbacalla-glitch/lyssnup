@@ -116,7 +116,10 @@ export class RadioAdapter implements PlaybackAdapter {
 
     try {
       await this.audioEl.play();
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        throw err;
+      }
       if (!this.retriedWithoutCors && this.currentTrack.streamUrl) {
         this.retriedWithoutCors = true;
         this.corsRestricted = true;

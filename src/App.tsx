@@ -6,7 +6,7 @@ import { AmbientMeshBackground } from './components/AmbientMeshBackground';
 import { BottomControlDock } from './components/BottomControlDock';
 import { GlobalDropOverlay } from './components/GlobalDropOverlay';
 import { LibraryView } from './components/LibraryView';
-import { LiveRadioView } from './components/LiveRadioView';
+import { LiveRadioView, type RadioBrowserFilters } from './components/LiveRadioView';
 import { NowPlayingStage } from './components/NowPlayingStage';
 import { QueueDrawer } from './components/QueueDrawer';
 import { SettingsView } from './components/SettingsView';
@@ -29,7 +29,9 @@ import {
 } from './services/metadataEnrichmentService';
 import { PocketBaseRepository } from './services/pocketbaseService';
 import {
-  fetchStationsByCountry,
+  fetchRandomRadioStation,
+  searchRadioStations,
+  stationToTrack,
   type RadioStationWithQualities,
 } from './services/radioBrowserService';
 import type {
@@ -37,7 +39,9 @@ import type {
   ColorPalette,
   ListeningHistoryEntry,
   NavTab,
+  PersistedPlaybackState,
   RadioStation,
+  RecentPlaybackItem,
   SavedPlaylist,
   StreamingProviderId,
   StreamingProviderState,
@@ -104,19 +108,28 @@ export default function App() {
     pbRef.current = new PocketBaseRepository();
   }
 
+  const initialPlaybackRef = useRef<PersistedPlaybackState | null | undefined>(undefined);
+  if (initialPlaybackRef.current === undefined) {
+    initialPlaybackRef.current = pbRef.current.getCachedPlaybackState();
+  }
+  const initialPlayback = initialPlaybackRef.current;
+  const restoredQueue = initialPlayback?.queue ?? DEMO_TRACKS;
+  const restoredIndex = initialPlayback?.currentIndex ?? 0;
+  const restoredTrack = restoredQueue[restoredIndex] ?? DEMO_TRACKS[0];
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dragCounterRef = useRef(0);
 
   const [activeTab, setActiveTab] = useState<NavTab>('listen-now');
   const [catalogTracks, setCatalogTracks] = useState<Track[]>(ALL_CATALOG_TRACKS);
-  const [queue, setQueue] = useState<Track[]>(DEMO_TRACKS);
-  const [currentIndex, setCurrentIndex] = useState<number>(0);
+  const [queue, setQueue] = useState<Track[]>(restoredQueue);
+  const [currentIndex, setCurrentIndex] = useState<number>(restoredIndex);
 
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
-  const [currentTime, setCurrentTime] = useState<number>(0);
-  const [duration, setDuration] = useState<number>(DEMO_TRACKS[0].duration);
-  const [volume, setVolume] = useState<number>(0.8);
-  const [muted, setMuted] = useState<boolean>(false);
+  const [currentTime, setCurrentTime] = useState<number>(initialPlayback?.currentTime ?? 0);
+  const [duration, setDuration] = useState<number>(restoredTrack.duration);
+  const [volume, setVolume] = useState<number>(initialPlayback?.volume ?? 0.8);
+  const [muted, setMuted] = useState<boolean>(initialPlayback?.muted ?? false);
   const [shuffle, setShuffle] = useState<boolean>(false);
   const [repeat, setRepeat] = useState<'off' | 'all' | 'one'>('all');
   const [isQueueOpen, setIsQueueOpen] = useState<boolean>(false);
@@ -142,10 +155,23 @@ export default function App() {
     'Simulated local DLNA/UPnP media servers active.'
   );
 
-  // Locale-Aware Live Radio State (Defaults to detected locale / GB)
-  const [countryCode, setCountryCode] = useState<string>(() => detectPreferredCountryCode());
+  // Locale-Aware Live Radio State (Restored or Defaults to detected locale / GB)
+  const [countryCode, setCountryCode] = useState<string>(
+    () => initialPlayback?.countryCode || detectPreferredCountryCode()
+  );
+  const [radioFilters, setRadioFilters] = useState<RadioBrowserFilters>({
+    query: '',
+    tag: 'All',
+    minBitrate: 0,
+    codec: 'ALL',
+    sortBy: 'clickcount',
+  });
   const [radioStations, setRadioStations] = useState<RadioStationWithQualities[]>([]);
+  const [radioOffset, setRadioOffset] = useState<number>(0);
+  const [hasMoreRadio, setHasMoreRadio] = useState<boolean>(false);
   const [isLoadingRadio, setIsLoadingRadio] = useState<boolean>(false);
+  const [isLoadingMoreRadio, setIsLoadingMoreRadio] = useState<boolean>(false);
+  const [isSurprisingRadio, setIsSurprisingRadio] = useState<boolean>(false);
   const [isEnrichingMetadata, setIsEnrichingMetadata] = useState<boolean>(false);
 
   // PocketBase Persistence State
@@ -153,6 +179,9 @@ export default function App() {
   const [favoriteStations, setFavoriteStations] = useState<RadioStation[]>([]);
   const [savedPlaylists, setSavedPlaylists] = useState<SavedPlaylist[]>([]);
   const [listeningHistory, setListeningHistory] = useState<ListeningHistoryEntry[]>([]);
+  const [recentItems, setRecentItems] = useState<RecentPlaybackItem[]>(
+    () => pbRef.current?.getCachedRecentPlayback() ?? []
+  );
 
   const [settings, setSettings] = useState<AudioSettings>({
     crossfadeSeconds: 4,
@@ -179,38 +208,53 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
-  const syncPocketBase = useCallback(async (customUrl?: string) => {
-    const repo = pbRef.current;
-    if (!repo) return;
-    if (customUrl) {
-      repo.setUrl(customUrl);
-    }
-    const online = await repo.checkHealth();
-    setPocketbaseOnline(online);
-    const [favs, pls, hist] = await Promise.all([
-      repo.getFavoriteStations(),
-      repo.getPlaylists(),
-      repo.getListeningHistory(),
-    ]);
-    setFavoriteStations(favs);
-    setSavedPlaylists(pls);
-    setListeningHistory(hist);
-  }, []);
+  const loadStations = useCallback(
+    async (code: string, activeFilters: RadioBrowserFilters) => {
+      setIsLoadingRadio(true);
+      const res = await searchRadioStations({
+        countryCode: code,
+        query: activeFilters.query,
+        tag: activeFilters.tag,
+        minBitrate: activeFilters.minBitrate,
+        codec: activeFilters.codec,
+        sortBy: activeFilters.sortBy,
+        offset: 0,
+        limit: 24,
+      });
+      setRadioStations(res.stations);
+      setHasMoreRadio(res.hasMore);
+      setRadioOffset(res.nextOffset);
+      setIsLoadingRadio(false);
+    },
+    []
+  );
+
+  const handleLoadMoreStations = useCallback(async () => {
+    if (isLoadingMoreRadio || !hasMoreRadio) return;
+    setIsLoadingMoreRadio(true);
+    const res = await searchRadioStations({
+      countryCode,
+      query: radioFilters.query,
+      tag: radioFilters.tag,
+      minBitrate: radioFilters.minBitrate,
+      codec: radioFilters.codec,
+      sortBy: radioFilters.sortBy,
+      offset: radioOffset,
+      limit: 24,
+    });
+    setRadioStations((prev) => {
+      const seen = new Set(prev.map((s) => s.stationuuid));
+      const additions = res.stations.filter((s) => !seen.has(s.stationuuid));
+      return [...prev, ...additions];
+    });
+    setHasMoreRadio(res.hasMore);
+    setRadioOffset(res.nextOffset);
+    setIsLoadingMoreRadio(false);
+  }, [countryCode, hasMoreRadio, isLoadingMoreRadio, radioFilters, radioOffset]);
 
   useEffect(() => {
-    void syncPocketBase();
-  }, [syncPocketBase]);
-
-  const loadStations = useCallback(async (code: string) => {
-    setIsLoadingRadio(true);
-    const list = await fetchStationsByCountry(code);
-    setRadioStations(list);
-    setIsLoadingRadio(false);
-  }, []);
-
-  useEffect(() => {
-    void loadStations(countryCode);
-  }, [countryCode, loadStations]);
+    void loadStations(countryCode, radioFilters);
+  }, [countryCode, radioFilters, loadStations]);
 
   useEffect(() => {
     let cancelled = false;
@@ -245,6 +289,13 @@ export default function App() {
   const patchTrackInQueue = useCallback((trackId: string, patch: Partial<Track>) => {
     setQueue((prev) =>
       prev.map((item) => (item.id === trackId ? { ...item, ...patch } : item))
+    );
+    setRecentItems((prev) =>
+      prev.map((entry) =>
+        entry.track.id === trackId
+          ? { ...entry, track: { ...entry.track, ...patch } }
+          : entry
+      )
     );
   }, []);
 
@@ -303,7 +354,13 @@ export default function App() {
   const handleNextRef = useRef<() => void>(() => {});
 
   const loadAndPlayIndex = useCallback(
-    async (nextIndex: number, nextQueue: Track[], autoPlay: boolean, seekStart = 0) => {
+    async (
+      nextIndex: number,
+      nextQueue: Track[],
+      autoPlay: boolean,
+      seekStart = 0,
+      options?: { isInitialRestore?: boolean }
+    ) => {
       const manager = managerRef.current;
       const track = nextQueue[nextIndex];
       if (!manager || !track) return;
@@ -331,10 +388,15 @@ export default function App() {
         try {
           await manager.play();
           setIsPlaying(true);
+          const updatedRecent = pbRef.current?.recordRecentPlayback(track, seekStart);
+          if (updatedRecent) setRecentItems(updatedRecent);
           const updatedHist = await pbRef.current?.recordHistory(track);
           if (updatedHist) setListeningHistory(updatedHist);
         } catch {
           setIsPlaying(false);
+          if (options?.isInitialRestore) {
+            showToast(`Restored "${track.title}" — press Play to resume`);
+          }
         }
       } else {
         setIsPlaying(false);
@@ -343,9 +405,161 @@ export default function App() {
     [muted, showToast, volume]
   );
 
+  const syncPocketBase = useCallback(
+    async (customUrl?: string) => {
+      const repo = pbRef.current;
+      if (!repo) return;
+      if (customUrl) {
+        repo.setUrl(customUrl);
+      }
+      const online = await repo.checkHealth();
+      setPocketbaseOnline(online);
+      const [favs, pls, hist, remotePlayback] = await Promise.all([
+        repo.getFavoriteStations(),
+        repo.getPlaylists(),
+        repo.getListeningHistory(),
+        repo.getPlaybackState(),
+      ]);
+      setFavoriteStations(favs);
+      setSavedPlaylists(pls);
+      setListeningHistory(hist);
+
+      if (
+        remotePlayback &&
+        (!initialPlaybackRef.current ||
+          new Date(remotePlayback.updatedAt).getTime() >
+            new Date(initialPlaybackRef.current.updatedAt).getTime())
+      ) {
+        initialPlaybackRef.current = remotePlayback;
+        setQueue(remotePlayback.queue);
+        setVolume(remotePlayback.volume);
+        setMuted(remotePlayback.muted);
+        if (remotePlayback.countryCode) {
+          setCountryCode(remotePlayback.countryCode);
+        }
+        void loadAndPlayIndex(
+          remotePlayback.currentIndex,
+          remotePlayback.queue,
+          remotePlayback.wasPlaying,
+          remotePlayback.currentTime,
+          { isInitialRestore: true }
+        );
+      }
+    },
+    [loadAndPlayIndex]
+  );
+
   useEffect(() => {
-    void loadAndPlayIndex(0, DEMO_TRACKS, false);
+    void syncPocketBase();
+  }, [syncPocketBase]);
+
+  useEffect(() => {
+    const startQueue = initialPlayback?.queue ?? DEMO_TRACKS;
+    const startIndex = initialPlayback?.currentIndex ?? 0;
+    const startSeek = initialPlayback?.currentTime ?? 0;
+    const shouldAutoResume = Boolean(initialPlayback?.wasPlaying);
+
+    void loadAndPlayIndex(startIndex, startQueue, shouldAutoResume, startSeek, {
+      isInitialRestore: Boolean(initialPlayback),
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Keep latest playback snapshot ready for shutdown/close persistence & periodic saves
+  const latestSnapshotRef = useRef<PersistedPlaybackState>({
+    queue: restoredQueue,
+    currentIndex: restoredIndex,
+    currentTime: initialPlayback?.currentTime ?? 0,
+    volume: initialPlayback?.volume ?? 0.8,
+    muted: initialPlayback?.muted ?? false,
+    wasPlaying: Boolean(initialPlayback?.wasPlaying),
+    countryCode,
+    updatedAt: new Date().toISOString(),
+  });
+
+  useEffect(() => {
+    latestSnapshotRef.current = {
+      queue,
+      currentIndex,
+      currentTime,
+      volume,
+      muted,
+      wasPlaying: isPlaying,
+      countryCode,
+      updatedAt: new Date().toISOString(),
+    };
+  }, [queue, currentIndex, currentTime, volume, muted, isPlaying, countryCode]);
+
+  // Persist structural playback changes immediately (track switch, play/pause, quality, volume, country)
+  useEffect(() => {
+    const snapshot: PersistedPlaybackState = {
+      queue,
+      currentIndex,
+      currentTime: latestSnapshotRef.current.currentTime,
+      volume,
+      muted,
+      wasPlaying: isPlaying,
+      countryCode,
+      updatedAt: new Date().toISOString(),
+    };
+    void pbRef.current?.savePlaybackState(snapshot);
+  }, [queue, currentIndex, isPlaying, volume, muted, countryCode]);
+
+  // Throttled progress persistence while playing
+  const lastSavedTickRef = useRef(0);
+  useEffect(() => {
+    if (!isPlaying) return;
+    const now = Date.now();
+    if (now - lastSavedTickRef.current < 2000) return;
+    lastSavedTickRef.current = now;
+    pbRef.current?.savePlaybackStateLocal({
+      ...latestSnapshotRef.current,
+      updatedAt: new Date().toISOString(),
+    });
+    pbRef.current?.updateRecentProgress(currentTrack.id, currentTime, currentTrack);
+    setRecentItems((prev) =>
+      prev.map((item) =>
+        item.track.id === currentTrack.id
+          ? {
+              ...item,
+              track: currentTrack,
+              progressSeconds: currentTrack.isLiveRadio ? 0 : currentTime,
+            }
+          : item
+      )
+    );
+  }, [currentTime, currentTrack, isPlaying]);
+
+  // Flush final playback source & position synchronously on shutdown / close / hide
+  useEffect(() => {
+    const flushState = () => {
+      const snap = {
+        ...latestSnapshotRef.current,
+        updatedAt: new Date().toISOString(),
+      };
+      pbRef.current?.savePlaybackStateLocal(snap);
+      const active = snap.queue[snap.currentIndex];
+      if (active) {
+        pbRef.current?.updateRecentProgress(active.id, snap.currentTime, active);
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushState();
+      }
+    };
+
+    window.addEventListener('pagehide', flushState);
+    window.addEventListener('beforeunload', flushState);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      flushState();
+      window.removeEventListener('pagehide', flushState);
+      window.removeEventListener('beforeunload', flushState);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, []);
 
   const handleNext = useCallback(() => {
@@ -405,13 +619,15 @@ export default function App() {
       try {
         await manager.play();
         setIsPlaying(true);
+        const updatedRecent = pbRef.current?.recordRecentPlayback(currentTrack, currentTime);
+        if (updatedRecent) setRecentItems(updatedRecent);
         const updatedHist = await pbRef.current?.recordHistory(currentTrack);
         if (updatedHist) setListeningHistory(updatedHist);
       } catch {
         showToast('Click Play again to unlock browser audio playback.');
       }
     }
-  }, [currentTrack, isPlaying, showToast]);
+  }, [currentTime, currentTrack, isPlaying, showToast]);
 
   const handleSeek = useCallback((seconds: number) => {
     managerRef.current?.seek(seconds);
@@ -432,19 +648,22 @@ export default function App() {
   }, [muted, volume]);
 
   const handlePlayTrack = useCallback(
-    (track: Track) => {
-      const prepared = applyQualityToTrack(track, track.selectedQualityId ?? settings.preferredStreamingQuality);
+    (track: Track, seekStart = 0) => {
+      const prepared = applyQualityToTrack(
+        track,
+        track.selectedQualityId ?? settings.preferredStreamingQuality
+      );
       const existingIdx = queue.findIndex((item) => item.id === prepared.id);
       if (existingIdx >= 0) {
         const updatedQueue = queue.map((item, idx) => (idx === existingIdx ? prepared : item));
         setQueue(updatedQueue);
-        void loadAndPlayIndex(existingIdx, updatedQueue, true);
+        void loadAndPlayIndex(existingIdx, updatedQueue, true, seekStart);
       } else {
         const nextQueue = [...queue];
         const insertAt = currentIndex + 1;
         nextQueue.splice(insertAt, 0, prepared);
         setQueue(nextQueue);
-        void loadAndPlayIndex(insertAt, nextQueue, true);
+        void loadAndPlayIndex(insertAt, nextQueue, true, seekStart);
       }
       if (prepared.isLiveRadio) {
         setActiveTab('listen-now');
@@ -452,6 +671,41 @@ export default function App() {
     },
     [currentIndex, loadAndPlayIndex, queue, settings.preferredStreamingQuality]
   );
+
+  const handleResumeRecentItem = useCallback(
+    (item: RecentPlaybackItem) => {
+      const seekAt = item.track.isLiveRadio ? 0 : item.progressSeconds;
+      if (item.track.id === currentTrack.id && !isPlaying) {
+        if (!item.track.isLiveRadio && seekAt > 0 && currentTime < 2) {
+          managerRef.current?.seek(seekAt);
+          setCurrentTime(seekAt);
+        }
+        void handleTogglePlay();
+        return;
+      }
+      handlePlayTrack(item.track, seekAt);
+    },
+    [currentTime, currentTrack.id, handlePlayTrack, handleTogglePlay, isPlaying]
+  );
+
+  const handleRemoveRecentItem = useCallback((trackId: string) => {
+    const updated = pbRef.current?.removeRecentPlayback(trackId);
+    if (updated) setRecentItems(updated);
+  }, []);
+
+  const handleSurpriseStation = useCallback(async () => {
+    setIsSurprisingRadio(true);
+    try {
+      const randomStation = await fetchRandomRadioStation(countryCode, radioFilters.tag);
+      if (randomStation) {
+        const track = stationToTrack(randomStation, settings.preferredStreamingQuality);
+        handlePlayTrack(track);
+        showToast(`Tuned into ${randomStation.name} (${randomStation.countrycode})`);
+      }
+    } finally {
+      setIsSurprisingRadio(false);
+    }
+  }, [countryCode, handlePlayTrack, radioFilters.tag, settings.preferredStreamingQuality, showToast]);
 
   const handleAddToQueue = useCallback(
     (track: Track) => {
@@ -906,9 +1160,12 @@ export default function App() {
                 visualizerBars={settings.visualizerBars}
                 visualizerSensitivity={settings.visualizerSensitivity}
                 catalogTracks={catalogTracks}
+                recentItems={recentItems}
                 isFavoriteStation={isCurrentRadioSaved}
                 isEnrichingMetadata={isEnrichingMetadata}
                 onPlayTrack={handlePlayTrack}
+                onResumeRecentItem={handleResumeRecentItem}
+                onRemoveRecentItem={handleRemoveRecentItem}
                 onAddToQueue={handleAddToQueue}
                 onSeek={handleSeek}
                 onUpdateTrackLrc={handleUpdateTrackLrc}
@@ -927,11 +1184,18 @@ export default function App() {
                 countryCode={countryCode}
                 stations={radioStations}
                 favoriteStations={favoriteStations}
+                filters={radioFilters}
                 isLoading={isLoadingRadio}
+                isLoadingMore={isLoadingMoreRadio}
+                hasMore={hasMoreRadio}
+                isSurprising={isSurprisingRadio}
                 currentTrackId={currentTrack.id}
                 preferredStreamingQuality={settings.preferredStreamingQuality}
                 onCountryChange={(code) => setCountryCode(code)}
-                onRefreshStations={() => void loadStations(countryCode)}
+                onFiltersChange={(next) => setRadioFilters(next)}
+                onRefreshStations={() => void loadStations(countryCode, radioFilters)}
+                onLoadMoreStations={() => void handleLoadMoreStations()}
+                onSurpriseStation={() => void handleSurpriseStation()}
                 onPlayStation={handlePlayTrack}
                 onAddToQueue={handleAddToQueue}
                 onToggleFavorite={(station) => void handleToggleFavoriteStation(station)}

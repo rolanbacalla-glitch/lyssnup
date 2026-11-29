@@ -1,7 +1,9 @@
 import PocketBase from 'pocketbase';
 import type {
   ListeningHistoryEntry,
+  PersistedPlaybackState,
   RadioStation,
+  RecentPlaybackItem,
   SavedPlaylist,
   Track,
   UPnPServer,
@@ -12,7 +14,50 @@ const STORAGE_KEYS = {
   playlists: 'lyssnup_playlists',
   upnpDevices: 'lyssnup_upnp_devices',
   history: 'lyssnup_listening_history',
+  playbackState: 'lyssnup_playback_state',
+  recentPlayback: 'lyssnup_recent_playback',
 };
+
+function isPersistentTrack(track: Track): boolean {
+  return !(track.objectUrl && track.objectUrl.startsWith('blob:'));
+}
+
+function sanitizePlaybackState(state: PersistedPlaybackState): PersistedPlaybackState | null {
+  if (!Array.isArray(state.queue) || state.queue.length === 0) return null;
+
+  const activeTrack = state.queue[state.currentIndex];
+  const filteredQueue: Track[] = [];
+  let mappedIndex = 0;
+
+  state.queue.forEach((track, idx) => {
+    if (!isPersistentTrack(track)) return;
+    if (idx === state.currentIndex) {
+      mappedIndex = filteredQueue.length;
+    } else if (idx < state.currentIndex && (!activeTrack || !isPersistentTrack(activeTrack))) {
+      mappedIndex = filteredQueue.length;
+    }
+    filteredQueue.push(track);
+  });
+
+  if (filteredQueue.length === 0) return null;
+
+  const clampedIndex = Math.max(0, Math.min(filteredQueue.length - 1, mappedIndex));
+  const targetTrack = filteredQueue[clampedIndex];
+  const safeTime = targetTrack.isLiveRadio
+    ? 0
+    : Math.max(0, Math.min(targetTrack.duration || 0, Number(state.currentTime) || 0));
+
+  return {
+    queue: filteredQueue,
+    currentIndex: clampedIndex,
+    currentTime: safeTime,
+    volume: Number.isFinite(state.volume) ? Math.max(0, Math.min(1, state.volume)) : 0.8,
+    muted: Boolean(state.muted),
+    wasPlaying: Boolean(state.wasPlaying),
+    countryCode: state.countryCode,
+    updatedAt: state.updatedAt || new Date().toISOString(),
+  };
+}
 
 function readLocal<T>(key: string, fallback: T): T {
   try {
@@ -74,6 +119,134 @@ export class PocketBaseRepository {
     } catch {
       this.isOnline = false;
       return false;
+    }
+  }
+
+  // --- recent_playback ("Listening to last") ---
+  getCachedRecentPlayback(): RecentPlaybackItem[] {
+    const items = readLocal<RecentPlaybackItem[]>(STORAGE_KEYS.recentPlayback, []);
+    if (!Array.isArray(items)) return [];
+    return items.filter((item) => item?.track && isPersistentTrack(item.track));
+  }
+
+  recordRecentPlayback(track: Track, progressSeconds = 0): RecentPlaybackItem[] {
+    if (!isPersistentTrack(track)) {
+      return this.getCachedRecentPlayback();
+    }
+    const current = this.getCachedRecentPlayback();
+    const cleanProgress = track.isLiveRadio
+      ? 0
+      : Math.max(0, Math.min(track.duration || 0, progressSeconds));
+    const nextItem: RecentPlaybackItem = {
+      track,
+      playedAt: new Date().toISOString(),
+      progressSeconds: cleanProgress,
+    };
+    const deduped = current.filter((item) => item.track.id !== track.id);
+    const updated = [nextItem, ...deduped].slice(0, 12);
+    writeLocal(STORAGE_KEYS.recentPlayback, updated);
+    return updated;
+  }
+
+  updateRecentProgress(trackId: string, progressSeconds: number, trackPatch?: Track): void {
+    const current = this.getCachedRecentPlayback();
+    const idx = current.findIndex((item) => item.track.id === trackId);
+    if (idx < 0) return;
+    const item = current[idx];
+    const nextTrack = trackPatch && isPersistentTrack(trackPatch) ? trackPatch : item.track;
+    const cleanProgress = nextTrack.isLiveRadio
+      ? 0
+      : Math.max(0, Math.min(nextTrack.duration || 0, progressSeconds));
+    const updated = current.map((entry, i) =>
+      i === idx
+        ? { ...entry, track: nextTrack, progressSeconds: cleanProgress }
+        : entry
+    );
+    writeLocal(STORAGE_KEYS.recentPlayback, updated);
+  }
+
+  removeRecentPlayback(trackId: string): RecentPlaybackItem[] {
+    const current = this.getCachedRecentPlayback();
+    const updated = current.filter((item) => item.track.id !== trackId);
+    writeLocal(STORAGE_KEYS.recentPlayback, updated);
+    return updated;
+  }
+
+  // --- playback_state ---
+  getCachedPlaybackState(): PersistedPlaybackState | null {
+    const raw = readLocal<PersistedPlaybackState | null>(STORAGE_KEYS.playbackState, null);
+    if (!raw) return null;
+    return sanitizePlaybackState(raw);
+  }
+
+  async getPlaybackState(): Promise<PersistedPlaybackState | null> {
+    const local = this.getCachedPlaybackState();
+    if (!this.isOnline) return local;
+    try {
+      const list = await this.pb.collection('playback_state').getList(1, 1, {
+        sort: '-updated',
+      });
+      if (list.items.length === 0) return local;
+      const r = list.items[0];
+      const remote = sanitizePlaybackState({
+        queue: Array.isArray(r.queue) ? (r.queue as Track[]) : [],
+        currentIndex: Number(r.current_index ?? 0),
+        currentTime: Number(r.current_time ?? 0),
+        volume: Number(r.volume ?? 0.8),
+        muted: Boolean(r.muted),
+        wasPlaying: Boolean(r.was_playing),
+        countryCode: r.country_code ? String(r.country_code) : undefined,
+        updatedAt: String(r.updated_at || r.updated || new Date().toISOString()),
+      });
+      if (!remote) return local;
+      if (local && new Date(local.updatedAt).getTime() >= new Date(remote.updatedAt).getTime()) {
+        return local;
+      }
+      writeLocal(STORAGE_KEYS.playbackState, remote);
+      return remote;
+    } catch {
+      return local;
+    }
+  }
+
+  savePlaybackStateLocal(state: PersistedPlaybackState): PersistedPlaybackState | null {
+    const active = state.queue[state.currentIndex];
+    if (active && !isPersistentTrack(active)) {
+      // Preserve last persistent source (e.g., radio station / streaming / catalog track)
+      // rather than overwriting it with an ephemeral blob: URL that dies on restart.
+      return this.getCachedPlaybackState();
+    }
+    const sanitized = sanitizePlaybackState(state);
+    if (!sanitized) return null;
+    writeLocal(STORAGE_KEYS.playbackState, sanitized);
+    return sanitized;
+  }
+
+  async savePlaybackState(state: PersistedPlaybackState): Promise<void> {
+    const sanitized = this.savePlaybackStateLocal(state);
+    if (!sanitized || !this.isOnline) return;
+    try {
+      const payload = {
+        state_key: 'default',
+        queue: sanitized.queue,
+        current_index: sanitized.currentIndex,
+        current_time: sanitized.currentTime,
+        volume: sanitized.volume,
+        muted: sanitized.muted,
+        was_playing: sanitized.wasPlaying,
+        country_code: sanitized.countryCode ?? '',
+        updated_at: sanitized.updatedAt,
+      };
+      const existing = await this.pb
+        .collection('playback_state')
+        .getList(1, 1, { filter: 'state_key="default"' });
+      if (existing.items.length > 0) {
+        await this.pb.collection('playback_state').update(existing.items[0].id, payload);
+      } else {
+        await this.pb.collection('playback_state').create(payload);
+      }
+    } catch {
+      // Local playback state already persisted
     }
   }
 

@@ -31,6 +31,32 @@ export interface RadioStationWithQualities extends RadioStation {
   availableQualities?: QualityOption[];
 }
 
+export type RadioSortBy =
+  | 'clickcount'
+  | 'clicktimestamp'
+  | 'votes'
+  | 'bitrate'
+  | 'name';
+
+export type RadioCodecFilter = 'ALL' | 'MP3' | 'AAC' | 'FLAC' | 'OGG';
+
+export interface RadioSearchParams {
+  countryCode: string;
+  query?: string;
+  tag?: string;
+  minBitrate?: number;
+  codec?: RadioCodecFilter;
+  sortBy?: RadioSortBy;
+  offset?: number;
+  limit?: number;
+}
+
+export interface RadioSearchResult {
+  stations: RadioStationWithQualities[];
+  hasMore: boolean;
+  nextOffset: number;
+}
+
 const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
   {
     stationuuid: 'uk-bbc-6music',
@@ -269,112 +295,173 @@ export function getStationFallbackCover(index: number): string {
   return FALLBACK_COVERS[index % FALLBACK_COVERS.length];
 }
 
-export async function fetchStationsByCountry(
-  countryCode: string
-): Promise<RadioStationWithQualities[]> {
-  const upper = countryCode.toUpperCase();
-  const endpoint = `https://de1.api.radio-browser.info/json/stations/bycountrycodeexact/${encodeURIComponent(
-    upper
-  )}?limit=40&order=clickcount&reverse=true`;
+function groupRawStations(
+  rawList: RawRadioBrowserStation[],
+  fallbackCountryCode: string
+): RadioStationWithQualities[] {
+  const grouped = new Map<string, RadioStationWithQualities[]>();
+
+  rawList.forEach((raw, idx) => {
+    const streamUrl = raw.url_resolved || raw.url || '';
+    if (!streamUrl.startsWith('https://')) return;
+
+    const cleanName = raw.name.trim();
+    if (!cleanName) return;
+
+    const key = cleanName.toLowerCase();
+    const cc = (raw.countrycode || fallbackCountryCode || 'GB').toUpperCase();
+    const bbcServiceId = inferBbcServiceId(cleanName, streamUrl);
+    const isHighlightedUK =
+      cc === 'GB' &&
+      /bbc radio 6|nts radio|capital fm|jazz fm|classic fm|bbc radio 1|bbc radio 2/i.test(
+        cleanName
+      );
+
+    const entry: RadioStationWithQualities = {
+      stationuuid: raw.stationuuid,
+      name: cleanName,
+      url: raw.url,
+      urlResolved: streamUrl,
+      homepage: raw.homepage || '',
+      favicon:
+        raw.favicon && raw.favicon.startsWith('https://')
+          ? raw.favicon
+          : getStationFallbackCover(idx),
+      countrycode: cc === 'ALL' ? 'INTL' : cc,
+      country: raw.country || (cc === 'ALL' ? 'International' : cc),
+      tags: raw.tags
+        ? raw.tags
+            .split(',')
+            .map((t) => t.trim().toLowerCase())
+            .filter(Boolean)
+        : [],
+      codec: (raw.codec || 'MP3').toUpperCase(),
+      bitrate: raw.bitrate || 128,
+      votes: raw.votes || 0,
+      bbcServiceId,
+      isHighlightedUK,
+    };
+
+    const bucket = grouped.get(key) ?? [];
+    bucket.push(entry);
+    grouped.set(key, bucket);
+  });
+
+  const mapped: RadioStationWithQualities[] = [];
+  for (const variants of grouped.values()) {
+    const sorted = [...variants].sort((a, b) => b.bitrate - a.bitrate);
+    const best = sorted[0];
+
+    if (sorted.length > 1) {
+      const tiers: StreamingQualityTier[] = ['best', 'high', 'standard'];
+      const seenBitrates = new Set<number>();
+      const options: QualityOption[] = [];
+
+      sorted.forEach((v) => {
+        if (seenBitrates.has(v.bitrate) || options.length >= 3) return;
+        seenBitrates.add(v.bitrate);
+        const tier = tiers[options.length];
+        options.push({
+          id: tier,
+          label:
+            options.length === 0
+              ? `${v.bitrate} kbps ${v.codec} (Best)`
+              : `${v.bitrate} kbps ${v.codec}`,
+          badge: `LIVE RADIO · ${v.countrycode} · ${v.bitrate}KBPS`,
+          sampleRate: `${v.bitrate} kbps ${v.codec}`,
+          bitDepth: 'Live Stream',
+          format: v.codec,
+          bitrateKbps: v.bitrate,
+          streamUrl: v.urlResolved,
+        });
+      });
+
+      if (options.length > 1) {
+        best.availableQualities = options;
+      }
+    }
+
+    mapped.push(best);
+  }
+
+  return mapped;
+}
+
+function matchesLocalFilters(
+  st: RadioStationWithQualities,
+  params: RadioSearchParams
+): boolean {
+  const q = (params.query ?? '').trim().toLowerCase();
+  const tag = (params.tag ?? '').trim().toLowerCase();
+  const minBitrate = params.minBitrate ?? 0;
+  const codec = params.codec ?? 'ALL';
+
+  if (q) {
+    const hay = `${st.name} ${st.tags.join(' ')} ${st.country}`.toLowerCase();
+    if (!hay.includes(q)) return false;
+  }
+
+  if (tag && tag !== 'all') {
+    const matchesTag =
+      st.tags.some((t) => t.includes(tag)) || st.name.toLowerCase().includes(tag);
+    if (!matchesTag) return false;
+  }
+
+  if (minBitrate > 0 && st.bitrate < minBitrate) return false;
+  if (codec !== 'ALL' && !st.codec.toUpperCase().includes(codec)) return false;
+
+  return true;
+}
+
+export async function searchRadioStations(
+  params: RadioSearchParams
+): Promise<RadioSearchResult> {
+  const upper = params.countryCode.toUpperCase();
+  const limit = params.limit ?? 24;
+  const offset = params.offset ?? 0;
+  const sortBy: RadioSortBy = params.sortBy ?? 'clickcount';
+  const reverse = sortBy === 'name' ? 'false' : 'true';
+
+  const searchUrl = new URL('https://de1.api.radio-browser.info/json/stations/search');
+  searchUrl.searchParams.set('limit', String(Math.max(limit, 32)));
+  searchUrl.searchParams.set('offset', String(offset));
+  searchUrl.searchParams.set('order', sortBy);
+  searchUrl.searchParams.set('reverse', reverse);
+  searchUrl.searchParams.set('hidebroken', 'true');
+  searchUrl.searchParams.set('is_https', 'true');
+
+  if (upper !== 'ALL') {
+    searchUrl.searchParams.set('countrycode', upper);
+  }
+  if (params.query?.trim()) {
+    searchUrl.searchParams.set('name', params.query.trim());
+  }
+  if (params.tag && params.tag.toLowerCase() !== 'all') {
+    searchUrl.searchParams.set('tag', params.tag.trim().toLowerCase());
+  }
+  if (params.minBitrate && params.minBitrate > 0) {
+    searchUrl.searchParams.set('bitrateMin', String(params.minBitrate));
+  }
+  if (params.codec && params.codec !== 'ALL') {
+    searchUrl.searchParams.set('codec', params.codec);
+  }
 
   try {
-    const res = await fetch(endpoint, {
+    const res = await fetch(searchUrl.toString(), {
       headers: { Accept: 'application/json' },
     });
     if (!res.ok) {
       throw new Error(`Radio Browser HTTP ${res.status}`);
     }
     const rawList = (await res.json()) as RawRadioBrowserStation[];
+    const mapped = groupRawStations(rawList, upper);
+    const hasMore = rawList.length >= Math.max(limit, 32);
 
-    // Group stations by normalized name so alternate bitrates become selectable quality options,
-    // and always pick the highest bitrate stream as the primary default!
-    const grouped = new Map<string, RadioStationWithQualities[]>();
-
-    rawList.forEach((raw, idx) => {
-      const streamUrl = raw.url_resolved || raw.url || '';
-      if (!streamUrl.startsWith('https://')) return;
-
-      const cleanName = raw.name.trim();
-      if (!cleanName) return;
-
-      const key = cleanName.toLowerCase();
-      const bbcServiceId = inferBbcServiceId(cleanName, streamUrl);
-      const isHighlightedUK =
-        upper === 'GB' &&
-        /bbc radio 6|nts radio|capital fm|jazz fm|classic fm|bbc radio 1|bbc radio 2/i.test(
-          cleanName
-        );
-
-      const entry: RadioStationWithQualities = {
-        stationuuid: raw.stationuuid,
-        name: cleanName,
-        url: raw.url,
-        urlResolved: streamUrl,
-        homepage: raw.homepage || '',
-        favicon:
-          raw.favicon && raw.favicon.startsWith('https://')
-            ? raw.favicon
-            : getStationFallbackCover(idx),
-        countrycode: raw.countrycode || upper,
-        country: raw.country || upper,
-        tags: raw.tags
-          ? raw.tags
-              .split(',')
-              .map((t) => t.trim().toLowerCase())
-              .filter(Boolean)
-          : [],
-        codec: (raw.codec || 'MP3').toUpperCase(),
-        bitrate: raw.bitrate || 128,
-        votes: raw.votes || 0,
-        bbcServiceId,
-        isHighlightedUK,
-      };
-
-      const bucket = grouped.get(key) ?? [];
-      bucket.push(entry);
-      grouped.set(key, bucket);
-    });
-
-    const mapped: RadioStationWithQualities[] = [];
-    for (const variants of grouped.values()) {
-      // Sort descending by bitrate so best quality is always first / default
-      const sorted = [...variants].sort((a, b) => b.bitrate - a.bitrate);
-      const best = sorted[0];
-
-      if (sorted.length > 1) {
-        const tiers: StreamingQualityTier[] = ['best', 'high', 'standard'];
-        const seenBitrates = new Set<number>();
-        const options: QualityOption[] = [];
-
-        sorted.forEach((v) => {
-          if (seenBitrates.has(v.bitrate) || options.length >= 3) return;
-          seenBitrates.add(v.bitrate);
-          const tier = tiers[options.length];
-          options.push({
-            id: tier,
-            label:
-              options.length === 0
-                ? `${v.bitrate} kbps ${v.codec} (Best)`
-                : `${v.bitrate} kbps ${v.codec}`,
-            badge: `LIVE RADIO · ${v.countrycode} · ${v.bitrate}KBPS`,
-            sampleRate: `${v.bitrate} kbps ${v.codec}`,
-            bitDepth: 'Live Stream',
-            format: v.codec,
-            bitrateKbps: v.bitrate,
-            streamUrl: v.urlResolved,
-          });
-        });
-
-        if (options.length > 1) {
-          best.availableQualities = options;
-        }
-      }
-
-      mapped.push(best);
-    }
-
-    if (upper === 'GB') {
-      const combined: RadioStationWithQualities[] = [...UK_FEATURED_STATIONS];
+    if (upper === 'GB' && offset === 0) {
+      const matchingHighlights = UK_FEATURED_STATIONS.filter((st) =>
+        matchesLocalFilters(st, params)
+      );
+      const combined: RadioStationWithQualities[] = [...matchingHighlights];
       const existingLower = new Set(combined.map((s) => s.name.toLowerCase()));
       for (const st of mapped) {
         if (!existingLower.has(st.name.toLowerCase())) {
@@ -382,13 +469,71 @@ export async function fetchStationsByCountry(
           existingLower.add(st.name.toLowerCase());
         }
       }
-      return combined.slice(0, 24);
+      return {
+        stations: combined,
+        hasMore: hasMore || rawList.length >= 24,
+        nextOffset: offset + rawList.length,
+      };
     }
 
-    return mapped.length > 0 ? mapped.slice(0, 24) : UK_FEATURED_STATIONS;
+    return {
+      stations: mapped,
+      hasMore,
+      nextOffset: offset + rawList.length,
+    };
   } catch {
-    return UK_FEATURED_STATIONS;
+    const fallback =
+      upper === 'GB' || upper === 'ALL'
+        ? UK_FEATURED_STATIONS.filter((st) => matchesLocalFilters(st, params))
+        : [];
+    return {
+      stations: offset === 0 ? fallback : [],
+      hasMore: false,
+      nextOffset: offset,
+    };
   }
+}
+
+export async function fetchStationsByCountry(
+  countryCode: string
+): Promise<RadioStationWithQualities[]> {
+  const result = await searchRadioStations({ countryCode, limit: 24, offset: 0 });
+  return result.stations;
+}
+
+export async function fetchRandomRadioStation(
+  countryCode: string,
+  tag?: string
+): Promise<RadioStationWithQualities | null> {
+  const upper = countryCode.toUpperCase();
+  const url = new URL('https://de1.api.radio-browser.info/json/stations/search');
+  url.searchParams.set('limit', '20');
+  url.searchParams.set('order', 'random');
+  url.searchParams.set('hidebroken', 'true');
+  url.searchParams.set('is_https', 'true');
+  url.searchParams.set('bitrateMin', '96');
+  if (upper !== 'ALL') {
+    url.searchParams.set('countrycode', upper);
+  }
+  if (tag && tag.toLowerCase() !== 'all') {
+    url.searchParams.set('tag', tag.trim().toLowerCase());
+  }
+
+  try {
+    const res = await fetch(url.toString(), {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rawList = (await res.json()) as RawRadioBrowserStation[];
+    const mapped = groupRawStations(rawList, upper);
+    if (mapped.length > 0) {
+      return mapped[Math.floor(Math.random() * mapped.length)];
+    }
+  } catch {
+    // Fallback below
+  }
+
+  return UK_FEATURED_STATIONS[Math.floor(Math.random() * UK_FEATURED_STATIONS.length)];
 }
 
 export function stationToTrack(

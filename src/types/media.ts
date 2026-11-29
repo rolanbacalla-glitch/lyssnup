@@ -162,3 +162,20 @@ export interface ListeningHistoryEntry {
   coverUrl: string;
   playedAt: string;
 }
+
+export interface PersistedPlaybackState {
+  queue: Track[];
+  currentIndex: number;
+  currentTime: number;
+  volume: number;
+  muted: boolean;
+  wasPlaying: boolean;
+  countryCode?: string;
+  updatedAt: string;
+}
+
+export interface RecentPlaybackItem {
+  track: Track;
+  playedAt: string;
+  progressSeconds: number;
+}
