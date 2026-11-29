@@ -58,7 +58,7 @@ export class RadioAdapter implements PlaybackAdapter {
   private getTargetSrc(step: 'proxy' | 'direct-cors' | 'direct-nocors'): string {
     const raw = this.currentTrack?.streamUrl || '';
     if (!raw) return '';
-    if (step === 'proxy' && raw.startsWith('https://')) {
+    if (step === 'proxy' && (raw.startsWith('https://') || raw.startsWith('http://'))) {
       return `/api/radio-stream?url=${encodeURIComponent(raw)}`;
     }
     return raw;
