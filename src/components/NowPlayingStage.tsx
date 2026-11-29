@@ -273,6 +273,17 @@ export function NowPlayingStage({
   const hasMultipleQualities = qualities.length > 1;
   const station = currentTrack.radioStation;
 
+  // Real-world turntable tonearm kinematics:
+  // - Paused / Parked (0 deg): The tonearm rests vertically straight down along the right-hand control axis (x = 336),
+  //   completely clear of the vinyl platter.
+  // - Playing (22.5 deg -> 27 deg): The tonearm pivots clockwise over the dark outer vinyl groove band,
+  //   keeping the red cartridge & headshell strictly on the black vinyl grooves and away from the central album cover.
+  const playbackProgressRatio =
+    !currentTrack.isLiveRadio && duration > 0
+      ? Math.min(1, Math.max(0, currentTime / duration))
+      : 0.35;
+  const tonearmRotationDeg = isPlaying ? 22.5 + playbackProgressRatio * 4.5 : 0;
+
   const artworkNode = (sizeClass: string) => (
     <div className={`relative w-full ${sizeClass} select-none`}>
       {/* Dynamic Radial Ambient Halo */}
@@ -306,8 +317,8 @@ export function NowPlayingStage({
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_24%_18%,rgba(255,255,255,0.06),transparent_58%)]"
         />
 
-        {/* Circular Platter & Vinyl Record Assembly (Left-Centered on Deck) */}
-        <div className="absolute left-[4.2%] top-1/2 -translate-y-1/2 w-[77.5%] aspect-square rounded-full bg-[#040406] p-[1.8%] shadow-[0_18px_40px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,255,255,0.08)]">
+        {/* Circular Platter & Vinyl Record Assembly (Balanced Left Zone leaving a 22% Right Control Bay) */}
+        <div className="absolute left-[3.5%] top-1/2 -translate-y-1/2 w-[74.5%] aspect-square rounded-full bg-[#040406] p-[1.8%] shadow-[0_18px_40px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,255,255,0.08)]">
           {/* Machined Aluminum Platter Outer Lip */}
           <div
             aria-hidden="true"
@@ -327,26 +338,30 @@ export function NowPlayingStage({
                 animationPlayState: isPlaying ? 'running' : 'paused',
               }}
             >
-              {/* Concentric Vinyl Track Band Grooves */}
+              {/* Concentric Vinyl Track Band Grooves Across Outer Dark Vinyl Area */}
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-[3.5%] rounded-full border border-white/[0.08]"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-[7%] rounded-full border border-white/[0.06]"
+                className="pointer-events-none absolute inset-[7.5%] rounded-full border border-white/[0.06]"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-[10.5%] rounded-full border border-white/[0.09]"
+                className="pointer-events-none absolute inset-[11.5%] rounded-full border border-white/[0.09]"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-[14%] rounded-full border border-white/[0.05]"
+                className="pointer-events-none absolute inset-[15.5%] rounded-full border border-white/[0.06]"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-[19.5%] rounded-full border border-white/[0.08]"
               />
 
-              {/* Circular Album Cover Artwork Pressed onto the Rotating Vinyl Disc */}
-              <div className="absolute inset-[16.5%] overflow-hidden rounded-full border border-white/20 bg-[#070709] shadow-[0_0_28px_rgba(0,0,0,0.92)]">
+              {/* Circular Album Cover Artwork Pressed onto Center of Rotating Vinyl Disc */}
+              <div className="absolute inset-[23.5%] overflow-hidden rounded-full border border-white/20 bg-[#070709] shadow-[0_0_28px_rgba(0,0,0,0.92)]">
                 {currentTrack.coverUrl ? (
                   <img
                     src={currentTrack.coverUrl}
@@ -381,73 +396,63 @@ export function NowPlayingStage({
           </div>
         </div>
 
-        {/* Right-Hand Turntable Deck Hardware Controls (Spec Plate, Cue Switch, Brushed Steel Rotary Knob) */}
-        {/* Specification / Serial Badge Plate */}
+        {/* Right-Hand Hardware Control Column — Vertically Centered Along the 84% Horizontal Axis */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute right-[5.5%] top-[41%] w-[11%] rounded-[3px] border border-white/15 bg-[#090A0D] px-1.5 py-1 shadow-[0_4px_10px_rgba(0,0,0,0.8)]"
+          className="pointer-events-none absolute left-[84%] bottom-[8.5%] -translate-x-1/2 flex flex-col items-center gap-3.5 sm:gap-4"
         >
-          <div className="h-[1.5px] w-full bg-white/45 mb-0.5" />
-          <div className="space-y-[1.5px] font-mono-tabular text-[4.5px] leading-tight tracking-wider text-white/65 uppercase">
-            <div className="truncate">DIRECT DRIVE</div>
-            <div className="truncate">QUARTZ LOCK</div>
-            <div className="truncate">HI-FI DECK</div>
-          </div>
-        </div>
-
-        {/* Power / Speed Toggle Push Button */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute right-[6.2%] bottom-[29.5%] flex flex-col items-center gap-0.5"
-        >
-          <span className="font-mono-tabular text-[5.5px] tracking-widest text-white/60 uppercase">
-            SPEED
-          </span>
-          <div className="flex items-center gap-1">
-            <span className="font-mono-tabular text-[5px] text-white/50">33</span>
-            <div className="flex h-3 w-3 items-center justify-center rounded-full border border-white/20 bg-gradient-to-b from-[#2A2C32] to-[#101115] shadow-[0_2px_5px_rgba(0,0,0,0.85)]">
-              <div
-                className={`h-1.5 w-1.5 rounded-full transition-colors ${
-                  isPlaying
-                    ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
-                    : 'bg-white/30'
-                }`}
-              />
+          {/* Power / Speed Toggle Push Button (Centered on Column Axis) */}
+          <div className="flex flex-col items-center gap-1">
+            <span className="font-mono-tabular text-[5.5px] font-semibold tracking-widest text-white/60 uppercase">
+              SPEED
+            </span>
+            <div className="relative flex items-center justify-center">
+              <span className="absolute right-[calc(100%+5px)] font-mono-tabular text-[5px] text-white/50">
+                33
+              </span>
+              <div className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-white/25 bg-gradient-to-b from-[#2A2C32] to-[#101115] shadow-[0_2px_6px_rgba(0,0,0,0.85)]">
+                <div
+                  className={`h-1.5 w-1.5 rounded-full transition-colors ${
+                    isPlaying
+                      ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
+                      : 'bg-white/30'
+                  }`}
+                />
+              </div>
+              <span className="absolute left-[calc(100%+5px)] font-mono-tabular text-[5px] text-white/50">
+                45
+              </span>
             </div>
-            <span className="font-mono-tabular text-[5px] text-white/50">45</span>
           </div>
-        </div>
 
-        {/* Brushed Stainless Steel Pitch / Mode Rotary Knob (Bottom-Right Corner) */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute right-[4.5%] bottom-[9.5%] flex flex-col items-center"
-        >
-          <span className="mb-1 font-mono-tabular text-[5.5px] font-semibold tracking-widest text-white/65 uppercase">
-            PITCH
-          </span>
-          <div className="relative flex items-center justify-center">
-            <span className="absolute -left-3.5 -top-0.5 font-mono-tabular text-[5px] text-white/55">
-              33
+          {/* Brushed Stainless Steel Pitch / Mode Rotary Knob (Centered on Same Column Axis) */}
+          <div className="flex flex-col items-center">
+            <span className="mb-1.5 font-mono-tabular text-[5.5px] font-semibold tracking-widest text-white/65 uppercase">
+              PITCH
             </span>
-            <span className="absolute -right-3.5 -top-0.5 font-mono-tabular text-[5px] text-white/55">
-              45
-            </span>
-            <span className="absolute -right-4 bottom-0.5 font-mono-tabular text-[5px] text-white/55">
-              78
-            </span>
+            <div className="relative flex items-center justify-center">
+              <span className="absolute -left-3.5 -top-0.5 font-mono-tabular text-[5px] text-white/55">
+                33
+              </span>
+              <span className="absolute -right-3.5 -top-0.5 font-mono-tabular text-[5px] text-white/55">
+                45
+              </span>
+              <span className="absolute -right-3.5 bottom-0.5 font-mono-tabular text-[5px] text-white/55">
+                78
+              </span>
 
-            {/* Machined Conic Brushed Steel Knob */}
-            <div
-              className="relative h-8 w-8 sm:h-9 sm:w-9 rounded-full border border-white/35 shadow-[0_8px_18px_rgba(0,0,0,0.9),0_0_0_2px_rgba(12,13,16,0.95)]"
-              style={{
-                background:
-                  'conic-gradient(from 25deg, #d6d3cd 0deg, #6e6c68 45deg, #f3f1ed 92deg, #52514e 142deg, #dedbd5 185deg, #676561 232deg, #f5f3ef 275deg, #4b4a47 320deg, #d6d3cd 360deg)',
-              }}
-            >
-              <div className="absolute inset-[1.5px] rounded-full border border-white/25" />
-              {/* Indicator Notch */}
-              <div className="absolute left-1/2 top-1 -translate-x-1/2 h-2.5 w-[1.5px] rounded-full bg-[#18181B] shadow-[0_0_1px_rgba(255,255,255,0.6)]" />
+              {/* Machined Conic Brushed Steel Knob */}
+              <div
+                className="relative h-8 w-8 sm:h-9 sm:w-9 rounded-full border border-white/35 shadow-[0_8px_18px_rgba(0,0,0,0.9),0_0_0_2px_rgba(12,13,16,0.95)]"
+                style={{
+                  background:
+                    'conic-gradient(from 25deg, #d6d3cd 0deg, #6e6c68 45deg, #f3f1ed 92deg, #52514e 142deg, #dedbd5 185deg, #676561 232deg, #f5f3ef 275deg, #4b4a47 320deg, #d6d3cd 360deg)',
+                }}
+              >
+                <div className="absolute inset-[1.5px] rounded-full border border-white/25" />
+                {/* Indicator Notch */}
+                <div className="absolute left-1/2 top-1 -translate-x-1/2 h-2.5 w-[1.5px] rounded-full bg-[#18181B] shadow-[0_0_1px_rgba(255,255,255,0.6)]" />
+              </div>
             </div>
           </div>
         </div>
@@ -469,7 +474,7 @@ export function NowPlayingStage({
           </span>
         </div>
 
-        {/* Precision Top-Right Gimbal Tonearm & Red Cartridge Assembly (SVG Overlay) */}
+        {/* Precision Top-Right Gimbal Tonearm & Red Cartridge Assembly (SVG Overlay, Centered on x = 336 / 84%) */}
         <svg
           aria-hidden="true"
           viewBox="0 0 400 356"
@@ -477,7 +482,7 @@ export function NowPlayingStage({
         >
           <defs>
             {/* Metallic Silver Tonearm Tube Gradient */}
-            <linearGradient id="lyssnupTonearmTube" x1="0%" y1="0%" x2="100%" y2="100%">
+            <linearGradient id="lyssnupTonearmTube" x1="0%" y1="0%" x2="100%" y2="0%">
               <stop offset="0%" stopColor="#8F939D" />
               <stop offset="28%" stopColor="#F8FAFC" />
               <stop offset="52%" stopColor="#52555E" />
@@ -505,62 +510,73 @@ export function NowPlayingStage({
             </filter>
           </defs>
 
-          {/* Stationary Tonearm Base Collar & Armrest Clip (Top-Right) */}
+          {/* Stationary Tonearm Base Collar & Vertical Armrest Cradle (Top-Right, Aligned on x = 336) */}
           <g>
             {/* Outer Base Turret Ring */}
             <circle
-              cx="322"
+              cx="336"
               cy="64"
-              r="34"
+              r="30"
               fill="#0D0E12"
               stroke="rgba(255,255,255,0.16)"
               strokeWidth="1.2"
             />
             <circle
-              cx="322"
+              cx="336"
               cy="64"
-              r="26"
+              r="22"
               fill="url(#lyssnupGimbalMetal)"
               stroke="rgba(255,255,255,0.12)"
               strokeWidth="1"
             />
-            {/* Tonearm Rest Hook Bar */}
-            <path
-              d="M 332 104 L 355 117 L 341 127"
-              fill="none"
-              stroke="#525660"
-              strokeWidth="3.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+            {/* Vertical Resting Cradle Post (Underneath Tonearm at 0 deg Rest Position) */}
+            <circle
+              cx="336"
+              cy="142"
+              r="6.5"
+              fill="#0D0E12"
+              stroke="rgba(255,255,255,0.18)"
+              strokeWidth="1"
+            />
+            <rect
+              x="330.5"
+              y="139"
+              width="11"
+              height="6"
+              rx="1.5"
+              fill="#23262E"
+              stroke="rgba(255,255,255,0.22)"
+              strokeWidth="0.7"
             />
           </g>
 
           {/* Pivoting Gimbal, Counterweight, Silver Arm Tube, Black Headshell & Red Cartridge */}
+          {/* At 0 deg (paused), the tonearm rests vertically straight down along x=336 (aligned with SPEED and PITCH). */}
+          {/* When playing, it pivots clockwise (22.5 deg - 27 deg) onto the dark vinyl groove ring, clear of the album cover. */}
           <g
             filter="url(#lyssnupTonearmShadow)"
             style={{
-              transformOrigin: '322px 64px',
-              transform: isPlaying ? 'rotate(0deg)' : 'rotate(-16deg)',
-              transition: 'transform 650ms cubic-bezier(0.22, 1, 0.36, 1)',
+              transformOrigin: '336px 64px',
+              transform: `rotate(${tonearmRotationDeg}deg)`,
+              transition: 'transform 700ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
           >
-            {/* Rear Counterweight Barrel (Top-Right Extension at +40 deg) */}
-            <g transform="translate(322, 64) rotate(40)">
-              {/* Counterweight Shaft */}
+            <g transform="translate(336, 64)">
+              {/* Rear Counterweight Shaft */}
               <rect
-                x="-6"
-                y="-48"
-                width="12"
-                height="24"
+                x="-5.5"
+                y="-44"
+                width="11"
+                height="22"
                 rx="2"
                 fill="url(#lyssnupTonearmTube)"
               />
               {/* Heavy Black Anodized Counterweight Cylinder */}
               <rect
-                x="-17"
-                y="-44"
-                width="34"
-                height="18"
+                x="-15.5"
+                y="-40"
+                width="31"
+                height="16"
                 rx="3"
                 fill="url(#lyssnupGimbalMetal)"
                 stroke="rgba(255,255,255,0.22)"
@@ -568,10 +584,10 @@ export function NowPlayingStage({
               />
               {/* Gimbal Yoke Bridge */}
               <rect
-                x="-21"
-                y="-17"
-                width="42"
-                height="22"
+                x="-19.5"
+                y="-15"
+                width="39"
+                height="20"
                 rx="4"
                 fill="url(#lyssnupGimbalMetal)"
                 stroke="rgba(255,255,255,0.24)"
@@ -580,40 +596,40 @@ export function NowPlayingStage({
               {/* Silver Gimbal Pivot Cap */}
               <circle
                 cx="0"
-                cy="-6"
-                r="4.2"
+                cy="-5"
+                r="4"
                 fill="#D1D5DB"
                 stroke="#111827"
                 strokeWidth="1"
               />
 
-              {/* Main Chromed Tubular Tonearm Shaft Extending Downward */}
+              {/* Main Chromed Tubular Tonearm Shaft Extending Vertically Downward */}
               <rect
-                x="-4.6"
+                x="-4.2"
                 y="5"
-                width="9.2"
-                height="182"
-                rx="4.2"
+                width="8.4"
+                height="134"
+                rx="4"
                 fill="url(#lyssnupTonearmTube)"
                 stroke="rgba(0,0,0,0.55)"
                 strokeWidth="0.6"
               />
               {/* Specular Highlight Line Along Tonearm Shaft */}
               <line
-                x1="-1.5"
+                x1="-1.4"
                 y1="8"
-                x2="-1.5"
-                y2="184"
+                x2="-1.4"
+                y2="137"
                 stroke="rgba(255,255,255,0.85)"
-                strokeWidth="1.3"
+                strokeWidth="1.2"
               />
 
               {/* Tonearm Damper Collar Ring */}
               <rect
-                x="-9.5"
-                y="24"
-                width="19"
-                height="13"
+                x="-8.5"
+                y="22"
+                width="17"
+                height="12"
                 rx="2.5"
                 fill="url(#lyssnupGimbalMetal)"
                 stroke="rgba(255,255,255,0.18)"
@@ -621,10 +637,11 @@ export function NowPlayingStage({
               />
 
               {/* Offset Headshell & Crimson Red Dual-Screw Phono Cartridge */}
-              <g transform="translate(0, 185) rotate(16)">
+              {/* angled at 21 deg inward for tangential groove tracking */}
+              <g transform="translate(0, 137) rotate(21)">
                 {/* Matte Black Tapered Headshell Body */}
                 <polygon
-                  points="-6,-2 6,-2 11,34 -11,34"
+                  points="-5.2,-2 5.2,-2 9.5,27 -9.5,27"
                   fill="#17191E"
                   stroke="rgba(255,255,255,0.22)"
                   strokeWidth="0.9"
@@ -632,49 +649,49 @@ export function NowPlayingStage({
 
                 {/* Red Finger-Lift Lever Extending to the Right */}
                 <path
-                  d="M 9 20 L 23 23 L 28 33"
+                  d="M 8 16 L 20 18.5 L 24 26.5"
                   fill="none"
                   stroke="#EF4444"
-                  strokeWidth="2.8"
+                  strokeWidth="2.4"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
 
                 {/* Crimson Red Phono Cartridge Block */}
                 <rect
-                  x="-11.5"
-                  y="32"
-                  width="23"
-                  height="25"
-                  rx="2.5"
+                  x="-10"
+                  y="25"
+                  width="20"
+                  height="21"
+                  rx="2.2"
                   fill="url(#lyssnupRedCartridge)"
                   stroke="#FCA5A5"
                   strokeWidth="0.7"
                 />
 
                 {/* Recessed Cartridge Cutouts */}
-                <rect x="-8.5" y="47" width="6.5" height="6" rx="1" fill="#450A0A" />
-                <rect x="2" y="47" width="6.5" height="6" rx="1" fill="#450A0A" />
+                <rect x="-7.4" y="38" width="5.6" height="5" rx="0.9" fill="#450A0A" />
+                <rect x="1.8" y="38" width="5.6" height="5" rx="0.9" fill="#450A0A" />
 
                 {/* Twin Silver Cartridge Mounting Screws */}
                 <circle
-                  cx="-5.2"
-                  cy="39.5"
-                  r="3.2"
+                  cx="-4.5"
+                  cy="31.5"
+                  r="2.8"
                   fill="#E5E7EB"
                   stroke="#374151"
-                  strokeWidth="0.8"
+                  strokeWidth="0.7"
                 />
-                <circle cx="-5.2" cy="39.5" r="1.2" fill="#1F2937" />
+                <circle cx="-4.5" cy="31.5" r="1" fill="#1F2937" />
                 <circle
-                  cx="5.2"
-                  cy="39.5"
-                  r="3.2"
+                  cx="4.5"
+                  cy="31.5"
+                  r="2.8"
                   fill="#E5E7EB"
                   stroke="#374151"
-                  strokeWidth="0.8"
+                  strokeWidth="0.7"
                 />
-                <circle cx="5.2" cy="39.5" r="1.2" fill="#1F2937" />
+                <circle cx="4.5" cy="31.5" r="1" fill="#1F2937" />
               </g>
             </g>
           </g>
