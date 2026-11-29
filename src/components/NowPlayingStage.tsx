@@ -322,7 +322,7 @@ export function NowPlayingStage({
   const tonearmRotationDeg = isPlaying ? 22.5 + playbackProgressRatio * 4.5 : 0;
 
   const artworkNode = (sizeClass: string) => (
-    <div className={`relative w-full ${sizeClass} select-none`}>
+    <div className={`relative w-full ${sizeClass} select-none space-y-3`}>
       {/* Dynamic Radial Ambient Halo (Active only when Vinyl Deck is enabled) */}
       <motion.div
         aria-hidden="true"
@@ -779,6 +779,41 @@ export function NowPlayingStage({
           )}
         </AnimatePresence>
       </div>
+
+      {/* Vinyl Deck Toggle Button Pill Just Underneath Deck/Artwork */}
+      <div className="flex justify-center pt-0.5">
+        <motion.button
+          type="button"
+          animate={{ scale: isVinylDeckEnabled ? 1.07 : 1 }}
+          whileHover={{ scale: isVinylDeckEnabled ? 1.09 : 1.04 }}
+          whileTap={{ scale: 0.93 }}
+          transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+          onClick={handleToggleVinylDeck}
+          aria-pressed={isVinylDeckEnabled}
+          title={
+            isVinylDeckEnabled
+              ? 'Vinyl Deck enabled — click to show plain static artwork'
+              : 'Vinyl Deck disabled — click to enable animated turntable deck'
+          }
+          className={`inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+            isVinylDeckEnabled
+              ? 'bg-white text-[#070709] border-white font-semibold shadow-[0_6px_20px_rgba(255,255,255,0.3)]'
+              : 'bg-white/[0.06] border-white/15 text-[#9CA3AF] hover:bg-white/15 hover:text-white'
+          }`}
+        >
+          <Disc3
+            className={`h-3.5 w-3.5 ${
+              isVinylDeckEnabled && isPlaying ? 'animate-spin' : ''
+            }`}
+            style={
+              isVinylDeckEnabled && isPlaying
+                ? { animationDuration: '5s' }
+                : undefined
+            }
+          />
+          <span>Vinyl Deck</span>
+        </motion.button>
+      </div>
     </div>
   );
 
@@ -914,39 +949,6 @@ export function NowPlayingStage({
               </div>
 
               <div className="flex flex-wrap items-center justify-start gap-2 shrink-0">
-                {/* Single Sleek 'Vinyl Deck' Enabled / Disabled Toggle Button */}
-                <motion.button
-                  type="button"
-                  animate={{ scale: isVinylDeckEnabled ? 1.07 : 1 }}
-                  whileHover={{ scale: isVinylDeckEnabled ? 1.09 : 1.04 }}
-                  whileTap={{ scale: 0.93 }}
-                  transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                  onClick={handleToggleVinylDeck}
-                  aria-pressed={isVinylDeckEnabled}
-                  title={
-                    isVinylDeckEnabled
-                      ? 'Vinyl Deck enabled — click to show plain static artwork'
-                      : 'Vinyl Deck disabled — click to enable animated turntable deck'
-                  }
-                  className={`inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-                    isVinylDeckEnabled
-                      ? 'bg-white text-[#070709] border-white font-semibold shadow-[0_6px_20px_rgba(255,255,255,0.3)]'
-                      : 'bg-white/[0.06] border-white/15 text-[#9CA3AF] hover:bg-white/15 hover:text-white'
-                  }`}
-                >
-                  <Disc3
-                    className={`h-3.5 w-3.5 ${
-                      isVinylDeckEnabled && isPlaying ? 'animate-spin' : ''
-                    }`}
-                    style={
-                      isVinylDeckEnabled && isPlaying
-                        ? { animationDuration: '5s' }
-                        : undefined
-                    }
-                  />
-                  <span>Vinyl Deck</span>
-                </motion.button>
-
                 {hasSyncedLyrics && (
                   <motion.button
                     type="button"
