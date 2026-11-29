@@ -2,21 +2,26 @@ import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   Clock,
   Cpu,
+  Disc3,
   FileAudio,
-  FolderOpen,
   FolderPlus,
   HardDrive,
+  Image as ImageIcon,
+  LayoutGrid,
   ListMusic,
   Music2,
   Play,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   UploadCloud,
 } from 'lucide-react';
+import { MIN_ACCEPTABLE_ARTWORK_PX, TARGET_HD_ARTWORK_PX } from '../services/metadataEnrichmentService';
 import type {
   AudioSourceType,
   FolderImportSummary,
@@ -24,6 +29,7 @@ import type {
   SavedPlaylist,
   Track,
 } from '../types/media';
+import { groupTracksIntoAlbums, type AlbumGroup } from '../utils/albumGrouping';
 import { getSupportedAudioFormatsMatrix } from '../utils/audioFileAnalyzer';
 import { formatTime } from '../utils/lrcParser';
 
@@ -35,14 +41,17 @@ interface LibraryViewProps {
   folderImportSummary: FolderImportSummary | null;
   isImportingFolder: boolean;
   onPlayTrack: (track: Track) => void;
+  onPlayAlbum: (albumTracks: Track[], startIndex?: number) => void;
   onAddToQueue: (track: Track) => void;
+  onQueueAlbum: (albumTracks: Track[]) => void;
   onLoadPlaylist: (playlist: SavedPlaylist) => void;
   onDeletePlaylist: (id: string) => void;
   onTriggerFilePicker: () => void;
   onTriggerFolderPicker: () => void;
 }
 
-type SourceFilter = 'all' | 'local' | 'upnp' | 'radio' | 'streaming';
+type SourceFilter = 'all' | 'local' | 'upnp' | 'streaming';
+type DisplayMode = 'albums' | 'tracks';
 
 const STREAMING_SOURCES: AudioSourceType[] = [
   'spotify',
@@ -59,42 +68,36 @@ export function LibraryView({
   folderImportSummary,
   isImportingFolder,
   onPlayTrack,
+  onPlayAlbum,
   onAddToQueue,
+  onQueueAlbum,
   onLoadPlaylist,
   onDeletePlaylist,
   onTriggerFilePicker,
   onTriggerFolderPicker,
 }: LibraryViewProps) {
   const [filter, setFilter] = useState<SourceFilter>('all');
-  const [selectedFolder, setSelectedFolder] = useState<string>('ALL');
+  const [displayMode, setDisplayMode] = useState<DisplayMode>('albums');
+  const [selectedAlbumKey, setSelectedAlbumKey] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [showFormatMatrix, setShowFormatMatrix] = useState(false);
+  const [showSkippedDetails, setShowSkippedDetails] = useState(false);
 
   const supportedFormats = useMemo(() => getSupportedAudioFormatsMatrix(), []);
-
-  // Discover all mounted local/UPnP folders in the library
-  const mountedFolders = useMemo(() => {
-    const counts = new Map<string, number>();
-    tracks.forEach((t) => {
-      if (t.folderName) {
-        counts.set(t.folderName, (counts.get(t.folderName) ?? 0) + 1);
-      }
-    });
-    return Array.from(counts.entries()).map(([name, count]) => ({ name, count }));
-  }, [tracks]);
 
   const filteredTracks = useMemo(() => {
     const q = query.trim().toLowerCase();
     return tracks.filter((track) => {
+      if (track.isLiveRadio) return false;
+
       const matchesSource =
         filter === 'all'
           ? true
-          : filter === 'streaming'
-            ? STREAMING_SOURCES.includes(track.source)
-            : track.source === filter;
-
-      const matchesFolder =
-        selectedFolder === 'ALL' || track.folderName === selectedFolder;
+          : filter === 'local'
+            ? track.source === 'local' || Boolean(track.objectUrl)
+            : filter === 'streaming'
+              ? STREAMING_SOURCES.includes(track.source)
+              : track.source === filter;
 
       const matchesQuery =
         !q ||
@@ -104,9 +107,19 @@ export function LibraryView({
         (track.format && track.format.toLowerCase().includes(q)) ||
         (track.folderName && track.folderName.toLowerCase().includes(q));
 
-      return matchesSource && matchesFolder && matchesQuery;
+      return matchesSource && matchesQuery;
     });
-  }, [tracks, filter, selectedFolder, query]);
+  }, [tracks, filter, query]);
+
+  const albums = useMemo(
+    () => groupTracksIntoAlbums(filteredTracks),
+    [filteredTracks]
+  );
+
+  const activeAlbum: AlbumGroup | null = useMemo(() => {
+    if (!selectedAlbumKey) return null;
+    return albums.find((a) => a.key === selectedAlbumKey) ?? null;
+  }, [albums, selectedAlbumKey]);
 
   return (
     <div className="mx-auto max-w-[1320px] px-6 pt-6 pb-16 space-y-10">
@@ -114,10 +127,10 @@ export function LibraryView({
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
-            Unified Library &amp; Local Drive Folders
+            Unified Library &amp; Local Drive Albums
           </h1>
           <p className="mt-1 text-sm text-[#9CA3AF]">
-            Mount your computer music collection folders, inspect true track bitrates &amp; sample rates, and stream via Web Audio &amp; UPnP.
+            Browse your mounted computer music folders by Album, inspect true track bitrates &amp; sample rates, and auto-upgrade album covers to {TARGET_HD_ARTWORK_PX}×{TARGET_HD_ARTWORK_PX} HD.
           </p>
         </div>
 
@@ -128,7 +141,7 @@ export function LibraryView({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter tracks, folders, formats..."
+              placeholder="Search albums, artists, tracks..."
               className="w-52 sm:w-64 rounded-full bg-white/[0.06] border border-white/15 pl-10 pr-4 py-2 text-sm text-white placeholder-[#9CA3AF]/70 focus:border-white/35 focus:outline-none"
             />
           </div>
@@ -142,7 +155,7 @@ export function LibraryView({
           >
             <FolderPlus className="h-4 w-4" />
             <span>
-              {isImportingFolder ? 'Scanning Folder...' : 'Mount Music Folder'}
+              {isImportingFolder ? 'Scanning Drive Folder...' : 'Mount Music Folder'}
             </span>
           </motion.button>
 
@@ -172,7 +185,7 @@ export function LibraryView({
         </div>
       </div>
 
-      {/* Collapsible Playable Audio Format & Bitrate Analyzer Matrix */}
+      {/* Collapsible Playable Audio Format, Bitrate & Artwork Resolution Criteria Matrix */}
       {showFormatMatrix && (
         <section
           aria-label="Playable Audio Formats and Bitrate Compatibility"
@@ -181,16 +194,18 @@ export function LibraryView({
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-4">
             <div>
               <h2 className="font-display text-lg font-bold text-white">
-                Web Audio &amp; Local Drive Format Compatibility Matrix
+                Web Audio Format Matrix &amp; High-Res Cover Art Acceptance Criteria
               </h2>
               <p className="mt-0.5 text-xs text-[#9CA3AF]">
-                Every imported file is inspected for binary header magic bytes (`fLaC`, `RIFF/WAVE`, `ID3/MPEG`, `OggS`, `ftyp`) and verified by the browser audio decoder before adding to your library.
+                Binary header inspection (`fLaC` STREAMINFO &amp; Vorbis Comments, `RIFF/WAVE`, `ID3/MPEG`, `OggS`, `ftyp`) + automatic high-resolution cover art verification (minimum {MIN_ACCEPTABLE_ARTWORK_PX}×{MIN_ACCEPTABLE_ARTWORK_PX} px, auto-upgraded to {TARGET_HD_ARTWORK_PX}×{TARGET_HD_ARTWORK_PX} px).
               </p>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-3 py-1 font-mono-tabular text-xs font-medium text-emerald-300">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>Binary Bitrate &amp; Decoder Verification Active</span>
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-3 py-1 font-mono-tabular text-xs font-medium text-emerald-300">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>Min Cover Resolution: {MIN_ACCEPTABLE_ARTWORK_PX}×{MIN_ACCEPTABLE_ARTWORK_PX}px ({TARGET_HD_ARTWORK_PX}×{TARGET_HD_ARTWORK_PX} HD Target)</span>
+              </span>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -225,13 +240,13 @@ export function LibraryView({
             ))}
           </div>
 
-          <div className="rounded-2xl bg-amber-500/10 border border-amber-400/25 p-3.5 text-xs text-amber-200/90 flex items-start gap-3">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300 mt-0.5" />
+          <div className="rounded-2xl bg-sky-500/10 border border-sky-400/25 p-3.5 text-xs text-sky-100/90 flex items-start gap-3">
+            <ImageIcon className="h-4 w-4 shrink-0 text-sky-300 mt-0.5" />
             <div>
               <span className="font-semibold text-white">
-                Unsupported Legacy Formats Automatically Filtered:{' '}
+                Album Artwork Resolution Acceptance Criteria ({MIN_ACCEPTABLE_ARTWORK_PX}×{MIN_ACCEPTABLE_ARTWORK_PX} px Minimum):{' '}
               </span>
-              Proprietary desktop codecs such as Windows Media (`.wma`), Monkey&apos;s Audio (`.ape`), 1-bit DSD (`.dsf`/`.dff`), WavPack (`.wv`), and MIDI (`.mid`) cannot be natively decoded by Web Audio and are automatically flagged and skipped during folder import.
+              Local folder thumbnails smaller than {MIN_ACCEPTABLE_ARTWORK_PX}×{MIN_ACCEPTABLE_ARTWORK_PX} px (such as Windows Media Player `AlbumArtSmall.jpg` or 200×200 `Folder.jpg`) are automatically rejected and upgraded to {TARGET_HD_ARTWORK_PX}×{TARGET_HD_ARTWORK_PX} px master covers from Apple Music / iTunes, Deezer Public Catalog, and the MusicBrainz Cover Art Archive.
             </div>
           </div>
         </section>
@@ -241,7 +256,7 @@ export function LibraryView({
       {folderImportSummary && (
         <section
           aria-label="Mounted Folder Bitrate Summary"
-          className="tvos-glass rounded-3xl p-6 space-y-5 border border-white/15"
+          className="tvos-glass rounded-3xl p-6 space-y-4 border border-white/15"
         >
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
@@ -254,15 +269,27 @@ export function LibraryView({
                     Mounted Drive Folder: {folderImportSummary.rootFolderName}
                   </h2>
                   <span className="rounded-full bg-emerald-500/20 border border-emerald-400/35 px-2.5 py-0.5 font-mono-tabular text-[11px] font-semibold text-emerald-200">
-                    {folderImportSummary.playableTracksImported} Playable Tracks Verified
+                    {folderImportSummary.albumsDetected ?? albums.length}{' '}
+                    {(folderImportSummary.albumsDetected ?? albums.length) === 1
+                      ? 'Album'
+                      : 'Albums'}{' '}
+                    · {folderImportSummary.playableTracksImported} Playable Tracks Verified
                   </span>
+                  {(folderImportSummary.highResCoversUpgraded ?? 0) > 0 && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/20 border border-sky-400/35 px-2.5 py-0.5 font-mono-tabular text-[11px] font-semibold text-sky-200">
+                      <Sparkles className="h-3 w-3" />
+                      <span>
+                        {folderImportSummary.highResCoversUpgraded} HD Covers ({TARGET_HD_ARTWORK_PX}×{TARGET_HD_ARTWORK_PX}) Downloaded
+                      </span>
+                    </span>
+                  )}
                 </div>
                 <p className="mt-0.5 text-xs text-[#9CA3AF]">
-                  Synced to Unified Library &amp; UPnP Local Drive Server · Average Bitrate:{' '}
+                  Grouped by Album &amp; Disc · Average Bitrate:{' '}
                   <span className="font-mono-tabular text-white font-medium">
                     {folderImportSummary.averageBitrateKbps.toLocaleString()} kbps
                   </span>{' '}
-                  · {folderImportSummary.losslessCount} Lossless / {folderImportSummary.lossyCount} Lossy
+                  · {folderImportSummary.losslessCount} Lossless / {folderImportSummary.lossyCount} Lossy · Artwork Criteria: ≥{MIN_ACCEPTABLE_ARTWORK_PX}×{MIN_ACCEPTABLE_ARTWORK_PX} px
                 </p>
               </div>
             </div>
@@ -276,19 +303,26 @@ export function LibraryView({
                   {fb.format}: {fb.count} ({fb.avgBitrateKbps.toLocaleString()} kbps avg)
                 </span>
               ))}
+
+              {folderImportSummary.skippedAudioFiles.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowSkippedDetails((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 border border-amber-400/30 px-3 py-1 text-xs font-medium text-amber-200 hover:bg-amber-500/25 transition-colors"
+                >
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  <span>
+                    {folderImportSummary.skippedAudioFiles.length} unsupported audio{' '}
+                    {folderImportSummary.skippedAudioFiles.length === 1 ? 'codec' : 'codecs'}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
 
-          {folderImportSummary.skippedAudioFiles.length > 0 && (
-            <div className="rounded-2xl bg-rose-500/10 border border-rose-400/25 p-4 space-y-2">
-              <p className="text-xs font-semibold text-rose-200 flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 text-rose-300" />
-                <span>
-                  Skipped {folderImportSummary.skippedAudioFiles.length} unsupported or unplayable audio{' '}
-                  {folderImportSummary.skippedAudioFiles.length === 1 ? 'file' : 'files'}:
-                </span>
-              </p>
-              <div className="max-h-28 overflow-y-auto space-y-1 pr-2 font-mono-tabular text-[11px] text-rose-100/85">
+          {showSkippedDetails && folderImportSummary.skippedAudioFiles.length > 0 && (
+            <div className="rounded-2xl bg-amber-500/10 border border-amber-400/25 p-4 space-y-2">
+              <div className="max-h-28 overflow-y-auto space-y-1 pr-2 font-mono-tabular text-[11px] text-amber-100/85">
                 {folderImportSummary.skippedAudioFiles.map((sk, idx) => (
                   <p key={`${sk.fileName}-${idx}`} className="truncate">
                     • {sk.fileName} — {sk.reason}
@@ -300,22 +334,24 @@ export function LibraryView({
         </section>
       )}
 
-      {/* Source Filter & Mounted Subfolder Filter Bar */}
+      {/* Source Filter & Albums vs Tracks View Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-full bg-white/[0.04] border border-white/10 p-1 w-fit max-w-full">
           {(
             [
               { id: 'all', label: 'All Sources' },
-              { id: 'local', label: 'Local Drive Files' },
+              { id: 'local', label: 'Local Drive Collection' },
               { id: 'upnp', label: 'UPnP Network' },
-              { id: 'radio', label: 'Radio' },
               { id: 'streaming', label: 'Streaming' },
             ] as { id: SourceFilter; label: string }[]
           ).map((item) => (
             <button
               key={item.id}
               type="button"
-              onClick={() => setFilter(item.id)}
+              onClick={() => {
+                setFilter(item.id);
+                setSelectedAlbumKey(null);
+              }}
               className={`whitespace-nowrap shrink-0 rounded-full px-4 py-1.5 text-xs font-medium transition-colors ${
                 filter === item.id
                   ? 'bg-white text-[#070709]'
@@ -327,38 +363,530 @@ export function LibraryView({
           ))}
         </div>
 
-        {mountedFolders.length > 0 && (
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-            <span className="text-xs text-[#9CA3AF] whitespace-nowrap">Folder:</span>
-            <button
-              type="button"
-              onClick={() => setSelectedFolder('ALL')}
-              className={`rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap border transition-colors ${
-                selectedFolder === 'ALL'
-                  ? 'bg-white text-[#070709] border-white'
-                  : 'bg-white/[0.05] text-[#9CA3AF] border-white/10 hover:text-white'
-              }`}
-            >
-              All Folders
-            </button>
-            {mountedFolders.map((f) => (
+        {/* Display Mode Switch: Album Format (Default) vs Flat Tracklist */}
+        <div className="flex items-center gap-1 rounded-full bg-white/[0.04] border border-white/10 p-1 w-fit">
+          <button
+            type="button"
+            onClick={() => setDisplayMode('albums')}
+            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              displayMode === 'albums'
+                ? 'bg-white text-[#070709]'
+                : 'text-[#9CA3AF] hover:text-white'
+            }`}
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
+            <span>Albums ({albums.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setDisplayMode('tracks');
+              setSelectedAlbumKey(null);
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              displayMode === 'tracks'
+                ? 'bg-white text-[#070709]'
+                : 'text-[#9CA3AF] hover:text-white'
+            }`}
+          >
+            <ListMusic className="h-3.5 w-3.5" />
+            <span>All Tracks ({filteredTracks.length})</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Main Content Area: Album Format View (Grid -> Album Tracklist Detail) or All Tracks View */}
+      {filteredTracks.length === 0 ? (
+        <div className="tvos-glass rounded-3xl p-12 text-center space-y-4">
+          <Music2 className="mx-auto h-10 w-10 text-[#9CA3AF]" />
+          <h2 className="font-display text-xl font-semibold text-white">
+            No Matching Albums or Tracks
+          </h2>
+          <p className="text-sm text-[#9CA3AF] max-w-md mx-auto">
+            Click &ldquo;Mount Music Folder&rdquo; above or drag a music folder from your computer drive onto this window to organize your collection into albums.
+          </p>
+        </div>
+      ) : displayMode === 'albums' ? (
+        activeAlbum ? (
+          /* Selected Album Detail View + Ordered Multi-Disc Tracklist */
+          <section
+            aria-label={`Album ${activeAlbum.album}`}
+            className="tvos-glass rounded-3xl p-6 sm:p-8 space-y-8 border border-white/15"
+          >
+            {/* Top Back Navigation */}
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
               <button
-                key={f.name}
                 type="button"
-                onClick={() => setSelectedFolder(f.name)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap border transition-colors ${
-                  selectedFolder === f.name
-                    ? 'bg-white text-[#070709] border-white'
-                    : 'bg-white/[0.05] text-[#9CA3AF] border-white/10 hover:text-white'
-                }`}
+                onClick={() => setSelectedAlbumKey(null)}
+                className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 px-4 py-2 text-xs sm:text-sm font-medium text-white hover:bg-white/15 transition-colors"
               >
-                <FolderOpen className="h-3 w-3" />
-                <span className="max-w-[180px] truncate">{f.name}</span>
-                <span className="font-mono-tabular opacity-75">({f.count})</span>
+                <ArrowLeft className="h-4 w-4" />
+                <span>Back to All Albums ({albums.length})</span>
               </button>
-            ))}
+
+              <div className="flex flex-wrap items-center gap-2 font-mono-tabular text-xs text-[#9CA3AF]">
+                {activeAlbum.coverResolution && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-3 py-1 text-emerald-200">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>
+                      Cover Art: {activeAlbum.coverResolution} px
+                      {activeAlbum.artworkUpgraded ? ' (HD Database Upgrade)' : ' (Verified)'}
+                    </span>
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Album Hero Header */}
+            <div className="flex flex-col md:flex-row items-center md:items-end gap-6 sm:gap-8">
+              <div className="relative h-48 w-48 sm:h-56 sm:w-56 shrink-0 overflow-hidden rounded-3xl border border-white/20 shadow-2xl">
+                <img
+                  src={activeAlbum.coverUrl}
+                  alt={`${activeAlbum.album} album cover`}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+              </div>
+
+              <div className="flex-1 min-w-0 space-y-3 text-center md:text-left">
+                <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
+                  <span
+                    className={`rounded-full px-3 py-1 font-mono-tabular text-[11px] font-semibold uppercase tracking-wider border ${
+                      activeAlbum.isLossless
+                        ? 'bg-sky-500/20 text-sky-200 border-sky-400/35'
+                        : 'bg-emerald-500/20 text-emerald-200 border-emerald-400/35'
+                    }`}
+                  >
+                    {activeAlbum.qualityTierLabel ||
+                      (activeAlbum.isLossless ? 'Lossless Album' : 'Digital Album')}
+                  </span>
+                  <span className="rounded-full bg-white/[0.08] border border-white/15 px-3 py-1 font-mono-tabular text-[11px] text-white">
+                    {activeAlbum.primaryFormat} · {activeAlbum.bitDepth} / {activeAlbum.sampleRate}
+                    {activeAlbum.avgBitrateKbps > 0
+                      ? ` · ${activeAlbum.avgBitrateKbps.toLocaleString()} kbps avg`
+                      : ''}
+                  </span>
+                  {activeAlbum.discNumbers.length > 1 && (
+                    <span className="rounded-full bg-white/[0.08] border border-white/15 px-3 py-1 font-mono-tabular text-[11px] text-white/90">
+                      {activeAlbum.discNumbers.length} Discs
+                    </span>
+                  )}
+                </div>
+
+                <h2 className="font-display text-2xl sm:text-4xl font-bold tracking-[-0.03em] text-white text-balance">
+                  {activeAlbum.album}
+                </h2>
+
+                <p className="text-base sm:text-xl font-medium text-white/80">
+                  {activeAlbum.artist}
+                </p>
+
+                <p className="font-mono-tabular text-xs text-[#9CA3AF]">
+                  {activeAlbum.tracks.length}{' '}
+                  {activeAlbum.tracks.length === 1 ? 'track' : 'tracks'} · Total Duration{' '}
+                  {formatTime(activeAlbum.totalDuration)}
+                  {activeAlbum.coverSource ? ` · Artwork: ${activeAlbum.coverSource}` : ''}
+                </p>
+
+                <div className="pt-2 flex flex-wrap items-center justify-center md:justify-start gap-3">
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => onPlayAlbum(activeAlbum.tracks, 0)}
+                    className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-2.5 text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors shadow-lg"
+                  >
+                    <Play className="h-4 w-4 fill-current translate-x-[1px]" />
+                    <span>Play Album</span>
+                  </motion.button>
+
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => onQueueAlbum(activeAlbum.tracks)}
+                    className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 px-5 py-2.5 text-sm font-medium text-white hover:bg-white/15 transition-colors"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>Add Album to Queue</span>
+                  </motion.button>
+                </div>
+              </div>
+            </div>
+
+            {/* Ordered Multi-Disc Tracklist */}
+            <div className="space-y-6 pt-2">
+              {activeAlbum.discNumbers.map((discNum) => {
+                const discTracks = activeAlbum.tracks.filter(
+                  (t) => (t.discNumber ?? 1) === discNum
+                );
+                return (
+                  <div key={discNum} className="space-y-2">
+                    {activeAlbum.discNumbers.length > 1 && (
+                      <div className="flex items-center gap-2.5 px-3 py-2 border-b border-white/10 text-xs font-semibold uppercase tracking-wider text-white/80">
+                        <Disc3 className="h-4 w-4 text-white/70" />
+                        <span>Disc {discNum}</span>
+                        <span className="font-mono-tabular text-[#9CA3AF] font-normal">
+                          ({discTracks.length} tracks)
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="divide-y divide-white/[0.06] rounded-2xl bg-black/25 border border-white/10 overflow-hidden">
+                      {discTracks.map((track, idxInDisc) => {
+                        const isPlayingNow = track.id === currentTrackId;
+                        const overallIndex = activeAlbum.tracks.findIndex(
+                          (t) => t.id === track.id
+                        );
+                        const trackNumDisplay =
+                          track.trackNumber ?? idxInDisc + 1;
+                        const bitrateText = track.bitrateKbps
+                          ? `${track.bitrateKbps.toLocaleString()} kbps${
+                              track.bitrateMode ? ` ${track.bitrateMode}` : ''
+                            }`
+                          : track.bitDepth;
+
+                        return (
+                          <div
+                            key={track.id}
+                            className={`flex items-center gap-3 sm:gap-4 px-4 py-3 transition-colors ${
+                              isPlayingNow
+                                ? 'bg-white/[0.11]'
+                                : 'hover:bg-white/[0.05]'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onPlayAlbum(
+                                  activeAlbum.tracks,
+                                  overallIndex >= 0 ? overallIndex : 0
+                                )
+                              }
+                              aria-label={`Play ${track.title}`}
+                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] hover:bg-white hover:text-[#070709] text-xs font-mono-tabular text-[#9CA3AF] transition-colors"
+                            >
+                              {isPlayingNow ? (
+                                <Play className="h-3.5 w-3.5 fill-current text-white" />
+                              ) : (
+                                <span>{String(trackNumDisplay).padStart(2, '0')}</span>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onPlayAlbum(
+                                  activeAlbum.tracks,
+                                  overallIndex >= 0 ? overallIndex : 0
+                                )
+                              }
+                              className="min-w-0 flex-1 text-left"
+                            >
+                              <p className="font-display text-sm sm:text-base font-semibold text-white truncate">
+                                {track.title}
+                              </p>
+                              <p className="text-xs text-[#9CA3AF] truncate">
+                                {track.artist}
+                                {track.fileSizeLabel ? ` · ${track.fileSizeLabel}` : ''}
+                              </p>
+                            </button>
+
+                            <div className="hidden sm:flex items-center gap-2 font-mono-tabular text-xs">
+                              <span className="rounded-full bg-white/[0.06] border border-white/10 px-2.5 py-1 text-white/90">
+                                {track.format} · {bitrateText}
+                              </span>
+                              <span className="text-[#9CA3AF]">
+                                {track.bitDepth} / {track.sampleRate}
+                              </span>
+                            </div>
+
+                            <span className="font-mono-tabular text-xs text-[#9CA3AF] w-12 text-right shrink-0">
+                              {formatTime(track.duration)}
+                            </span>
+
+                            <button
+                              type="button"
+                              onClick={() => onAddToQueue(track)}
+                              title="Add track to Up Next queue"
+                              aria-label={`Add ${track.title} to queue`}
+                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.07] text-[#9CA3AF] hover:bg-white/15 hover:text-white transition-colors"
+                            >
+                              <Plus className="h-4 w-4" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ) : (
+          /* Album Grid View (Default View — Click Any Album to Show Tracks) */
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            {albums.map((album) => {
+              const hasActiveTrack = album.tracks.some((t) => t.id === currentTrackId);
+
+              return (
+                <motion.div
+                  key={album.key}
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.985 }}
+                  transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+                  className={`tvos-glass group relative flex flex-col overflow-hidden rounded-3xl p-4 transition-colors ${
+                    hasActiveTrack
+                      ? 'border-white/30 bg-white/[0.08]'
+                      : 'hover:border-white/20'
+                  }`}
+                  style={{
+                    boxShadow: hasActiveTrack
+                      ? `0 24px 52px -14px ${album.palette.glow}`
+                      : undefined,
+                  }}
+                >
+                  {/* Clickable Album Cover -> Opens Album Tracklist */}
+                  <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-white/10 bg-black/40">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAlbumKey(album.key)}
+                      aria-label={`Open album ${album.album} by ${album.artist}`}
+                      className="block h-full w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                    >
+                      <img
+                        src={album.coverUrl}
+                        alt={`${album.album} cover`}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent opacity-80 group-hover:opacity-95 transition-opacity" />
+                    </button>
+
+                    {/* Top-Left Format / Lossless Badge */}
+                    <span
+                      className={`pointer-events-none absolute top-3 left-3 rounded-full px-2.5 py-0.5 font-mono-tabular text-[10px] font-semibold uppercase tracking-wider backdrop-blur-md border ${
+                        album.isLossless
+                          ? 'bg-sky-500/25 text-sky-200 border-sky-400/35'
+                          : 'bg-emerald-500/25 text-emerald-200 border-emerald-400/35'
+                      }`}
+                    >
+                      {album.primaryFormat}
+                      {album.avgBitrateKbps > 0
+                        ? ` · ${album.avgBitrateKbps.toLocaleString()} kbps`
+                        : ''}
+                    </span>
+
+                    {/* Top-Right HD Cover Resolution Badge */}
+                    {album.coverResolution && (
+                      <span className="pointer-events-none absolute top-3 right-3 rounded-full bg-black/65 backdrop-blur-md border border-white/15 px-2 py-0.5 font-mono-tabular text-[10px] text-white/85">
+                        {album.coverResolution}
+                      </span>
+                    )}
+
+                    {/* Bottom Track Count Pill & Play Album Action Button */}
+                    <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedAlbumKey(album.key)}
+                        className="font-mono-tabular text-[11px] font-medium text-white/95 bg-black/65 backdrop-blur-md px-3 py-1 rounded-full border border-white/15 truncate hover:bg-black/80"
+                      >
+                        {album.tracks.length}{' '}
+                        {album.tracks.length === 1 ? 'track' : 'tracks'}
+                        {album.discNumbers.length > 1
+                          ? ` · ${album.discNumbers.length} CDs`
+                          : ''}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onPlayAlbum(album.tracks, 0);
+                        }}
+                        title={`Play album ${album.album}`}
+                        aria-label={`Play album ${album.album}`}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#070709] shadow-lg hover:scale-105 transition-transform"
+                      >
+                        <Play className="h-4 w-4 fill-current translate-x-[1px]" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Album Title, Artist & View Tracks Footer */}
+                  <div className="mt-4 flex items-start justify-between gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAlbumKey(album.key)}
+                      className="min-w-0 flex-1 text-left space-y-1"
+                    >
+                      <p className="font-display text-base sm:text-lg font-bold text-white truncate">
+                        {album.album}
+                      </p>
+                      <p className="text-sm text-[#9CA3AF] truncate">{album.artist}</p>
+                      <p className="font-mono-tabular text-[11px] text-white/65 truncate pt-0.5">
+                        {album.bitDepth} / {album.sampleRate} · {formatTime(album.totalDuration)}
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onQueueAlbum(album.tracks)}
+                      title={`Add ${album.album} to queue`}
+                      aria-label={`Add ${album.album} to queue`}
+                      className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.07] border border-white/10 text-white/80 hover:bg-white/20 hover:text-white transition-colors"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </button>
+                  </div>
+                </motion.div>
+              );
+            })}
           </div>
-        )}
+        )
+      ) : (
+        /* Flat All Tracks View */
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {filteredTracks.map((track) => {
+            const isActive = track.id === currentTrackId;
+            const bitrateDisplay = track.bitrateKbps
+              ? `${track.bitrateKbps.toLocaleString()} kbps${
+                  track.bitrateMode ? ` ${track.bitrateMode}` : ''
+                }`
+              : track.bitDepth;
+
+            return (
+              <motion.div
+                key={track.id}
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.985 }}
+                transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+                className={`tvos-glass group relative flex flex-col overflow-hidden rounded-3xl p-4 transition-colors ${
+                  isActive ? 'border-white/30 bg-white/[0.08]' : 'hover:border-white/20'
+                }`}
+                style={{
+                  boxShadow: isActive
+                    ? `0 24px 52px -14px ${track.palette.glow}`
+                    : undefined,
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => onPlayTrack(track)}
+                  className="relative aspect-square w-full overflow-hidden rounded-2xl border border-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                >
+                  <img
+                    src={track.coverUrl}
+                    alt={`${track.album} cover`}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-70 group-hover:opacity-95 transition-opacity" />
+
+                  <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
+                    <span className="font-mono-tabular text-[11px] font-medium text-white/95 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/15 truncate">
+                      {track.qualityBadge}
+                    </span>
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#070709] shadow-lg opacity-0 group-hover:opacity-100 transition-opacity">
+                      <Play className="h-4 w-4 fill-current translate-x-[1px]" />
+                    </span>
+                  </div>
+                </button>
+
+                <div className="mt-4 flex items-start justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onPlayTrack(track)}
+                    className="min-w-0 flex-1 text-left space-y-1"
+                  >
+                    <p className="font-display text-lg font-bold text-white truncate">
+                      {track.title}
+                    </p>
+                    <p className="text-sm text-[#9CA3AF] truncate">
+                      {track.artist} · {track.album}
+                    </p>
+                    <div className="pt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono-tabular text-[11px] text-white/75">
+                      <span className="font-semibold text-white">{track.format}</span>
+                      <span aria-hidden="true" className="text-white/30">
+                        ·
+                      </span>
+                      <span>{bitrateDisplay}</span>
+                      <span aria-hidden="true" className="text-white/30">
+                        ·
+                      </span>
+                      <span>{track.sampleRate}</span>
+                      <span aria-hidden="true" className="text-white/30">
+                        ·
+                      </span>
+                      <span>{formatTime(track.duration)}</span>
+                    </div>
+                  </button>
+
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.88 }}
+                    onClick={() => onAddToQueue(track)}
+                    aria-label={`Add ${track.title} to queue`}
+                    className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.08] border border-white/10 text-white/80 hover:bg-white/20 hover:text-white transition-colors"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </motion.button>
+                </div>
+              </motion.div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Dual Action Callout: Mount Entire Computer Music Folder OR Drop Individual Audio Files */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <motion.button
+          type="button"
+          whileHover={{ scale: 1.01 }}
+          whileTap={{ scale: 0.99 }}
+          onClick={onTriggerFolderPicker}
+          className="tvos-glass flex items-center justify-between gap-4 rounded-3xl border-dashed border-white/25 p-5 text-left hover:bg-white/[0.06] transition-colors"
+        >
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/[0.1] border border-white/20">
+              <FolderPlus className="h-5 w-5 text-white" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-display text-base font-semibold text-white truncate">
+                Mount Local Computer Music Folder
+              </p>
+              <p className="text-xs text-[#9CA3AF]">
+                Groups albums &amp; multi-disc sets, verifies kbps bitrates, and upgrades low-res covers (&lt;{MIN_ACCEPTABLE_ARTWORK_PX}px) to {TARGET_HD_ARTWORK_PX}×{TARGET_HD_ARTWORK_PX} HD
+              </p>
+            </div>
+          </div>
+          <span className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070709] whitespace-nowrap shrink-0">
+            Select Folder
+          </span>
+        </motion.button>
+
+        <motion.button
+          type="button"
+          whileHover={{ scale: 1.01 }}
+          whileTap={{ scale: 0.99 }}
+          onClick={onTriggerFilePicker}
+          className="tvos-glass flex items-center justify-between gap-4 rounded-3xl border-dashed border-white/20 p-5 text-left hover:bg-white/[0.06] transition-colors"
+        >
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/[0.08] border border-white/15">
+              <UploadCloud className="h-5 w-5 text-white" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-display text-base font-semibold text-white truncate">
+                Drop Folder or Audio Files Anywhere
+              </p>
+              <p className="text-xs text-[#9CA3AF]">
+                Drag a music directory from Finder / Explorer to automatically build your Album collection
+              </p>
+            </div>
+          </div>
+          <span className="rounded-full bg-white/10 border border-white/15 px-4 py-2 text-xs font-medium text-white whitespace-nowrap shrink-0">
+            Select Files
+          </span>
+        </motion.button>
       </div>
 
       {/* Saved Mixed Playlists (PocketBase playlists) */}
@@ -413,193 +941,6 @@ export function LibraryView({
             ))}
           </div>
         </section>
-      )}
-
-      {/* Dual Action Callout: Mount Entire Computer Music Folder OR Drop Individual Audio Files */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <motion.button
-          type="button"
-          whileHover={{ scale: 1.01 }}
-          whileTap={{ scale: 0.99 }}
-          onClick={onTriggerFolderPicker}
-          className="tvos-glass flex items-center justify-between gap-4 rounded-3xl border-dashed border-white/25 p-5 text-left hover:bg-white/[0.06] transition-colors"
-        >
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/[0.1] border border-white/20">
-              <FolderPlus className="h-5 w-5 text-white" />
-            </div>
-            <div className="min-w-0">
-              <p className="font-display text-base font-semibold text-white truncate">
-                Mount Local Computer Music Folder
-              </p>
-              <p className="text-xs text-[#9CA3AF]">
-                Recursively imports subfolders, album art &amp; analyses track bitrates (FLAC, WAV, M4A/ALAC, MP3, OGG, OPUS)
-              </p>
-            </div>
-          </div>
-          <span className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070709] whitespace-nowrap shrink-0">
-            Select Folder
-          </span>
-        </motion.button>
-
-        <motion.button
-          type="button"
-          whileHover={{ scale: 1.01 }}
-          whileTap={{ scale: 0.99 }}
-          onClick={onTriggerFilePicker}
-          className="tvos-glass flex items-center justify-between gap-4 rounded-3xl border-dashed border-white/20 p-5 text-left hover:bg-white/[0.06] transition-colors"
-        >
-          <div className="flex items-center gap-4 min-w-0">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/[0.08] border border-white/15">
-              <UploadCloud className="h-5 w-5 text-white" />
-            </div>
-            <div className="min-w-0">
-              <p className="font-display text-base font-semibold text-white truncate">
-                Drop Folder or Audio Files Anywhere
-              </p>
-              <p className="text-xs text-[#9CA3AF]">
-                Drag a music directory from Finder / Explorer to verify codec support &amp; inspect true kbps bitrate
-              </p>
-            </div>
-          </div>
-          <span className="rounded-full bg-white/10 border border-white/15 px-4 py-2 text-xs font-medium text-white whitespace-nowrap shrink-0">
-            Select Files
-          </span>
-        </motion.button>
-      </div>
-
-      {/* Spatial Album / Track Grid with Full Bitrate & Format Telemetry */}
-      {filteredTracks.length === 0 ? (
-        <div className="tvos-glass rounded-3xl p-12 text-center space-y-3">
-          <Music2 className="mx-auto h-10 w-10 text-[#9CA3AF]" />
-          <h2 className="font-display text-xl font-semibold text-white">
-            No Matching Tracks
-          </h2>
-          <p className="text-sm text-[#9CA3AF]">
-            Click &ldquo;Mount Music Folder&rdquo; above or drag a music folder from your computer drive onto this window.
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredTracks.map((track) => {
-            const isActive = track.id === currentTrackId;
-            const bitrateDisplay = track.bitrateKbps
-              ? `${track.bitrateKbps.toLocaleString()} kbps${
-                  track.bitrateMode ? ` ${track.bitrateMode}` : ''
-                }`
-              : track.bitDepth;
-
-            return (
-              <motion.div
-                key={track.id}
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.985 }}
-                transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-                className={`tvos-glass group relative flex flex-col overflow-hidden rounded-3xl p-4 transition-colors ${
-                  isActive ? 'border-white/30 bg-white/[0.08]' : 'hover:border-white/20'
-                }`}
-                style={{
-                  boxShadow: isActive
-                    ? `0 24px 52px -14px ${track.palette.glow}`
-                    : undefined,
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => onPlayTrack(track)}
-                  className="relative aspect-square w-full overflow-hidden rounded-2xl border border-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-                >
-                  <img
-                    src={track.coverUrl}
-                    alt={`${track.album} cover`}
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-70 group-hover:opacity-95 transition-opacity" />
-
-                  {track.qualityTierLabel && (
-                    <span
-                      className={`absolute top-3 left-3 rounded-full px-2.5 py-0.5 font-mono-tabular text-[10px] font-semibold uppercase tracking-wider backdrop-blur-md border ${
-                        track.isLossless
-                          ? 'bg-sky-500/25 text-sky-200 border-sky-400/35'
-                          : 'bg-emerald-500/25 text-emerald-200 border-emerald-400/35'
-                      }`}
-                    >
-                      {track.qualityTierLabel}
-                    </span>
-                  )}
-
-                  <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
-                    <span className="font-mono-tabular text-[11px] font-medium text-white/95 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/15 truncate">
-                      {track.qualityBadge}
-                    </span>
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#070709] shadow-lg opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Play className="h-4 w-4 fill-current translate-x-[1px]" />
-                    </span>
-                  </div>
-                </button>
-
-                <div className="mt-4 flex items-start justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={() => onPlayTrack(track)}
-                    className="min-w-0 flex-1 text-left space-y-1"
-                  >
-                    <p className="font-display text-lg font-bold text-white truncate">
-                      {track.title}
-                    </p>
-                    <p className="text-sm text-[#9CA3AF] truncate">
-                      {track.artist} · {track.album}
-                    </p>
-
-                    {/* Detailed Audio Format, Bitrate, Sample Rate & Bit Depth Telemetry */}
-                    <div className="pt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono-tabular text-[11px] text-white/75">
-                      <span className="font-semibold text-white">{track.format}</span>
-                      <span aria-hidden="true" className="text-white/30">
-                        ·
-                      </span>
-                      <span>{bitrateDisplay}</span>
-                      <span aria-hidden="true" className="text-white/30">
-                        ·
-                      </span>
-                      <span>{track.sampleRate}</span>
-                      {track.bitDepth && (
-                        <>
-                          <span aria-hidden="true" className="text-white/30">
-                            ·
-                          </span>
-                          <span>{track.bitDepth}</span>
-                        </>
-                      )}
-                      <span aria-hidden="true" className="text-white/30">
-                        ·
-                      </span>
-                      <span>{track.isLiveRadio ? 'LIVE' : formatTime(track.duration)}</span>
-                    </div>
-
-                    {(track.folderName || track.fileSizeLabel) && (
-                      <p className="text-[11px] text-[#9CA3AF] truncate pt-0.5">
-                        {track.folderName ? `Folder: ${track.folderName}` : ''}
-                        {track.folderName && track.fileSizeLabel ? ' · ' : ''}
-                        {track.fileSizeLabel ?? ''}
-                      </p>
-                    )}
-                  </button>
-
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.88 }}
-                    onClick={() => onAddToQueue(track)}
-                    aria-label={`Add ${track.title} to queue`}
-                    className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.08] border border-white/10 text-white/80 hover:bg-white/20 hover:text-white transition-colors"
-                  >
-                    <Plus className="h-4 w-4" />
-                  </motion.button>
-                </div>
-              </motion.div>
-            );
-          })}
-        </div>
       )}
 
       {/* Listening History (PocketBase listening_history) */}

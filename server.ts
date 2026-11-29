@@ -224,6 +224,179 @@ async function createAppServer() {
     }
   });
 
+  // High-Resolution Album Artwork Database Resolver (Minimum Acceptance: 600x600px, Target: 1000x1000px+)
+  // Queries iTunes Album/Track API (1000x1000bb), Deezer Public Album API (1000x1000 cover_xl),
+  // and MusicBrainz Cover Art Archive (front-1200)
+  app.get('/api/highres-artwork', async (req, res) => {
+    const rawArtist = typeof req.query.artist === 'string' ? req.query.artist.trim() : '';
+    const rawAlbum = typeof req.query.album === 'string' ? req.query.album.trim() : '';
+    const rawTitle = typeof req.query.title === 'string' ? req.query.title.trim() : '';
+
+    const cleanQueryText = (input: string) =>
+      input
+        .replace(/\[[^\]]*\]/g, ' ')
+        .replace(/\((?:[^)]*(?:remaster|deluxe|edition|flac|mp3|disc|cd\s*\d+|limited|anniversary|bonus|version)[^)]*)\)/gi, ' ')
+        .replace(/\b(?:cd|disc|disk)\s*\d+\b/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    const artist = cleanQueryText(rawArtist);
+    const album = cleanQueryText(rawAlbum);
+    const title = cleanQueryText(rawTitle);
+
+    if (!artist && !album && !title) {
+      res.status(400).json({ error: 'Missing artist, album, or title query' });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 7000);
+    req.on('close', () => clearTimeout(timeout));
+
+    try {
+      // 1. iTunes Album Search (1000x1000 px uncompressed master cover)
+      if (artist || album) {
+        const albumTerm = [artist, album].filter(Boolean).join(' ');
+        const itAlbumRes = await fetch(
+          `https://itunes.apple.com/search?term=${encodeURIComponent(albumTerm)}&entity=album&limit=4`,
+          { signal: controller.signal, headers: { Accept: 'application/json' } }
+        ).catch(() => null);
+
+        if (itAlbumRes?.ok) {
+          const itAlbumJson = (await itAlbumRes.json()) as {
+            results?: Array<{
+              artistName?: string;
+              collectionName?: string;
+              artworkUrl100?: string;
+            }>;
+          };
+          const best = itAlbumJson.results?.find((r) => r.artworkUrl100);
+          if (best?.artworkUrl100) {
+            const hdUrl = best.artworkUrl100.replace(/100x100bb/i, '1000x1000bb');
+            clearTimeout(timeout);
+            res.status(200).json({
+              coverUrl: hdUrl,
+              resolution: '1000x1000',
+              width: 1000,
+              height: 1000,
+              source: 'Apple Music / iTunes High-Res Catalog',
+            });
+            return;
+          }
+        }
+      }
+
+      // 2. Deezer Public Album Search API (1000x1000 px cover_xl)
+      if (artist || album) {
+        const dzQuery = [artist, album || title].filter(Boolean).join(' ');
+        const dzRes = await fetch(
+          `https://api.deezer.com/search/album?q=${encodeURIComponent(dzQuery)}&limit=3`,
+          { signal: controller.signal, headers: { Accept: 'application/json' } }
+        ).catch(() => null);
+
+        if (dzRes?.ok) {
+          const dzJson = (await dzRes.json()) as {
+            data?: Array<{
+              cover_xl?: string;
+              cover_big?: string;
+            }>;
+          };
+          const item = dzJson.data?.find((d) => d.cover_xl || d.cover_big);
+          const hdUrl = item?.cover_xl || item?.cover_big;
+          if (hdUrl) {
+            const isXl = Boolean(item?.cover_xl);
+            clearTimeout(timeout);
+            res.status(200).json({
+              coverUrl: hdUrl,
+              resolution: isXl ? '1000x1000' : '500x500',
+              width: isXl ? 1000 : 500,
+              height: isXl ? 1000 : 500,
+              source: 'Deezer High-Res Public Catalog',
+            });
+            return;
+          }
+        }
+      }
+
+      // 3. iTunes Song Search fallback (1000x1000 px)
+      if (artist || title) {
+        const songTerm = [artist, title || album].filter(Boolean).join(' ');
+        const itSongRes = await fetch(
+          `https://itunes.apple.com/search?term=${encodeURIComponent(songTerm)}&entity=song&limit=3`,
+          { signal: controller.signal, headers: { Accept: 'application/json' } }
+        ).catch(() => null);
+
+        if (itSongRes?.ok) {
+          const itSongJson = (await itSongRes.json()) as {
+            results?: Array<{ artworkUrl100?: string }>;
+          };
+          const rawArt = itSongJson.results?.[0]?.artworkUrl100;
+          if (rawArt) {
+            clearTimeout(timeout);
+            res.status(200).json({
+              coverUrl: rawArt.replace(/100x100bb/i, '1000x1000bb'),
+              resolution: '1000x1000',
+              width: 1000,
+              height: 1000,
+              source: 'Apple Music / iTunes High-Res Catalog',
+            });
+            return;
+          }
+        }
+      }
+
+      // 4. MusicBrainz Release-Group + Cover Art Archive (1200x1200 px)
+      if (artist && (album || title)) {
+        const mbQuery = album
+          ? `artist:"${artist}" AND releasegroup:"${album}"`
+          : `artist:"${artist}" AND recording:"${title}"`;
+        const mbEndpoint = album ? 'release-group' : 'recording';
+        const mbRes = await fetch(
+          `https://musicbrainz.org/ws/2/${mbEndpoint}/?query=${encodeURIComponent(mbQuery)}&fmt=json&limit=2`,
+          {
+            signal: controller.signal,
+            headers: {
+              'User-Agent': 'Lyssnup/1.0 (Spatial Web Media Player)',
+              Accept: 'application/json',
+            },
+          }
+        ).catch(() => null);
+
+        if (mbRes?.ok) {
+          const mbJson = (await mbRes.json()) as {
+            'release-groups'?: Array<{ id?: string }>;
+            recordings?: Array<{ releases?: Array<{ id?: string }> }>;
+          };
+          const rgId = mbJson['release-groups']?.[0]?.id;
+          const relId = mbJson.recordings?.[0]?.releases?.[0]?.id;
+          const caaUrl = rgId
+            ? `https://coverartarchive.org/release-group/${encodeURIComponent(rgId)}/front-1200`
+            : relId
+              ? `https://coverartarchive.org/release/${encodeURIComponent(relId)}/front-1200`
+              : null;
+
+          if (caaUrl) {
+            clearTimeout(timeout);
+            res.status(200).json({
+              coverUrl: caaUrl,
+              resolution: '1200x1200',
+              width: 1200,
+              height: 1200,
+              source: 'MusicBrainz Cover Art Archive',
+            });
+            return;
+          }
+        }
+      }
+
+      clearTimeout(timeout);
+      res.status(404).json({ error: 'No high-resolution artwork found' });
+    } catch {
+      clearTimeout(timeout);
+      res.status(502).json({ error: 'High-res artwork lookup failed' });
+    }
+  });
+
   // Same-origin CORS-enabled audio stream relay so Web Audio AnalyserNode
   // can synchronize the EQ and oscilloscope directly with live radio audio.
   app.get('/api/radio-stream', async (req, res) => {

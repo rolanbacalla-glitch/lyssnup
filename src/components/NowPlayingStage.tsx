@@ -34,7 +34,6 @@ import type {
 import { formatTime, parseLRC } from '../utils/lrcParser';
 import { FrequencyVisualizer } from './FrequencyVisualizer';
 import { HeroTransportControls } from './HeroTransportControls';
-import { DecorativeStreamingBrandsStrip } from './StreamingBrandLogo';
 import { SyncedLyricsPanel } from './SyncedLyricsPanel';
 
 interface NowPlayingStageProps {
@@ -347,20 +346,8 @@ export function NowPlayingStage({
             {/* Subtle Circular Vignette & Specular Rim on Source Branding */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-inset ring-white/20 bg-radial from-transparent via-transparent to-black/40"
+              className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-inset ring-white/20 bg-radial from-transparent via-transparent to-black/35"
             />
-          </div>
-
-          {/* Center Machined Spindle Clamp & Bore Hole */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 flex items-center justify-center"
-          >
-            <div className="flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full border border-white/25 bg-[#070709]/85 backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.25)]">
-              <div className="flex h-6 w-6 items-center justify-center rounded-full border border-white/20 bg-gradient-to-br from-white/25 via-white/5 to-black/90">
-                <div className="h-2.5 w-2.5 rounded-full bg-[#070709] ring-1 ring-white/30" />
-              </div>
-            </div>
           </div>
         </div>
 
@@ -734,13 +721,6 @@ export function NowPlayingStage({
                     </div>
                   </>
                 )}
-              </div>
-
-              <div className="space-y-2 pt-1">
-                <p className="text-[11px] font-medium text-[#9CA3AF]">
-                  Streaming &amp; Wireless Ecosystem
-                </p>
-                <DecorativeStreamingBrandsStrip compact />
               </div>
             </div>
           </div>

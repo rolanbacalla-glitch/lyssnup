@@ -11,6 +11,11 @@ export interface AnalyzedAudioMetadata {
   album: string;
   folderName: string;
   relativePath: string;
+  trackNumber?: number;
+  discNumber?: number;
+  embeddedCoverUrl?: string;
+  hasValidBinaryHeader: boolean;
+  durationSeconds: number;
   format: string;
   codecDetail: string;
   isLossless: boolean;
@@ -155,6 +160,8 @@ const KNOWN_UNSUPPORTED_AUDIO_EXTENSIONS: Record<string, string> = {
   rm: 'RealMedia (.rm) is a legacy format not supported by browsers',
   mid: 'MIDI (.mid) contains note events rather than PCM audio samples',
   midi: 'MIDI (.midi) contains note events rather than PCM audio samples',
+  ac3: 'Dolby AC-3 (.ac3) raw surround stream is not natively decoded by browsers',
+  dts: 'DTS (.dts) raw surround stream is not natively decoded by browsers',
 };
 
 export function checkUnsupportedAudioReason(name: string): string | null {
@@ -166,8 +173,8 @@ export function checkUnsupportedAudioReason(name: string): string | null {
 
 export function isSupportedAudioFilename(name: string, mimeType = ''): boolean {
   if (checkUnsupportedAudioReason(name)) return false;
-  if (mimeType.startsWith('audio/')) return true;
-  return /\.(mp3|flac|wav|m4a|ogg|oga|opus|aac|alac|aiff|aif|webm)$/i.test(name);
+  if (mimeType && mimeType.startsWith('audio/')) return true;
+  return /\.(mp3|flac|wav|m4a|ogg|oga|opus|aac|alac|aiff|aif|webm|caf)$/i.test(name.trim());
 }
 
 export async function probeAndVerifyAudioPlayable(
@@ -225,9 +232,42 @@ export async function probeAndVerifyAudioPlayable(
 }
 
 export function isFolderCoverImageFilename(name: string): boolean {
-  return /^(cover|folder|front|album|artwork|art|thumb)\.(jpg|jpeg|png|webp)$/i.test(
-    name.trim()
-  ) || /\.(jpg|jpeg|png|webp)$/i.test(name.trim());
+  const trimmed = name.trim();
+  if (trimmed.startsWith('.')) return false;
+  return /\.(jpg|jpeg|png|webp)$/i.test(trimmed);
+}
+
+/**
+ * Scores a local image candidate so high-resolution album covers beat low-res
+ * Windows Media Player thumbnails (like AlbumArtSmall.jpg 75x75 or Folder.jpg 200x200).
+ * Returns -1 if the image is a known tiny thumbnail that should be rejected.
+ */
+export function scoreCoverImageCandidate(name: string, sizeBytes: number): number {
+  const lower = name.trim().toLowerCase();
+  if (!/\.(jpg|jpeg|png|webp)$/i.test(lower)) return -1;
+
+  // Reject known tiny Windows Media Player / system thumbnails
+  if (
+    lower.includes('albumartsmall') ||
+    lower.includes('_small') ||
+    lower.startsWith('thumb') ||
+    lower.includes('.thumb.') ||
+    sizeBytes < 14_000 // < 14 KB is almost always a 75x75 or 120x120 thumbnail
+  ) {
+    return -1;
+  }
+
+  let priorityBonus = 100;
+  if (/^(cover|front|album|artwork)\.(jpg|jpeg|png|webp)$/i.test(lower)) {
+    priorityBonus = 5000;
+  } else if (/^(folder|art)\.(jpg|jpeg|png|webp)$/i.test(lower)) {
+    priorityBonus = 2000;
+  } else if (/(cover|front|album|folder)/i.test(lower)) {
+    priorityBonus = 1000;
+  }
+
+  // Weight heavily by file byte size (KB) so larger high-res covers always win
+  return priorityBonus + Math.min(50_000, Math.round(sizeBytes / 256));
 }
 
 export function formatFileSize(bytes: number): string {
@@ -273,7 +313,16 @@ function decodeId3TextFrame(payload: Uint8Array): string {
   }
 }
 
+function parseLeadingPositiveInt(raw?: string): number | undefined {
+  if (!raw) return undefined;
+  const match = raw.trim().match(/^0*(\d+)/);
+  if (!match) return undefined;
+  const num = Number.parseInt(match[1], 10);
+  return Number.isFinite(num) && num > 0 ? num : undefined;
+}
+
 interface ParsedBinaryHeader {
+  hasValidMagic?: boolean;
   sampleRateHz?: number;
   bitDepthNum?: number;
   channels?: number;
@@ -282,9 +331,13 @@ interface ParsedBinaryHeader {
   detectedCodec?: string;
   isLossless?: boolean;
   durationFromHeader?: number;
-  id3Title?: string;
-  id3Artist?: string;
-  id3Album?: string;
+  tagTitle?: string;
+  tagArtist?: string;
+  tagAlbumArtist?: string;
+  tagAlbum?: string;
+  tagTrackNumber?: number;
+  tagDiscNumber?: number;
+  embeddedCoverUrl?: string;
 }
 
 function parseAudioBinarySlice(bytes: Uint8Array, fileSizeBytes: number): ParsedBinaryHeader {
@@ -292,49 +345,138 @@ function parseAudioBinarySlice(bytes: Uint8Array, fileSizeBytes: number): Parsed
   if (bytes.length < 16) return result;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
-  // 1. Check FLAC ('fLaC')
+  // 1. Check FLAC ('fLaC') + STREAMINFO (Block 0) + VORBIS_COMMENT (Block 4) + PICTURE (Block 6)
   if (decodeAscii(bytes, 0, 4) === 'fLaC') {
+    result.hasValidMagic = true;
     result.detectedCodec = 'FLAC';
     result.isLossless = true;
     result.bitrateMode = 'LOSSLESS';
-    if (bytes.length >= 42) {
-      // STREAMINFO block starts at byte 8 (after 4-byte fLaC and 4-byte block header)
-      // Bytes 18..25 of file (offset 10..17 of STREAMINFO):
-      // 20 bits sample rate, 3 bits channels-1, 5 bits bps-1, 36 bits total samples
-      const b18 = bytes[18];
-      const b19 = bytes[19];
-      const b20 = bytes[20];
-      const b21 = bytes[21];
-      const sampleRate = (b18 << 12) | (b19 << 4) | (b20 >> 4);
-      const channels = ((b20 >> 1) & 0x07) + 1;
-      const bps = (((b20 & 0x01) << 4) | (b21 >> 4)) + 1;
 
-      const totalSamplesHigh = b21 & 0x0f;
-      const totalSamplesLow = view.getUint32(22, false);
-      const totalSamples = totalSamplesHigh * 4294967296 + totalSamplesLow;
+    let offset = 4;
+    while (offset + 4 <= bytes.length) {
+      const headerByte = bytes[offset];
+      const isLast = (headerByte & 0x80) !== 0;
+      const blockType = headerByte & 0x7f;
+      const blockLength =
+        (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3];
+      const blockStart = offset + 4;
+      const blockEnd = blockStart + blockLength;
 
-      if (sampleRate >= 8000 && sampleRate <= 384000) {
-        result.sampleRateHz = sampleRate;
-      }
-      if (channels >= 1 && channels <= 8) {
-        result.channels = channels;
-      }
-      if (bps >= 8 && bps <= 32) {
-        result.bitDepthNum = bps;
-      }
-      if (sampleRate > 0 && totalSamples > 0) {
-        const dur = totalSamples / sampleRate;
-        result.durationFromHeader = dur;
-        if (dur > 0) {
-          result.headerBitrateKbps = Math.round((fileSizeBytes * 8) / (dur * 1000));
+      if (blockType === 0 && blockStart + 18 <= bytes.length) {
+        // STREAMINFO
+        const b10 = bytes[blockStart + 10];
+        const b11 = bytes[blockStart + 11];
+        const b12 = bytes[blockStart + 12];
+        const b13 = bytes[blockStart + 13];
+        const sampleRate = (b10 << 12) | (b11 << 4) | (b12 >> 4);
+        const channels = ((b12 >> 1) & 0x07) + 1;
+        const bps = (((b12 & 0x01) << 4) | (b13 >> 4)) + 1;
+
+        const totalSamplesHigh = b13 & 0x0f;
+        const totalSamplesLow = view.getUint32(blockStart + 14, false);
+        const totalSamples = totalSamplesHigh * 4294967296 + totalSamplesLow;
+
+        if (sampleRate >= 8000 && sampleRate <= 384000) {
+          result.sampleRateHz = sampleRate;
+        }
+        if (channels >= 1 && channels <= 8) {
+          result.channels = channels;
+        }
+        if (bps >= 8 && bps <= 32) {
+          result.bitDepthNum = bps;
+        }
+        if (sampleRate > 0 && totalSamples > 0) {
+          const dur = totalSamples / sampleRate;
+          result.durationFromHeader = dur;
+          if (dur > 0) {
+            result.headerBitrateKbps = Math.round((fileSizeBytes * 8) / (dur * 1000));
+          }
+        }
+      } else if (blockType === 4 && blockEnd <= bytes.length && blockLength >= 8) {
+        // VORBIS_COMMENT (little-endian)
+        try {
+          const decoder = new TextDecoder('utf-8');
+          const vendorLen = view.getUint32(blockStart, true);
+          let cPos = blockStart + 4 + vendorLen;
+          if (cPos + 4 <= blockEnd) {
+            const commentCount = Math.min(128, view.getUint32(cPos, true));
+            cPos += 4;
+            for (let idx = 0; idx < commentCount && cPos + 4 <= blockEnd; idx++) {
+              const cLen = view.getUint32(cPos, true);
+              cPos += 4;
+              if (cLen < 0 || cPos + cLen > blockEnd) break;
+              const rawComment = decoder.decode(bytes.subarray(cPos, cPos + cLen));
+              cPos += cLen;
+              const eqIdx = rawComment.indexOf('=');
+              if (eqIdx > 0) {
+                const key = rawComment.slice(0, eqIdx).trim().toUpperCase();
+                const val = rawComment.slice(eqIdx + 1).trim();
+                if (!val) continue;
+                if (key === 'TITLE' && !result.tagTitle) result.tagTitle = val;
+                else if (key === 'ARTIST' && !result.tagArtist) result.tagArtist = val;
+                else if (
+                  (key === 'ALBUMARTIST' || key === 'ALBUM ARTIST') &&
+                  !result.tagAlbumArtist
+                ) {
+                  result.tagAlbumArtist = val;
+                } else if (key === 'ALBUM' && !result.tagAlbum) {
+                  result.tagAlbum = val;
+                } else if (
+                  (key === 'TRACKNUMBER' || key === 'TRACK') &&
+                  !result.tagTrackNumber
+                ) {
+                  result.tagTrackNumber = parseLeadingPositiveInt(val);
+                } else if (
+                  (key === 'DISCNUMBER' || key === 'DISC') &&
+                  !result.tagDiscNumber
+                ) {
+                  result.tagDiscNumber = parseLeadingPositiveInt(val);
+                }
+              }
+            }
+          }
+        } catch {
+          // Ignore malformed comment block
+        }
+      } else if (
+        blockType === 6 &&
+        !result.embeddedCoverUrl &&
+        blockEnd <= bytes.length &&
+        blockLength > 32
+      ) {
+        // METADATA_BLOCK_PICTURE
+        try {
+          let pPos = blockStart + 4; // skip picture type
+          const mimeLen = view.getUint32(pPos, false);
+          pPos += 4;
+          const mime = decodeAscii(bytes, pPos, mimeLen) || 'image/jpeg';
+          pPos += mimeLen;
+          const descLen = view.getUint32(pPos, false);
+          pPos += 4 + descLen + 16; // skip description + width/height/depth/colors
+          if (pPos + 4 <= blockEnd) {
+            const dataLen = view.getUint32(pPos, false);
+            pPos += 4;
+            // Only extract embedded cover if it's at least 18 KB (avoids tiny low-res icons)
+            if (dataLen >= 18_000 && pPos + dataLen <= blockEnd) {
+              const picBytes = bytes.slice(pPos, pPos + dataLen);
+              const blob = new Blob([picBytes], { type: mime });
+              result.embeddedCoverUrl = URL.createObjectURL(blob);
+            }
+          }
+        } catch {
+          // Ignore picture parse errors
         }
       }
+
+      if (isLast || blockLength <= 0 || blockEnd >= bytes.length) break;
+      offset = blockEnd;
     }
     return result;
   }
 
   // 2. Check WAV ('RIFF' ... 'WAVE')
   if (decodeAscii(bytes, 0, 4) === 'RIFF' && decodeAscii(bytes, 8, 4) === 'WAVE') {
+    result.hasValidMagic = true;
     result.detectedCodec = 'WAV';
     result.isLossless = true;
     result.bitrateMode = 'PCM';
@@ -358,6 +500,7 @@ function parseAudioBinarySlice(bytes: Uint8Array, fileSizeBytes: number): Parsed
         }
         if (byteRate > 0) {
           result.headerBitrateKbps = Math.round((byteRate * 8) / 1000);
+          result.durationFromHeader = fileSizeBytes / byteRate;
         }
         break;
       }
@@ -369,6 +512,7 @@ function parseAudioBinarySlice(bytes: Uint8Array, fileSizeBytes: number): Parsed
 
   // 3. Check OGG ('OggS') — Vorbis or Opus
   if (decodeAscii(bytes, 0, 4) === 'OggS') {
+    result.hasValidMagic = true;
     const asciiSlice = decodeAscii(bytes, 0, Math.min(bytes.length, 256));
     if (asciiSlice.includes('OpusHead')) {
       result.detectedCodec = 'OPUS';
@@ -396,6 +540,7 @@ function parseAudioBinarySlice(bytes: Uint8Array, fileSizeBytes: number): Parsed
 
   // 4. Check MP4 / M4A / ALAC / AAC ('ftyp' at byte 4)
   if (decodeAscii(bytes, 4, 4) === 'ftyp') {
+    result.hasValidMagic = true;
     const asciiWindow = decodeAscii(bytes, 0, Math.min(bytes.length, 16384));
     if (asciiWindow.includes('alac')) {
       result.detectedCodec = 'ALAC';
@@ -412,6 +557,7 @@ function parseAudioBinarySlice(bytes: Uint8Array, fileSizeBytes: number): Parsed
   // 5. Check ID3v2 + MPEG Layer III (MP3)
   let mpegSearchOffset = 0;
   if (decodeAscii(bytes, 0, 3) === 'ID3' && bytes.length >= 10) {
+    result.hasValidMagic = true;
     const versionMajor = bytes[3];
     const tagSize =
       ((bytes[6] & 0x7f) << 21) |
@@ -434,12 +580,18 @@ function parseAudioBinarySlice(bytes: Uint8Array, fileSizeBytes: number): Parsed
 
       if (frameSize <= 0 || pos + 10 + frameSize > parseEnd) break;
       const payload = bytes.subarray(pos + 10, pos + 10 + frameSize);
-      if (frameId === 'TIT2' && !result.id3Title) {
-        result.id3Title = decodeId3TextFrame(payload);
-      } else if (frameId === 'TPE1' && !result.id3Artist) {
-        result.id3Artist = decodeId3TextFrame(payload);
-      } else if (frameId === 'TALB' && !result.id3Album) {
-        result.id3Album = decodeId3TextFrame(payload);
+      if (frameId === 'TIT2' && !result.tagTitle) {
+        result.tagTitle = decodeId3TextFrame(payload);
+      } else if (frameId === 'TPE1' && !result.tagArtist) {
+        result.tagArtist = decodeId3TextFrame(payload);
+      } else if (frameId === 'TPE2' && !result.tagAlbumArtist) {
+        result.tagAlbumArtist = decodeId3TextFrame(payload);
+      } else if (frameId === 'TALB' && !result.tagAlbum) {
+        result.tagAlbum = decodeId3TextFrame(payload);
+      } else if (frameId === 'TRCK' && !result.tagTrackNumber) {
+        result.tagTrackNumber = parseLeadingPositiveInt(decodeId3TextFrame(payload));
+      } else if (frameId === 'TPOS' && !result.tagDiscNumber) {
+        result.tagDiscNumber = parseLeadingPositiveInt(decodeId3TextFrame(payload));
       }
       pos += 10 + frameSize;
     }
@@ -478,6 +630,7 @@ function parseAudioBinarySlice(bytes: Uint8Array, fileSizeBytes: number): Parsed
         const sr = srTable[sampleRateIdx];
         const br = brTable[bitrateIdx];
         if (sr > 0 && br > 0) {
+          result.hasValidMagic = true;
           result.detectedCodec = 'MP3';
           result.isLossless = false;
           result.sampleRateHz = sr;
@@ -492,6 +645,10 @@ function parseAudioBinarySlice(bytes: Uint8Array, fileSizeBytes: number): Parsed
             windowAscii.includes('Xing') || windowAscii.includes('VBRI')
               ? 'VBR'
               : 'CBR';
+          if (result.bitrateMode === 'CBR' && br > 0) {
+            const audioBytes = Math.max(1000, fileSizeBytes - mpegSearchOffset);
+            result.durationFromHeader = (audioBytes * 8) / (br * 1000);
+          }
           break;
         }
       }
@@ -522,6 +679,31 @@ export function classifyBitrateTier(
   return { tier: 'compact-lossy', label: 'Compact Audio' };
 }
 
+/**
+ * Cleans rip metadata noise from folder or album names
+ * e.g. "Pink Floyd - The Wall (2007 Remaster) [FLAC] 88" ->
+ * artist: "Pink Floyd", album: "The Wall (2007 Remaster)"
+ */
+export function cleanAlbumTitleString(rawAlbum: string): string {
+  return (rawAlbum || '')
+    // Strip format tags in square brackets like [FLAC], [MP3 320], [24-96], [CD 1] and trailing rip digits
+    .replace(/\s*\[[^\]]*\]\s*\d*$/gi, '')
+    .replace(/\s*\[(?:flac|mp3|wav|alac|aac|ogg|opus|lossless|hi-res|24[-/]\d+|16[-/]\d+|320)[^\]]*\]/gi, '')
+    // Strip trailing disc suffixes like " (CD 1)", " (Disc 2)", " - CD 1" so multi-disc albums unify
+    .replace(/\s*(?:[-–—]\s*)?(?:\(|\[)?(?:cd|disc|disk)\s*0*\d+(?:\)|\])?\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parseDiscFolderSegment(segment: string): number | undefined {
+  const match = segment
+    .trim()
+    .match(/^(?:cd|disc|disk|side|vol|volume)\s*0*(\d+)\b/i);
+  if (!match) return undefined;
+  const num = Number.parseInt(match[1], 10);
+  return Number.isFinite(num) && num > 0 ? num : undefined;
+}
+
 function parsePathAndTrackIdentity(
   filename: string,
   relativePath: string
@@ -530,46 +712,107 @@ function parsePathAndTrackIdentity(
   artist: string;
   album: string;
   folderName: string;
+  trackNumber?: number;
+  discNumber?: number;
   ext: string;
 } {
   const extMatch = filename.match(/\.([a-z0-9]+)$/i);
   const ext = extMatch ? extMatch[1].toUpperCase() : 'AUDIO';
-  const base = filename
-    .replace(/\.[^/.]+$/, '')
-    .replace(/^\d+\s*[-._)]*\s*/, '');
+  const rawBase = filename.replace(/\.[^/.]+$/, '').trim();
+
+  // Extract optional leading disc-track or track number from filename (e.g. "1-04 - Hey You", "02. Track", "05 - Song")
+  let trackNumber: number | undefined;
+  let discNumber: number | undefined;
+  let base = rawBase;
+
+  const discTrackMatch = rawBase.match(/^0*(\d+)[-._]0*(\d+)\s*[-._)]*\s+(.+)$/);
+  if (discTrackMatch) {
+    discNumber = Number.parseInt(discTrackMatch[1], 10);
+    trackNumber = Number.parseInt(discTrackMatch[2], 10);
+    base = discTrackMatch[3].trim();
+  } else {
+    const trackMatch = rawBase.match(/^0*(\d{1,3})\s*(?:[-._)]+|\s+)\s*(.+)$/);
+    if (trackMatch) {
+      trackNumber = Number.parseInt(trackMatch[1], 10);
+      base = trackMatch[2].trim();
+    }
+  }
 
   const segments = relativePath
     .split('/')
     .map((s) => s.trim())
     .filter(Boolean);
 
-  // e.g. "Music Collection/Daft Punk/Random Access Memories/01 - Give Life Back to Music.flac"
-  const folderName =
-    segments.length >= 2
-      ? segments.slice(0, segments.length - 1).join(' / ')
-      : 'Local Music Folder';
+  // Check if immediate parent folder is a disc folder like "CD 1", "CD 2", "Disc 1"
+  const dirSegments = segments.length >= 2 ? segments.slice(0, -1) : [];
+  let albumFolderSegment =
+    dirSegments.length >= 1 ? dirSegments[dirSegments.length - 1] : 'Local Album';
+  let artistFolderSegment =
+    dirSegments.length >= 2 ? dirSegments[dirSegments.length - 2] : '';
 
-  const parentFolder =
-    segments.length >= 2 ? segments[segments.length - 2] : 'Local Music Folder';
-  const grandParentFolder =
-    segments.length >= 3 ? segments[segments.length - 3] : '';
+  const parentDiscNum = parseDiscFolderSegment(albumFolderSegment);
+  if (parentDiscNum !== undefined) {
+    discNumber = parentDiscNum;
+    if (dirSegments.length >= 2) {
+      albumFolderSegment = dirSegments[dirSegments.length - 2];
+      artistFolderSegment = dirSegments.length >= 3 ? dirSegments[dirSegments.length - 3] : '';
+    }
+  }
 
-  const dashParts = base.split(' - ');
-  if (dashParts.length >= 2) {
-    return {
-      artist: dashParts[0].trim() || grandParentFolder || 'Local Artist',
-      title: dashParts.slice(1).join(' - ').trim() || base,
-      album: parentFolder,
-      folderName,
-      ext,
-    };
+  // Strip root folder name (e.g., "Music") from being mistaken for an artist name when structure is Music/Artist - Album/...
+  if (
+    dirSegments.length >= 1 &&
+    artistFolderSegment === dirSegments[0] &&
+    /^(music|audio|my music|downloads|library|flac|mp3|media|upnp)$/i.test(artistFolderSegment)
+  ) {
+    artistFolderSegment = '';
+  }
+
+  // Clean the album folder segment (e.g. "Pink Floyd - The Wall (2007 Remaster) [FLAC] 88")
+  const cleanedAlbumFolder = cleanAlbumTitleString(albumFolderSegment);
+  let folderArtist = artistFolderSegment ? cleanAlbumTitleString(artistFolderSegment) : '';
+  let folderAlbum = cleanedAlbumFolder || 'Local Album';
+
+  const albumDashParts = cleanedAlbumFolder.split(' - ');
+  if (albumDashParts.length >= 2) {
+    folderArtist = albumDashParts[0].trim();
+    folderAlbum = cleanAlbumTitleString(albumDashParts.slice(1).join(' - ').trim());
+  }
+
+  // Also check if the track filename itself has "Artist - Title" or "Artist - Track# - Title"
+  const trackDashParts = base.split(' - ');
+  let parsedTitle = base || rawBase || filename;
+  let parsedArtist = folderArtist || 'Local Artist';
+
+  if (trackDashParts.length >= 2) {
+    const candidateFirst = trackDashParts[0].trim();
+    const candidateRest = trackDashParts.slice(1).join(' - ').trim();
+    const maybeTrackNum = parseLeadingPositiveInt(candidateFirst);
+    if (maybeTrackNum && /^\d+$/.test(candidateFirst)) {
+      if (!trackNumber) trackNumber = maybeTrackNum;
+      parsedTitle = candidateRest;
+    } else {
+      if (!folderArtist) {
+        parsedArtist = candidateFirst;
+      }
+      // Strip leading track number if filename was "Pink Floyd - 01 - In The Flesh"
+      const secondTrackMatch = candidateRest.match(/^0*(\d{1,3})\s*[-._)]+\s*(.+)$/);
+      if (secondTrackMatch) {
+        if (!trackNumber) trackNumber = Number.parseInt(secondTrackMatch[1], 10);
+        parsedTitle = secondTrackMatch[2].trim();
+      } else {
+        parsedTitle = candidateRest;
+      }
+    }
   }
 
   return {
-    artist: grandParentFolder || parentFolder || 'Local Artist',
-    title: base || filename,
-    album: parentFolder,
-    folderName,
+    title: parsedTitle,
+    artist: parsedArtist,
+    album: folderAlbum || 'Local Album',
+    folderName: folderAlbum || albumFolderSegment || 'Local Music Folder',
+    trackNumber,
+    discNumber,
     ext,
   };
 }
@@ -577,13 +820,14 @@ function parsePathAndTrackIdentity(
 export async function analyzeLocalAudioFile(
   file: File,
   relativePath: string,
-  probedDurationSeconds: number
+  probedDurationSeconds = 0
 ): Promise<AnalyzedAudioMetadata> {
   const pathInfo = parsePathAndTrackIdentity(file.name, relativePath || file.name);
   let header: ParsedBinaryHeader = {};
 
   try {
-    const slice = file.slice(0, 65536);
+    // Read first 256 KB to capture STREAMINFO, VORBIS_COMMENT, ID3v2 tags, and embedded cover headers
+    const slice = file.slice(0, 262144);
     const buffer = await slice.arrayBuffer();
     header = parseAudioBinarySlice(new Uint8Array(buffer), file.size);
   } catch {
@@ -603,7 +847,7 @@ export async function analyzeLocalAudioFile(
     probedDurationSeconds > 0
       ? probedDurationSeconds
       : header.durationFromHeader && header.durationFromHeader > 0
-        ? header.durationFromHeader
+        ? Math.round(header.durationFromHeader)
         : 180;
 
   const computedContainerKbps =
@@ -616,7 +860,6 @@ export async function analyzeLocalAudioFile(
       ? header.headerBitrateKbps
       : computedContainerKbps;
 
-  // For VBR MP3/AAC/OGG or FLAC, the actual container kbps is often the truest average bitrate
   if (
     (header.bitrateMode === 'VBR' || isLossless) &&
     computedContainerKbps >= 32 &&
@@ -633,14 +876,14 @@ export async function analyzeLocalAudioFile(
     header.sampleRateHz && header.sampleRateHz > 0
       ? header.sampleRateHz
       : isLossless
-        ? 48000
+        ? 44100
         : 44100;
 
   const bitDepthNum =
     header.bitDepthNum && header.bitDepthNum > 0
       ? header.bitDepthNum
       : isLossless
-        ? 24
+        ? 16
         : 16;
 
   const bitDepth = `${bitDepthNum}-bit`;
@@ -663,12 +906,24 @@ export async function analyzeLocalAudioFile(
     ? `${format} · ${bitDepth}/${sampleRateLabel} · ${bitrateKbps} KBPS`
     : `${format} · ${bitrateKbps} KBPS ${bitrateMode}`;
 
+  const finalAlbum = cleanAlbumTitleString(header.tagAlbum || pathInfo.album) || pathInfo.album;
+  const finalArtist =
+    header.tagAlbumArtist || header.tagArtist || pathInfo.artist || 'Local Artist';
+  const finalTitle = header.tagTitle || pathInfo.title;
+  const finalTrackNumber = header.tagTrackNumber ?? pathInfo.trackNumber;
+  const finalDiscNumber = header.tagDiscNumber ?? pathInfo.discNumber;
+
   return {
-    title: header.id3Title || pathInfo.title,
-    artist: header.id3Artist || pathInfo.artist,
-    album: header.id3Album || pathInfo.album,
-    folderName: pathInfo.folderName,
+    title: finalTitle,
+    artist: finalArtist,
+    album: finalAlbum,
+    folderName: finalAlbum || pathInfo.folderName,
     relativePath: relativePath || file.name,
+    trackNumber: finalTrackNumber,
+    discNumber: finalDiscNumber,
+    embeddedCoverUrl: header.embeddedCoverUrl,
+    hasValidBinaryHeader: Boolean(header.hasValidMagic),
+    durationSeconds: effectiveDuration,
     format,
     codecDetail,
     isLossless,

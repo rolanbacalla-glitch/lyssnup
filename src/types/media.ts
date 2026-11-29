@@ -87,6 +87,11 @@ export interface Track {
   fileSizeLabel?: string;
   folderName?: string;
   relativePath?: string;
+  trackNumber?: number;
+  discNumber?: number;
+  coverResolution?: string;
+  coverSource?: string;
+  artworkUpgraded?: boolean;
   availableQualities?: QualityOption[];
   selectedQualityId?: StreamingQualityTier;
   lrcLyrics: string;
@@ -114,7 +119,9 @@ export interface FolderImportSummary {
   importedAt: string;
   totalFilesScanned: number;
   playableTracksImported: number;
+  albumsDetected?: number;
   artworkFilesMatched: number;
+  highResCoversUpgraded?: number;
   losslessCount: number;
   lossyCount: number;
   averageBitrateKbps: number;

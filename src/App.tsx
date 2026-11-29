@@ -25,7 +25,9 @@ import {
 import { detectPreferredCountryCode } from './services/localeService';
 import {
   enrichTrackMetadata,
+  ensureAcceptableAlbumArtwork,
   fetchBbcLatestSegment,
+  probeImageResolution,
 } from './services/metadataEnrichmentService';
 import { PocketBaseRepository } from './services/pocketbaseService';
 import {
@@ -52,6 +54,7 @@ import type {
   UPnPContainer,
   UPnPServer,
 } from './types/media';
+import { groupTracksIntoAlbums } from './utils/albumGrouping';
 import {
   analyzeLocalAudioFile,
   checkUnsupportedAudioReason,
@@ -59,6 +62,7 @@ import {
   isFolderCoverImageFilename,
   isSupportedAudioFilename,
   probeAndVerifyAudioPlayable,
+  scoreCoverImageCandidate,
   type FileWithRelativePath,
 } from './utils/audioFileAnalyzer';
 import { extractPaletteFromImage } from './utils/colorExtractor';
@@ -284,9 +288,38 @@ export default function App() {
     setQueue((prev) =>
       prev.map((item) => (item.id === trackId ? { ...item, ...patch } : item))
     );
+    setCatalogTracks((prev) =>
+      prev.map((item) => (item.id === trackId ? { ...item, ...patch } : item))
+    );
     setRecentItems((prev) =>
       prev.map((entry) =>
         entry.track.id === trackId
+          ? { ...entry, track: { ...entry.track, ...patch } }
+          : entry
+      )
+    );
+  }, []);
+
+  const patchTracksByIds = useCallback((trackIds: Set<string>, patch: Partial<Track>) => {
+    if (trackIds.size === 0) return;
+    setCatalogTracks((prev) =>
+      prev.map((t) => (trackIds.has(t.id) ? { ...t, ...patch } : t))
+    );
+    setQueue((prev) =>
+      prev.map((t) => (trackIds.has(t.id) ? { ...t, ...patch } : t))
+    );
+    setUpnpServers((prev) =>
+      prev.map((srv) => ({
+        ...srv,
+        containers: srv.containers.map((c) => ({
+          ...c,
+          tracks: c.tracks.map((t) => (trackIds.has(t.id) ? { ...t, ...patch } : t)),
+        })),
+      }))
+    );
+    setRecentItems((prev) =>
+      prev.map((entry) =>
+        trackIds.has(entry.track.id)
           ? { ...entry, track: { ...entry.track, ...patch } }
           : entry
       )
@@ -311,17 +344,41 @@ export default function App() {
           }
         }
 
-        if (!track.isLiveRadio && (!track.lrcLyrics || track.album === 'Local File Drop')) {
-          const enriched = await enrichTrackMetadata(
-            track.artist,
-            track.title,
-            track.album === 'Local File Drop'
-          );
-          if (enriched.coverUrl || enriched.lrcLyrics) {
-            patchTrackInQueue(track.id, {
-              ...(enriched.coverUrl ? { coverUrl: enriched.coverUrl } : {}),
-              ...(enriched.lrcLyrics ? { lrcLyrics: enriched.lrcLyrics } : {}),
-            });
+        if (!track.isLiveRadio) {
+          // Verify whether current cover meets the 500x500px minimum resolution acceptance criteria
+          let needsHighResCover =
+            !track.coverUrl || track.coverUrl === cobaltHorizonCover;
+          if (!needsHighResCover && track.coverUrl) {
+            const probed = await probeImageResolution(track.coverUrl);
+            if (!probed.meetsCriteria) {
+              needsHighResCover = true;
+            } else if (!track.coverResolution && probed.width > 0) {
+              patchTrackInQueue(track.id, {
+                coverResolution: `${probed.width}×${probed.height}`,
+              });
+            }
+          }
+
+          if (!track.lrcLyrics || needsHighResCover) {
+            const enriched = await enrichTrackMetadata(
+              track.artist,
+              track.title,
+              needsHighResCover,
+              track.album
+            );
+            if (enriched.coverUrl || enriched.lrcLyrics) {
+              patchTrackInQueue(track.id, {
+                ...(enriched.coverUrl
+                  ? {
+                      coverUrl: enriched.coverUrl,
+                      coverResolution: enriched.coverResolution || '1000×1000',
+                      coverSource: enriched.coverSource,
+                      artworkUpgraded: true,
+                    }
+                  : {}),
+                ...(enriched.lrcLyrics ? { lrcLyrics: enriched.lrcLyrics } : {}),
+              });
+            }
           }
         }
       } finally {
@@ -332,16 +389,18 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (!currentTrack.isLiveRadio || !currentTrack.radioStation?.bbcServiceId) {
-      return;
+    if (currentTrack.isLiveRadio && currentTrack.radioStation?.bbcServiceId) {
+      void enrichActiveRadioOrTrack(currentTrack);
+      const interval = window.setInterval(() => {
+        void enrichActiveRadioOrTrack(currentTrack);
+      }, 30000);
+      return () => window.clearInterval(interval);
     }
 
-    void enrichActiveRadioOrTrack(currentTrack);
-    const interval = window.setInterval(() => {
+    if (!currentTrack.isLiveRadio && (currentTrack.source === 'local' || currentTrack.source === 'upnp')) {
       void enrichActiveRadioOrTrack(currentTrack);
-    }, 30000);
-
-    return () => window.clearInterval(interval);
+    }
+    return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentTrack.id, currentTrack.radioStation?.bbcServiceId]);
 
@@ -731,6 +790,36 @@ export default function App() {
     [settings.preferredStreamingQuality, showToast]
   );
 
+  const handlePlayAlbum = useCallback(
+    (albumTracks: Track[], startIndex = 0) => {
+      if (albumTracks.length === 0) return;
+      const preparedTracks = albumTracks.map((t) =>
+        applyQualityToTrack(t, t.selectedQualityId ?? settings.preferredStreamingQuality)
+      );
+      const safeStart = Math.max(0, Math.min(startIndex, preparedTracks.length - 1));
+      setQueue(preparedTracks);
+      void loadAndPlayIndex(safeStart, preparedTracks, true, 0);
+      showToast(
+        `Playing album "${preparedTracks[0].album}" (${preparedTracks.length} tracks)`
+      );
+    },
+    [loadAndPlayIndex, settings.preferredStreamingQuality, showToast]
+  );
+
+  const handleQueueAlbum = useCallback(
+    (albumTracks: Track[]) => {
+      if (albumTracks.length === 0) return;
+      const preparedTracks = albumTracks.map((t) =>
+        applyQualityToTrack(t, t.selectedQualityId ?? settings.preferredStreamingQuality)
+      );
+      setQueue((prev) => [...prev, ...preparedTracks]);
+      showToast(
+        `Added album "${preparedTracks[0].album}" (${preparedTracks.length} tracks) to Up Next`
+      );
+    },
+    [settings.preferredStreamingQuality, showToast]
+  );
+
   const handleSelectTrackQuality = useCallback(
     (trackId: string, tier: StreamingQualityTier) => {
       const target = queue.find((t) => t.id === trackId);
@@ -918,31 +1007,37 @@ export default function App() {
       setIsImportingFolder(true);
 
       try {
-        // Discover local folder cover images (cover.jpg, folder.png, front.jpg, etc.) per directory
-        const folderCovers = new Map<string, string>();
+        // Discover local folder cover images per directory, ranking by resolution/size
+        // and rejecting tiny Windows Media Player thumbnails (<14 KB, AlbumArtSmall.jpg, etc.)
+        const folderCoverBest = new Map<string, { score: number; file: File }>();
         for (const entry of normalizedEntries) {
           if (isFolderCoverImageFilename(entry.file.name)) {
+            const score = scoreCoverImageCandidate(entry.file.name, entry.file.size);
+            if (score < 0) continue;
             const parts = entry.relativePath.split('/').filter(Boolean);
             const dirKey = parts.length > 1 ? parts.slice(0, -1).join('/') : '__root__';
-            if (!folderCovers.has(dirKey)) {
-              folderCovers.set(dirKey, URL.createObjectURL(entry.file));
+            const existing = folderCoverBest.get(dirKey);
+            if (!existing || score > existing.score) {
+              folderCoverBest.set(dirKey, { score, file: entry.file });
             }
           }
+        }
+
+        const folderCovers = new Map<string, string>();
+        for (const [dirKey, best] of folderCoverBest.entries()) {
+          folderCovers.set(dirKey, URL.createObjectURL(best.file));
         }
 
         const skippedFiles: SkippedAudioFileReport[] = [];
         const candidateAudioEntries: FileWithRelativePath[] = [];
 
         for (const entry of normalizedEntries) {
-          const fname = entry.file.name;
-          if (
-            fname.startsWith('.') ||
-            isFolderCoverImageFilename(fname) ||
-            /\.(jpg|jpeg|png|webp|gif|txt|md|cue|log|m3u|m3u8|nfo|ini|db|ds_store)$/i.test(fname)
-          ) {
+          const fname = entry.file.name.trim();
+          if (!fname || fname.startsWith('.')) {
             continue;
           }
 
+          // Check if it's an explicitly known unsupported audio codec (.wma, .ape, .dsf, .dff, .wv, etc.)
           const unsupportedReason = checkUnsupportedAudioReason(fname);
           if (unsupportedReason) {
             const dotIdx = fname.lastIndexOf('.');
@@ -955,23 +1050,18 @@ export default function App() {
             continue;
           }
 
+          // Check if it's a supported playable audio file (.flac, .wav, .mp3, .m4a, .alac, .aac, .ogg, .opus, .aiff)
           if (isSupportedAudioFilename(fname, entry.file.type)) {
             candidateAudioEntries.push(entry);
-          } else {
-            const dotIdx = fname.lastIndexOf('.');
-            const ext = dotIdx >= 0 ? fname.slice(dotIdx).toUpperCase() : 'UNKNOWN';
-            skippedFiles.push({
-              fileName: entry.relativePath || fname,
-              ext,
-              reason: 'Unrecognized file format — only playable audio formats (FLAC, WAV, MP3, M4A/ALAC, AAC, OGG, OPUS) are imported.',
-            });
           }
+          // All other non-audio sidecar files in music folders (.accurip, index.dat, .cue, .log, .m3u, .sfv, .txt, .jpg, etc.)
+          // are silently ignored so they never produce false errors.
         }
 
         if (candidateAudioEntries.length === 0) {
           if (skippedFiles.length > 0) {
             showToast(
-              `Skipped ${skippedFiles.length} unsupported file${skippedFiles.length === 1 ? '' : 's'} (${skippedFiles[0].ext}).`
+              `Skipped ${skippedFiles.length} unsupported audio file${skippedFiles.length === 1 ? '' : 's'} (${skippedFiles[0].ext}).`
             );
           } else {
             showToast(
@@ -992,36 +1082,45 @@ export default function App() {
           const { file, relativePath } = entry;
           const objectUrl = URL.createObjectURL(file);
 
-          // Verify the browser audio engine can genuinely decode and play this file
-          const playability = await probeAndVerifyAudioPlayable(objectUrl);
-          if (!playability.playable) {
-            URL.revokeObjectURL(objectUrl);
-            const dotIdx = file.name.lastIndexOf('.');
-            const ext = dotIdx >= 0 ? file.name.slice(dotIdx).toUpperCase() : 'AUDIO';
-            skippedFiles.push({
-              fileName: relativePath || file.name,
-              ext,
-              reason:
-                playability.errorReason ||
-                'Browser audio decoder could not decode this file stream.',
-            });
-            continue;
-          }
+          // 1. Parse binary headers first (FLAC STREAMINFO + Vorbis Comments + Picture, WAV fmt, ID3v2 + MPEG frame, Ogg, MP4)
+          const analysis = await analyzeLocalAudioFile(file, relativePath, 0);
 
-          // Parse binary headers (FLAC STREAMINFO, WAV fmt, ID3v2 + MPEG frame, Ogg Vorbis/Opus, MP4/ALAC)
-          const analysis = await analyzeLocalAudioFile(
-            file,
-            relativePath,
-            playability.duration
-          );
+          let finalDuration = analysis.durationSeconds;
+
+          // 2. If binary header didn't already confirm magic bytes + exact duration, probe with browser <audio> decoder
+          if (!analysis.hasValidBinaryHeader || finalDuration <= 0) {
+            const playability = await probeAndVerifyAudioPlayable(objectUrl);
+            if (!playability.playable) {
+              URL.revokeObjectURL(objectUrl);
+              const dotIdx = file.name.lastIndexOf('.');
+              const ext = dotIdx >= 0 ? file.name.slice(dotIdx).toUpperCase() : 'AUDIO';
+              skippedFiles.push({
+                fileName: relativePath || file.name,
+                ext,
+                reason:
+                  playability.errorReason ||
+                  'Browser audio decoder could not decode this file stream.',
+              });
+              continue;
+            }
+            if (playability.duration > 0) {
+              finalDuration = playability.duration;
+            }
+          }
 
           const pathParts = (relativePath || file.name).split('/').filter(Boolean);
           if (!detectedRootFolder && pathParts.length > 1) {
             detectedRootFolder = pathParts[0];
           }
           const dirKey = pathParts.length > 1 ? pathParts.slice(0, -1).join('/') : '__root__';
+          const parentDirKey =
+            pathParts.length > 2 ? pathParts.slice(0, -2).join('/') : '';
+
+          // Priority: 1. Embedded high-res FLAC/ID3 cover (>18KB), 2. Album folder cover, 3. Parent album cover (above CD 1/CD 2), 4. Root cover
           const folderCover =
+            analysis.embeddedCoverUrl ||
             folderCovers.get(dirKey) ||
+            (parentDirKey ? folderCovers.get(parentDirKey) : undefined) ||
             folderCovers.get(pathParts[0] || '') ||
             cobaltHorizonCover;
 
@@ -1045,7 +1144,7 @@ export default function App() {
             title: analysis.title,
             artist: analysis.artist,
             album: analysis.album,
-            duration: playability.duration,
+            duration: finalDuration,
             coverUrl: folderCover,
             palette: {
               primary: analysis.isLossless ? '#10b981' : '#1d4ed8',
@@ -1067,6 +1166,8 @@ export default function App() {
             fileSizeLabel: analysis.fileSizeLabel,
             folderName: analysis.folderName,
             relativePath: analysis.relativePath,
+            trackNumber: analysis.trackNumber,
+            discNumber: analysis.discNumber,
             lrcLyrics: '',
             objectUrl,
           });
@@ -1081,8 +1182,11 @@ export default function App() {
 
         const rootFolderName =
           detectedRootFolder ||
+          newTracks[0]?.album ||
           newTracks[0]?.folderName ||
           'Local Computer Music Drive';
+
+        const groupedNewAlbums = groupTracksIntoAlbums(newTracks);
 
         const formatBreakdown = Array.from(formatTotals.entries()).map(
           ([format, stats]) => ({
@@ -1092,13 +1196,15 @@ export default function App() {
           })
         );
 
-        // Update FolderImportSummary with format & bitrate telemetry + skipped file report
+        // Update FolderImportSummary immediately
         setFolderImportSummary({
           rootFolderName,
           importedAt: new Date().toISOString(),
           totalFilesScanned: normalizedEntries.length,
           playableTracksImported: newTracks.length,
+          albumsDetected: groupedNewAlbums.length,
           artworkFilesMatched: folderCovers.size,
+          highResCoversUpgraded: 0,
           losslessCount,
           lossyCount,
           averageBitrateKbps: Math.round(totalBitrateSum / newTracks.length),
@@ -1106,42 +1212,34 @@ export default function App() {
           skippedAudioFiles: skippedFiles,
         });
 
-        // Add all verified tracks to Unified Library catalog
-        setCatalogTracks((prev) => [...newTracks, ...prev]);
+        // Add all verified tracks (sorted by Album -> Disc -> Track#) to Unified Library catalog
+        const sortedAlbumTracks = groupedNewAlbums.flatMap((a) => a.tracks);
+        setCatalogTracks((prev) => [...sortedAlbumTracks, ...prev]);
 
-        // Also mount/update the Local Computer Drive server inside UPnP Media Servers
+        // Mount/update the Local Computer Drive server inside UPnP Media Servers grouped by Album
         setUpnpServers((prev) => {
           const existingLocalServer = prev.find((s) => s.id === 'upnp-local-drive');
           const combinedLocalTracks = existingLocalServer
             ? [
-                ...newTracks,
+                ...sortedAlbumTracks,
                 ...existingLocalServer.containers.flatMap((c) => c.tracks),
               ]
-            : newTracks;
+            : sortedAlbumTracks;
 
-          // Group tracks into containers by subfolder name
-          const containerMap = new Map<string, Track[]>();
-          for (const t of combinedLocalTracks) {
-            const groupTitle = t.folderName || rootFolderName || 'Mounted Music Folder';
-            const list = containerMap.get(groupTitle) ?? [];
-            list.push(t);
-            containerMap.set(groupTitle, list);
-          }
+          const allLocalAlbums = groupTracksIntoAlbums(combinedLocalTracks);
 
-          const containers: UPnPContainer[] = Array.from(containerMap.entries()).map(
-            ([folderTitle, folderTracks], idx) => ({
-              id: `local-folder-container-${idx}-${folderTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-              title: folderTitle,
-              itemCount: folderTracks.length,
-              tracks: folderTracks,
-            })
-          );
+          const containers: UPnPContainer[] = allLocalAlbums.map((alb, idx) => ({
+            id: `local-album-container-${idx}-${alb.key.replace(/[^a-z0-9]+/g, '-')}`,
+            title: `${alb.artist} — ${alb.album}`,
+            itemCount: alb.tracks.length,
+            tracks: alb.tracks,
+          }));
 
           const localDriveServer: UPnPServer = {
             id: 'upnp-local-drive',
             name: `Local Drive · ${rootFolderName}`,
             manufacturer: 'Computer Local File System Bridge',
-            model: 'Direct Lossless / Bitrate Analyzer Mount',
+            model: `${allLocalAlbums.length} Albums · Direct Lossless & Bitrate Mount`,
             ipAddress: '127.0.0.1 (Local Drive)',
             status: 'online',
             containers,
@@ -1151,28 +1249,69 @@ export default function App() {
           return [localDriveServer, ...others];
         });
 
-        // Add to playback queue
-        const nextQueue = [...queue, ...newTracks];
+        // Add ordered album tracks to playback queue
+        const nextQueue = [...queue, ...sortedAlbumTracks];
         const firstNewIndex = queue.length;
         setQueue(nextQueue);
 
-        const skippedNotice =
-          skippedFiles.length > 0 ? ` (${skippedFiles.length} unsupported skipped)` : '';
         showToast(
-          newTracks.length === 1
-            ? `Mounted "${newTracks[0].title}" · ${newTracks[0].bitrateKbps} kbps ${newTracks[0].format}${skippedNotice}`
-            : `Mounted ${newTracks.length} playable tracks from "${rootFolderName}"${skippedNotice}`
+          groupedNewAlbums.length === 1 && sortedAlbumTracks.length === 1
+            ? `Mounted "${sortedAlbumTracks[0].title}" · ${sortedAlbumTracks[0].bitrateKbps} kbps ${sortedAlbumTracks[0].format}`
+            : `Mounted ${groupedNewAlbums.length} ${groupedNewAlbums.length === 1 ? 'Album' : 'Albums'} (${sortedAlbumTracks.length} tracks) from "${rootFolderName}"`
         );
 
         if (!isPlaying) {
           await loadAndPlayIndex(firstNewIndex, nextQueue, true);
         }
-        void enrichActiveRadioOrTrack(newTracks[0]);
+        void enrichActiveRadioOrTrack(sortedAlbumTracks[0]);
+
+        // Background High-Resolution Cover Art Verification & 1000x1000 HD Upgrade Pipeline
+        // Checks every imported Album against the >=500x500px minimum resolution acceptance criteria
+        // and downloads 1000x1000+ HD covers for any album with missing or low-res (<500x500) artwork.
+        void (async () => {
+          let upgradedAlbumsCount = 0;
+          for (const alb of groupedNewAlbums) {
+            const artResult = await ensureAcceptableAlbumArtwork({
+              artist: alb.artist,
+              album: alb.album,
+              title: alb.tracks[0]?.title,
+              candidateCoverUrl: alb.coverUrl,
+              fallbackCoverUrl: cobaltHorizonCover,
+            });
+
+            const ids = new Set(alb.tracks.map((t) => t.id));
+            patchTracksByIds(ids, {
+              coverUrl: artResult.coverUrl,
+              coverResolution: artResult.resolutionLabel,
+              coverSource: artResult.source,
+              artworkUpgraded: artResult.wasUpgraded,
+            });
+
+            if (artResult.wasUpgraded) {
+              upgradedAlbumsCount += 1;
+              setFolderImportSummary((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      highResCoversUpgraded: upgradedAlbumsCount,
+                    }
+                  : prev
+              );
+            }
+          }
+        })();
       } finally {
         setIsImportingFolder(false);
       }
     },
-    [enrichActiveRadioOrTrack, isPlaying, loadAndPlayIndex, queue, showToast]
+    [
+      enrichActiveRadioOrTrack,
+      isPlaying,
+      loadAndPlayIndex,
+      patchTracksByIds,
+      queue,
+      showToast,
+    ]
   );
 
   useEffect(() => {
@@ -1525,7 +1664,9 @@ export default function App() {
                 onWsUrlChange={handleUpnpWsUrlChange}
                 onRefresh={handleUpnpRefresh}
                 onPlayTrack={handlePlayTrack}
+                onPlayAlbum={handlePlayAlbum}
                 onAddToQueue={handleAddToQueue}
+                onQueueAlbum={handleQueueAlbum}
                 onTriggerFolderPicker={triggerFolderPicker}
                 onOpenLibrary={() => setActiveTab('library')}
               />
@@ -1552,7 +1693,9 @@ export default function App() {
                 folderImportSummary={folderImportSummary}
                 isImportingFolder={isImportingFolder}
                 onPlayTrack={handlePlayTrack}
+                onPlayAlbum={handlePlayAlbum}
                 onAddToQueue={handleAddToQueue}
+                onQueueAlbum={handleQueueAlbum}
                 onLoadPlaylist={handleLoadPlaylist}
                 onDeletePlaylist={(id) => void handleDeletePlaylist(id)}
                 onTriggerFilePicker={triggerFilePicker}
