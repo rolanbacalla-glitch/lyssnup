@@ -1,0 +1,5 @@
+{
+  "name": "Lyssnup",
+  "description": "Cinematic spatial web media player with unified local Web Audio, UPnP/DLNA network bridge, and streaming integrations.",
+  "requestFramePermissions": []
+}

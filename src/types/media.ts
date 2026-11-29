@@ -1,0 +1,146 @@
+export type AudioSourceType =
+  | 'local'
+  | 'upnp'
+  | 'radio'
+  | 'spotify'
+  | 'apple-music'
+  | 'deezer'
+  | 'amazon-music';
+
+export type NavTab =
+  | 'listen-now'
+  | 'live-radio'
+  | 'upnp'
+  | 'streaming'
+  | 'library'
+  | 'settings';
+
+export interface ColorPalette {
+  primary: string;
+  secondary: string;
+  tertiary: string;
+  glow: string;
+}
+
+export interface LyricLine {
+  time: number; // seconds
+  text: string;
+}
+
+export interface SynthProfile {
+  rootHz: number;
+  chordRatios: number[];
+  arpRatios: number[];
+  tempoBpm: number;
+  waveform: OscillatorType;
+  filterBaseHz: number;
+  subDepth: number;
+}
+
+export interface RadioStation {
+  stationuuid: string;
+  name: string;
+  url: string;
+  urlResolved: string;
+  homepage: string;
+  favicon: string;
+  countrycode: string;
+  country: string;
+  tags: string[];
+  codec: string;
+  bitrate: number;
+  votes: number;
+  bbcServiceId?: string;
+  isHighlightedUK?: boolean;
+}
+
+export interface Track {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  duration: number; // seconds (0 or Infinity for live radio)
+  coverUrl: string;
+  palette: ColorPalette;
+  source: AudioSourceType;
+  qualityBadge: string;
+  sampleRate: string;
+  bitDepth: string;
+  format: string;
+  lrcLyrics: string;
+  objectUrl?: string;
+  streamUrl?: string;
+  upnpServerName?: string;
+  synthProfile?: SynthProfile;
+  isLiveRadio?: boolean;
+  radioStation?: RadioStation;
+  countryCode?: string;
+  liveTrackTitle?: string;
+  liveTrackArtist?: string;
+}
+
+export interface UPnPContainer {
+  id: string;
+  title: string;
+  itemCount: number;
+  tracks: Track[];
+}
+
+export interface UPnPServer {
+  id: string;
+  name: string;
+  model: string;
+  manufacturer: string;
+  ipAddress: string;
+  status: 'online' | 'offline';
+  containers: UPnPContainer[];
+}
+
+export type StreamingProviderId = 'spotify' | 'apple-music' | 'deezer' | 'amazon-music';
+
+export interface StreamingProviderState {
+  id: StreamingProviderId;
+  name: string;
+  sdkLabel: string;
+  qualitySpec: string;
+  accentColor: string;
+  status: 'connected' | 'demo' | 'disconnected';
+  accountLabel: string;
+  clientId?: string;
+  developerToken?: string;
+}
+
+export interface OutputDevice {
+  id: string;
+  name: string;
+  protocol: 'Web Audio' | 'AirPlay 2' | 'Google Cast' | 'USB DAC';
+  detail: string;
+}
+
+export interface AudioSettings {
+  crossfadeSeconds: number;
+  loudnessNormalization: boolean;
+  visualizerBars: number;
+  visualizerSensitivity: number;
+  targetSampleRate: '48 kHz' | '96 kHz' | '192 kHz';
+  upnpBridgeUrl: string;
+  pocketbaseUrl: string;
+}
+
+export interface SavedPlaylist {
+  id: string;
+  name: string;
+  tracks: Track[];
+  createdAt: string;
+}
+
+export interface ListeningHistoryEntry {
+  id: string;
+  trackId: string;
+  title: string;
+  artist: string;
+  album: string;
+  source: AudioSourceType;
+  coverUrl: string;
+  playedAt: string;
+}

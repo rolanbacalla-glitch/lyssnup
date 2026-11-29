@@ -1,0 +1,335 @@
+import { useState } from 'react';
+import { motion } from 'framer-motion';
+import {
+  Airplay,
+  Check,
+  ListMusic,
+  Pause,
+  Play,
+  Repeat,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import type { OutputDevice, Track } from '../types/media';
+import { formatTime } from '../utils/lrcParser';
+
+interface BottomControlDockProps {
+  currentTrack: Track;
+  isPlaying: boolean;
+  currentTime: number;
+  duration: number;
+  volume: number;
+  muted: boolean;
+  shuffle: boolean;
+  repeat: 'off' | 'all' | 'one';
+  queueCount: number;
+  isQueueOpen: boolean;
+  outputDevices: OutputDevice[];
+  activeOutputId: string;
+  onTogglePlay: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onSeek: (seconds: number) => void;
+  onVolumeChange: (volume: number) => void;
+  onToggleMute: () => void;
+  onToggleShuffle: () => void;
+  onCycleRepeat: () => void;
+  onToggleQueue: () => void;
+  onSelectOutput: (id: string) => void;
+  onOpenNowPlaying: () => void;
+}
+
+export function BottomControlDock({
+  currentTrack,
+  isPlaying,
+  currentTime,
+  duration,
+  volume,
+  muted,
+  shuffle,
+  repeat,
+  queueCount,
+  isQueueOpen,
+  outputDevices,
+  activeOutputId,
+  onTogglePlay,
+  onPrev,
+  onNext,
+  onSeek,
+  onVolumeChange,
+  onToggleMute,
+  onToggleShuffle,
+  onCycleRepeat,
+  onToggleQueue,
+  onSelectOutput,
+  onOpenNowPlaying,
+}: BottomControlDockProps) {
+  const [showOutputMenu, setShowOutputMenu] = useState(false);
+
+  const isLiveRadio = Boolean(currentTrack.isLiveRadio);
+  const safeDuration = Math.max(1, duration || currentTrack.duration);
+  const progressPct = Math.min(100, Math.max(0, (currentTime / safeDuration) * 100));
+  const remaining = Math.max(0, safeDuration - currentTime);
+
+  const displayTitle = currentTrack.liveTrackTitle || currentTrack.title;
+  const displaySubtitle = currentTrack.liveTrackArtist
+    ? `${currentTrack.liveTrackArtist} · ${currentTrack.title}`
+    : currentTrack.artist;
+
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-9 z-40 px-4 sm:px-6">
+      <div className="pointer-events-auto relative mx-auto max-w-[1160px]">
+        {/* AirPlay / Cast Output Popover */}
+        {showOutputMenu && (
+          <motion.div
+            initial={{ opacity: 0, y: 10, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+            className="tvos-glass-elevated absolute right-2 bottom-[calc(100%+14px)] w-80 rounded-3xl p-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-white/10">
+              <span className="font-display text-sm font-semibold text-white">
+                Audio Output
+              </span>
+              <span className="text-xs text-[#9CA3AF]">Spatial Routing</span>
+            </div>
+            <div className="mt-2.5 space-y-1.5">
+              {outputDevices.map((device) => {
+                const selected = device.id === activeOutputId;
+                return (
+                  <button
+                    key={device.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectOutput(device.id);
+                      setShowOutputMenu(false);
+                    }}
+                    className={`flex w-full items-center justify-between rounded-2xl px-3.5 py-2.5 text-left transition-colors ${
+                      selected
+                        ? 'bg-white/12 text-white'
+                        : 'text-[#9CA3AF] hover:bg-white/[0.06] hover:text-white'
+                    }`}
+                  >
+                    <div className="min-w-0 pr-3">
+                      <p className="text-sm font-medium text-white truncate">
+                        {device.name}
+                      </p>
+                      <p className="text-xs text-[#9CA3AF] truncate">
+                        {device.protocol} · {device.detail}
+                      </p>
+                    </div>
+                    {selected && <Check className="h-4 w-4 shrink-0 text-white" />}
+                  </button>
+                );
+              })}
+            </div>
+          </motion.div>
+        )}
+
+        {/* Detached Frosted-Glass Pill Bar */}
+        <div className="tvos-glass-elevated flex flex-col gap-2.5 rounded-[28px] px-4 py-3 sm:px-6 sm:py-3.5">
+          <div className="flex items-center justify-between gap-4">
+            {/* Active Track Mini Info */}
+            <button
+              type="button"
+              onClick={onOpenNowPlaying}
+              className="flex min-w-0 flex-1 items-center gap-3 text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-xl"
+            >
+              <img
+                src={currentTrack.coverUrl}
+                alt={currentTrack.title}
+                referrerPolicy="no-referrer"
+                className="h-11 w-11 shrink-0 rounded-xl object-cover border border-white/15 transition-transform duration-200 group-hover:scale-105"
+              />
+              <div className="min-w-0">
+                <p className="font-display text-sm font-semibold text-white truncate">
+                  {displayTitle}
+                </p>
+                <p className="text-xs text-[#9CA3AF] truncate">{displaySubtitle}</p>
+              </div>
+            </button>
+
+            {/* Center Transport Controls */}
+            <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.9 }}
+                onClick={onToggleShuffle}
+                aria-label="Toggle shuffle"
+                className={`hidden sm:flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                  shuffle
+                    ? 'bg-white/15 text-white'
+                    : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
+                }`}
+              >
+                <Shuffle className="h-4 w-4" />
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.9 }}
+                onClick={onPrev}
+                aria-label="Previous track"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-white/85 hover:bg-white/[0.08] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+              >
+                <SkipBack className="h-5 w-5 fill-current" />
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileHover={{ scale: 1.06 }}
+                whileTap={{ scale: 0.92 }}
+                onClick={onTogglePlay}
+                aria-label={isPlaying ? 'Pause' : 'Play'}
+                className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#070709] shadow-[0_6px_22px_rgba(255,255,255,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                {isPlaying ? (
+                  <Pause className="h-5 w-5 fill-current" />
+                ) : (
+                  <Play className="h-5 w-5 fill-current translate-x-[1px]" />
+                )}
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.9 }}
+                onClick={onNext}
+                aria-label="Next track"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-white/85 hover:bg-white/[0.08] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+              >
+                <SkipForward className="h-5 w-5 fill-current" />
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.9 }}
+                onClick={onCycleRepeat}
+                aria-label={`Repeat mode: ${repeat}`}
+                className={`hidden sm:flex relative h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                  repeat !== 'off'
+                    ? 'bg-white/15 text-white'
+                    : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
+                }`}
+              >
+                <Repeat className="h-4 w-4" />
+                {repeat === 'one' && (
+                  <span className="absolute -bottom-0.5 text-[9px] font-bold">1</span>
+                )}
+              </motion.button>
+            </div>
+
+            {/* Right Controls: Volume, AirPlay/Cast, Unified Queue */}
+            <div className="flex flex-1 items-center justify-end gap-2 sm:gap-3">
+              <div className="hidden md:flex items-center gap-2 w-28">
+                <button
+                  type="button"
+                  onClick={onToggleMute}
+                  aria-label={muted ? 'Unmute' : 'Mute'}
+                  className="text-[#9CA3AF] hover:text-white transition-colors"
+                >
+                  {muted || volume === 0 ? (
+                    <VolumeX className="h-4 w-4" />
+                  ) : (
+                    <Volume2 className="h-4 w-4" />
+                  )}
+                </button>
+                <div className="relative flex-1 flex items-center">
+                  <div className="h-1 w-full rounded-full bg-white/15 overflow-hidden">
+                    <div
+                      className="h-full bg-white/85 rounded-full"
+                      style={{ width: `${(muted ? 0 : volume) * 100}%` }}
+                    />
+                  </div>
+                  <input
+                    type="range"
+                    aria-label="Volume"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={muted ? 0 : volume}
+                    onChange={(e) => onVolumeChange(Number.parseFloat(e.target.value))}
+                    className="lyssnup-slider absolute inset-0 w-full opacity-0 hover:opacity-100"
+                  />
+                </div>
+              </div>
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.9 }}
+                onClick={() => setShowOutputMenu((prev) => !prev)}
+                aria-label="Select audio output device"
+                className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                  showOutputMenu || activeOutputId !== 'browser-webaudio'
+                    ? 'bg-white/15 text-white'
+                    : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
+                }`}
+              >
+                <Airplay className="h-4 w-4" />
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.94 }}
+                onClick={onToggleQueue}
+                aria-label="Toggle Up Next queue"
+                className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                  isQueueOpen
+                    ? 'bg-white text-[#070709]'
+                    : 'bg-white/[0.08] text-white/90 hover:bg-white/15'
+                }`}
+              >
+                <ListMusic className="h-4 w-4" />
+                <span className="font-mono-tabular">{queueCount}</span>
+              </motion.button>
+            </div>
+          </div>
+
+          {/* Bottom Row: Interactive Scrub Bar OR Pulsing Crimson LIVE · {COUNTRY} Badge for Radio */}
+          {isLiveRadio ? (
+            <div className="flex items-center justify-center gap-3 py-0.5">
+              <span className="inline-flex items-center gap-2 rounded-full bg-rose-500/20 border border-rose-500/40 px-3 py-0.5 font-mono-tabular text-[11px] font-semibold tracking-wider text-rose-200 uppercase">
+                <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
+                <span>LIVE · {currentTrack.countryCode || 'GB'}</span>
+              </span>
+              <span className="font-mono-tabular text-[11px] text-[#9CA3AF]">
+                {currentTrack.sampleRate} · Continuous Stream
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              <span className="font-mono-tabular text-[11px] text-[#9CA3AF] w-10 text-right">
+                {formatTime(currentTime)}
+              </span>
+
+              <div className="relative flex-1 flex items-center h-4 group">
+                <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden group-hover:h-2 transition-all">
+                  <div
+                    className="h-full rounded-full bg-white transition-[width] duration-100"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+                <input
+                  type="range"
+                  aria-label="Seek track position"
+                  min={0}
+                  max={safeDuration}
+                  step={0.1}
+                  value={Math.min(currentTime, safeDuration)}
+                  onChange={(e) => onSeek(Number.parseFloat(e.target.value))}
+                  className="lyssnup-slider absolute inset-0 w-full"
+                />
+              </div>
+
+              <span className="font-mono-tabular text-[11px] text-[#9CA3AF] w-11">
+                -{formatTime(remaining)}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

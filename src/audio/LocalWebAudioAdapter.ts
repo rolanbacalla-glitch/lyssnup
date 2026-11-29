@@ -1,0 +1,347 @@
+import type { SynthProfile, Track } from '../types/media';
+import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
+
+export class LocalWebAudioAdapter implements PlaybackAdapter {
+  readonly id = 'local' as const;
+  readonly label = 'Local Web Audio';
+
+  private audioCtx: AudioContext | null = null;
+  private gainNode: GainNode | null = null;
+  private analyserNode: AnalyserNode | null = null;
+
+  private audioEl: HTMLAudioElement | null = null;
+  private mediaSourceNode: MediaElementAudioSourceNode | null = null;
+
+  private currentTrack: Track | null = null;
+  private callbacks: PlaybackCallbacks | null = null;
+  private volume = 0.8;
+  private muted = false;
+
+  // Synth engine state (used for curated demo tracks without external MP3 URLs)
+  private isPlaying = false;
+  private synthElapsed = 0;
+  private synthLastTick = 0;
+  private synthTickTimer: number | null = null;
+  private arpTimer: number | null = null;
+  private arpStep = 0;
+  private activePadNodes: AudioNode[] = [];
+  private activeOscillators: OscillatorNode[] = [];
+
+  private ensureAudioGraph(): {
+    ctx: AudioContext;
+    gain: GainNode;
+    analyser: AnalyserNode;
+  } {
+    if (!this.audioCtx) {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      this.audioCtx = new AudioCtx();
+      this.gainNode = this.audioCtx.createGain();
+      this.analyserNode = this.audioCtx.createAnalyser();
+      this.analyserNode.fftSize = 256;
+      this.analyserNode.smoothingTimeConstant = 0.82;
+
+      this.gainNode.gain.value = this.muted ? 0 : this.volume;
+      this.gainNode.connect(this.analyserNode);
+      this.analyserNode.connect(this.audioCtx.destination);
+    }
+
+    return {
+      ctx: this.audioCtx,
+      gain: this.gainNode!,
+      analyser: this.analyserNode!,
+    };
+  }
+
+  private ensureAudioElement(): HTMLAudioElement {
+    if (!this.audioEl) {
+      this.audioEl = new Audio();
+      this.audioEl.crossOrigin = 'anonymous';
+      this.audioEl.preload = 'metadata';
+
+      this.audioEl.addEventListener('timeupdate', () => {
+        if (this.audioEl && this.currentTrack && (this.currentTrack.objectUrl || this.currentTrack.streamUrl)) {
+          this.callbacks?.onTimeUpdate(this.audioEl.currentTime);
+        }
+      });
+
+      this.audioEl.addEventListener('loadedmetadata', () => {
+        if (this.audioEl && Number.isFinite(this.audioEl.duration) && this.audioEl.duration > 0) {
+          this.callbacks?.onDurationChange(this.audioEl.duration);
+        }
+      });
+
+      this.audioEl.addEventListener('ended', () => {
+        this.isPlaying = false;
+        this.callbacks?.onEnded();
+      });
+
+      this.audioEl.addEventListener('error', () => {
+        if (this.currentTrack && (this.currentTrack.objectUrl || this.currentTrack.streamUrl)) {
+          this.callbacks?.onError(`Unable to decode audio source for "${this.currentTrack.title}".`);
+        }
+      });
+    }
+
+    if (this.audioCtx && !this.mediaSourceNode) {
+      this.mediaSourceNode = this.audioCtx.createMediaElementSource(this.audioEl);
+      this.mediaSourceNode.connect(this.gainNode!);
+    }
+
+    return this.audioEl;
+  }
+
+  private stopSynthVoices(): void {
+    if (this.synthTickTimer !== null) {
+      window.clearInterval(this.synthTickTimer);
+      this.synthTickTimer = null;
+    }
+    if (this.arpTimer !== null) {
+      window.clearInterval(this.arpTimer);
+      this.arpTimer = null;
+    }
+    for (const osc of this.activeOscillators) {
+      try {
+        osc.stop();
+        osc.disconnect();
+      } catch {
+        // Ignore already stopped oscillators
+      }
+    }
+    for (const node of this.activePadNodes) {
+      try {
+        node.disconnect();
+      } catch {
+        // Ignore already disconnected nodes
+      }
+    }
+    this.activeOscillators = [];
+    this.activePadNodes = [];
+  }
+
+  private startSynthVoices(profile: SynthProfile): void {
+    this.stopSynthVoices();
+    const { ctx, gain } = this.ensureAudioGraph();
+    if (ctx.state === 'suspended') {
+      void ctx.resume();
+    }
+
+    const masterBus = ctx.createGain();
+    masterBus.gain.setValueAtTime(0.001, ctx.currentTime);
+    masterBus.gain.exponentialRampToValueAtTime(0.55, ctx.currentTime + 1.2);
+
+    const lowpass = ctx.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.value = profile.filterBaseHz;
+    lowpass.Q.value = 1.4;
+
+    // Gentle LFO modulating filter cutoff for breathing ambient texture
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    lfo.frequency.value = 0.09;
+    lfoGain.gain.value = profile.filterBaseHz * 0.45;
+    lfo.connect(lfoGain);
+    lfoGain.connect(lowpass.frequency);
+    lfo.start();
+    this.activeOscillators.push(lfo);
+    this.activePadNodes.push(lfoGain);
+
+    // Warm stereo-feel feedback delay
+    const delay = ctx.createDelay(2.0);
+    delay.delayTime.value = 60 / profile.tempoBpm / 2;
+    const delayFeedback = ctx.createGain();
+    delayFeedback.gain.value = 0.34;
+    const delayWet = ctx.createGain();
+    delayWet.gain.value = 0.28;
+
+    lowpass.connect(masterBus);
+    lowpass.connect(delay);
+    delay.connect(delayFeedback);
+    delayFeedback.connect(delay);
+    delay.connect(delayWet);
+    delayWet.connect(masterBus);
+    masterBus.connect(gain);
+
+    this.activePadNodes.push(masterBus, lowpass, delay, delayFeedback, delayWet);
+
+    // Rich harmonic chord pad
+    profile.chordRatios.forEach((ratio, index) => {
+      const osc = ctx.createOscillator();
+      const voiceGain = ctx.createGain();
+      osc.type = index === 0 ? 'sine' : profile.waveform;
+      osc.frequency.value = profile.rootHz * ratio;
+      osc.detune.value = index % 2 === 0 ? -5 : 5;
+      voiceGain.gain.value = index === 0 ? profile.subDepth : 0.14 / profile.chordRatios.length;
+
+      osc.connect(voiceGain);
+      voiceGain.connect(lowpass);
+      osc.start();
+
+      this.activeOscillators.push(osc);
+      this.activePadNodes.push(voiceGain);
+    });
+
+    // Melodic crystalline pluck arpeggio synced to BPM
+    const stepMs = Math.max(240, Math.round((60 / profile.tempoBpm) * 1000));
+    const triggerPluck = () => {
+      if (!this.isPlaying || !this.audioCtx) return;
+      const now = this.audioCtx.currentTime;
+      const ratio = profile.arpRatios[this.arpStep % profile.arpRatios.length];
+      this.arpStep += 1;
+
+      const pluckOsc = this.audioCtx.createOscillator();
+      const pluckGain = this.audioCtx.createGain();
+      pluckOsc.type = 'sine';
+      pluckOsc.frequency.setValueAtTime(profile.rootHz * ratio * 2, now);
+
+      pluckGain.gain.setValueAtTime(0.0001, now);
+      pluckGain.gain.linearRampToValueAtTime(0.09, now + 0.04);
+      pluckGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.55);
+
+      pluckOsc.connect(pluckGain);
+      pluckGain.connect(lowpass);
+      pluckOsc.start(now);
+      pluckOsc.stop(now + 1.6);
+    };
+
+    triggerPluck();
+    this.arpTimer = window.setInterval(triggerPluck, stepMs);
+
+    // Track elapsed playback timer
+    this.synthLastTick = performance.now();
+    this.synthTickTimer = window.setInterval(() => {
+      if (!this.isPlaying || !this.currentTrack) return;
+      const now = performance.now();
+      const delta = (now - this.synthLastTick) / 1000;
+      this.synthLastTick = now;
+      this.synthElapsed += delta;
+
+      if (this.synthElapsed >= this.currentTrack.duration) {
+        this.synthElapsed = this.currentTrack.duration;
+        this.callbacks?.onTimeUpdate(this.synthElapsed);
+        this.pause();
+        this.callbacks?.onEnded();
+        return;
+      }
+
+      this.callbacks?.onTimeUpdate(this.synthElapsed);
+    }, 100);
+  }
+
+  async load(track: Track, callbacks: PlaybackCallbacks): Promise<void> {
+    this.stopSynthVoices();
+    if (this.audioEl) {
+      this.audioEl.pause();
+    }
+
+    this.currentTrack = track;
+    this.callbacks = callbacks;
+    this.isPlaying = false;
+    this.synthElapsed = 0;
+    this.arpStep = 0;
+
+    if (track.objectUrl || track.streamUrl) {
+      this.ensureAudioGraph();
+      const el = this.ensureAudioElement();
+      el.src = track.objectUrl || track.streamUrl || '';
+      el.load();
+      callbacks.onTimeUpdate(0);
+      callbacks.onDurationChange(track.duration);
+    } else {
+      callbacks.onTimeUpdate(0);
+      callbacks.onDurationChange(track.duration);
+    }
+  }
+
+  async play(): Promise<void> {
+    if (!this.currentTrack) return;
+
+    const { ctx } = this.ensureAudioGraph();
+    if (ctx.state === 'suspended') {
+      await ctx.resume();
+    }
+
+    if (this.currentTrack.objectUrl || this.currentTrack.streamUrl) {
+      const el = this.ensureAudioElement();
+      this.isPlaying = true;
+      await el.play();
+      return;
+    }
+
+    // Curated Web Audio synthesized playback
+    this.isPlaying = true;
+    const profile: SynthProfile = this.currentTrack.synthProfile ?? {
+      rootHz: 73.42,
+      chordRatios: [1, 1.5, 2.25, 2.5],
+      arpRatios: [2, 3, 4, 4.5],
+      tempoBpm: 76,
+      waveform: 'sine',
+      filterBaseHz: 720,
+      subDepth: 0.35,
+    };
+    this.startSynthVoices(profile);
+  }
+
+  pause(): void {
+    this.isPlaying = false;
+    if (this.currentTrack && (this.currentTrack.objectUrl || this.currentTrack.streamUrl)) {
+      this.audioEl?.pause();
+    } else {
+      this.stopSynthVoices();
+    }
+  }
+
+  seek(seconds: number): void {
+    if (!this.currentTrack) return;
+    const clamped = Math.max(0, Math.min(this.currentTrack.duration, seconds));
+
+    if (this.currentTrack.objectUrl || this.currentTrack.streamUrl) {
+      if (this.audioEl) {
+        this.audioEl.currentTime = clamped;
+      }
+      this.callbacks?.onTimeUpdate(clamped);
+    } else {
+      this.synthElapsed = clamped;
+      this.synthLastTick = performance.now();
+      this.callbacks?.onTimeUpdate(clamped);
+    }
+  }
+
+  setVolume(volume: number, muted: boolean): void {
+    this.volume = Math.max(0, Math.min(1, volume));
+    this.muted = muted;
+    if (this.gainNode && this.audioCtx) {
+      const target = muted ? 0 : this.volume;
+      this.gainNode.gain.setTargetAtTime(target, this.audioCtx.currentTime, 0.03);
+    }
+  }
+
+  getAnalyserNode(): AnalyserNode | null {
+    return this.analyserNode;
+  }
+
+  getCurrentTime(): number {
+    if (this.currentTrack && (this.currentTrack.objectUrl || this.currentTrack.streamUrl)) {
+      return this.audioEl?.currentTime ?? 0;
+    }
+    return this.synthElapsed;
+  }
+
+  getDuration(): number {
+    if (this.currentTrack && (this.currentTrack.objectUrl || this.currentTrack.streamUrl)) {
+      const d = this.audioEl?.duration;
+      return d && Number.isFinite(d) ? d : this.currentTrack.duration;
+    }
+    return this.currentTrack?.duration ?? 0;
+  }
+
+  dispose(): void {
+    this.pause();
+    this.stopSynthVoices();
+    if (this.audioCtx) {
+      void this.audioCtx.close();
+      this.audioCtx = null;
+    }
+  }
+}
