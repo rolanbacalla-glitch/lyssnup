@@ -111,14 +111,34 @@ export function LiveRadioView({
     setDraftQuery(filters.query);
   }, [filters.query]);
 
-  // Debounce search text to trigger server-side Radio Browser API queries cleanly
+  // Debounce search text to trigger multi-strategy Radio Browser API queries cleanly
   useEffect(() => {
     if (draftQuery === filters.query) return;
     const timer = window.setTimeout(() => {
-      onFiltersChange({ ...filters, query: draftQuery });
-    }, 360);
+      onFiltersChange({
+        ...filters,
+        query: draftQuery,
+        ...(draftQuery.trim().length > 0 && filters.tag !== 'All'
+          ? { tag: 'All' }
+          : {}),
+      });
+    }, 220);
     return () => window.clearTimeout(timer);
   }, [draftQuery, filters, onFiltersChange]);
+
+  const handleImmediateSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onFiltersChange({
+      ...filters,
+      query: draftQuery.trim(),
+      ...(draftQuery.trim().length > 0 ? { tag: 'All' } : {}),
+    });
+  };
+
+  const isSearchActive =
+    draftQuery.trim().length > 0 || filters.query.trim().length > 0;
+  const isSearchSettling =
+    isLoading || draftQuery.trim() !== filters.query.trim();
 
   const favoriteIds = useMemo(
     () => new Set(favoriteStations.map((s) => s.stationuuid)),
@@ -158,9 +178,8 @@ export function LiveRadioView({
 
   const visibleTags = showAllTags ? genreBrowserTags : genreBrowserTags.slice(0, 10);
 
-  // Instant local refinement while debounced API search settles
+  // Respect server-side multi-strategy search results without discarding tag/country matches
   const locallyFilteredStations = useMemo(() => {
-    const q = draftQuery.trim().toLowerCase();
     const tag = filters.tag.trim().toLowerCase();
     return stations.filter((station) => {
       if (savedOnly && !favoriteIds.has(station.stationuuid)) return false;
@@ -171,26 +190,22 @@ export function LiveRadioView({
       ) {
         return false;
       }
-      if (tag && tag !== 'all') {
+      if (!isSearchActive && tag && tag !== 'all') {
         const hasTag =
           station.tags.some((t) => t.includes(tag)) ||
           station.name.toLowerCase().includes(tag);
         if (!hasTag) return false;
       }
-      if (q) {
-        const hay = `${station.name} ${station.tags.join(' ')} ${station.country}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
       return true;
     });
-  }, [stations, draftQuery, filters, savedOnly, favoriteIds]);
+  }, [stations, filters, savedOnly, favoriteIds, isSearchActive]);
 
   const ukFlagships = useMemo(
     () =>
-      countryCode === 'GB' && !savedOnly
+      countryCode === 'GB' && !savedOnly && !isSearchActive
         ? locallyFilteredStations.filter((s) => s.isHighlightedUK)
         : [],
-    [countryCode, locallyFilteredStations, savedOnly]
+    [countryCode, locallyFilteredStations, savedOnly, isSearchActive]
   );
 
   const visibleUkFlagships = showAllHighlights
@@ -199,10 +214,10 @@ export function LiveRadioView({
 
   const directoryStations = useMemo(
     () =>
-      countryCode === 'GB' && !savedOnly
+      countryCode === 'GB' && !savedOnly && !isSearchActive
         ? locallyFilteredStations.filter((s) => !s.isHighlightedUK)
         : locallyFilteredStations,
-    [countryCode, locallyFilteredStations, savedOnly]
+    [countryCode, locallyFilteredStations, savedOnly, isSearchActive]
   );
 
   const activeFilterCount =
@@ -359,26 +374,29 @@ export function LiveRadioView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative">
+            <form onSubmit={handleImmediateSearchSubmit} className="relative">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
               <input
                 type="search"
                 value={draftQuery}
                 onChange={(e) => setDraftQuery(e.target.value)}
-                placeholder="Search stations globally..."
-                className="w-52 sm:w-64 rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm text-white placeholder-[#9CA3AF]/70 focus:border-white/35 focus:outline-none"
+                placeholder="Search any station, genre, country..."
+                className="w-56 sm:w-72 rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm text-white placeholder-[#9CA3AF]/70 focus:border-white/35 focus:outline-none"
               />
               {draftQuery && (
                 <button
                   type="button"
-                  onClick={() => setDraftQuery('')}
+                  onClick={() => {
+                    setDraftQuery('');
+                    onFiltersChange({ ...filters, query: '' });
+                  }}
                   aria-label="Clear station search"
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-[#9CA3AF] hover:text-white"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
               )}
-            </div>
+            </form>
 
             <div className="relative flex items-center">
               <Globe className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#9CA3AF]" />
@@ -650,21 +668,32 @@ export function LiveRadioView({
       {/* Full Country / Global Radio Directory with Show More Pagination */}
       <section aria-label="Radio Directory" className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-white">
-            {draftQuery.trim()
-              ? `Results for "${draftQuery.trim()}"`
-              : countryCode === 'GB' && !savedOnly
-                ? 'More UK Stations'
-                : countryCode === 'ALL'
-                  ? 'Worldwide Radio Directory'
-                  : `${getCountryName(countryCode)} Stations`}
-          </h2>
+          <div>
+            <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-white">
+              {draftQuery.trim()
+                ? `Search Results for "${draftQuery.trim()}"`
+                : countryCode === 'GB' && !savedOnly
+                  ? 'More UK Stations'
+                  : countryCode === 'ALL'
+                    ? 'Worldwide Radio Directory'
+                    : `${getCountryName(countryCode)} Stations`}
+            </h2>
+            {draftQuery.trim() && (
+              <p className="mt-0.5 text-xs text-[#9CA3AF]">
+                Matched across global &amp; regional station names, genre tags, and countries
+              </p>
+            )}
+          </div>
           <span className="font-mono-tabular text-xs text-[#9CA3AF]">
-            Showing {directoryStations.length} {directoryStations.length === 1 ? 'station' : 'stations'}
+            {isSearchSettling
+              ? 'Searching...'
+              : `Showing ${directoryStations.length} ${
+                  directoryStations.length === 1 ? 'station' : 'stations'
+                }`}
           </span>
         </div>
 
-        {isLoading ? (
+        {isSearchSettling ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {Array.from({ length: 6 }).map((_, idx) => (
               <div

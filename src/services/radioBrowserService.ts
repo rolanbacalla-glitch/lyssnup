@@ -295,6 +295,55 @@ export function getStationFallbackCover(index: number): string {
   return FALLBACK_COVERS[index % FALLBACK_COVERS.length];
 }
 
+const CLIENT_RADIO_MIRRORS = [
+  'https://de1.api.radio-browser.info',
+  'https://fi1.api.radio-browser.info',
+  'https://at1.api.radio-browser.info',
+];
+
+async function queryRadioBrowserApi(
+  searchParams: URLSearchParams
+): Promise<RawRadioBrowserStation[]> {
+  if (!searchParams.has('hidebroken')) {
+    searchParams.set('hidebroken', 'true');
+  }
+  const qs = searchParams.toString();
+
+  // 1. Try server-side multi-mirror proxy first
+  try {
+    const proxyRes = await fetch(`/api/radio-search?${qs}`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (proxyRes.ok) {
+      const data = (await proxyRes.json()) as unknown;
+      if (Array.isArray(data)) {
+        return data as RawRadioBrowserStation[];
+      }
+    }
+  } catch {
+    // Fall through to direct mirror failover
+  }
+
+  // 2. Direct multi-mirror failover
+  for (const mirror of CLIENT_RADIO_MIRRORS) {
+    try {
+      const res = await fetch(`${mirror}/json/stations/search?${qs}`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (res.ok) {
+        const data = (await res.json()) as unknown;
+        if (Array.isArray(data)) {
+          return data as RawRadioBrowserStation[];
+        }
+      }
+    } catch {
+      // Try next mirror
+    }
+  }
+
+  throw new Error('All Radio Browser mirrors unreachable');
+}
+
 function groupRawStations(
   rawList: RawRadioBrowserStation[],
   fallbackCountryCode: string
@@ -302,14 +351,16 @@ function groupRawStations(
   const grouped = new Map<string, RadioStationWithQualities[]>();
 
   rawList.forEach((raw, idx) => {
-    const streamUrl = raw.url_resolved || raw.url || '';
-    if (!streamUrl.startsWith('https://')) return;
+    const streamUrl = (raw.url_resolved || raw.url || '').trim();
+    if (!streamUrl.startsWith('https://') && !streamUrl.startsWith('http://')) {
+      return;
+    }
 
     const cleanName = raw.name.trim();
     if (!cleanName) return;
 
-    const key = cleanName.toLowerCase();
     const cc = (raw.countrycode || fallbackCountryCode || 'GB').toUpperCase();
+    const key = `${cleanName.toLowerCase()}::${cc}`;
     const bbcServiceId = inferBbcServiceId(cleanName, streamUrl);
     const isHighlightedUK =
       cc === 'GB' &&
@@ -366,7 +417,12 @@ function groupRawStations(
 
   const mapped: RadioStationWithQualities[] = [];
   for (const variants of grouped.values()) {
-    const sorted = [...variants].sort((a, b) => b.bitrate - a.bitrate);
+    const sorted = [...variants].sort((a, b) => {
+      const aHttps = a.urlResolved.startsWith('https://') ? 1 : 0;
+      const bHttps = b.urlResolved.startsWith('https://') ? 1 : 0;
+      if (b.bitrate !== a.bitrate) return b.bitrate - a.bitrate;
+      return bHttps - aHttps;
+    });
     const best = sorted[0];
 
     if (sorted.length > 1) {
@@ -414,8 +470,10 @@ function matchesLocalFilters(
   const codec = params.codec ?? 'ALL';
 
   if (q) {
-    const hay = `${st.name} ${st.tags.join(' ')} ${st.country}`.toLowerCase();
-    if (!hay.includes(q)) return false;
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const hay = `${st.name} ${st.tags.join(' ')} ${st.country} ${st.countrycode}`.toLowerCase();
+    const matchesAllTokens = tokens.every((tok) => hay.includes(tok));
+    if (!matchesAllTokens) return false;
   }
 
   if (tag && tag !== 'all') {
@@ -430,6 +488,61 @@ function matchesLocalFilters(
   return true;
 }
 
+function scoreStationRelevance(
+  st: RadioStationWithQualities,
+  rawQuery: string,
+  preferredCountryCode: string
+): number {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return st.votes || 0;
+
+  const nameLower = st.name.toLowerCase();
+  const tagsJoined = st.tags.join(' ').toLowerCase();
+  const countryLower = (st.country || '').toLowerCase();
+  const tokens = q.split(/\s+/).filter(Boolean);
+
+  let score = 0;
+
+  // 1. Direct name matching
+  if (nameLower === q) {
+    score += 200;
+  } else if (nameLower.startsWith(q)) {
+    score += 140;
+  } else if (nameLower.includes(q)) {
+    score += 105;
+  } else if (tokens.length > 1 && tokens.every((t) => nameLower.includes(t))) {
+    score += 85;
+  }
+
+  // 2. Token matching across name + tags + country
+  const combinedHaystack = `${nameLower} ${tagsJoined} ${countryLower}`;
+  if (tokens.every((t) => combinedHaystack.includes(t))) {
+    score += 45;
+  }
+  for (const tok of tokens) {
+    if (nameLower.includes(tok)) score += 18;
+    if (st.tags.some((tag) => tag === tok)) score += 24;
+    else if (tagsJoined.includes(tok)) score += 12;
+    if (countryLower.includes(tok)) score += 15;
+  }
+
+  // 3. Preferred country affinity boost (without excluding global matches)
+  if (
+    preferredCountryCode !== 'ALL' &&
+    st.countrycode.toUpperCase() === preferredCountryCode.toUpperCase()
+  ) {
+    score += 22;
+  }
+
+  // 4. Stream reliability & popularity tie-breaker
+  if (st.urlResolved.startsWith('https://')) {
+    score += 6;
+  }
+  score += Math.min(25, Math.log10((st.votes || 1) + 1) * 6);
+
+  return score;
+}
+
 export async function searchRadioStations(
   params: RadioSearchParams
 ): Promise<RadioSearchResult> {
@@ -438,39 +551,135 @@ export async function searchRadioStations(
   const offset = params.offset ?? 0;
   const sortBy: RadioSortBy = params.sortBy ?? 'clickcount';
   const reverse = sortBy === 'name' ? 'false' : 'true';
+  const trimmedQuery = (params.query ?? '').trim();
 
-  const searchUrl = new URL('https://de1.api.radio-browser.info/json/stations/search');
-  searchUrl.searchParams.set('limit', String(Math.max(limit, 32)));
-  searchUrl.searchParams.set('offset', String(offset));
-  searchUrl.searchParams.set('order', sortBy);
-  searchUrl.searchParams.set('reverse', reverse);
-  searchUrl.searchParams.set('hidebroken', 'true');
-  searchUrl.searchParams.set('is_https', 'true');
+  // MULTI-STRATEGY SEARCH MODE: When the user searches for a station, genre, or location
+  if (trimmedQuery.length > 0) {
+    const buildBaseSearchParams = (customLimit: number): URLSearchParams => {
+      const sp = new URLSearchParams();
+      sp.set('limit', String(customLimit));
+      sp.set('offset', String(offset));
+      sp.set('order', sortBy === 'name' ? 'name' : 'clickcount');
+      sp.set('reverse', reverse);
+      sp.set('hidebroken', 'true');
+      if (params.minBitrate && params.minBitrate > 0) {
+        sp.set('bitrateMin', String(params.minBitrate));
+      }
+      if (params.codec && params.codec !== 'ALL') {
+        sp.set('codec', params.codec);
+      }
+      if (params.tag && params.tag.toLowerCase() !== 'all') {
+        sp.set('tag', params.tag.trim().toLowerCase());
+      }
+      return sp;
+    };
+
+    const requests: Promise<RawRadioBrowserStation[]>[] = [];
+
+    // Strategy 1: Global Name Search (finds any station worldwide by name)
+    const globalNameParams = buildBaseSearchParams(45);
+    globalNameParams.set('name', trimmedQuery);
+    requests.push(queryRadioBrowserApi(globalNameParams).catch(() => []));
+
+    // Strategy 2: Regional Name Search (ensures regional stations in selected country are surfaced)
+    if (upper !== 'ALL') {
+      const regionalNameParams = buildBaseSearchParams(35);
+      regionalNameParams.set('name', trimmedQuery);
+      regionalNameParams.set('countrycode', upper);
+      requests.push(queryRadioBrowserApi(regionalNameParams).catch(() => []));
+    }
+
+    // Strategy 3: Tag / Genre / Mood / City Search (when user searches "lofi", "80s", "synthwave", "manila", etc.)
+    if (!params.tag || params.tag.toLowerCase() === 'all') {
+      const tagParams = buildBaseSearchParams(35);
+      tagParams.set('tag', trimmedQuery.toLowerCase());
+      requests.push(queryRadioBrowserApi(tagParams).catch(() => []));
+    }
+
+    // Strategy 4: Country / State Search (when user searches "Philippines", "Japan", "France", "California", etc.)
+    if (trimmedQuery.length >= 3 && offset === 0) {
+      const countryParams = buildBaseSearchParams(25);
+      countryParams.set('country', trimmedQuery);
+      requests.push(queryRadioBrowserApi(countryParams).catch(() => []));
+    }
+
+    try {
+      const results = await Promise.all(requests);
+      const rawCombined: RawRadioBrowserStation[] = [];
+      const seenUuids = new Set<string>();
+
+      for (const batch of results) {
+        for (const item of batch) {
+          if (item && item.stationuuid && !seenUuids.has(item.stationuuid)) {
+            seenUuids.add(item.stationuuid);
+            rawCombined.push(item);
+          }
+        }
+      }
+
+      const mapped = groupRawStations(rawCombined, upper);
+
+      // Include featured UK stations ONLY if they genuinely match the search query
+      if (offset === 0) {
+        const matchingFeatured = UK_FEATURED_STATIONS.filter((st) =>
+          matchesLocalFilters(st, params)
+        );
+        const existingNames = new Set(mapped.map((s) => s.name.toLowerCase()));
+        for (const feat of matchingFeatured) {
+          if (!existingNames.has(feat.name.toLowerCase())) {
+            mapped.push(feat);
+            existingNames.add(feat.name.toLowerCase());
+          }
+        }
+      }
+
+      // Rank all matched stations by search relevance
+      const ranked = mapped.sort(
+        (a, b) =>
+          scoreStationRelevance(b, trimmedQuery, upper) -
+          scoreStationRelevance(a, trimmedQuery, upper)
+      );
+
+      return {
+        stations: ranked,
+        hasMore: results[0]?.length >= 45,
+        nextOffset: offset + 45,
+      };
+    } catch {
+      const fallback = UK_FEATURED_STATIONS.filter((st) =>
+        matchesLocalFilters(st, params)
+      );
+      return {
+        stations: offset === 0 ? fallback : [],
+        hasMore: false,
+        nextOffset: offset,
+      };
+    }
+  }
+
+  // DIRECTORY BROWSING MODE (No search query)
+  const browseParams = new URLSearchParams();
+  browseParams.set('limit', String(Math.max(limit, 32)));
+  browseParams.set('offset', String(offset));
+  browseParams.set('order', sortBy);
+  browseParams.set('reverse', reverse);
+  browseParams.set('hidebroken', 'true');
 
   if (upper !== 'ALL') {
-    searchUrl.searchParams.set('countrycode', upper);
-  }
-  if (params.query?.trim()) {
-    searchUrl.searchParams.set('name', params.query.trim());
+    browseParams.set('countrycode', upper);
   }
   if (params.tag && params.tag.toLowerCase() !== 'all') {
-    searchUrl.searchParams.set('tag', params.tag.trim().toLowerCase());
+    browseParams.set('tag', params.tag.trim().toLowerCase());
   }
   if (params.minBitrate && params.minBitrate > 0) {
-    searchUrl.searchParams.set('bitrateMin', String(params.minBitrate));
+    browseParams.set('bitrateMin', String(params.minBitrate));
   }
   if (params.codec && params.codec !== 'ALL') {
-    searchUrl.searchParams.set('codec', params.codec);
+    browseParams.set('codec', params.codec);
   }
 
   try {
-    const res = await fetch(searchUrl.toString(), {
-      headers: { Accept: 'application/json' },
-    });
-    if (!res.ok) {
-      throw new Error(`Radio Browser HTTP ${res.status}`);
-    }
-    const rawList = (await res.json()) as RawRadioBrowserStation[];
+    const rawList = await queryRadioBrowserApi(browseParams);
     const mapped = groupRawStations(rawList, upper);
     const hasMore = rawList.length >= Math.max(limit, 32);
 
@@ -523,25 +732,20 @@ export async function fetchRandomRadioStation(
   tag?: string
 ): Promise<RadioStationWithQualities | null> {
   const upper = countryCode.toUpperCase();
-  const url = new URL('https://de1.api.radio-browser.info/json/stations/search');
-  url.searchParams.set('limit', '20');
-  url.searchParams.set('order', 'random');
-  url.searchParams.set('hidebroken', 'true');
-  url.searchParams.set('is_https', 'true');
-  url.searchParams.set('bitrateMin', '96');
+  const sp = new URLSearchParams();
+  sp.set('limit', '20');
+  sp.set('order', 'random');
+  sp.set('hidebroken', 'true');
+  sp.set('bitrateMin', '96');
   if (upper !== 'ALL') {
-    url.searchParams.set('countrycode', upper);
+    sp.set('countrycode', upper);
   }
   if (tag && tag.toLowerCase() !== 'all') {
-    url.searchParams.set('tag', tag.trim().toLowerCase());
+    sp.set('tag', tag.trim().toLowerCase());
   }
 
   try {
-    const res = await fetch(url.toString(), {
-      headers: { Accept: 'application/json' },
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const rawList = (await res.json()) as RawRadioBrowserStation[];
+    const rawList = await queryRadioBrowserApi(sp);
     const mapped = groupRawStations(rawList, upper);
     if (mapped.length > 0) {
       return mapped[Math.floor(Math.random() * mapped.length)];

@@ -80,9 +80,18 @@ export interface Track {
   sampleRate: string;
   bitDepth: string;
   format: string;
+  bitrateKbps?: number;
+  bitrateMode?: 'CBR' | 'VBR' | 'PCM' | 'LOSSLESS';
+  isLossless?: boolean;
+  qualityTierLabel?: string;
+  fileSizeLabel?: string;
+  folderName?: string;
+  relativePath?: string;
   availableQualities?: QualityOption[];
   selectedQualityId?: StreamingQualityTier;
   lrcLyrics: string;
+  videoUrl?: string;
+  hasVideo?: boolean;
   objectUrl?: string;
   streamUrl?: string;
   upnpServerName?: string;
@@ -92,6 +101,25 @@ export interface Track {
   countryCode?: string;
   liveTrackTitle?: string;
   liveTrackArtist?: string;
+}
+
+export interface SkippedAudioFileReport {
+  fileName: string;
+  ext: string;
+  reason: string;
+}
+
+export interface FolderImportSummary {
+  rootFolderName: string;
+  importedAt: string;
+  totalFilesScanned: number;
+  playableTracksImported: number;
+  artworkFilesMatched: number;
+  losslessCount: number;
+  lossyCount: number;
+  averageBitrateKbps: number;
+  formatBreakdown: { format: string; count: number; avgBitrateKbps: number }[];
+  skippedAudioFiles: SkippedAudioFileReport[];
 }
 
 export interface UPnPContainer {

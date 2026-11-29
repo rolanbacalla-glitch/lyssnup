@@ -46,14 +46,21 @@ function isPrivateOrBlockedIp(ip: string): boolean {
   return true;
 }
 
-async function assertSafeExternalHttpsUrl(rawUrl: string): Promise<URL> {
+const RADIO_BROWSER_MIRRORS = [
+  'https://de1.api.radio-browser.info',
+  'https://fi1.api.radio-browser.info',
+  'https://at1.api.radio-browser.info',
+  'https://nl1.api.radio-browser.info',
+];
+
+async function assertSafeExternalStreamUrl(rawUrl: string): Promise<URL> {
   if (!rawUrl || rawUrl.length > 2048) {
     throw new Error('Invalid stream URL');
   }
 
   const parsed = new URL(rawUrl);
-  if (parsed.protocol !== 'https:') {
-    throw new Error('Only HTTPS radio stream URLs are permitted');
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error('Only HTTP/HTTPS radio stream URLs are permitted');
   }
   if (parsed.username || parsed.password) {
     throw new Error('Credentials in stream URL are not permitted');
@@ -120,7 +127,7 @@ async function fetchValidatedAudioStream(
   let currentUrl = initialUrl;
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const safeUrl = await assertSafeExternalHttpsUrl(currentUrl);
+    const safeUrl = await assertSafeExternalStreamUrl(currentUrl);
     const upstream = await fetch(safeUrl.toString(), {
       method: 'GET',
       redirect: 'manual',
@@ -156,9 +163,66 @@ async function fetchValidatedAudioStream(
   throw new Error('Too many stream redirects');
 }
 
+async function fetchRadioBrowserMirror(
+  pathAndQuery: string,
+  signal?: AbortSignal
+): Promise<unknown[]> {
+  let lastErr: unknown = null;
+  for (const mirror of RADIO_BROWSER_MIRRORS) {
+    try {
+      const res = await fetch(`${mirror}${pathAndQuery}`, {
+        signal,
+        headers: {
+          'User-Agent': 'Lyssnup/1.0 (Spatial Web Media Player)',
+          Accept: 'application/json',
+        },
+      });
+      if (!res.ok) {
+        throw new Error(`Mirror ${mirror} returned ${res.status}`);
+      }
+      const data = (await res.json()) as unknown;
+      if (Array.isArray(data)) {
+        return data;
+      }
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr ?? new Error('All Radio Browser mirrors failed');
+}
+
 async function createAppServer() {
   const app = express();
   app.disable('x-powered-by');
+
+  // Multi-mirror Radio Browser search relay to avoid browser CORS / single-mirror outages
+  app.get('/api/radio-search', async (req, res) => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    req.on('close', () => clearTimeout(timeout));
+
+    try {
+      const forwardParams = new URLSearchParams();
+      for (const [key, val] of Object.entries(req.query)) {
+        if (typeof val === 'string' && val.trim() !== '') {
+          forwardParams.set(key, val.trim());
+        }
+      }
+      if (!forwardParams.has('hidebroken')) {
+        forwardParams.set('hidebroken', 'true');
+      }
+
+      const rows = await fetchRadioBrowserMirror(
+        `/json/stations/search?${forwardParams.toString()}`,
+        controller.signal
+      );
+      clearTimeout(timeout);
+      res.status(200).json(rows);
+    } catch {
+      clearTimeout(timeout);
+      res.status(502).json({ error: 'Radio Browser search unavailable' });
+    }
+  });
 
   // Same-origin CORS-enabled audio stream relay so Web Audio AnalyserNode
   // can synchronize the EQ and oscilloscope directly with live radio audio.
