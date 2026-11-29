@@ -630,7 +630,8 @@ export default function App() {
       if (autoPlay) {
         try {
           if (!options?.isInitialRestore) {
-            await new Promise((resolve) => setTimeout(resolve, 500));
+            setIsPlaying(true);
+            await new Promise((resolve) => setTimeout(resolve, 700));
             if (playbackRequestIdRef.current !== requestId) return;
           }
           await manager.play();
@@ -867,6 +868,8 @@ export default function App() {
       setIsPlaying(false);
     } else {
       try {
+        setIsPlaying(true);
+        await new Promise((resolve) => setTimeout(resolve, 700));
         await manager.play();
         setIsPlaying(true);
         const updatedRecent = pbRef.current?.recordRecentPlayback(currentTrack, currentTime);
