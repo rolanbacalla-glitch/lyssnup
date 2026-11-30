@@ -33,6 +33,9 @@ export class RadioAdapter implements PlaybackAdapter {
   private candidateUrls: string[] = [];
   private candidateIndex = 0;
   private loadSequence = 0;
+  private proxyUnavailable = false;
+  private activeFallbackSeq = -1;
+  private activeFallbackPromise: Promise<void> | null = null;
 
   async setOutputSinkId(sinkId: string): Promise<boolean> {
     this.currentSinkId = sinkId;
@@ -172,14 +175,39 @@ export class RadioAdapter implements PlaybackAdapter {
       if (this.audioEl !== el || this.loadSequence !== expectedSeq) {
         return;
       }
-      void this.advanceFallbackAndPlay(expectedSeq);
+      void this.triggerFallback(expectedSeq, el);
     });
 
     this.audioEl = el;
     return el;
   }
 
+  private triggerFallback(expectedSeq: number, failedEl?: HTMLAudioElement): Promise<void> {
+    if (this.loadSequence !== expectedSeq || !this.currentTrack) {
+      return Promise.resolve();
+    }
+    if (failedEl && this.audioEl !== failedEl) {
+      return Promise.resolve();
+    }
+    if (this.activeFallbackPromise && this.activeFallbackSeq === expectedSeq) {
+      return this.activeFallbackPromise;
+    }
+
+    this.activeFallbackSeq = expectedSeq;
+    const run = this.advanceFallbackAndPlay(expectedSeq).finally(() => {
+      if (this.activeFallbackPromise === run) {
+        this.activeFallbackPromise = null;
+        this.activeFallbackSeq = -1;
+      }
+    });
+    this.activeFallbackPromise = run;
+    return run;
+  }
+
   private async detectIfProxyReturnedHls(rawUrl: string): Promise<string | null> {
+    if (this.proxyUnavailable) {
+      return null;
+    }
     try {
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), 3000);
@@ -188,6 +216,12 @@ export class RadioAdapter implements PlaybackAdapter {
         signal: controller.signal,
       });
       window.clearTimeout(timeout);
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (res.status === 404 || ct.includes('text/html')) {
+        this.proxyUnavailable = true;
+        void res.body?.cancel?.().catch(() => undefined);
+        return null;
+      }
       if (res.status === 415 || res.headers.get('X-Stream-Is-HLS') === 'true') {
         const resolved = res.headers.get('X-Resolved-Url') || rawUrl;
         void res.body?.cancel?.().catch(() => undefined);
@@ -262,25 +296,16 @@ export class RadioAdapter implements PlaybackAdapter {
         hls.on(Hls.Events.ERROR, (_event, data) => {
           if (this.loadSequence !== expectedSeq || this.hlsInstance !== hls) return;
           if (data.fatal) {
-            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-              // Attempt direct HTTPS HLS if proxy fails (or advance candidate)
-              this.teardownHls();
-              if (!settled) {
-                settled = true;
-                void this.advanceFallbackAndPlay(expectedSeq).then(resolve, reject);
-              } else {
-                void this.advanceFallbackAndPlay(expectedSeq);
-              }
-            } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+            if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
               hls.recoverMediaError();
+              return;
+            }
+            this.teardownHls();
+            if (!settled) {
+              settled = true;
+              reject(new Error(`HLS fatal error: ${data.details || data.type}`));
             } else {
-              this.teardownHls();
-              if (!settled) {
-                settled = true;
-                void this.advanceFallbackAndPlay(expectedSeq).then(resolve, reject);
-              } else {
-                void this.advanceFallbackAndPlay(expectedSeq);
-              }
+              void this.triggerFallback(expectedSeq);
             }
           }
         });
@@ -396,8 +421,10 @@ export class RadioAdapter implements PlaybackAdapter {
       this.candidateIndex += 1;
       const nextUrl = this.getActiveCandidateUrl();
       if (isHlsStreamUrl(nextUrl)) {
+        const hlsStep: FallbackStep =
+          this.proxyUnavailable && nextUrl.startsWith('https://') ? 'hls-direct' : 'hls-proxy';
         try {
-          await this.startHlsPlayback(nextUrl, expectedSeq, true);
+          await this.startHlsPlayback(nextUrl, expectedSeq, true, hlsStep);
           return;
         } catch (err) {
           if (err instanceof DOMException && err.name === 'NotAllowedError') {
@@ -408,18 +435,20 @@ export class RadioAdapter implements PlaybackAdapter {
         }
       }
 
-      this.fallbackStep = 'proxy';
-      const proxyEl = this.ensureAudioElement(true, expectedSeq);
-      proxyEl.src = this.getTargetSrc('proxy', nextUrl);
-      this.tryAttachWebAudio(proxyEl);
+      const initialStep: FallbackStep =
+        this.proxyUnavailable && nextUrl.startsWith('https://') ? 'direct-cors' : 'proxy';
+      this.fallbackStep = initialStep;
+      const nextEl = this.ensureAudioElement(true, expectedSeq);
+      nextEl.src = this.getTargetSrc(initialStep, nextUrl);
+      this.tryAttachWebAudio(nextEl);
       try {
-        await proxyEl.play();
-        if (this.loadSequence !== expectedSeq || this.audioEl !== proxyEl) {
-          proxyEl.pause();
+        await nextEl.play();
+        if (this.loadSequence !== expectedSeq || this.audioEl !== nextEl) {
+          nextEl.pause();
         }
         return;
       } catch (err) {
-        if (this.loadSequence !== expectedSeq || this.audioEl !== proxyEl) return;
+        if (this.loadSequence !== expectedSeq || this.audioEl !== nextEl) return;
         if (err instanceof DOMException && err.name === 'NotAllowedError') {
           throw err;
         }
@@ -549,14 +578,15 @@ export class RadioAdapter implements PlaybackAdapter {
     this.corsRestricted = true;
 
     const primaryUrl = this.getActiveCandidateUrl();
+    const isHttpsPrimary = primaryUrl.startsWith('https://');
     if (primaryUrl && isHlsStreamUrl(primaryUrl)) {
-      this.fallbackStep = 'hls-proxy';
+      this.fallbackStep = this.proxyUnavailable && isHttpsPrimary ? 'hls-direct' : 'hls-proxy';
       // Prepare audio element; Hls attaches on play() to avoid prefetching segments while idle
       this.ensureAudioElement(true, seq);
     } else {
-      this.fallbackStep = 'proxy';
+      this.fallbackStep = this.proxyUnavailable && isHttpsPrimary ? 'direct-cors' : 'proxy';
       const el = this.ensureAudioElement(true, seq);
-      el.src = this.getTargetSrc('proxy', primaryUrl);
+      el.src = this.getTargetSrc(this.fallbackStep, primaryUrl);
     }
 
     callbacks.onTimeUpdate(0);
@@ -589,12 +619,20 @@ export class RadioAdapter implements PlaybackAdapter {
         await this.audioEl.play();
         return;
       }
-      await this.startHlsPlayback(
-        primaryUrl,
-        seq,
-        true,
-        this.fallbackStep === 'hls-direct' ? 'hls-direct' : 'hls-proxy'
-      );
+      try {
+        await this.startHlsPlayback(
+          primaryUrl,
+          seq,
+          true,
+          this.fallbackStep === 'hls-direct' ? 'hls-direct' : 'hls-proxy'
+        );
+      } catch (err) {
+        if (this.loadSequence !== seq) return;
+        if (err instanceof DOMException && err.name === 'NotAllowedError') {
+          throw err;
+        }
+        await this.triggerFallback(seq);
+      }
       return;
     }
 
@@ -615,11 +653,11 @@ export class RadioAdapter implements PlaybackAdapter {
         activeEl.pause();
       }
     } catch (err) {
-      if (this.loadSequence !== seq || this.audioEl !== activeEl) return;
+      if (this.loadSequence !== seq) return;
       if (err instanceof DOMException && err.name === 'NotAllowedError') {
         throw err;
       }
-      await this.advanceFallbackAndPlay(seq);
+      await this.triggerFallback(seq, activeEl);
     }
   }
 

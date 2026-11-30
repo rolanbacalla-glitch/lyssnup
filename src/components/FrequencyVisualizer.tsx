@@ -265,20 +265,30 @@ export function FrequencyVisualizer({
               targetLevel = 0.04;
             }
           } else {
-            // Musical multi-band synthesis ONLY when DRM (Spotify) or strict No-CORS streams block Web Audio PCM access
+            // Musical multi-band transient synthesis ONLY when DRM (Spotify) or strict No-CORS streams block Web Audio PCM access
             const normPos = i / Math.max(1, count - 1);
-            const bassPulse = Math.pow(0.5 + 0.5 * Math.sin(t * 4.4), 2.2) * (1 - normPos * 0.72);
-            const midGroove =
-              (0.5 + 0.5 * Math.sin(t * 3.1 + i * 0.42)) *
-              (0.5 + 0.5 * Math.cos(t * 5.7 - i * 0.27)) *
-              (1 - Math.abs(normPos - 0.45) * 0.9);
-            const trebleShimmer =
-              (0.5 + 0.5 * Math.sin(t * 7.8 + i * 0.85)) *
-              Math.pow(normPos, 0.75) *
-              0.42;
-            const envelope = 0.72 + 0.28 * Math.sin(normPos * Math.PI);
-            const combined = (0.14 + bassPulse * 0.52 + midGroove * 0.46 + trebleShimmer) * envelope;
-            targetLevel = Math.min(0.92, Math.max(0.08, combined * Math.min(1.25, sensitivity)));
+            const beatPhase = (t * 2.05) % 1; // ~123 BPM crisp four-on-the-floor kick envelope
+            const kickEnv = Math.exp(-beatPhase * 6.2);
+            const snarePhase = (t * 2.05 + 0.5) % 1;
+            const snareEnv = Math.exp(-snarePhase * 8.5);
+            const hatPhase = (t * 4.1 + 0.25) % 1;
+            const hatEnv = Math.exp(-hatPhase * 11.0);
+
+            const bassWeight = Math.exp(-normPos * 4.6);
+            const midBell = Math.exp(-Math.pow((normPos - 0.38) / 0.26, 2));
+            const vocalSwell =
+              (0.5 + 0.5 * Math.sin(t * 1.9 + i * 0.31)) *
+              (0.45 + 0.55 * Math.cos(t * 4.3 - i * 0.19));
+            const highWeight = Math.pow(normPos, 1.15);
+
+            const bassHit = kickEnv * 0.86 * bassWeight;
+            const midSnap = (snareEnv * 0.54 + vocalSwell * 0.42) * midBell;
+            const airSparkle =
+              (hatEnv * 0.48 + (0.5 + 0.5 * Math.sin(t * 9.7 + i * 1.13)) * 0.28) *
+              highWeight;
+
+            const combined = 0.06 + bassHit + midSnap + airSparkle;
+            targetLevel = Math.min(0.95, Math.max(0.05, combined * Math.min(1.25, sensitivity)));
           }
         }
 
