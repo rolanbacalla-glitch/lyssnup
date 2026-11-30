@@ -5,10 +5,12 @@ import {
   FolderPlus,
   Library,
   ListMusic,
+  Menu,
   Radio,
   Server,
   Settings,
   Waves,
+  X,
 } from 'lucide-react';
 import type { NavTab } from '../types/media';
 
@@ -150,7 +152,7 @@ export function SidebarNav({
 
   return (
     <>
-      {/* Mobile-Only Slim Floating Trigger Bar (Lyssnup Icon & Text Opens/Closes Sidebar) */}
+      {/* Mobile-Only Slim Floating Trigger Bar (Burger Menu Icon & Lyssnup Text Opens/Closes Sidebar) */}
       <div className="sticky top-0 z-30 flex md:hidden items-center justify-between border-b border-white/10 bg-[#070709]/92 px-3.5 py-2.5 backdrop-blur-2xl">
         <motion.button
           type="button"
@@ -162,7 +164,7 @@ export function SidebarNav({
           className="inline-flex items-center gap-2.5 rounded-xl px-1.5 py-1 font-display text-base font-bold tracking-[-0.02em] text-white hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
         >
           <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-[#070709] shadow-[0_2px_10px_rgba(255,255,255,0.22)]">
-            <Disc3 className="h-4 w-4" />
+            {isMobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </span>
           <span>Lyssnup</span>
         </motion.button>
@@ -365,7 +367,7 @@ export function SidebarNav({
                   className="inline-flex items-center gap-2.5 rounded-xl px-1.5 py-1 hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
                 >
                   <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-[#070709] shadow-[0_2px_10px_rgba(255,255,255,0.22)]">
-                    <Disc3 className="h-4 w-4" />
+                    <X className="h-4 w-4" />
                   </span>
                   <span className="font-display text-base font-bold text-white">
                     Lyssnup
