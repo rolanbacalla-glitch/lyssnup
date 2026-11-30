@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import type { ColorPalette } from '../types/media';
+import { AudioWaveform, ChevronLeft, ChevronRight } from 'lucide-react';
+import type { ColorPalette, TrackAudioProfile } from '../types/media';
 
 export type VisualizerMode =
   | 'pill-spectrum'
@@ -70,6 +70,12 @@ interface FrequencyVisualizerProps {
   palette: ColorPalette;
   barCount?: number;
   sensitivity?: number;
+  trackTime?: number;
+  trackDuration?: number;
+  audioProfile?: TrackAudioProfile | null;
+  canSyncLiveAudio?: boolean;
+  isLiveAudioSynced?: boolean;
+  onToggleLiveAudioSync?: () => void;
 }
 
 export function FrequencyVisualizer({
@@ -79,6 +85,12 @@ export function FrequencyVisualizer({
   palette,
   barCount = 44,
   sensitivity = 1,
+  trackTime = 0,
+  trackDuration = 0,
+  audioProfile,
+  canSyncLiveAudio = false,
+  isLiveAudioSynced = false,
+  onToggleLiveAudioSync,
 }: FrequencyVisualizerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const smoothedBarsRef = useRef<Float32Array>(new Float32Array(64));
@@ -86,6 +98,17 @@ export function FrequencyVisualizer({
   const rollingPeakRef = useRef<number>(0.42);
   const rollingWaveAmpRef = useRef<number>(0.18);
   const effectiveMaxFreqRef = useRef<number>(11500);
+  const clockAnchorRef = useRef<{ baseTime: number; basePerf: number }>({
+    baseTime: trackTime,
+    basePerf: typeof performance !== 'undefined' ? performance.now() : 0,
+  });
+
+  useEffect(() => {
+    clockAnchorRef.current = {
+      baseTime: trackTime,
+      basePerf: performance.now(),
+    };
+  }, [trackTime, isPlaying]);
 
   const [modeIndex, setModeIndex] = useState<number>(() => {
     try {
@@ -161,6 +184,9 @@ export function FrequencyVisualizer({
       const maxAdaptiveCount = Math.max(20, Math.floor(width / 9));
       const count = Math.min(barCount, 64, maxAdaptiveCount);
       const t = now * 0.001;
+      const playbackSec = isPlaying
+        ? Math.max(0, clockAnchorRef.current.baseTime + (now - clockAnchorRef.current.basePerf) * 0.001)
+        : Math.max(0, clockAnchorRef.current.baseTime);
       const bars = smoothedBarsRef.current;
       const peaks = peakCapsRef.current;
 
@@ -244,6 +270,55 @@ export function FrequencyVisualizer({
       const dynamicCeiling = rollingPeakRef.current;
       const noiseFloor = Math.min(0.025, frameMin * 0.4);
 
+      const bpm = Math.max(48, Math.min(195, audioProfile?.tempo ?? 114));
+      const energy = audioProfile?.energy ?? 0.64;
+      const dance = audioProfile?.danceability ?? 0.6;
+      const acoustic = audioProfile?.acousticness ?? 0.25;
+      const instrumental = audioProfile?.instrumentalness ?? 0.15;
+      const valence = audioProfile?.valence ?? 0.5;
+      const loudnessDb = audioProfile?.loudnessDb ?? -7.5;
+      const loudnessScale = Math.min(1.16, Math.max(0.45, (loudnessDb + 23) / 16.5));
+
+      const beats = playbackSec * (bpm / 60);
+      const beatInBar = Math.floor(beats) % 4;
+      const barIndex = Math.floor(beats / 4);
+      const sectionBar = barIndex % 16;
+      // Realistic verse / pre-chorus / chorus / breakdown phrase contour locked to song position
+      const sectionIntensity =
+        sectionBar < 4
+          ? 0.72
+          : sectionBar < 7
+            ? 0.86
+            : sectionBar === 7
+              ? 0.54 // brief pre-chorus breath
+              : sectionBar < 14
+                ? 1.04 // chorus peak
+                : 0.78;
+      const introGain = trackDuration > 24 ? Math.min(1, 0.28 + (playbackSec / 6.5) * 0.72) : 1;
+      const outroGain =
+        trackDuration > 24 && trackDuration - playbackSec < 8
+          ? Math.max(0.25, (trackDuration - playbackSec) / 8)
+          : 1;
+      const phraseGain = sectionIntensity * introGain * outroGain * loudnessScale;
+
+      const beatPhase = beats % 1;
+      const kickAccent = beatInBar === 0 ? 1.0 : beatInBar === 2 ? 0.86 : 0.42;
+      const kickEnv =
+        Math.exp(-beatPhase * (5.2 + (1 - acoustic) * 2.4)) *
+        kickAccent *
+        (0.45 + dance * 0.55) *
+        (1 - acoustic * 0.48);
+
+      const snarePhase = (beats + 1) % 2; // hits on beats 2 and 4
+      const snareEnv =
+        Math.exp(-snarePhase * (7.5 + energy * 3.0)) * (0.38 + energy * 0.62);
+
+      const hatPhase = (beats * 2 + 0.5) % 1;
+      const hatEnv =
+        Math.exp(-hatPhase * (9.5 + energy * 3.5)) *
+        (0.28 + energy * 0.72) *
+        (1 - acoustic * 0.42);
+
       let bassSum = 0;
       let midSum = 0;
       let highSum = 0;
@@ -265,29 +340,23 @@ export function FrequencyVisualizer({
               targetLevel = 0.04;
             }
           } else {
-            // Musical multi-band transient synthesis ONLY when DRM (Spotify) or strict No-CORS streams block Web Audio PCM access
+            // Track-synced multi-band transient model for DRM (Spotify without Live Tab Sync) or No-CORS streams
             const normPos = i / Math.max(1, count - 1);
-            const beatPhase = (t * 2.05) % 1; // ~123 BPM crisp four-on-the-floor kick envelope
-            const kickEnv = Math.exp(-beatPhase * 6.2);
-            const snarePhase = (t * 2.05 + 0.5) % 1;
-            const snareEnv = Math.exp(-snarePhase * 8.5);
-            const hatPhase = (t * 4.1 + 0.25) % 1;
-            const hatEnv = Math.exp(-hatPhase * 11.0);
+            const bassWeight = Math.exp(-normPos * 4.2);
+            const midBell = Math.exp(-Math.pow((normPos - 0.36) / 0.27, 2));
+            const vocalFlow =
+              (0.48 + 0.52 * Math.sin(beats * Math.PI * 0.5 + i * 0.34)) *
+              (0.4 + 0.6 * Math.cos(beats * Math.PI * 1.25 - i * 0.21)) *
+              (0.55 + (1 - instrumental) * 0.45);
+            const melodicSpark =
+              (0.5 + 0.5 * Math.sin(beats * Math.PI * (1.5 + valence) + i * 0.87)) *
+              Math.pow(normPos, 1.1);
 
-            const bassWeight = Math.exp(-normPos * 4.6);
-            const midBell = Math.exp(-Math.pow((normPos - 0.38) / 0.26, 2));
-            const vocalSwell =
-              (0.5 + 0.5 * Math.sin(t * 1.9 + i * 0.31)) *
-              (0.45 + 0.55 * Math.cos(t * 4.3 - i * 0.19));
-            const highWeight = Math.pow(normPos, 1.15);
+            const bassHit = kickEnv * (0.48 + energy * 0.48) * bassWeight;
+            const midSnap = (snareEnv * 0.46 + vocalFlow * (0.28 + energy * 0.26)) * midBell;
+            const airSparkle = (hatEnv * 0.44 + melodicSpark * 0.34 * energy) * Math.pow(normPos, 1.05);
 
-            const bassHit = kickEnv * 0.86 * bassWeight;
-            const midSnap = (snareEnv * 0.54 + vocalSwell * 0.42) * midBell;
-            const airSparkle =
-              (hatEnv * 0.48 + (0.5 + 0.5 * Math.sin(t * 9.7 + i * 1.13)) * 0.28) *
-              highWeight;
-
-            const combined = 0.06 + bassHit + midSnap + airSparkle;
+            const combined = 0.05 + (bassHit + midSnap + airSparkle) * phraseGain;
             targetLevel = Math.min(0.95, Math.max(0.05, combined * Math.min(1.25, sensitivity)));
           }
         }
@@ -410,9 +479,11 @@ export function FrequencyVisualizer({
             const bandEnergy = bars[b0] * (1 - (bandPos - b0)) + bars[b1] * (bandPos - b0);
 
             const carrier = Math.sin(
-              p * Math.PI * layer.freqCycles + t * layer.speed + layerIdx * 1.4
+              p * Math.PI * layer.freqCycles +
+                (analyserLive && !useOrganicFallback ? t * layer.speed : beats * (layerIdx % 2 === 0 ? 1.8 : -2.2)) +
+                layerIdx * 1.4
             );
-            let wavePush = carrier * (analyserLive && !useOrganicFallback ? bandEnergy * 0.45 : 0.45 + bandEnergy * 0.55);
+            let wavePush = carrier * (analyserLive && !useOrganicFallback ? bandEnergy * 0.45 : 0.28 + bandEnergy * 0.72);
             if (isPlaying && hasSignal && analyser) {
               const wIdx = (Math.floor(p * Math.min(480, bufferLength - 1)) + layer.waveShift) % bufferLength;
               const liveSample = Math.max(
@@ -504,8 +575,9 @@ export function FrequencyVisualizer({
             } else {
               const envelope = Math.sin(p * Math.PI);
               normalized =
-                (Math.sin(p * 22 + t * 7.5) * (0.24 + bassEnergy * 0.5) +
-                  Math.sin(p * 44 - t * 11) * (0.14 + midEnergy * 0.3)) *
+                (Math.sin(p * 20 + beats * Math.PI * 2.2) * (0.14 + bassEnergy * 0.64) +
+                  Math.sin(p * 42 - beats * Math.PI * 3.5) * (0.1 + midEnergy * 0.42) +
+                  Math.cos(p * 74 + beats * Math.PI * 5.0) * (highEnergy * 0.24)) *
                 envelope;
             }
           } else {
@@ -645,6 +717,8 @@ export function FrequencyVisualizer({
     barCount,
     sensitivity,
     activeMode.id,
+    audioProfile,
+    trackDuration,
   ]);
 
   return (
@@ -655,7 +729,7 @@ export function FrequencyVisualizer({
         className="h-20 w-full block"
       />
 
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-1.5 text-xs text-[#9CA3AF]">
           <button
             type="button"
@@ -682,31 +756,54 @@ export function FrequencyVisualizer({
           </button>
         </div>
 
-        <div className="flex items-center gap-1" role="tablist" aria-label="Visualizer styles">
-          {VISUALIZER_MODES.map((m, idx) => (
+        <div className="flex items-center gap-2.5">
+          {(canSyncLiveAudio || isLiveAudioSynced) && onToggleLiveAudioSync && (
             <button
-              key={m.id}
               type="button"
-              role="tab"
-              aria-selected={idx === modeIndex}
-              aria-label={`Select ${m.label}`}
-              onClick={() => {
-                setModeIndex(idx);
-                try {
-                  window.localStorage.setItem(STORAGE_KEY, m.id);
-                } catch {
-                  // Ignore
-                }
-              }}
-              className="flex h-7 items-center px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-full"
+              onClick={onToggleLiveAudioSync}
+              aria-pressed={isLiveAudioSynced}
+              title={
+                isLiveAudioSynced
+                  ? 'Real-time tab audio FFT connected — click to stop'
+                  : 'Spotify DRM blocks direct frequency access — click to capture this browser tab audio for true real-time FFT EQ'
+              }
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                isLiveAudioSynced
+                  ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-200 hover:bg-emerald-500/30'
+                  : 'bg-white/[0.06] border-white/15 text-white/80 hover:bg-white/15 hover:text-white'
+              }`}
             >
-              <span
-                className={`block h-1.5 rounded-full transition-all ${
-                  idx === modeIndex ? 'w-4 bg-white/90' : 'w-1.5 bg-white/25 hover:bg-white/45'
-                }`}
-              />
+              <AudioWaveform className="h-3 w-3" />
+              <span>{isLiveAudioSynced ? 'Live FFT On' : 'Sync Live FFT'}</span>
             </button>
-          ))}
+          )}
+
+          <div className="flex items-center gap-1" role="tablist" aria-label="Visualizer styles">
+            {VISUALIZER_MODES.map((m, idx) => (
+              <button
+                key={m.id}
+                type="button"
+                role="tab"
+                aria-selected={idx === modeIndex}
+                aria-label={`Select ${m.label}`}
+                onClick={() => {
+                  setModeIndex(idx);
+                  try {
+                    window.localStorage.setItem(STORAGE_KEY, m.id);
+                  } catch {
+                    // Ignore
+                  }
+                }}
+                className="flex h-7 items-center px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-full"
+              >
+                <span
+                  className={`block h-1.5 rounded-full transition-all ${
+                    idx === modeIndex ? 'w-4 bg-white/90' : 'w-1.5 bg-white/25 hover:bg-white/45'
+                  }`}
+                />
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </div>

@@ -56,6 +56,9 @@ interface NowPlayingStageProps {
   isScanningOutputs?: boolean;
   analyser: AnalyserNode | null;
   useOrganicWaveFallback: boolean;
+  canSyncLiveAudio?: boolean;
+  isLiveAudioSynced?: boolean;
+  onToggleLiveAudioSync?: () => void;
   visualizerBars: number;
   visualizerSensitivity: number;
   catalogTracks: Track[];
@@ -172,6 +175,9 @@ export function NowPlayingStage({
   isScanningOutputs = false,
   analyser,
   useOrganicWaveFallback,
+  canSyncLiveAudio = false,
+  isLiveAudioSynced = false,
+  onToggleLiveAudioSync,
   visualizerBars,
   visualizerSensitivity,
   catalogTracks,
@@ -1084,6 +1090,12 @@ export function NowPlayingStage({
                 palette={currentTrack.palette}
                 barCount={visualizerBars}
                 sensitivity={visualizerSensitivity}
+                trackTime={currentTime}
+                trackDuration={duration}
+                audioProfile={currentTrack.audioProfile}
+                canSyncLiveAudio={canSyncLiveAudio}
+                isLiveAudioSynced={isLiveAudioSynced}
+                onToggleLiveAudioSync={onToggleLiveAudioSync}
               />
             </div>
 

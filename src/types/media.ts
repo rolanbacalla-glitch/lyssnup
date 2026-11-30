@@ -67,6 +67,18 @@ export interface QualityOption {
   streamUrl?: string;
 }
 
+export interface TrackAudioProfile {
+  tempo: number;
+  energy: number;
+  danceability: number;
+  acousticness: number;
+  instrumentalness: number;
+  speechiness: number;
+  valence: number;
+  loudnessDb: number;
+  source: 'reccobeats' | 'deezer' | 'heuristic';
+}
+
 export interface Track {
   id: string;
   title: string;
@@ -111,6 +123,7 @@ export interface Track {
   spotifyId?: string;
   spotifyAlbumId?: string;
   isExplicit?: boolean;
+  audioProfile?: TrackAudioProfile;
 }
 
 export interface SkippedAudioFileReport {

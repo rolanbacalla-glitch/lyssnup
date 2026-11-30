@@ -5,6 +5,7 @@ export interface PlaybackCallbacks {
   onDurationChange: (duration: number) => void;
   onEnded: () => void;
   onError: (message: string) => void;
+  onPlayStateChange?: (isPlaying: boolean) => void;
 }
 
 export interface PlaybackAdapter {

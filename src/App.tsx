@@ -44,6 +44,7 @@ import {
   type RadioStationWithQualities,
 } from './services/radioBrowserService';
 import { spotifyService, type SpotifyConfigInfo } from './services/spotifyService';
+import { fetchTrackAudioProfile } from './services/trackAudioProfileService';
 import type {
   AudioSettings,
   ColorPalette,
@@ -165,6 +166,10 @@ export default function App() {
     sdkDeviceId: null,
     sdkError: null,
     preferredDeviceId: null,
+    tabCaptureActive: false,
+    tabCaptureSupported:
+      typeof navigator !== 'undefined' &&
+      typeof navigator.mediaDevices?.getDisplayMedia === 'function',
   });
   const [spotifyDevices, setSpotifyDevices] = useState<SpotifyDevice[]>([]);
   const [activeSpotifyDeviceId, setActiveSpotifyDeviceId] = useState<string | null>(null);
@@ -382,6 +387,29 @@ export default function App() {
     },
     [showToast, spotifyDevices, spotifySdkStatus.sdkDeviceId]
   );
+
+  const handleToggleSpotifyLiveEq = useCallback(async () => {
+    const manager = managerRef.current;
+    if (!manager) return;
+    try {
+      const active = await manager.toggleSpotifyLiveAudioSync();
+      showToast(
+        active
+          ? 'Live tab audio FFT connected to EQ'
+          : 'Switched back to track-synced EQ'
+      );
+    } catch (err) {
+      if (err instanceof Error && err.name === 'NotAllowedError') {
+        showToast('Tab audio sync cancelled');
+        return;
+      }
+      showToast(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Could not capture tab audio for Live FFT'
+      );
+    }
+  }, [showToast]);
 
   useEffect(() => {
     const manager = managerRef.current;
@@ -687,12 +715,23 @@ export default function App() {
     ) {
       void enrichActiveRadioOrTrack(currentTrack);
     }
+
+    if (currentTrack.source === 'spotify' && !currentTrack.audioProfile) {
+      const targetTrackId = currentTrack.id;
+      void fetchTrackAudioProfile(currentTrack).then((audioProfile) => {
+        patchTrackInQueue(targetTrackId, { audioProfile });
+      });
+    }
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentTrack.id, currentTrack.radioStation?.bbcServiceId]);
 
   const handleNextRef = useRef<() => void>(() => {});
   const playbackRequestIdRef = useRef(0);
+  const isLeadInPendingRef = useRef(false);
+  useEffect(() => {
+    isLeadInPendingRef.current = isLeadInPending;
+  }, [isLeadInPending]);
 
   const latestAudioVolRef = useRef({ volume, muted });
   useEffect(() => {
@@ -737,6 +776,11 @@ export default function App() {
           if (playbackRequestIdRef.current === requestId) {
             setIsPlaying(false);
             showToast(msg);
+          }
+        },
+        onPlayStateChange: (playing) => {
+          if (playbackRequestIdRef.current === requestId && !isLeadInPendingRef.current) {
+            setIsPlaying(playing);
           }
         },
       });
@@ -1978,6 +2022,14 @@ export default function App() {
                     isScanningOutputs={isScanningOutputs}
                     analyser={managerRef.current?.getAnalyserNode() ?? null}
                     useOrganicWaveFallback={managerRef.current?.isCorsWaveFallback() ?? false}
+                    canSyncLiveAudio={
+                      currentTrack.source === 'spotify' &&
+                      spotifySdkStatus.tabCaptureSupported &&
+                      (!activeSpotifyDeviceId ||
+                        activeSpotifyDeviceId === spotifySdkStatus.sdkDeviceId)
+                    }
+                    isLiveAudioSynced={spotifySdkStatus.tabCaptureActive}
+                    onToggleLiveAudioSync={() => void handleToggleSpotifyLiveEq()}
                     visualizerBars={settings.visualizerBars}
                     visualizerSensitivity={settings.visualizerSensitivity}
                     catalogTracks={catalogTracks}

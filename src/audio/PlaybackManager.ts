@@ -68,6 +68,14 @@ export class PlaybackManager {
     );
   }
 
+  async toggleSpotifyLiveAudioSync(): Promise<boolean> {
+    if (this.spotifyAdapter.isTabCaptureActive()) {
+      this.spotifyAdapter.stopTabAudioCapture();
+      return false;
+    }
+    return this.spotifyAdapter.startTabAudioCapture();
+  }
+
   prepareForUserGesture(source?: AudioSourceType): void {
     const target = source ? this.getAdapterForSource(source) : this.activeAdapter;
     if (target === this.spotifyAdapter) {

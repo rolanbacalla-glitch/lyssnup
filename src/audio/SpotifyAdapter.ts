@@ -63,6 +63,8 @@ export interface SpotifyAdapterStatus {
   sdkDeviceId: string | null;
   sdkError: string | null;
   preferredDeviceId: string | null;
+  tabCaptureActive: boolean;
+  tabCaptureSupported: boolean;
 }
 
 let sdkScriptPromise: Promise<void> | null = null;
@@ -141,6 +143,11 @@ export class SpotifyAdapter implements PlaybackAdapter {
   private pollTimer: number | null = null;
   private loadSequence = 0;
 
+  private tabCaptureCtx: AudioContext | null = null;
+  private tabCaptureStream: MediaStream | null = null;
+  private tabCaptureSource: MediaStreamAudioSourceNode | null = null;
+  private tabCaptureAnalyser: AnalyserNode | null = null;
+
   constructor(sharedAudio: LocalWebAudioAdapter) {
     this.sharedAudio = sharedAudio;
   }
@@ -156,12 +163,27 @@ export class SpotifyAdapter implements PlaybackAdapter {
     this.onGraphChange = listener;
   }
 
+  isTabCaptureSupported(): boolean {
+    return (
+      typeof window !== 'undefined' &&
+      typeof navigator !== 'undefined' &&
+      typeof navigator.mediaDevices?.getDisplayMedia === 'function'
+    );
+  }
+
+  isTabCaptureActive(): boolean {
+    if (!this.tabCaptureAnalyser || !this.tabCaptureStream) return false;
+    return this.tabCaptureStream.getAudioTracks().some((t) => t.readyState === 'live');
+  }
+
   getStatus(): SpotifyAdapterStatus {
     return {
       sdkReady: this.sdkReady,
       sdkDeviceId: this.sdkDeviceId,
       sdkError: this.sdkError,
       preferredDeviceId: this.preferredDeviceId,
+      tabCaptureActive: this.isTabCaptureActive(),
+      tabCaptureSupported: this.isTabCaptureSupported(),
     };
   }
 
@@ -188,7 +210,115 @@ export class SpotifyAdapter implements PlaybackAdapter {
   }
 
   isDrmStreamActive(): boolean {
-    return Boolean(this.currentTrack?.spotifyUri);
+    return Boolean(this.currentTrack?.spotifyUri) && !this.isTabCaptureActive();
+  }
+
+  async startTabAudioCapture(): Promise<boolean> {
+    if (!this.isTabCaptureSupported()) {
+      throw new Error('Live tab audio capture is not supported in this browser.');
+    }
+    if (this.isTabCaptureActive()) {
+      return true;
+    }
+
+    const constraints = {
+      video: true,
+      audio: {
+        suppressLocalAudioPlayback: false,
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+      },
+      preferCurrentTab: true,
+      selfBrowserSurface: 'include',
+    } as unknown as DisplayMediaStreamOptions;
+
+    const stream = await navigator.mediaDevices.getDisplayMedia(constraints);
+
+    // Stop the mandatory video track immediately so only audio stays active
+    stream.getVideoTracks().forEach((track) => {
+      try {
+        track.stop();
+      } catch {
+        // Ignore stop errors
+      }
+    });
+
+    const audioTrack = stream.getAudioTracks()[0];
+    if (!audioTrack) {
+      stream.getTracks().forEach((t) => t.stop());
+      throw new Error(
+        'No audio track shared. Select this browser tab and enable "Share tab audio".'
+      );
+    }
+
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!this.tabCaptureCtx || this.tabCaptureCtx.state === 'closed') {
+      this.tabCaptureCtx = new AudioCtx();
+    }
+    if (this.tabCaptureCtx.state === 'suspended') {
+      await this.tabCaptureCtx.resume();
+    }
+
+    this.stopTabAudioCaptureInternal(false);
+
+    const audioOnlyStream = new MediaStream([audioTrack]);
+    const source = this.tabCaptureCtx.createMediaStreamSource(audioOnlyStream);
+    const analyser = this.tabCaptureCtx.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.32;
+    // Connect only to analyser (never destination) so tab audio never doubles/echoes
+    source.connect(analyser);
+
+    this.tabCaptureStream = audioOnlyStream;
+    this.tabCaptureSource = source;
+    this.tabCaptureAnalyser = analyser;
+
+    audioTrack.addEventListener(
+      'ended',
+      () => {
+        this.stopTabAudioCapture();
+      },
+      { once: true }
+    );
+
+    this.emitStatus();
+    this.onGraphChange?.();
+    return true;
+  }
+
+  private stopTabAudioCaptureInternal(notify: boolean): void {
+    if (this.tabCaptureSource) {
+      try {
+        this.tabCaptureSource.disconnect();
+      } catch {
+        // Ignore disconnect error
+      }
+      this.tabCaptureSource = null;
+    }
+    if (this.tabCaptureStream) {
+      this.tabCaptureStream.getTracks().forEach((track) => {
+        try {
+          track.stop();
+        } catch {
+          // Ignore stop errors
+        }
+      });
+      this.tabCaptureStream = null;
+    }
+    const hadAnalyser = Boolean(this.tabCaptureAnalyser);
+    this.tabCaptureAnalyser = null;
+
+    if (notify && hadAnalyser) {
+      this.emitStatus();
+      this.onGraphChange?.();
+    }
+  }
+
+  stopTabAudioCapture(): void {
+    this.stopTabAudioCaptureInternal(true);
   }
 
   prepareForUserGesture(): void {
@@ -273,6 +403,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
           }
 
           const prevPos = this.lastPositionMs;
+          const prevPlaying = this.isPlaying;
           this.lastPositionMs = state.position;
           this.lastDurationMs = state.duration || this.lastDurationMs;
           this.lastStateTimestamp = performance.now();
@@ -283,17 +414,23 @@ export class SpotifyAdapter implements PlaybackAdapter {
           }
           this.callbacks?.onTimeUpdate(state.position / 1000);
 
-          if (
+          const endedNow =
             !this.endedEmittedForTrack &&
             !this.userPaused &&
             state.paused &&
             state.position === 0 &&
-            prevPos > 1500
-          ) {
+            prevPos > 1500;
+
+          if (endedNow) {
             this.endedEmittedForTrack = true;
             this.isPlaying = false;
             this.stopTimers();
             this.callbacks?.onEnded();
+          } else if (
+            prevPlaying !== this.isPlaying &&
+            (this.hasStartedCurrentTrack || this.isPlaying)
+          ) {
+            this.callbacks?.onPlayStateChange?.(this.isPlaying);
           }
         });
 
@@ -381,6 +518,10 @@ export class SpotifyAdapter implements PlaybackAdapter {
             this.lastStateTimestamp = performance.now();
             if (snap.durationMs > 0) {
               this.lastDurationMs = snap.durationMs;
+            }
+            if (snap.isPlaying !== this.isPlaying) {
+              this.isPlaying = snap.isPlaying;
+              this.callbacks?.onPlayStateChange?.(snap.isPlaying);
             }
           })
           .catch(() => undefined);
@@ -603,8 +744,8 @@ export class SpotifyAdapter implements PlaybackAdapter {
 
   getAnalyserNode(): AnalyserNode | null {
     if (this.currentTrack?.spotifyUri) {
-      // Spotify Web Playback SDK streams DRM-encrypted audio via EME (AnalyserNode restricted by browser)
-      return null;
+      // Return live tab-captured FFT AnalyserNode when enabled; otherwise DRM blocks direct element tap
+      return this.isTabCaptureActive() ? this.tabCaptureAnalyser : null;
     }
     return this.sharedAudio.getAnalyserNode();
   }
@@ -624,6 +765,11 @@ export class SpotifyAdapter implements PlaybackAdapter {
   }
 
   dispose(): void {
+    this.stopTabAudioCaptureInternal(false);
+    if (this.tabCaptureCtx && this.tabCaptureCtx.state !== 'closed') {
+      void this.tabCaptureCtx.close().catch(() => undefined);
+      this.tabCaptureCtx = null;
+    }
     this.disconnectSdk();
   }
 }
