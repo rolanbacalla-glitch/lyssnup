@@ -207,26 +207,26 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
     }
 
     const masterBus = ctx.createGain();
-    masterBus.gain.setValueAtTime(0.001, ctx.currentTime);
-    masterBus.gain.exponentialRampToValueAtTime(0.55, ctx.currentTime + 1.2);
+    masterBus.gain.setValueAtTime(0.04, ctx.currentTime);
+    masterBus.gain.exponentialRampToValueAtTime(0.55, ctx.currentTime + 0.22);
 
     const qualityScale =
       this.currentTrack?.selectedQualityId === 'standard'
-        ? 0.65
+        ? 0.55
         : this.currentTrack?.selectedQualityId === 'high'
-          ? 0.85
+          ? 0.8
           : 1.0;
 
     const lowpass = ctx.createBiquadFilter();
     lowpass.type = 'lowpass';
-    lowpass.frequency.value = profile.filterBaseHz * qualityScale;
-    lowpass.Q.value = 1.4;
+    lowpass.frequency.value = Math.max(2600, profile.filterBaseHz * 3.6) * qualityScale;
+    lowpass.Q.value = 0.85;
 
     // Gentle LFO modulating filter cutoff for breathing ambient texture
     const lfo = ctx.createOscillator();
     const lfoGain = ctx.createGain();
-    lfo.frequency.value = 0.09;
-    lfoGain.gain.value = profile.filterBaseHz * 0.45;
+    lfo.frequency.value = 0.14;
+    lfoGain.gain.value = Math.min(1800, profile.filterBaseHz * 0.9);
     lfo.connect(lfoGain);
     lfoGain.connect(lowpass.frequency);
     lfo.start();
@@ -251,14 +251,20 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
     this.activePadNodes.push(masterBus, lowpass, delay, delayFeedback, delayWet);
 
-    // Rich harmonic chord pad
+    // Rich harmonic chord pad + airy upper octave shimmer
     profile.chordRatios.forEach((ratio, index) => {
       const osc = ctx.createOscillator();
       const voiceGain = ctx.createGain();
-      osc.type = index === 0 ? 'sine' : profile.waveform;
+      osc.type =
+        index === 0
+          ? 'sine'
+          : profile.waveform === 'sine'
+            ? 'triangle'
+            : profile.waveform;
       osc.frequency.value = profile.rootHz * ratio;
       osc.detune.value = index % 2 === 0 ? -5 : 5;
-      voiceGain.gain.value = index === 0 ? profile.subDepth : 0.14 / profile.chordRatios.length;
+      voiceGain.gain.value =
+        index === 0 ? profile.subDepth * 0.8 : 0.16 / profile.chordRatios.length;
 
       osc.connect(voiceGain);
       voiceGain.connect(lowpass);
@@ -266,9 +272,26 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
       this.activeOscillators.push(osc);
       this.activePadNodes.push(voiceGain);
+
+      // Gentle upper-harmonic voice (2x / 4x) to give mid & presence bands genuine musical movement
+      if (index > 0) {
+        const harmonicOsc = ctx.createOscillator();
+        const harmonicGain = ctx.createGain();
+        harmonicOsc.type = 'triangle';
+        harmonicOsc.frequency.value = profile.rootHz * ratio * (index % 2 === 0 ? 4 : 3);
+        harmonicOsc.detune.value = index % 2 === 0 ? 7 : -7;
+        harmonicGain.gain.value = 0.032 / profile.chordRatios.length;
+
+        harmonicOsc.connect(harmonicGain);
+        harmonicGain.connect(lowpass);
+        harmonicOsc.start();
+
+        this.activeOscillators.push(harmonicOsc);
+        this.activePadNodes.push(harmonicGain);
+      }
     });
 
-    // Melodic crystalline pluck arpeggio synced to BPM
+    // Melodic crystalline pluck arpeggio synced to BPM (with harmonic overtone + soft airy shimmer)
     const stepMs = Math.max(240, Math.round((60 / profile.tempoBpm) * 1000));
     const triggerPluck = () => {
       if (!this.isPlaying || !this.audioCtx) return;
@@ -278,17 +301,46 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
       const pluckOsc = this.audioCtx.createOscillator();
       const pluckGain = this.audioCtx.createGain();
-      pluckOsc.type = 'sine';
+      pluckOsc.type = 'triangle';
       pluckOsc.frequency.setValueAtTime(profile.rootHz * ratio * 2, now);
 
       pluckGain.gain.setValueAtTime(0.0001, now);
-      pluckGain.gain.linearRampToValueAtTime(0.09, now + 0.04);
-      pluckGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.55);
+      pluckGain.gain.linearRampToValueAtTime(0.095, now + 0.035);
+      pluckGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.45);
 
       pluckOsc.connect(pluckGain);
       pluckGain.connect(lowpass);
       pluckOsc.start(now);
-      pluckOsc.stop(now + 1.6);
+      pluckOsc.stop(now + 1.5);
+
+      // Crystalline upper overtone sparkle (5x-8x root) for natural high-frequency spectrum
+      const sparkleOsc = this.audioCtx.createOscillator();
+      const sparkleGain = this.audioCtx.createGain();
+      sparkleOsc.type = 'triangle';
+      sparkleOsc.frequency.setValueAtTime(profile.rootHz * ratio * 5, now);
+
+      sparkleGain.gain.setValueAtTime(0.0001, now);
+      sparkleGain.gain.linearRampToValueAtTime(0.026 * qualityScale, now + 0.025);
+      sparkleGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.05);
+
+      sparkleOsc.connect(sparkleGain);
+      sparkleGain.connect(masterBus);
+      sparkleOsc.start(now);
+      sparkleOsc.stop(now + 1.1);
+
+      const airOsc = this.audioCtx.createOscillator();
+      const airGain = this.audioCtx.createGain();
+      airOsc.type = 'triangle';
+      airOsc.frequency.setValueAtTime(profile.rootHz * ratio * 8, now);
+
+      airGain.gain.setValueAtTime(0.0001, now);
+      airGain.gain.linearRampToValueAtTime(0.014 * qualityScale, now + 0.02);
+      airGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
+
+      airOsc.connect(airGain);
+      airGain.connect(masterBus);
+      airOsc.start(now);
+      airOsc.stop(now + 1.0);
     };
 
     triggerPluck();

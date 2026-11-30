@@ -83,8 +83,9 @@ export function FrequencyVisualizer({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const smoothedBarsRef = useRef<Float32Array>(new Float32Array(64));
   const peakCapsRef = useRef<Float32Array>(new Float32Array(64));
-  const rollingPeakRef = useRef<number>(0.45);
-  const rollingWaveAmpRef = useRef<number>(0.25);
+  const rollingPeakRef = useRef<number>(0.42);
+  const rollingWaveAmpRef = useRef<number>(0.18);
+  const effectiveMaxFreqRef = useRef<number>(11500);
 
   const [modeIndex, setModeIndex] = useState<number>(() => {
     try {
@@ -143,8 +144,13 @@ export function FrequencyVisualizer({
       if (analyserLive && analyser && isPlaying && !useOrganicFallback) {
         analyser.getByteFrequencyData(freqArray);
         analyser.getByteTimeDomainData(waveArray);
+        let peakByte = 0;
+        let peakWave = 0;
         for (let i = 0; i < bufferLength; i += 2) {
-          if (freqArray[i] > 2 || Math.abs(waveArray[i] - 128) > 1) {
+          if (freqArray[i] > peakByte) peakByte = freqArray[i];
+          const wDev = Math.abs(waveArray[i] - 128);
+          if (wDev > peakWave) peakWave = wDev;
+          if (peakByte > 8 || peakWave > 2) {
             hasSignal = true;
             break;
           }
@@ -158,10 +164,34 @@ export function FrequencyVisualizer({
       const bars = smoothedBarsRef.current;
       const peaks = peakCapsRef.current;
 
-      // 1. Sample logarithmic musical bands (45 Hz -> 11.5 kHz) with fractional bin interpolation
+      // Adapt upper frequency ceiling smoothly to active audio bandwidth (1.8 kHz - 11.5 kHz)
+      // Full-spectrum tracks/radio stay at ~11.5 kHz; narrowband voices/synths never leave half the EQ empty
       const minFreq = 45;
-      const maxFreq = Math.min(11500, nyquist * 0.85);
-      let framePeak = 0.08;
+      const absoluteMaxFreq = Math.min(11500, nyquist * 0.85);
+      if (isPlaying && hasSignal && analyser) {
+        const maxScanBin = Math.min(
+          bufferLength - 1,
+          Math.floor((absoluteMaxFreq / nyquist) * bufferLength)
+        );
+        let highestActiveBin = Math.floor((1800 / nyquist) * bufferLength);
+        for (let b = maxScanBin; b > highestActiveBin; b--) {
+          if (freqArray[b] >= 26) {
+            highestActiveBin = b;
+            break;
+          }
+        }
+        const detectedMaxFreq = Math.min(
+          absoluteMaxFreq,
+          Math.max(1800, (highestActiveBin / bufferLength) * nyquist * 1.02)
+        );
+        const rate = detectedMaxFreq > effectiveMaxFreqRef.current ? 0.14 : 0.05;
+        effectiveMaxFreqRef.current += (detectedMaxFreq - effectiveMaxFreqRef.current) * rate;
+      } else {
+        effectiveMaxFreqRef.current += (absoluteMaxFreq - effectiveMaxFreqRef.current) * 0.05;
+      }
+      const maxFreq = Math.max(1800, Math.min(absoluteMaxFreq, effectiveMaxFreqRef.current));
+
+      let framePeak = 0.12;
       let frameMin = 1;
 
       if (isPlaying && hasSignal && analyser) {
@@ -172,7 +202,7 @@ export function FrequencyVisualizer({
           const bHighF = (fHigh / nyquist) * bufferLength;
 
           let sampleVal = 0;
-          if (bHighF - bLowF <= 1.15) {
+          if (bHighF - bLowF <= 1.25) {
             // Smooth linear interpolation between adjacent bins so sub-bass bars never clone each other
             const midBin = Math.min(bufferLength - 1.001, Math.max(1, (bLowF + bHighF) * 0.5));
             const i0 = Math.floor(midBin);
@@ -190,11 +220,12 @@ export function FrequencyVisualizer({
               if (v > maxBin) maxBin = v;
               sumBin += v;
             }
-            sampleVal = (maxBin * 0.62 + (sumBin / span) * 0.38) / 255;
+            sampleVal = (maxBin * 0.65 + (sumBin / span) * 0.35) / 255;
           }
 
-          // Perceptual spectral tilt (tames booming sub-bass slightly, lifts vocal & shimmer range)
-          const tilt = 0.82 + (i / Math.max(1, count - 1)) * 0.44;
+          // Perceptual pink-noise tilt: tames booming sub-bass and lifts vocal, mid & air shimmer
+          const pos = i / Math.max(1, count - 1);
+          const tilt = 0.55 + Math.pow(pos, 0.8) * 1.9;
           const tilted = Math.min(1, sampleVal * tilt);
           rawBands[i] = tilted;
           if (tilted > framePeak) framePeak = tilted;
@@ -202,15 +233,16 @@ export function FrequencyVisualizer({
         }
       }
 
-      // Adaptive rolling peak envelope so both hot radio broadcasts and quiet ambient tracks show crisp contrast
+      // Adaptive rolling peak envelope with slight headroom so hot radio and synth bass retain dynamic contour
+      const targetPeak = framePeak * 1.06;
       rollingPeakRef.current = Math.max(
         0.26,
-        framePeak > rollingPeakRef.current
-          ? rollingPeakRef.current * 0.65 + framePeak * 0.35
+        targetPeak > rollingPeakRef.current
+          ? rollingPeakRef.current * 0.62 + targetPeak * 0.38
           : rollingPeakRef.current * 0.992
       );
       const dynamicCeiling = rollingPeakRef.current;
-      const noiseFloor = Math.min(frameMin * 0.45, dynamicCeiling * 0.25);
+      const noiseFloor = Math.min(0.025, frameMin * 0.4);
 
       let bassSum = 0;
       let midSum = 0;
@@ -221,11 +253,12 @@ export function FrequencyVisualizer({
 
         if (isPlaying) {
           if (hasSignal && analyser) {
-            const denom = Math.max(0.16, dynamicCeiling - noiseFloor);
-            const normalized = Math.max(0, (rawBands[i] - noiseFloor) / denom);
-            // Slight S-curve contrast boost keeps kicks punchy and valleys distinct
-            const contrasted = Math.pow(Math.min(1.15, normalized * sensitivity), 1.18);
-            targetLevel = Math.min(0.98, Math.max(0.06, contrasted));
+            const denom = Math.max(0.2, dynamicCeiling - noiseFloor);
+            const normalized = Math.max(0, ((rawBands[i] - noiseFloor) / denom) * sensitivity);
+            // Smooth soft-knee curve keeps quiet harmonics lively without flat-topping bass peaks
+            const softKnee = normalized / (1 + 0.14 * normalized);
+            const contrasted = Math.pow(softKnee, 0.78) * 0.94;
+            targetLevel = Math.min(0.95, Math.max(0.06, contrasted));
           } else {
             // Musical multi-band synthesis when DRM (Spotify) or strict No-CORS streams restrict Web Audio PCM access
             const normPos = i / Math.max(1, count - 1);
@@ -245,7 +278,7 @@ export function FrequencyVisualizer({
         }
 
         const prev = bars[i] ?? 0.04;
-        const alpha = targetLevel > prev ? 0.68 : 0.24;
+        const alpha = targetLevel > prev ? 0.65 : 0.24;
         const next = prev + (targetLevel - prev) * alpha;
         bars[i] = next;
 
@@ -298,27 +331,48 @@ export function FrequencyVisualizer({
         }
       } else if (activeMode.id === 'harmonic-ribbon') {
         const midY = height * 0.5;
+        let maxRibbonWave = 0.04;
+        if (hasSignal && analyser) {
+          for (let i = 0; i < Math.min(bufferLength, 768); i += 2) {
+            const abs = Math.abs(waveArray[i] - 128) / 128;
+            if (abs > maxRibbonWave) maxRibbonWave = abs;
+          }
+          rollingWaveAmpRef.current = Math.max(
+            0.045,
+            maxRibbonWave > rollingWaveAmpRef.current
+              ? rollingWaveAmpRef.current * 0.55 + maxRibbonWave * 0.45
+              : rollingWaveAmpRef.current * 0.96
+          );
+        }
+        const waveGain = 0.72 / Math.max(0.045, rollingWaveAmpRef.current);
+
         const layers = [
           {
             color: palette.tertiary,
-            amp: (isPlaying ? 0.22 + bassEnergy * 0.78 : 0.08) * (height * 0.44),
+            amp: (isPlaying ? 0.26 + bassEnergy * 0.74 : 0.09) * (height * 0.45),
             bandOffset: 0,
             waveShift: 0,
-            alpha: isPlaying ? 0.62 + bassEnergy * 0.3 : 0.2,
+            freqCycles: 3.2,
+            speed: 2.4,
+            alpha: isPlaying ? 0.65 + bassEnergy * 0.3 : 0.2,
           },
           {
             color: palette.primary,
-            amp: (isPlaying ? 0.2 + midEnergy * 0.8 : 0.07) * (height * 0.4),
-            bandOffset: 0.16,
-            waveShift: 120,
-            alpha: isPlaying ? 0.65 + midEnergy * 0.3 : 0.22,
+            amp: (isPlaying ? 0.24 + midEnergy * 0.76 : 0.07) * (height * 0.42),
+            bandOffset: 0.18,
+            waveShift: 140,
+            freqCycles: 4.5,
+            speed: -3.1,
+            alpha: isPlaying ? 0.68 + midEnergy * 0.3 : 0.22,
           },
           {
             color: '#ffffff',
-            amp: (isPlaying ? 0.18 + highEnergy * 0.82 : 0.05) * (height * 0.36),
-            bandOffset: 0.32,
-            waveShift: 260,
-            alpha: isPlaying ? 0.7 + highEnergy * 0.3 : 0.24,
+            amp: (isPlaying ? 0.22 + highEnergy * 0.78 : 0.05) * (height * 0.38),
+            bandOffset: 0.36,
+            waveShift: 280,
+            freqCycles: 5.8,
+            speed: 3.9,
+            alpha: isPlaying ? 0.72 + highEnergy * 0.28 : 0.24,
           },
         ];
 
@@ -327,7 +381,7 @@ export function FrequencyVisualizer({
 
         layers.forEach((layer, layerIdx) => {
           ctx.beginPath();
-          const steps = 76;
+          const steps = 84;
           for (let s = 0; s <= steps; s++) {
             const p = s / steps;
             const x = p * width;
@@ -340,16 +394,20 @@ export function FrequencyVisualizer({
             const b1 = Math.min(count - 1, b0 + 1);
             const bandEnergy = bars[b0] * (1 - (bandPos - b0)) + bars[b1] * (bandPos - b0);
 
-            let wavePush = 0;
-            if (isPlaying && hasSignal) {
-              const wIdx = (Math.floor(p * 320) + layer.waveShift) % bufferLength;
-              wavePush = ((waveArray[wIdx] - 128) / 128) * 0.55;
-            } else {
-              wavePush = Math.sin(p * Math.PI * (3 + layerIdx * 1.4) + t * (2.6 + layerIdx)) * 0.45;
+            const carrier = Math.sin(
+              p * Math.PI * layer.freqCycles + t * layer.speed + layerIdx * 1.4
+            );
+            let wavePush = carrier * (0.45 + bandEnergy * 0.55);
+            if (isPlaying && hasSignal && analyser) {
+              const wIdx = (Math.floor(p * 420) + layer.waveShift) % bufferLength;
+              const liveSample = Math.max(
+                -1,
+                Math.min(1, ((waveArray[wIdx] - 128) / 128) * waveGain * 0.65)
+              );
+              wavePush = carrier * (0.35 + bandEnergy * 0.5) + liveSample * 0.45;
             }
 
-            const polarity = (s % 2 === 0 ? 1 : -1) * 0.14 + wavePush;
-            const y = midY + (bandEnergy * polarity + wavePush * 0.5) * layer.amp * envelope;
+            const y = midY + wavePush * layer.amp * envelope;
 
             if (s === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
@@ -366,9 +424,9 @@ export function FrequencyVisualizer({
           ctx.lineTo(0, midY);
           ctx.closePath();
           const fillGrad = ctx.createLinearGradient(0, 0, 0, height);
-          fillGrad.addColorStop(0, hexToRgba(layer.color, isPlaying ? 0.2 : 0.05));
+          fillGrad.addColorStop(0, hexToRgba(layer.color, isPlaying ? 0.22 : 0.05));
           fillGrad.addColorStop(0.5, hexToRgba(layer.color, isPlaying ? 0.03 : 0.01));
-          fillGrad.addColorStop(1, hexToRgba(layer.color, isPlaying ? 0.2 : 0.05));
+          fillGrad.addColorStop(1, hexToRgba(layer.color, isPlaying ? 0.22 : 0.05));
           ctx.fillStyle = fillGrad;
           ctx.shadowBlur = 0;
           ctx.fill();
@@ -386,30 +444,31 @@ export function FrequencyVisualizer({
         ctx.stroke();
 
         ctx.beginPath();
-        const points = 180;
+        const points = 200;
+        const windowSamples = Math.min(bufferLength - 2, Math.max(480, Math.round(sampleRate * 0.028)));
         let zeroOffset = 0;
-        let maxWaveAbs = 0.18;
+        let maxWaveAbs = 0.04;
 
         if (hasSignal && analyser) {
-          for (let z = 1; z < Math.min(320, bufferLength - points); z++) {
+          for (let z = 1; z < Math.min(480, bufferLength - windowSamples); z++) {
             if (waveArray[z - 1] < 128 && waveArray[z] >= 128) {
               zeroOffset = z;
               break;
             }
           }
-          for (let i = zeroOffset; i < Math.min(bufferLength, zeroOffset + 640); i += 2) {
+          for (let i = zeroOffset; i < Math.min(bufferLength, zeroOffset + windowSamples); i += 2) {
             const abs = Math.abs(waveArray[i] - 128) / 128;
             if (abs > maxWaveAbs) maxWaveAbs = abs;
           }
           rollingWaveAmpRef.current = Math.max(
-            0.14,
+            0.04,
             maxWaveAbs > rollingWaveAmpRef.current
               ? rollingWaveAmpRef.current * 0.5 + maxWaveAbs * 0.5
               : rollingWaveAmpRef.current * 0.96
           );
         }
 
-        const autoGain = 0.82 / Math.max(0.14, rollingWaveAmpRef.current);
+        const autoGain = 0.8 / Math.max(0.04, rollingWaveAmpRef.current);
 
         for (let i = 0; i <= points; i++) {
           const p = i / points;
@@ -418,9 +477,13 @@ export function FrequencyVisualizer({
 
           if (isPlaying) {
             if (hasSignal && analyser) {
-              const span = Math.min(bufferLength - zeroOffset - 1, 640);
-              const waveIdx = zeroOffset + Math.floor(p * span);
-              normalized = ((waveArray[waveIdx] - 128) / 128) * autoGain * Math.min(1.4, sensitivity);
+              const span = Math.max(1, Math.min(bufferLength - zeroOffset - 2, windowSamples));
+              const exactIdx = zeroOffset + p * span;
+              const i0 = Math.floor(exactIdx);
+              const i1 = Math.min(bufferLength - 1, i0 + 1);
+              const frac = exactIdx - i0;
+              const interp = waveArray[i0] * (1 - frac) + waveArray[i1] * frac;
+              normalized = ((interp - 128) / 128) * autoGain * Math.min(1.4, sensitivity);
             } else {
               const envelope = Math.sin(p * Math.PI);
               normalized =

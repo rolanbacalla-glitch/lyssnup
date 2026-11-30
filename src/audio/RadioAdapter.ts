@@ -81,6 +81,13 @@ export class RadioAdapter implements PlaybackAdapter {
           window.AudioContext ||
           (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         this.audioCtx = new AudioCtx();
+        if (this.currentSinkId && 'setSinkId' in this.audioCtx) {
+          void (
+            this.audioCtx as AudioContext & { setSinkId: (id: string) => Promise<void> }
+          )
+            .setSinkId(this.currentSinkId)
+            .catch(() => undefined);
+        }
       }
       if (this.audioCtx.state === 'suspended') {
         void this.audioCtx.resume().catch(() => undefined);
