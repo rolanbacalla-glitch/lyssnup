@@ -75,12 +75,6 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function isHttpsRequest(req: Request): boolean {
-  const proto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
-  const appUrl = (process.env.APP_URL || '').toLowerCase();
-  return req.secure || proto.includes('https') || appUrl.startsWith('https://');
-}
-
 function firstHeaderValue(val: string | string[] | undefined): string {
   if (typeof val === 'string') return val.split(',')[0].trim();
   if (Array.isArray(val) && val.length > 0) return String(val[0]).split(',')[0].trim();
@@ -91,18 +85,44 @@ function normalizeLoopbackHost(host: string): string {
   return host.replace(/^localhost(?=:\d+|$)/i, '127.0.0.1');
 }
 
+function isLoopbackHost(host: string): boolean {
+  const bare = host.replace(/^\[([^\]]+)\](:\d+)?$/, '$1').replace(/:\d+$/, '').toLowerCase();
+  return bare === '127.0.0.1' || bare === 'localhost' || bare === '::1';
+}
+
+function isHttpsRequest(req: Request): boolean {
+  const xfProto = firstHeaderValue(req.headers['x-forwarded-proto']).toLowerCase();
+  const xfSsl = firstHeaderValue(req.headers['x-forwarded-ssl']).toLowerCase();
+  const cfVisitor = String(req.headers['cf-visitor'] || '').toLowerCase();
+  const forwarded = String(req.headers.forwarded || '').toLowerCase();
+  const origin = String(req.headers.origin || '').toLowerCase();
+  const referer = String(req.headers.referer || '').toLowerCase();
+  const host =
+    firstHeaderValue(req.headers['x-forwarded-host']) ||
+    firstHeaderValue(req.headers.host);
+  const appUrl = (process.env.APP_URL || '').toLowerCase();
+
+  return (
+    req.secure ||
+    xfProto.includes('https') ||
+    xfSsl === 'on' ||
+    cfVisitor.includes('"https"') ||
+    forwarded.includes('proto=https') ||
+    origin.startsWith('https://') ||
+    referer.startsWith('https://') ||
+    (!isLoopbackHost(host) && appUrl.startsWith('https://'))
+  );
+}
+
 export function getSpotifyRedirectUri(req?: Request): string {
   if (req) {
     const rawHost =
       firstHeaderValue(req.headers['x-forwarded-host']) ||
       firstHeaderValue(req.headers.host);
-    const rawProto =
-      firstHeaderValue(req.headers['x-forwarded-proto']) ||
-      req.protocol ||
-      'http';
     if (rawHost) {
       const normalizedHost = normalizeLoopbackHost(rawHost);
-      const proto = rawProto.toLowerCase().includes('https') ? 'https' : 'http';
+      // Spotify strictly requires https:// for all non-loopback domains (e.g. behind Cloudflare Tunnel / reverse proxies)
+      const proto = !isLoopbackHost(normalizedHost) || isHttpsRequest(req) ? 'https' : 'http';
       return `${proto}://${normalizedHost}/api/spotify/callback`;
     }
   }
