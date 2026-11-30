@@ -3,8 +3,8 @@ import { AudioWaveform, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ColorPalette, TrackAudioProfile } from '../types/media';
 
 export type VisualizerMode =
-  | 'silk-mesh'
-  | 'cyan-grid'
+  | 'glass-bubbles'
+  | 'spectrum-grid'
   | 'dot-wave'
   | 'melody-spectrum'
   | 'pill-spectrum'
@@ -14,8 +14,8 @@ export type VisualizerMode =
   | 'pulse-matrix';
 
 const VISUALIZER_MODES: { id: VisualizerMode; label: string }[] = [
-  { id: 'silk-mesh', label: 'Silk Mesh' },
-  { id: 'cyan-grid', label: 'Cyan Grid' },
+  { id: 'glass-bubbles', label: 'Glass Bubbles' },
+  { id: 'spectrum-grid', label: 'Spectrum Grid' },
   { id: 'dot-wave', label: 'Dot Wave' },
   { id: 'melody-spectrum', label: 'Melody Spectrum' },
   { id: 'pill-spectrum', label: 'Pill Spectrum' },
@@ -26,6 +26,178 @@ const VISUALIZER_MODES: { id: VisualizerMode; label: string }[] = [
 ];
 
 const STORAGE_KEY = 'lyssnup_visualizer_mode';
+
+const SPECTRUM_GRID_STOPS: { pos: number; rgb: [number, number, number]; hex: string }[] = [
+  { pos: 0.0, rgb: [59, 130, 246], hex: '#3B82F6' },   // Cobalt blue
+  { pos: 0.18, rgb: [139, 92, 246], hex: '#8B5CF6' },  // Electric violet
+  { pos: 0.36, rgb: [236, 72, 153], hex: '#EC4899' },  // Hot magenta rose
+  { pos: 0.54, rgb: [239, 68, 68], hex: '#EF4444' },   // Crimson red
+  { pos: 0.72, rgb: [249, 115, 22], hex: '#F97316' },  // Warm tangerine
+  { pos: 0.86, rgb: [234, 179, 8], hex: '#EAB308' },   // Golden amber
+  { pos: 1.0, rgb: [34, 197, 94], hex: '#22C55E' },    // Emerald green
+];
+
+function sampleSpectrumGridRgb(p: number): [number, number, number] {
+  const clamped = Math.max(0, Math.min(1, p));
+  for (let i = 0; i < SPECTRUM_GRID_STOPS.length - 1; i++) {
+    const a = SPECTRUM_GRID_STOPS[i];
+    const b = SPECTRUM_GRID_STOPS[i + 1];
+    if (clamped >= a.pos && clamped <= b.pos) {
+      const t = (clamped - a.pos) / Math.max(0.0001, b.pos - a.pos);
+      return [
+        Math.round(a.rgb[0] + (b.rgb[0] - a.rgb[0]) * t),
+        Math.round(a.rgb[1] + (b.rgb[1] - a.rgb[1]) * t),
+        Math.round(a.rgb[2] + (b.rgb[2] - a.rgb[2]) * t),
+      ];
+    }
+  }
+  return SPECTRUM_GRID_STOPS[SPECTRUM_GRID_STOPS.length - 1].rgb;
+}
+
+const GLASS_WAVE_STOPS: { pos: number; rgb: [number, number, number]; hex: string }[] = [
+  { pos: 0.0, rgb: [34, 211, 238], hex: '#22D3EE' },   // Luminous cyan
+  { pos: 0.22, rgb: [16, 185, 129], hex: '#10B981' },  // Emerald mint
+  { pos: 0.42, rgb: [251, 191, 36], hex: '#FBBF24' },  // Warm golden amber
+  { pos: 0.62, rgb: [236, 72, 153], hex: '#EC4899' },  // Coral rose pink
+  { pos: 0.82, rgb: [217, 70, 239], hex: '#D946EF' },  // Vivid magenta
+  { pos: 1.0, rgb: [139, 92, 246], hex: '#8B5CF6' },   // Electric violet
+];
+
+function sampleGlassWaveRgb(p: number): [number, number, number] {
+  const clamped = Math.max(0, Math.min(1, p));
+  for (let i = 0; i < GLASS_WAVE_STOPS.length - 1; i++) {
+    const a = GLASS_WAVE_STOPS[i];
+    const b = GLASS_WAVE_STOPS[i + 1];
+    if (clamped >= a.pos && clamped <= b.pos) {
+      const t = (clamped - a.pos) / Math.max(0.0001, b.pos - a.pos);
+      return [
+        Math.round(a.rgb[0] + (b.rgb[0] - a.rgb[0]) * t),
+        Math.round(a.rgb[1] + (b.rgb[1] - a.rgb[1]) * t),
+        Math.round(a.rgb[2] + (b.rgb[2] - a.rgb[2]) * t),
+      ];
+    }
+  }
+  return GLASS_WAVE_STOPS[GLASS_WAVE_STOPS.length - 1].rgb;
+}
+
+function drawReflectiveOrb(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  leftRgb: [number, number, number],
+  rightRgb: [number, number, number],
+  energy: number,
+  isPlaying: boolean,
+  isAirBubble: boolean
+): void {
+  const [lr, lg, lb] = leftRgb;
+  const [rr, rg, rb] = rightRgb;
+  const glowBoost = isPlaying ? 0.55 + energy * 0.45 : 0.25;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Translucent dark-glass body (bubbles are more see-through; solid glass balls have deeper obsidian contrast)
+  const bodyGrad = ctx.createRadialGradient(
+    cx - r * 0.22,
+    cy - r * 0.24,
+    r * 0.08,
+    cx,
+    cy,
+    r
+  );
+  if (isAirBubble) {
+    bodyGrad.addColorStop(0, 'rgba(12, 16, 28, 0.16)');
+    bodyGrad.addColorStop(0.68, 'rgba(6, 9, 18, 0.34)');
+    bodyGrad.addColorStop(1, `rgba(${lr}, ${lg}, ${lb}, ${0.38 * glowBoost})`);
+  } else {
+    bodyGrad.addColorStop(0, 'rgba(8, 10, 18, 0.62)');
+    bodyGrad.addColorStop(0.66, 'rgba(4, 6, 12, 0.84)');
+    bodyGrad.addColorStop(1, `rgba(${rr}, ${rg}, ${rb}, ${0.46 * glowBoost})`);
+  }
+  ctx.fillStyle = bodyGrad;
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+  // Chromatic wave reflection sweeping across left/bottom interior (replicates refracted neon wave inside glass)
+  ctx.globalCompositeOperation = 'screen';
+  const leftCaustic = ctx.createRadialGradient(
+    cx - r * 0.55,
+    cy + r * 0.22,
+    r * 0.05,
+    cx - r * 0.25,
+    cy + r * 0.12,
+    r * 0.95
+  );
+  leftCaustic.addColorStop(0, `rgba(${lr}, ${lg}, ${lb}, ${0.85 * glowBoost})`);
+  leftCaustic.addColorStop(0.45, `rgba(${lr}, ${lg}, ${lb}, ${0.28 * glowBoost})`);
+  leftCaustic.addColorStop(1, `rgba(${lr}, ${lg}, ${lb}, 0)`);
+  ctx.fillStyle = leftCaustic;
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+  const rightCaustic = ctx.createRadialGradient(
+    cx + r * 0.52,
+    cy + r * 0.34,
+    r * 0.05,
+    cx + r * 0.22,
+    cy + r * 0.2,
+    r * 0.95
+  );
+  rightCaustic.addColorStop(0, `rgba(${rr}, ${rg}, ${rb}, ${0.88 * glowBoost})`);
+  rightCaustic.addColorStop(0.45, `rgba(${rr}, ${rg}, ${rb}, ${0.3 * glowBoost})`);
+  rightCaustic.addColorStop(1, `rgba(${rr}, ${rg}, ${rb}, 0)`);
+  ctx.fillStyle = rightCaustic;
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+  // Upper reflected wave ribbon arc inside the dome
+  ctx.strokeStyle = `rgba(255, 255, 255, ${0.45 * glowBoost})`;
+  ctx.lineWidth = Math.max(0.8, r * 0.09);
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.84, Math.PI * 1.12, Math.PI * 1.62);
+  ctx.stroke();
+
+  // Lower warm refracted crescent arc
+  ctx.strokeStyle = `rgba(${rr}, ${rg}, ${rb}, ${0.72 * glowBoost})`;
+  ctx.lineWidth = Math.max(0.8, r * 0.11);
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.82, Math.PI * 0.15, Math.PI * 0.72);
+  ctx.stroke();
+
+  // Crisp top-left studio specular highlight & tiny pinpoint spark
+  const specGrad = ctx.createRadialGradient(
+    cx - r * 0.38,
+    cy - r * 0.42,
+    0,
+    cx - r * 0.36,
+    cy - r * 0.38,
+    r * 0.42
+  );
+  specGrad.addColorStop(0, `rgba(255, 255, 255, ${isAirBubble ? 0.82 : 0.92})`);
+  specGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.22)');
+  specGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = specGrad;
+  ctx.beginPath();
+  ctx.arc(cx - r * 0.36, cy - r * 0.38, r * 0.42, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+
+  // Outer Fresnel iridescent rim
+  ctx.save();
+  const rimGrad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+  rimGrad.addColorStop(0, `rgba(255, 255, 255, ${0.62 * glowBoost})`);
+  rimGrad.addColorStop(0.35, `rgba(${lr}, ${lg}, ${lb}, ${0.78 * glowBoost})`);
+  rimGrad.addColorStop(0.7, `rgba(${rr}, ${rg}, ${rb}, ${0.84 * glowBoost})`);
+  rimGrad.addColorStop(1, `rgba(255, 255, 255, ${0.52 * glowBoost})`);
+  ctx.strokeStyle = rimGrad;
+  ctx.lineWidth = isAirBubble ? 1.0 : 1.25;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 0.5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
 
 const DOT_WAVE_STOPS: { pos: number; rgb: [number, number, number] }[] = [
   { pos: 0.0, rgb: [253, 224, 71] },   // Warm golden yellow
@@ -232,7 +404,8 @@ export function FrequencyVisualizer({
   const [modeIndex, setModeIndex] = useState<number>(() => {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY);
-      const found = VISUALIZER_MODES.findIndex((m) => m.id === saved);
+      const normalized = saved === 'cyan-grid' ? 'spectrum-grid' : saved;
+      const found = VISUALIZER_MODES.findIndex((m) => m.id === normalized);
       return found >= 0 ? found : 0;
     } catch {
       return 0;
@@ -1152,7 +1325,7 @@ export function FrequencyVisualizer({
             ctx.fill();
           }
         }
-      } else if (activeMode.id === 'cyan-grid') {
+      } else if (activeMode.id === 'spectrum-grid') {
         const columns = Math.min(34, Math.max(18, Math.floor(width / 17)), count);
         const colGap = width < 400 ? 2.5 : 3;
         const colWidth = Math.max(4, (width - colGap * (columns - 1)) / columns);
@@ -1161,26 +1334,25 @@ export function FrequencyVisualizer({
         const topPad = 6;
         const cellHeight = (height - topPad - rowGap * (rows - 1)) / rows;
 
-        // 1. Subtle deep electric-blue ambient radial glow behind active equalizer
+        // 1. Prismatic spectrum ambient glow behind the lower equalizer deck
         const bloomAlpha = isPlaying
-          ? Math.min(0.42, 0.16 + bassEnergy * 0.18 + midEnergy * 0.1)
-          : 0.08;
-        const bloom = ctx.createRadialGradient(
-          width * 0.5,
-          height * 0.72,
-          8,
-          width * 0.5,
-          height * 0.72,
-          width * 0.55
-        );
-        bloom.addColorStop(0, `rgba(56, 189, 248, ${bloomAlpha})`);
-        bloom.addColorStop(0.45, `rgba(37, 99, 235, ${bloomAlpha * 0.55})`);
-        bloom.addColorStop(1, 'rgba(15, 23, 42, 0)');
-        ctx.fillStyle = bloom;
-        ctx.fillRect(0, 0, width, height);
+          ? Math.min(0.32, 0.12 + bassEnergy * 0.12 + midEnergy * 0.1)
+          : 0.06;
+        const bloomGrad = ctx.createLinearGradient(0, height * 0.72, width, height * 0.72);
+        for (const stop of SPECTRUM_GRID_STOPS) {
+          bloomGrad.addColorStop(
+            stop.pos,
+            `rgba(${stop.rgb[0]}, ${stop.rgb[1]}, ${stop.rgb[2]}, ${bloomAlpha})`
+          );
+        }
+        ctx.save();
+        ctx.fillStyle = bloomGrad;
+        ctx.globalAlpha = 0.55;
+        ctx.fillRect(0, height * 0.45, width, height * 0.55);
+        ctx.restore();
 
-        // 2. Digital backdrop grid lines + lower-third horizon scanline
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+        // 2. Crisp neutral digital backdrop grid lines + spectrum lower-third horizon line
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.065)';
         ctx.lineWidth = 0.75;
         ctx.beginPath();
         for (let c = 0; c <= columns; c++) {
@@ -1198,26 +1370,25 @@ export function FrequencyVisualizer({
         }
         ctx.stroke();
 
-        // Brighter horizon datum line cutting across the lower third
+        // Spectrum horizon datum line cutting across the lower third
         const horizonY = Math.round(height * 0.72) + 0.5;
-        ctx.strokeStyle = isPlaying
-          ? `rgba(125, 211, 252, ${0.2 + midEnergy * 0.16})`
-          : 'rgba(125, 211, 252, 0.12)';
+        const horizonGrad = ctx.createLinearGradient(0, horizonY, width, horizonY);
+        for (const stop of SPECTRUM_GRID_STOPS) {
+          horizonGrad.addColorStop(stop.pos, stop.hex);
+        }
+        ctx.strokeStyle = horizonGrad;
+        ctx.globalAlpha = isPlaying ? 0.24 + midEnergy * 0.18 : 0.12;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(0, horizonY);
         ctx.lineTo(width, horizonY);
         ctx.stroke();
+        ctx.globalAlpha = 1;
 
-        // 3. Segmented electric-cyan bars with ghost decay trail & upward peak flares
-        const barGrad = ctx.createLinearGradient(0, height, 0, topPad);
-        barGrad.addColorStop(0, '#2563EB');
-        barGrad.addColorStop(0.38, '#0EA5E9');
-        barGrad.addColorStop(0.75, '#38BDF8');
-        barGrad.addColorStop(1, '#BAE6FD');
-
+        // 3. Segmented full-spectrum bars with ghost decay trail & upward peak flares
         for (let c = 0; c < columns; c++) {
-          const bandPos = (c / Math.max(1, columns - 1)) * (count - 1);
+          const p = c / Math.max(1, columns - 1);
+          const bandPos = p * (count - 1);
           const b0 = Math.floor(bandPos);
           const b1 = Math.min(count - 1, b0 + 1);
           const frac = bandPos - b0;
@@ -1227,16 +1398,17 @@ export function FrequencyVisualizer({
           const activeRows = isPlaying ? Math.max(1, Math.round(level * rows)) : 1;
           const peakRow = isPlaying ? Math.min(rows - 1, Math.round(peakLevel * rows)) : 0;
           const x = c * (colWidth + colGap);
+          const [r, g, b] = sampleSpectrumGridRgb(p);
 
-          // Faint upward light ray shooting from peak columns
+          // Faint upward spectrum light ray shooting from peak columns
           if (isPlaying && activeRows >= 5) {
             const topRowIdx = Math.max(activeRows - 1, peakRow);
             const rayStartY = height - (topRowIdx + 1) * cellHeight - topRowIdx * rowGap;
             const rayLen = Math.min(rayStartY, 10 + level * 14);
             if (rayLen > 2) {
               const rayGrad = ctx.createLinearGradient(x, rayStartY, x, rayStartY - rayLen);
-              rayGrad.addColorStop(0, `rgba(186, 230, 253, ${0.28 + level * 0.25})`);
-              rayGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+              rayGrad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${0.34 + level * 0.28})`);
+              rayGrad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
               ctx.strokeStyle = rayGrad;
               ctx.lineWidth = 1;
               ctx.beginPath();
@@ -1246,196 +1418,246 @@ export function FrequencyVisualizer({
             }
           }
 
-          for (let r = 0; r < rows; r++) {
-            const y = height - (r + 1) * cellHeight - r * rowGap;
-            const isLit = r < activeRows;
-            const isCrown = isPlaying && r === activeRows - 1;
-            const isGhostTrail = isPlaying && r >= activeRows && r < peakRow;
-            const isPeakCap = isPlaying && r === peakRow && peakRow >= activeRows;
+          const crownR = Math.min(255, r + 95);
+          const crownG = Math.min(255, g + 95);
+          const crownB = Math.min(255, b + 95);
+
+          for (let row = 0; row < rows; row++) {
+            const y = height - (row + 1) * cellHeight - row * rowGap;
+            const isLit = row < activeRows;
+            const isCrown = isPlaying && row === activeRows - 1;
+            const isGhostTrail = isPlaying && row >= activeRows && row < peakRow;
+            const isPeakCap = isPlaying && row === peakRow && peakRow >= activeRows;
 
             if (isCrown) {
-              ctx.fillStyle = '#E0F2FE';
+              ctx.fillStyle = `rgb(${crownR}, ${crownG}, ${crownB})`;
               ctx.globalAlpha = 0.96;
               ctx.fillRect(x, y, colWidth, cellHeight);
             } else if (isLit) {
-              ctx.fillStyle = barGrad;
-              ctx.globalAlpha = isPlaying ? 0.72 + (r / rows) * 0.26 : 0.28;
+              ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+              ctx.globalAlpha = isPlaying ? 0.62 + (row / rows) * 0.35 : 0.26;
               ctx.fillRect(x, y, colWidth, cellHeight);
             } else if (isPeakCap) {
-              ctx.fillStyle = '#BAE6FD';
-              ctx.globalAlpha = 0.82;
+              ctx.fillStyle = `rgb(${crownR}, ${crownG}, ${crownB})`;
+              ctx.globalAlpha = 0.84;
               ctx.fillRect(x, y, colWidth, cellHeight);
             } else if (isGhostTrail) {
-              ctx.fillStyle = 'rgba(56, 189, 248, 0.2)';
+              ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.22)`;
               ctx.globalAlpha = 1;
               ctx.fillRect(x, y, colWidth, cellHeight);
             }
           }
         }
-      } else if (activeMode.id === 'silk-mesh') {
-        const midY = height * 0.5;
+      } else if (activeMode.id === 'glass-bubbles') {
+        const floorY = height * 0.79;
+        const waveMidY = height * 0.45;
         const motionPhase =
-          analyserLive && !useOrganicFallback ? t * 2.4 : beats * 1.5;
-        const steps = 76;
-        const strandCount = 15;
-        const activeGain = isPlaying ? 1 : 0.16;
-        const maxAmp = height * 0.43;
+          analyserLive && !useOrganicFallback ? t * 1.45 : beats * 0.95;
+        const waveSteps = 72;
 
-        const meshX: number[][] = Array.from({ length: strandCount }, () =>
-          new Array<number>(steps + 1)
-        );
-        const meshY: number[][] = Array.from({ length: strandCount }, () =>
-          new Array<number>(steps + 1)
-        );
+        const waveGrad = ctx.createLinearGradient(0, 0, width, 0);
+        for (const stop of GLASS_WAVE_STOPS) {
+          waveGrad.addColorStop(stop.pos, stop.hex);
+        }
 
-        for (let step = 0; step <= steps; step++) {
-          const p = step / steps;
-          const bandPos = p * (count - 1);
+        const sampleWaveY = (p: number, layerIdx: number): number => {
+          const bandPos = Math.min(count - 1.001, Math.max(0, p * (count - 1)));
           const b0 = Math.floor(bandPos);
           const b1 = Math.min(count - 1, b0 + 1);
-          const frac = bandPos - b0;
-          const bandVal = bars[b0] * (1 - frac) + bars[b1] * frac;
-          const peakVal = peaks[b0] * (1 - frac) + peaks[b1] * frac;
-          const localDrive = bandVal * 0.78 + peakVal * 0.22;
-
-          // Taper neatly to sharp laser-bright horizontal endpoints
-          const pinchEnv = Math.pow(Math.sin(p * Math.PI), 1.35);
+          const bandVal = bars[b0] * (1 - (bandPos - b0)) + bars[b1] * (bandPos - b0);
 
           let liveWave = 0;
           if (isPlaying && hasSignal && analyser) {
             const wIdx = Math.floor(p * Math.min(360, bufferLength - 1));
-            liveWave = ((waveArray[wIdx] - 128) / 128) * (0.35 + localDrive * 0.35);
+            liveWave = ((waveArray[wIdx] - 128) / 128) * (0.22 + bandVal * 0.25);
           }
 
-          const theta = p * Math.PI * 5.6 - motionPhase;
-          const baseSkewX =
-            Math.sin(theta * 0.5) * (width < 420 ? 3.5 : 5.5) * pinchEnv;
-
-          for (let s = 0; s < strandCount; s++) {
-            const u = -1 + (s / (strandCount - 1)) * 2;
-            const twist =
-              u * (0.48 + bassEnergy * 0.58) +
-              Math.sin(p * Math.PI * 2.4 - motionPhase * 0.45) * 0.34;
-            const waveDisp =
-              (Math.sin(theta + twist) * (0.46 + localDrive * 0.56) +
-                Math.cos(theta * 1.65 - u * 0.72 + motionPhase * 0.35) *
-                  (0.18 + midEnergy * 0.3) +
-                liveWave * 0.45) *
-              pinchEnv;
-
-            meshX[s][step] = Math.max(0, Math.min(width, p * width + u * baseSkewX));
-            meshY[s][step] =
-              midY +
-              Math.max(-1.05, Math.min(1.05, waveDisp)) * maxAmp * activeGain;
-          }
-        }
+          const phaseShift = layerIdx * 0.65;
+          const swirl =
+            Math.sin(p * Math.PI * 3.1 - motionPhase + phaseShift) *
+              (0.28 + bandVal * 0.46 + bassEnergy * 0.14) +
+            Math.cos(p * Math.PI * 5.2 + motionPhase * 0.65 - phaseShift * 0.5) *
+              (0.12 + midEnergy * 0.24) +
+            liveWave;
+          const activeScale = isPlaying ? 1 : 0.25;
+          const rawY = waveMidY + swirl * (height * 0.33) * activeScale;
+          return Math.max(6, Math.min(floorY - 2, rawY));
+        };
 
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
 
-        // 1. Soft translucent indigo-violet silk fill for 3D ribbon volume
-        const volumeGrad = ctx.createLinearGradient(0, 0, 0, height);
-        const volAlpha = isPlaying ? 0.16 + midEnergy * 0.14 : 0.05;
-        volumeGrad.addColorStop(0, `rgba(99, 102, 241, ${volAlpha})`);
-        volumeGrad.addColorStop(0.5, `rgba(124, 58, 237, ${volAlpha * 0.4})`);
-        volumeGrad.addColorStop(1, `rgba(79, 70, 229, ${volAlpha})`);
-        ctx.fillStyle = volumeGrad;
-        ctx.beginPath();
-        ctx.moveTo(meshX[0][0], meshY[0][0]);
-        for (let step = 1; step <= steps; step++) {
-          ctx.lineTo(meshX[0][step], meshY[0][step]);
-        }
-        for (let step = steps; step >= 0; step--) {
-          ctx.lineTo(meshX[strandCount - 1][step], meshY[strandCount - 1][step]);
-        }
-        ctx.closePath();
-        ctx.fill();
+        // 1. Flowing translucent silk aurora ribbon (3 overlapping luminous bands)
+        const ribbonLayers = [
+          { thickness: 9, alpha: 0.22 },
+          { thickness: 5, alpha: 0.34 },
+          { thickness: 1.5, alpha: 0.85 },
+        ];
 
-        // 2. Transverse cross-ribs forming the 3D wireframe lattice
-        ctx.strokeStyle = isPlaying
-          ? `rgba(129, 140, 248, ${0.14 + highEnergy * 0.14})`
-          : 'rgba(129, 140, 248, 0.07)';
-        ctx.lineWidth = 0.55;
-        ctx.beginPath();
-        for (let step = 0; step <= steps; step++) {
-          ctx.moveTo(meshX[0][step], meshY[0][step]);
-          ctx.lineTo(meshX[strandCount - 1][step], meshY[strandCount - 1][step]);
+        const crestXs: number[] = [];
+        const crestYs: number[] = [];
+        for (let step = 0; step <= waveSteps; step++) {
+          const p = step / waveSteps;
+          crestXs.push(p * width);
+          crestYs.push(sampleWaveY(p, 1));
         }
-        ctx.stroke();
 
-        // 3. Longitudinal silk wireframe contours
-        const meshStrokeGrad = ctx.createLinearGradient(0, 0, width, 0);
-        meshStrokeGrad.addColorStop(0, '#A5B4FC');
-        meshStrokeGrad.addColorStop(0.22, '#6366F1');
-        meshStrokeGrad.addColorStop(0.5, '#8B5CF6');
-        meshStrokeGrad.addColorStop(0.78, '#60A5FA');
-        meshStrokeGrad.addColorStop(1, '#BAE6FD');
-
-        for (let s = 1; s < strandCount - 1; s++) {
-          const normEdge = Math.abs((s / (strandCount - 1)) * 2 - 1);
-          ctx.strokeStyle = meshStrokeGrad;
-          ctx.lineWidth = 0.68;
+        for (let lIdx = 0; lIdx < ribbonLayers.length; lIdx++) {
+          const cfg = ribbonLayers[lIdx];
+          ctx.beginPath();
+          for (let step = 0; step <= waveSteps; step++) {
+            const p = step / waveSteps;
+            const x = p * width;
+            const y = sampleWaveY(p, lIdx * 0.7);
+            if (step === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = waveGrad;
+          ctx.lineWidth = cfg.thickness;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
           ctx.globalAlpha = isPlaying
-            ? 0.22 + normEdge * (0.28 + midEnergy * 0.24)
-            : 0.14;
-          ctx.beginPath();
-          ctx.moveTo(meshX[s][0], meshY[s][0]);
-          for (let step = 1; step <= steps; step++) {
-            ctx.lineTo(meshX[s][step], meshY[s][step]);
-          }
+            ? Math.min(1, cfg.alpha * (0.68 + midEnergy * 0.45))
+            : cfg.alpha * 0.35;
           ctx.stroke();
+
+          // Soft reflected ribbon shimmering on the glossy surface below floorY
+          if (lIdx < 2) {
+            ctx.beginPath();
+            for (let step = 0; step <= waveSteps; step++) {
+              const p = step / waveSteps;
+              const x = p * width;
+              const wy = sampleWaveY(p, lIdx * 0.7);
+              const refY = Math.min(
+                height - 1,
+                floorY + (floorY - wy) * 0.28
+              );
+              if (step === 0) ctx.moveTo(x, refY);
+              else ctx.lineTo(x, refY);
+            }
+            ctx.lineWidth = cfg.thickness * 1.15;
+            ctx.globalAlpha = isPlaying
+              ? 0.14 + bassEnergy * 0.14
+              : 0.05;
+            ctx.stroke();
+          }
         }
 
-        // 4. Luminous outer cyan-white crest ridges + soft electric aura
-        const ridgeIndices = [0, strandCount - 1];
-        for (const rIdx of ridgeIndices) {
-          ctx.strokeStyle = isPlaying
-            ? `rgba(99, 102, 241, ${0.32 + bassEnergy * 0.25})`
-            : 'rgba(99, 102, 241, 0.14)';
-          ctx.lineWidth = 3.2;
-          ctx.globalAlpha = 1;
-          ctx.beginPath();
-          ctx.moveTo(meshX[rIdx][0], meshY[rIdx][0]);
-          for (let step = 1; step <= steps; step++) {
-            ctx.lineTo(meshX[rIdx][step], meshY[rIdx][step]);
+        // Subtle starry micro-sparks drifting inside the luminous ribbon
+        const sparkCount = 16;
+        for (let sp = 0; sp < sparkCount; sp++) {
+          const spP = ((sp + 0.35) / sparkCount + motionPhase * 0.015) % 1;
+          const spX = spP * width;
+          const idxNear = Math.min(waveSteps, Math.round(spP * waveSteps));
+          const spY =
+            crestYs[idxNear] + Math.sin(motionPhase * 1.8 + sp * 2.3) * 4.5;
+          if (spY < floorY - 2) {
+            const [sr, sg, sb] = sampleGlassWaveRgb(spP);
+            const twinkle = 0.4 + 0.6 * Math.abs(Math.sin(motionPhase * 2.2 + sp * 1.7));
+            ctx.fillStyle = `rgba(255, 255, 255, ${
+              isPlaying ? twinkle * (0.45 + highEnergy * 0.5) : 0.15
+            })`;
+            ctx.globalAlpha = 1;
+            ctx.beginPath();
+            ctx.arc(spX, spY, 0.95, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = `rgba(${sr}, ${sg}, ${sb}, ${
+              isPlaying ? 0.35 * twinkle : 0.1
+            })`;
+            ctx.beginPath();
+            ctx.arc(spX, spY, 2.4, 0, Math.PI * 2);
+            ctx.fill();
           }
-          ctx.stroke();
-
-          ctx.strokeStyle =
-            rIdx === 0
-              ? `rgba(224, 242, 254, ${isPlaying ? 0.72 + highEnergy * 0.26 : 0.3})`
-              : `rgba(165, 180, 252, ${isPlaying ? 0.65 + midEnergy * 0.28 : 0.25})`;
-          ctx.lineWidth = 1.25;
-          ctx.beginPath();
-          ctx.moveTo(meshX[rIdx][0], meshY[rIdx][0]);
-          for (let step = 1; step <= steps; step++) {
-            ctx.lineTo(meshX[rIdx][step], meshY[rIdx][step]);
-          }
-          ctx.stroke();
         }
 
-        // 5. Laser-bright pinched endpoint highlights
-        const tailLen = width * 0.14;
-        const leftTailGrad = ctx.createLinearGradient(0, midY, tailLen, midY);
-        leftTailGrad.addColorStop(0, `rgba(255, 255, 255, ${isPlaying ? 0.9 : 0.4})`);
-        leftTailGrad.addColorStop(0.45, `rgba(129, 140, 248, ${isPlaying ? 0.55 : 0.2})`);
-        leftTailGrad.addColorStop(1, 'rgba(99, 102, 241, 0)');
-        ctx.strokeStyle = leftTailGrad;
-        ctx.lineWidth = 1.6;
+        // Subtle horizon specular hairline across glossy floor
+        const floorLineGrad = ctx.createLinearGradient(0, floorY, width, floorY);
+        floorLineGrad.addColorStop(0, 'rgba(34, 211, 238, 0.08)');
+        floorLineGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.18)');
+        floorLineGrad.addColorStop(1, 'rgba(139, 92, 246, 0.08)');
+        ctx.strokeStyle = floorLineGrad;
+        ctx.lineWidth = 0.75;
+        ctx.globalAlpha = 1;
         ctx.beginPath();
-        ctx.moveTo(0, midY);
-        ctx.lineTo(tailLen, midY);
+        ctx.moveTo(0, floorY);
+        ctx.lineTo(width, floorY);
         ctx.stroke();
 
-        const rightTailGrad = ctx.createLinearGradient(width - tailLen, midY, width, midY);
-        rightTailGrad.addColorStop(0, 'rgba(99, 102, 241, 0)');
-        rightTailGrad.addColorStop(0.55, `rgba(147, 197, 253, ${isPlaying ? 0.55 : 0.2})`);
-        rightTailGrad.addColorStop(1, `rgba(255, 255, 255, ${isPlaying ? 0.9 : 0.4})`);
-        ctx.strokeStyle = rightTailGrad;
-        ctx.beginPath();
-        ctx.moveTo(width - tailLen, midY);
-        ctx.lineTo(width, midY);
-        ctx.stroke();
+        // 2. Resting glass spheres on the glossy floor + mirrored caustic glow pools underneath
+        const surfaceBalls = [
+          { p: 0.16, rMobile: 12.5, rDesktop: 15, phase: 0.2 },
+          { p: 0.5, rMobile: 6.5, rDesktop: 7.5, phase: 2.1 },
+          { p: 0.83, rMobile: 11, rDesktop: 13.5, phase: 4.0 },
+        ];
+
+        for (const ball of surfaceBalls) {
+          const bandIdx = Math.min(count - 1, Math.floor(ball.p * (count - 1)));
+          const localDrive = bars[bandIdx];
+          const baseR = width < 420 ? ball.rMobile : ball.rDesktop;
+          const r = baseR * (isPlaying ? 1 + localDrive * 0.08 : 1);
+          const swayX = isPlaying
+            ? Math.sin(motionPhase * 0.38 + ball.phase) * 1.8
+            : 0;
+          const cx = ball.p * width + swayX;
+          const cy = floorY - r + 0.5;
+
+          const leftRgb = sampleGlassWaveRgb(ball.p - 0.08);
+          const rightRgb = sampleGlassWaveRgb(ball.p + 0.08);
+          const [lr, lg, lb] = leftRgb;
+          const [rr, rg, rb] = rightRgb;
+
+          // Glossy floor caustic glow pool directly beneath each glass sphere
+          const poolAlpha = isPlaying ? 0.34 + localDrive * 0.36 : 0.12;
+          const poolGrad = ctx.createRadialGradient(
+            cx,
+            floorY + 3,
+            1,
+            cx,
+            floorY + 5,
+            r * 1.45
+          );
+          poolGrad.addColorStop(0, `rgba(${lr}, ${lg}, ${lb}, ${poolAlpha})`);
+          poolGrad.addColorStop(0.55, `rgba(${rr}, ${rg}, ${rb}, ${poolAlpha * 0.6})`);
+          poolGrad.addColorStop(1, `rgba(${rr}, ${rg}, ${rb}, 0)`);
+          ctx.fillStyle = poolGrad;
+          ctx.beginPath();
+          ctx.ellipse(cx, floorY + 5, r * 1.35, Math.max(4, height - floorY - 3), 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.globalCompositeOperation = 'source-over';
+          drawReflectiveOrb(ctx, cx, cy, r, leftRgb, rightRgb, localDrive, isPlaying, false);
+          ctx.globalCompositeOperation = 'screen';
+        }
+
+        // 3. Floating translucent air bubbles gently bobbing and reflecting the wave below
+        const airBubbles = [
+          { p: 0.12, yFrac: 0.2, rMobile: 5.2, rDesktop: 6, phase: 0.7 },
+          { p: 0.51, yFrac: 0.29, rMobile: 10.5, rDesktop: 12.5, phase: 2.6 },
+          { p: 0.85, yFrac: 0.24, rMobile: 8, rDesktop: 9.5, phase: 4.5 },
+        ];
+
+        ctx.globalCompositeOperation = 'source-over';
+        for (const bubble of airBubbles) {
+          const bandIdx = Math.min(count - 1, Math.floor(bubble.p * (count - 1)));
+          const localDrive = bars[bandIdx];
+          const baseR = width < 420 ? bubble.rMobile : bubble.rDesktop;
+          const r = baseR * (isPlaying ? 1 + localDrive * 0.1 : 1);
+          const driftX = isPlaying
+            ? Math.cos(motionPhase * 0.28 + bubble.phase) * 2.4
+            : 0;
+          const driftY = isPlaying
+            ? Math.sin(motionPhase * 0.44 + bubble.phase) * 2.4 - localDrive * 2.8
+            : 0;
+          const cx = Math.max(r + 2, Math.min(width - r - 2, bubble.p * width + driftX));
+          const cy = Math.max(
+            r + 2,
+            Math.min(floorY - r - 6, height * bubble.yFrac + driftY)
+          );
+
+          const leftRgb = sampleGlassWaveRgb(bubble.p - 0.1);
+          const rightRgb = sampleGlassWaveRgb(bubble.p + 0.1);
+          drawReflectiveOrb(ctx, cx, cy, r, leftRgb, rightRgb, localDrive, isPlaying, true);
+        }
 
         ctx.restore();
       }
