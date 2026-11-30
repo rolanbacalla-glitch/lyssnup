@@ -3,6 +3,7 @@ import { AudioWaveform, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ColorPalette, TrackAudioProfile } from '../types/media';
 
 export type VisualizerMode =
+  | 'dot-wave'
   | 'melody-spectrum'
   | 'pill-spectrum'
   | 'harmonic-ribbon'
@@ -11,6 +12,7 @@ export type VisualizerMode =
   | 'pulse-matrix';
 
 const VISUALIZER_MODES: { id: VisualizerMode; label: string }[] = [
+  { id: 'dot-wave', label: 'Dot Wave' },
   { id: 'melody-spectrum', label: 'Melody Spectrum' },
   { id: 'pill-spectrum', label: 'Pill Spectrum' },
   { id: 'harmonic-ribbon', label: 'Harmonic Ribbon' },
@@ -20,6 +22,33 @@ const VISUALIZER_MODES: { id: VisualizerMode; label: string }[] = [
 ];
 
 const STORAGE_KEY = 'lyssnup_visualizer_mode';
+
+const DOT_WAVE_STOPS: { pos: number; rgb: [number, number, number] }[] = [
+  { pos: 0.0, rgb: [253, 224, 71] },   // Warm golden yellow
+  { pos: 0.18, rgb: [251, 146, 60] },  // Sunset orange
+  { pos: 0.34, rgb: [236, 72, 153] },  // Vivid rose magenta
+  { pos: 0.5, rgb: [168, 85, 247] },   // Electric violet
+  { pos: 0.68, rgb: [99, 102, 241] },  // Indigo blue
+  { pos: 0.85, rgb: [56, 189, 248] },  // Sky cyan
+  { pos: 1.0, rgb: [34, 211, 238] },   // Luminous cyan
+];
+
+function sampleDotWaveColor(p: number): [number, number, number] {
+  const clamped = Math.max(0, Math.min(1, p));
+  for (let i = 0; i < DOT_WAVE_STOPS.length - 1; i++) {
+    const a = DOT_WAVE_STOPS[i];
+    const b = DOT_WAVE_STOPS[i + 1];
+    if (clamped >= a.pos && clamped <= b.pos) {
+      const t = (clamped - a.pos) / Math.max(0.0001, b.pos - a.pos);
+      return [
+        Math.round(a.rgb[0] + (b.rgb[0] - a.rgb[0]) * t),
+        Math.round(a.rgb[1] + (b.rgb[1] - a.rgb[1]) * t),
+        Math.round(a.rgb[2] + (b.rgb[2] - a.rgb[2]) * t),
+      ];
+    }
+  }
+  return DOT_WAVE_STOPS[DOT_WAVE_STOPS.length - 1].rgb;
+}
 
 const SPECTRUM_STOPS: { pos: number; rgb: [number, number, number]; hex: string }[] = [
   { pos: 0.0, rgb: [0, 194, 255], hex: '#00C2FF' },
@@ -472,7 +501,110 @@ export function FrequencyVisualizer({
       gradient.addColorStop(0.5, '#ffffff');
       gradient.addColorStop(1, palette.primary);
 
-      if (activeMode.id === 'melody-spectrum') {
+      if (activeMode.id === 'dot-wave') {
+        const midY = height * 0.5;
+        const motionPhase =
+          analyserLive && !useOrganicFallback ? t * 2.35 : beats * 1.45;
+        const colCount = Math.min(148, Math.max(76, Math.floor(width / 4)));
+        const maxSwing = height * 0.44;
+        const dotStepPx = height < 90 ? 3.2 : 3.6;
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+
+        for (let c = 0; c < colCount; c++) {
+          const p = c / Math.max(1, colCount - 1);
+          const x = p * width;
+
+          const bandPos = p * (count - 1);
+          const b0 = Math.floor(bandPos);
+          const b1 = Math.min(count - 1, b0 + 1);
+          const frac = bandPos - b0;
+          const bandVal = bars[b0] * (1 - frac) + bars[b1] * frac;
+          const peakVal = peaks[b0] * (1 - frac) + peaks[b1] * frac;
+          const localDrive = bandVal * 0.8 + peakVal * 0.2;
+
+          // Smooth taper at far left & far right edges resolving into a crisp dotted line
+          const leftFade = Math.min(1, p / 0.1);
+          const rightFade = Math.min(1, (1 - p) / 0.1);
+          const edgeMask = Math.pow(leftFade * rightFade, 0.72);
+          const centerSwell = 0.52 + 0.62 * Math.sin(p * Math.PI);
+
+          let liveWave = 0;
+          if (isPlaying && hasSignal && analyser) {
+            const wIdx = Math.floor(p * Math.min(360, bufferLength - 1));
+            liveWave = ((waveArray[wIdx] - 128) / 128) * (0.38 + localDrive * 0.42);
+          }
+
+          const activeAmp = isPlaying
+            ? (0.16 + localDrive * 0.84) * edgeMask * centerSwell
+            : 0.04 * edgeMask;
+
+          // Primary twisted interference ribbon (front & back crests weaving in 3D space)
+          const carrier1A =
+            Math.sin(p * Math.PI * 7.2 - motionPhase) * 0.72 +
+            Math.cos(p * Math.PI * 3.1 + motionPhase * 0.55) * 0.28 +
+            liveWave;
+          const carrier1B =
+            Math.sin(p * Math.PI * 7.2 - motionPhase + 1.45 + bassEnergy * 0.65) * 0.58 -
+            Math.sin(p * Math.PI * 2.8 - motionPhase * 0.4) * 0.22;
+
+          // Secondary harmonic wave curtain intersecting around the upper/lower crests
+          const carrier2A =
+            Math.sin(p * Math.PI * 5.4 + motionPhase * 0.78 + 0.7) * 0.64 +
+            liveWave * 0.6;
+          const carrier2B =
+            Math.sin(p * Math.PI * 5.4 + motionPhase * 0.78 + 2.25) * 0.52;
+
+          const [r, g, b] = sampleDotWaveColor(p);
+          const pairs: [number, number, number][] = [
+            [
+              midY + Math.max(-1.02, Math.min(1.02, carrier1A)) * activeAmp * maxSwing,
+              midY + Math.max(-1.02, Math.min(1.02, carrier1B)) * activeAmp * maxSwing,
+              1.0,
+            ],
+            [
+              midY + Math.max(-1.02, Math.min(1.02, carrier2A)) * activeAmp * maxSwing * (0.76 + midEnergy * 0.24),
+              midY + Math.max(-1.02, Math.min(1.02, carrier2B)) * activeAmp * maxSwing * (0.76 + highEnergy * 0.24),
+              0.68,
+            ],
+          ];
+
+          // Base horizontal dotted axis visible at edge tails and subtle spine
+          if (edgeMask < 0.92 || !isPlaying) {
+            const spineAlpha = isPlaying ? 0.55 * (1 - edgeMask * 0.65) : 0.42;
+            ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${spineAlpha})`;
+            ctx.beginPath();
+            ctx.arc(x, midY, width < 420 ? 1.15 : 1.35, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          for (let layerIdx = 0; layerIdx < pairs.length; layerIdx++) {
+            const [yStart, yEnd, layerWeight] = pairs[layerIdx];
+            const span = Math.abs(yEnd - yStart);
+            const steps = Math.max(1, Math.round(span / dotStepPx));
+
+            for (let s = 0; s <= steps; s++) {
+              const tDot = steps === 0 ? 0.5 : s / steps;
+              const y = yStart + (yEnd - yStart) * tDot;
+              // Dots right on the outer crest ridges glow brighter & crisp; interior curtain dots soften subtly
+              const edgeBoost = Math.pow(Math.abs(tDot * 2 - 1), 1.65);
+              const baseAlpha = isPlaying
+                ? (0.16 + localDrive * 0.34 + edgeBoost * (0.48 + localDrive * 0.3)) * layerWeight
+                : 0.2 * layerWeight;
+              const dotRadius =
+                (width < 420 ? 0.85 : 1.0) + edgeBoost * (isPlaying ? 0.55 + localDrive * 0.3 : 0.2);
+
+              ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${Math.min(0.98, baseAlpha)})`;
+              ctx.beginPath();
+              ctx.arc(x, y, dotRadius, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+
+        ctx.restore();
+      } else if (activeMode.id === 'melody-spectrum') {
         const midY = height * 0.5;
         const motionPhase =
           analyserLive && !useOrganicFallback ? t * 2.1 : beats * 1.35;
@@ -1042,7 +1174,7 @@ export function FrequencyVisualizer({
         ref={canvasRef}
         aria-label={`${activeMode.label} audio visualizer`}
         className={
-          activeMode.id === 'melody-spectrum'
+          activeMode.id === 'melody-spectrum' || activeMode.id === 'dot-wave'
             ? 'h-24 sm:h-28 w-full block'
             : 'h-20 w-full block'
         }
