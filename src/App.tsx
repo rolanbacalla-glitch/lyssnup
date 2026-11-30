@@ -129,6 +129,7 @@ export default function App() {
   const [currentIndex, setCurrentIndex] = useState<number>(restoredIndex);
 
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [isLeadInPending, setIsLeadInPending] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<number>(initialPlayback?.currentTime ?? 0);
   const [duration, setDuration] = useState<number>(restoredTrack.duration);
   const [volume, setVolume] = useState<number>(initialPlayback?.volume ?? 0.8);
@@ -752,6 +753,7 @@ export default function App() {
           if (!options?.isInitialRestore) {
             manager.prepareForUserGesture(track.source);
             setIsPlaying(true);
+            setIsLeadInPending(true);
             if (track.isLiveRadio) {
               // Start buffering immediately under user gesture while muted, then unmute 0.7s after animation starts
               manager.setVolume(volume, true);
@@ -759,19 +761,24 @@ export default function App() {
               if (playbackRequestIdRef.current !== requestId) return;
               await new Promise((resolve) => setTimeout(resolve, 700));
               if (playbackRequestIdRef.current !== requestId) {
+                setIsLeadInPending(false);
                 manager.pause();
                 return;
               }
               manager.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
+              setIsLeadInPending(false);
             } else {
               await new Promise((resolve) => setTimeout(resolve, 700));
               if (playbackRequestIdRef.current !== requestId) return;
               await manager.play();
+              setIsLeadInPending(false);
             }
           } else {
+            setIsLeadInPending(false);
             await manager.play();
           }
           if (playbackRequestIdRef.current !== requestId) return;
+          setIsLeadInPending(false);
           setIsPlaying(true);
           const updatedRecent = pbRef.current?.recordRecentPlayback(track, seekStart);
           if (updatedRecent) setRecentItems(updatedRecent);
@@ -780,6 +787,7 @@ export default function App() {
         } catch (err) {
           if (playbackRequestIdRef.current !== requestId) return;
           manager.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
+          setIsLeadInPending(false);
           setIsPlaying(false);
           if (options?.isInitialRestore) {
             showToast(`Restored "${track.title}" — press Play to resume`);
@@ -788,6 +796,7 @@ export default function App() {
           }
         }
       } else {
+        setIsLeadInPending(false);
         setIsPlaying(false);
       }
     },
@@ -1006,28 +1015,34 @@ export default function App() {
       playbackRequestIdRef.current += 1;
       manager.pause();
       manager.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
+      setIsLeadInPending(false);
       setIsPlaying(false);
     } else {
       const requestId = ++playbackRequestIdRef.current;
       try {
         manager.prepareForUserGesture(currentTrack.source);
         setIsPlaying(true);
+        setIsLeadInPending(true);
         if (currentTrack.isLiveRadio) {
           manager.setVolume(latestAudioVolRef.current.volume, true);
           await manager.play();
           if (playbackRequestIdRef.current !== requestId) return;
           await new Promise((resolve) => setTimeout(resolve, 700));
           if (playbackRequestIdRef.current !== requestId) {
+            setIsLeadInPending(false);
             manager.pause();
             return;
           }
           manager.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
+          setIsLeadInPending(false);
         } else {
           await new Promise((resolve) => setTimeout(resolve, 700));
           if (playbackRequestIdRef.current !== requestId) return;
           await manager.play();
+          setIsLeadInPending(false);
         }
         if (playbackRequestIdRef.current !== requestId) return;
+        setIsLeadInPending(false);
         setIsPlaying(true);
         const updatedRecent = pbRef.current?.recordRecentPlayback(currentTrack, currentTime);
         if (updatedRecent) setRecentItems(updatedRecent);
@@ -1036,6 +1051,7 @@ export default function App() {
       } catch (err) {
         if (playbackRequestIdRef.current !== requestId) return;
         manager.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
+        setIsLeadInPending(false);
         setIsPlaying(false);
         showToast(
           err instanceof Error && err.message
@@ -1948,6 +1964,7 @@ export default function App() {
                   <NowPlayingStage
                     currentTrack={currentTrack}
                     isPlaying={isPlaying}
+                    isAudioActive={isPlaying && !isLeadInPending}
                     currentTime={currentTime}
                     duration={duration}
                     volume={volume}

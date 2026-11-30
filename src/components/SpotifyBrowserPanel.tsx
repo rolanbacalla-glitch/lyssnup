@@ -315,7 +315,7 @@ export function SpotifyBrowserPanel({
 
           <div className="space-y-1.5">
             <span className="block text-xs font-medium text-[#D1D5DB]">
-              Spotify Redirect URI (Add to Developer Dashboard)
+              Spotify Redirect URI (Exact Match Required in Developer Dashboard)
             </span>
             <div className="flex items-center gap-2">
               <code className="flex-1 truncate rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 font-mono-tabular text-[11px] text-emerald-300">
@@ -331,7 +331,9 @@ export function SpotifyBrowserPanel({
               </button>
             </div>
             <p className="text-[11px] text-[#9CA3AF]">
-              Ensure Web Playback SDK &amp; Web API are enabled and your Spotify email is listed under User Management.
+              {config?.mode === 'browser-pkce'
+                ? 'Static site detected: add this exact root URL (including the trailing /) under Redirect URIs in your Spotify App settings, and list your Spotify email under User Management.'
+                : 'Add this exact Redirect URI in your Spotify Developer Dashboard, enable Web Playback SDK & Web API, and list your Spotify email under User Management.'}
             </p>
           </div>
         </div>

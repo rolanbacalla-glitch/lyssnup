@@ -292,6 +292,8 @@ async function openNodeHttpStream(
       signal.removeEventListener('abort', onAbort);
       reject(err);
     });
+
+    req.end();
   });
 }
 

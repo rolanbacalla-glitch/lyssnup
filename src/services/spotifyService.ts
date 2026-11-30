@@ -177,7 +177,8 @@ async function generateCodeChallenge(verifier: string): Promise<string> {
 }
 
 function getBrowserRedirectUri(): string {
-  return `${window.location.origin}/`;
+  const origin = window.location.origin.replace(/^(https?:\/\/)localhost(?=(:\d+)?$)/i, '$1127.0.0.1');
+  return `${origin}/`;
 }
 
 function getEnvPublicClientId(): string {
@@ -779,7 +780,11 @@ class SpotifyService {
               settled = true;
               cleanup();
               clearPendingPkce();
-              reject(new Error('Spotify login window was closed before completing sign-in.'));
+              reject(
+                new Error(
+                  `Spotify sign-in did not complete. If you saw a redirect_uri error, add this exact Redirect URI in Spotify Developer Dashboard: ${redirectUri}`
+                )
+              );
             }
           }, 400);
         }
@@ -880,7 +885,11 @@ class SpotifyService {
             if (!settled) {
               settled = true;
               cleanup();
-              reject(new Error('Spotify login window was closed before completing sign-in.'));
+              reject(
+                new Error(
+                  `Spotify sign-in did not complete. If you saw a redirect_uri error, add this exact Redirect URI in Spotify Developer Dashboard: ${redirectUri}`
+                )
+              );
             }
           }, 350);
         }

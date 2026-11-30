@@ -99,8 +99,8 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
       this.gainNode = this.audioCtx.createGain();
       this.analyserNode = this.audioCtx.createAnalyser();
-      this.analyserNode.fftSize = 4096;
-      this.analyserNode.smoothingTimeConstant = 0.72;
+      this.analyserNode.fftSize = 2048;
+      this.analyserNode.smoothingTimeConstant = 0.32;
       this.analyserNode.minDecibels = -88;
       this.analyserNode.maxDecibels = -16;
 

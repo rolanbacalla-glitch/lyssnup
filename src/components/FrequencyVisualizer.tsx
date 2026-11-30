@@ -252,15 +252,20 @@ export function FrequencyVisualizer({
         let targetLevel = 0.04;
 
         if (isPlaying) {
-          if (hasSignal && analyser) {
-            const denom = Math.max(0.2, dynamicCeiling - noiseFloor);
-            const normalized = Math.max(0, ((rawBands[i] - noiseFloor) / denom) * sensitivity);
-            // Smooth soft-knee curve keeps quiet harmonics lively without flat-topping bass peaks
-            const softKnee = normalized / (1 + 0.14 * normalized);
-            const contrasted = Math.pow(softKnee, 0.78) * 0.94;
-            targetLevel = Math.min(0.95, Math.max(0.06, contrasted));
+          if (analyserLive && !useOrganicFallback) {
+            if (hasSignal && analyser) {
+              const denom = Math.max(0.2, dynamicCeiling - noiseFloor);
+              const normalized = Math.max(0, ((rawBands[i] - noiseFloor) / denom) * sensitivity);
+              // Smooth soft-knee curve keeps quiet harmonics lively without flat-topping bass peaks
+              const softKnee = normalized / (1 + 0.14 * normalized);
+              const contrasted = Math.pow(softKnee, 0.78) * 0.94;
+              targetLevel = Math.min(0.95, Math.max(0.05, contrasted));
+            } else {
+              // Real audio is connected and currently silent (intro/gap/lead-in): rest cleanly with the audio
+              targetLevel = 0.04;
+            }
           } else {
-            // Musical multi-band synthesis when DRM (Spotify) or strict No-CORS streams restrict Web Audio PCM access
+            // Musical multi-band synthesis ONLY when DRM (Spotify) or strict No-CORS streams block Web Audio PCM access
             const normPos = i / Math.max(1, count - 1);
             const bassPulse = Math.pow(0.5 + 0.5 * Math.sin(t * 4.4), 2.2) * (1 - normPos * 0.72);
             const midGroove =
@@ -278,7 +283,7 @@ export function FrequencyVisualizer({
         }
 
         const prev = bars[i] ?? 0.04;
-        const alpha = targetLevel > prev ? 0.65 : 0.24;
+        const alpha = targetLevel > prev ? 0.85 : 0.36;
         const next = prev + (targetLevel - prev) * alpha;
         bars[i] = next;
 
@@ -397,14 +402,14 @@ export function FrequencyVisualizer({
             const carrier = Math.sin(
               p * Math.PI * layer.freqCycles + t * layer.speed + layerIdx * 1.4
             );
-            let wavePush = carrier * (0.45 + bandEnergy * 0.55);
+            let wavePush = carrier * (analyserLive && !useOrganicFallback ? bandEnergy * 0.45 : 0.45 + bandEnergy * 0.55);
             if (isPlaying && hasSignal && analyser) {
-              const wIdx = (Math.floor(p * 420) + layer.waveShift) % bufferLength;
+              const wIdx = (Math.floor(p * Math.min(480, bufferLength - 1)) + layer.waveShift) % bufferLength;
               const liveSample = Math.max(
                 -1,
-                Math.min(1, ((waveArray[wIdx] - 128) / 128) * waveGain * 0.65)
+                Math.min(1, ((waveArray[wIdx] - 128) / 128) * waveGain * 0.8)
               );
-              wavePush = carrier * (0.35 + bandEnergy * 0.5) + liveSample * 0.45;
+              wavePush = carrier * (0.22 + bandEnergy * 0.42) + liveSample * 0.62;
             }
 
             const y = midY + wavePush * layer.amp * envelope;
@@ -445,12 +450,12 @@ export function FrequencyVisualizer({
 
         ctx.beginPath();
         const points = 200;
-        const windowSamples = Math.min(bufferLength - 2, Math.max(480, Math.round(sampleRate * 0.028)));
+        const windowSamples = Math.min(bufferLength - 2, Math.max(320, Math.round(sampleRate * 0.016)));
         let zeroOffset = 0;
         let maxWaveAbs = 0.04;
 
         if (hasSignal && analyser) {
-          for (let z = 1; z < Math.min(480, bufferLength - windowSamples); z++) {
+          for (let z = 1; z < Math.min(256, bufferLength - windowSamples); z++) {
             if (waveArray[z - 1] < 128 && waveArray[z] >= 128) {
               zeroOffset = z;
               break;
@@ -476,14 +481,16 @@ export function FrequencyVisualizer({
           let normalized = 0;
 
           if (isPlaying) {
-            if (hasSignal && analyser) {
-              const span = Math.max(1, Math.min(bufferLength - zeroOffset - 2, windowSamples));
-              const exactIdx = zeroOffset + p * span;
-              const i0 = Math.floor(exactIdx);
-              const i1 = Math.min(bufferLength - 1, i0 + 1);
-              const frac = exactIdx - i0;
-              const interp = waveArray[i0] * (1 - frac) + waveArray[i1] * frac;
-              normalized = ((interp - 128) / 128) * autoGain * Math.min(1.4, sensitivity);
+            if (analyserLive && !useOrganicFallback) {
+              if (hasSignal && analyser) {
+                const span = Math.max(1, Math.min(bufferLength - zeroOffset - 2, windowSamples));
+                const exactIdx = zeroOffset + p * span;
+                const i0 = Math.floor(exactIdx);
+                const i1 = Math.min(bufferLength - 1, i0 + 1);
+                const frac = exactIdx - i0;
+                const interp = waveArray[i0] * (1 - frac) + waveArray[i1] * frac;
+                normalized = ((interp - 128) / 128) * autoGain * Math.min(1.4, sensitivity);
+              }
             } else {
               const envelope = Math.sin(p * Math.PI);
               normalized =

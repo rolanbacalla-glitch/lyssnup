@@ -81,7 +81,31 @@ function isHttpsRequest(req: Request): boolean {
   return req.secure || proto.includes('https') || appUrl.startsWith('https://');
 }
 
-export function getSpotifyRedirectUri(): string {
+function firstHeaderValue(val: string | string[] | undefined): string {
+  if (typeof val === 'string') return val.split(',')[0].trim();
+  if (Array.isArray(val) && val.length > 0) return String(val[0]).split(',')[0].trim();
+  return '';
+}
+
+function normalizeLoopbackHost(host: string): string {
+  return host.replace(/^localhost(?=:\d+|$)/i, '127.0.0.1');
+}
+
+export function getSpotifyRedirectUri(req?: Request): string {
+  if (req) {
+    const rawHost =
+      firstHeaderValue(req.headers['x-forwarded-host']) ||
+      firstHeaderValue(req.headers.host);
+    const rawProto =
+      firstHeaderValue(req.headers['x-forwarded-proto']) ||
+      req.protocol ||
+      'http';
+    if (rawHost) {
+      const normalizedHost = normalizeLoopbackHost(rawHost);
+      const proto = rawProto.toLowerCase().includes('https') ? 'https' : 'http';
+      return `${proto}://${normalizedHost}/api/spotify/callback`;
+    }
+  }
   const appUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
   if (appUrl) {
     return `${appUrl}/api/spotify/callback`;
@@ -329,11 +353,11 @@ export function createSpotifyRouter(): Router {
   router.use(verifyMutationCsrf);
 
   // Public Spotify configuration info (no secrets exposed)
-  router.get('/config', (_req, res) => {
+  router.get('/config', (req, res) => {
     const envClientId = (process.env.SPOTIFY_CLIENT_ID || '').trim();
     res.status(200).json({
       hasEnvClientId: Boolean(envClientId && CLIENT_ID_RE.test(envClientId)),
-      redirectUri: getSpotifyRedirectUri(),
+      redirectUri: getSpotifyRedirectUri(req),
       scopes: SPOTIFY_SCOPES.split(' '),
     });
   });
@@ -351,7 +375,7 @@ export function createSpotifyRouter(): Router {
       return;
     }
 
-    const redirectUri = getSpotifyRedirectUri();
+    const redirectUri = getSpotifyRedirectUri(req);
     const redirectOrigin = new URL(redirectUri).origin;
     let openerOrigin = redirectOrigin;
     const reqReferer = typeof req.headers.referer === 'string' ? req.headers.referer : '';
@@ -361,7 +385,10 @@ export function createSpotifyRouter(): Router {
       try {
         const parsed = new URL(candidateOrigin);
         const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '');
-        if (parsed.origin === redirectOrigin || (reqHost && parsed.host === reqHost)) {
+        if (
+          parsed.origin === redirectOrigin ||
+          (reqHost && normalizeLoopbackHost(parsed.host) === normalizeLoopbackHost(reqHost))
+        ) {
           openerOrigin = parsed.origin;
         }
       } catch {
@@ -406,7 +433,7 @@ export function createSpotifyRouter(): Router {
   const callbackHandler = async (req: Request, res: Response) => {
     pruneExpiredAuthStates();
     res.setHeader('Cache-Control', 'no-store');
-    const fallbackOrigin = new URL(getSpotifyRedirectUri()).origin;
+    const fallbackOrigin = new URL(getSpotifyRedirectUri(req)).origin;
     const errParam = typeof req.query.error === 'string' ? req.query.error : '';
     const code = typeof req.query.code === 'string' ? req.query.code : '';
     const state = typeof req.query.state === 'string' ? req.query.state : '';

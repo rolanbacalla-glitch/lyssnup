@@ -42,6 +42,7 @@ export type ArtworkDisplayMode = 'turntable' | 'plain';
 interface NowPlayingStageProps {
   currentTrack: Track;
   isPlaying: boolean;
+  isAudioActive?: boolean;
   currentTime: number;
   duration: number;
   volume: number;
@@ -157,6 +158,7 @@ function cleanStationTags(tags?: string[], country?: string, countryCode?: strin
 export function NowPlayingStage({
   currentTrack,
   isPlaying,
+  isAudioActive = isPlaying,
   currentTime,
   duration,
   volume,
@@ -1077,7 +1079,7 @@ export function NowPlayingStage({
             <div className="pt-1">
               <FrequencyVisualizer
                 analyser={analyser}
-                isPlaying={isPlaying}
+                isPlaying={isAudioActive}
                 useOrganicFallback={useOrganicWaveFallback}
                 palette={currentTrack.palette}
                 barCount={visualizerBars}
