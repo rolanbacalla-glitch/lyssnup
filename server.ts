@@ -6,6 +6,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { createSpotifyRouter } from './server/spotifyAuth.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -558,7 +559,10 @@ async function fetchRadioBrowserMirror(
 
 async function createAppServer() {
   const app = express();
+  app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  app.use(express.json({ limit: '64kb' }));
+  app.use('/api/spotify', createSpotifyRouter());
 
   // Multi-mirror Radio Browser search relay to avoid browser CORS / single-mirror outages
   app.get('/api/radio-search', async (req, res) => {

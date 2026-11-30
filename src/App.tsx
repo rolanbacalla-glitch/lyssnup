@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import cobaltHorizonCover from './assets/images/album_cobalt_horizon_1795936405558.jpg';
 import { PlaybackManager } from './audio/PlaybackManager';
+import type { SpotifyAdapterStatus } from './audio/SpotifyAdapter';
 import type { UPnPBridgeMode, UPnPSocketStatus } from './audio/UPnPBridgeAdapter';
 import { AmbientMeshBackground } from './components/AmbientMeshBackground';
 import { BottomControlDock } from './components/BottomControlDock';
@@ -42,6 +43,7 @@ import {
   stationToTrack,
   type RadioStationWithQualities,
 } from './services/radioBrowserService';
+import { spotifyService, type SpotifyConfigInfo } from './services/spotifyService';
 import type {
   AudioSettings,
   ColorPalette,
@@ -55,6 +57,8 @@ import type {
   RecentPlaybackItem,
   SavedPlaylist,
   SkippedAudioFileReport,
+  SpotifyDevice,
+  SpotifyUserProfile,
   StreamingProviderId,
   StreamingProviderState,
   StreamingQualityTier,
@@ -151,6 +155,23 @@ export default function App() {
   const [streamingProviders, setStreamingProviders] = useState<StreamingProviderState[]>(
     INITIAL_STREAMING_PROVIDERS
   );
+
+  // Spotify Live OAuth & Web Playback SDK State
+  const [spotifyUser, setSpotifyUser] = useState<SpotifyUserProfile | null>(null);
+  const [spotifyConfig, setSpotifyConfig] = useState<SpotifyConfigInfo | null>(null);
+  const [spotifySdkStatus, setSpotifySdkStatus] = useState<SpotifyAdapterStatus>({
+    sdkReady: false,
+    sdkDeviceId: null,
+    sdkError: null,
+    preferredDeviceId: null,
+  });
+  const [spotifyDevices, setSpotifyDevices] = useState<SpotifyDevice[]>([]);
+  const [activeSpotifyDeviceId, setActiveSpotifyDeviceId] = useState<string | null>(null);
+  const [isSpotifyLoggingIn, setIsSpotifyLoggingIn] = useState<boolean>(false);
+  const [spotifyAuthError, setSpotifyAuthError] = useState<string | null>(null);
+  const [libraryInitialFilter, setLibraryInitialFilter] = useState<
+    'local' | 'upnp' | 'streaming' | 'spotify' | 'apple-music' | 'deezer' | 'amazon-music'
+  >('local');
 
   const [upnpMode, setUpnpMode] = useState<UPnPBridgeMode>('demo');
   const [upnpServers, setUpnpServers] = useState<UPnPServer[]>(INITIAL_UPNP_SERVERS);
@@ -284,11 +305,95 @@ export default function App() {
     };
   }, [currentTrack.id, currentTrack.coverUrl, currentTrack.palette]);
 
+  const handleRefreshSpotifyDevices = useCallback(async () => {
+    try {
+      const devices = await spotifyService.getDevices();
+      setSpotifyDevices(devices);
+    } catch {
+      // Ignore device refresh failures when unauthenticated or offline
+    }
+  }, []);
+
+  const applySpotifyConnectedUser = useCallback(
+    (user: SpotifyUserProfile | null) => {
+      setSpotifyUser(user);
+      managerRef.current?.spotifyAdapter.configureSession(Boolean(user));
+      setStreamingProviders((prev) =>
+        prev.map((p) =>
+          p.id === 'spotify'
+            ? {
+                ...p,
+                status: user ? 'connected' : 'demo',
+                accountLabel: user
+                  ? `${user.displayName} (${user.product === 'premium' ? 'Premium' : user.product})`
+                  : 'Demo Connect Active',
+              }
+            : p
+        )
+      );
+      if (user) {
+        void handleRefreshSpotifyDevices();
+      } else {
+        setSpotifyDevices([]);
+        setActiveSpotifyDeviceId(null);
+      }
+    },
+    [handleRefreshSpotifyDevices]
+  );
+
+  const handleSpotifyLogin = useCallback(
+    async (clientId?: string) => {
+      setIsSpotifyLoggingIn(true);
+      setSpotifyAuthError(null);
+      try {
+        const user = await spotifyService.loginWithPopup(clientId);
+        applySpotifyConnectedUser(user);
+        showToast(`Signed in to Spotify as ${user.displayName}`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Spotify login failed';
+        setSpotifyAuthError(msg);
+        showToast(msg);
+      } finally {
+        setIsSpotifyLoggingIn(false);
+      }
+    },
+    [applySpotifyConnectedUser, showToast]
+  );
+
+  const handleSpotifyLogout = useCallback(async () => {
+    await spotifyService.logout();
+    applySpotifyConnectedUser(null);
+    showToast('Signed out of Spotify');
+  }, [applySpotifyConnectedUser, showToast]);
+
+  const handleSelectSpotifyDevice = useCallback(
+    (deviceId: string | null) => {
+      setActiveSpotifyDeviceId(deviceId);
+      managerRef.current?.spotifyAdapter.setPreferredDeviceId(deviceId);
+      if (deviceId) {
+        const dev = spotifyDevices.find((d) => d.id === deviceId);
+        if (dev) {
+          showToast(`Spotify playback routed to ${dev.name}`);
+        } else if (deviceId === spotifySdkStatus.sdkDeviceId) {
+          showToast('Spotify playback routed to Lyssnup Spatial Player');
+        }
+      }
+    },
+    [showToast, spotifyDevices, spotifySdkStatus.sdkDeviceId]
+  );
+
   useEffect(() => {
     const manager = managerRef.current;
     if (!manager) return;
     manager.setAudioGraphListener(() => {
       setAudioGraphVersion((v) => v + 1);
+    });
+    manager.spotifyAdapter.setStatusListener((status) => {
+      setSpotifySdkStatus(status);
+      if (status.sdkReady && status.sdkDeviceId) {
+        setActiveSpotifyDeviceId((prev) => prev ?? status.sdkDeviceId);
+        void handleRefreshSpotifyDevices();
+      }
     });
     manager.upnpAdapter.setDiscoveryListener((servers, status, message) => {
       // Preserve any mounted local computer drive ('upnp-local-drive') so pressing Scan
@@ -303,11 +408,16 @@ export default function App() {
       void pbRef.current?.syncUpnpDevices(servers);
     });
     void pbRef.current?.syncUpnpDevices(INITIAL_UPNP_SERVERS);
+    void spotifyService.getConfig().then(setSpotifyConfig).catch(() => undefined);
+    void spotifyService.checkSession().then((user) => {
+      if (user) applySpotifyConnectedUser(user);
+    });
     return () => {
       manager.setAudioGraphListener(null);
+      manager.spotifyAdapter.setStatusListener(null);
       manager.dispose();
     };
-  }, []);
+  }, [applySpotifyConnectedUser, handleRefreshSpotifyDevices]);
 
   const handleScanOutputDevices = useCallback(
     async (requestBrowserPrompt = false) => {
@@ -568,7 +678,12 @@ export default function App() {
       return () => window.clearInterval(interval);
     }
 
-    if (!currentTrack.isLiveRadio && (currentTrack.source === 'local' || currentTrack.source === 'upnp')) {
+    if (
+      !currentTrack.isLiveRadio &&
+      (currentTrack.source === 'local' ||
+        currentTrack.source === 'upnp' ||
+        currentTrack.source === 'spotify')
+    ) {
       void enrichActiveRadioOrTrack(currentTrack);
     }
     return undefined;
@@ -635,6 +750,7 @@ export default function App() {
       if (autoPlay) {
         try {
           if (!options?.isInitialRestore) {
+            manager.prepareForUserGesture(track.source);
             setIsPlaying(true);
             if (track.isLiveRadio) {
               // Start buffering immediately under user gesture while muted, then unmute 0.7s after animation starts
@@ -661,12 +777,14 @@ export default function App() {
           if (updatedRecent) setRecentItems(updatedRecent);
           const updatedHist = await pbRef.current?.recordHistory(track);
           if (updatedHist) setListeningHistory(updatedHist);
-        } catch {
+        } catch (err) {
           if (playbackRequestIdRef.current !== requestId) return;
           manager.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
           setIsPlaying(false);
           if (options?.isInitialRestore) {
             showToast(`Restored "${track.title}" — press Play to resume`);
+          } else if (err instanceof Error && err.message) {
+            showToast(err.message);
           }
         }
       } else {
@@ -892,6 +1010,7 @@ export default function App() {
     } else {
       const requestId = ++playbackRequestIdRef.current;
       try {
+        manager.prepareForUserGesture(currentTrack.source);
         setIsPlaying(true);
         if (currentTrack.isLiveRadio) {
           manager.setVolume(latestAudioVolRef.current.volume, true);
@@ -914,11 +1033,15 @@ export default function App() {
         if (updatedRecent) setRecentItems(updatedRecent);
         const updatedHist = await pbRef.current?.recordHistory(currentTrack);
         if (updatedHist) setListeningHistory(updatedHist);
-      } catch {
+      } catch (err) {
         if (playbackRequestIdRef.current !== requestId) return;
         manager.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
         setIsPlaying(false);
-        showToast('Click Play again to unlock browser audio playback.');
+        showToast(
+          err instanceof Error && err.message
+            ? err.message
+            : 'Click Play again to unlock browser audio playback.'
+        );
       }
     }
   }, [currentTime, currentTrack, isPlaying, showToast]);
@@ -1885,14 +2008,17 @@ export default function App() {
                     onOpenSourceView={(source) => {
                       if (source === 'radio') setActiveTab('live-radio');
                       else if (source === 'upnp') setActiveTab('upnp');
-                      else if (
-                        source === 'spotify' ||
+                      else if (source === 'spotify') {
+                        setLibraryInitialFilter('spotify');
+                        setActiveTab('library');
+                      } else if (
                         source === 'apple-music' ||
                         source === 'deezer' ||
                         source === 'amazon-music'
                       ) {
                         setActiveTab('streaming');
                       } else {
+                        setLibraryInitialFilter('local');
                         setActiveTab('library');
                       }
                     }}
@@ -1949,6 +2075,17 @@ export default function App() {
                     providers={streamingProviders}
                     catalogTracks={catalogTracks}
                     currentTrackId={currentTrack.id}
+                    spotifyUser={spotifyUser}
+                    spotifyConfig={spotifyConfig}
+                    spotifySdkStatus={spotifySdkStatus}
+                    isSpotifyLoggingIn={isSpotifyLoggingIn}
+                    spotifyAuthError={spotifyAuthError}
+                    onSpotifyLogin={handleSpotifyLogin}
+                    onSpotifyLogout={handleSpotifyLogout}
+                    onBrowseSpotifyLibrary={() => {
+                      setLibraryInitialFilter('spotify');
+                      setActiveTab('library');
+                    }}
                     onUpdateProvider={handleUpdateProvider}
                     onChangeProviderQuality={handleChangeProviderQuality}
                     onPlayTrack={handlePlayTrack}
@@ -1964,6 +2101,21 @@ export default function App() {
                     currentTrackId={currentTrack.id}
                     folderImportSummary={folderImportSummary}
                     isImportingFolder={isImportingFolder}
+                    initialSourceFilter={libraryInitialFilter}
+                    spotifyUser={spotifyUser}
+                    spotifyConfig={spotifyConfig}
+                    spotifySdkStatus={spotifySdkStatus}
+                    spotifyDevices={spotifyDevices}
+                    activeSpotifyDeviceId={activeSpotifyDeviceId}
+                    isSpotifyLoggingIn={isSpotifyLoggingIn}
+                    spotifyAuthError={spotifyAuthError}
+                    spotifySavedClientId={
+                      streamingProviders.find((p) => p.id === 'spotify')?.clientId
+                    }
+                    onSpotifyLogin={handleSpotifyLogin}
+                    onSpotifyLogout={handleSpotifyLogout}
+                    onRefreshSpotifyDevices={handleRefreshSpotifyDevices}
+                    onSelectSpotifyDevice={handleSelectSpotifyDevice}
                     onPlayTrack={handlePlayTrack}
                     onPlayAlbum={handlePlayAlbum}
                     onAddToQueue={handleAddToQueue}

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   AlertTriangle,
@@ -21,17 +21,22 @@ import {
   Trash2,
   UploadCloud,
 } from 'lucide-react';
+import type { SpotifyAdapterStatus } from '../audio/SpotifyAdapter';
 import { MIN_ACCEPTABLE_ARTWORK_PX, TARGET_HD_ARTWORK_PX } from '../services/metadataEnrichmentService';
+import type { SpotifyConfigInfo } from '../services/spotifyService';
 import type {
   AudioSourceType,
   FolderImportSummary,
   ListeningHistoryEntry,
   SavedPlaylist,
+  SpotifyDevice,
+  SpotifyUserProfile,
   Track,
 } from '../types/media';
 import { groupTracksIntoAlbums, type AlbumGroup } from '../utils/albumGrouping';
 import { getSupportedAudioFormatsMatrix } from '../utils/audioFileAnalyzer';
 import { formatTime } from '../utils/lrcParser';
+import { SpotifyBrowserPanel } from './SpotifyBrowserPanel';
 import { StreamingBrandLogo, type StreamingBrandId } from './StreamingBrandLogo';
 
 interface LibraryViewProps {
@@ -41,6 +46,19 @@ interface LibraryViewProps {
   currentTrackId: string;
   folderImportSummary: FolderImportSummary | null;
   isImportingFolder: boolean;
+  initialSourceFilter?: SourceFilter;
+  spotifyUser: SpotifyUserProfile | null;
+  spotifyConfig: SpotifyConfigInfo | null;
+  spotifySdkStatus: SpotifyAdapterStatus;
+  spotifyDevices: SpotifyDevice[];
+  activeSpotifyDeviceId: string | null;
+  isSpotifyLoggingIn: boolean;
+  spotifyAuthError: string | null;
+  spotifySavedClientId?: string;
+  onSpotifyLogin: (clientId?: string) => Promise<void>;
+  onSpotifyLogout: () => Promise<void>;
+  onRefreshSpotifyDevices: () => Promise<void>;
+  onSelectSpotifyDevice: (deviceId: string | null) => void;
   onPlayTrack: (track: Track) => void;
   onPlayAlbum: (albumTracks: Track[], startIndex?: number) => void;
   onAddToQueue: (track: Track) => void;
@@ -76,6 +94,19 @@ export function LibraryView({
   currentTrackId,
   folderImportSummary,
   isImportingFolder,
+  initialSourceFilter,
+  spotifyUser,
+  spotifyConfig,
+  spotifySdkStatus,
+  spotifyDevices,
+  activeSpotifyDeviceId,
+  isSpotifyLoggingIn,
+  spotifyAuthError,
+  spotifySavedClientId,
+  onSpotifyLogin,
+  onSpotifyLogout,
+  onRefreshSpotifyDevices,
+  onSelectSpotifyDevice,
   onPlayTrack,
   onPlayAlbum,
   onAddToQueue,
@@ -85,12 +116,19 @@ export function LibraryView({
   onTriggerFilePicker,
   onTriggerFolderPicker,
 }: LibraryViewProps) {
-  const [filter, setFilter] = useState<SourceFilter>('local');
+  const [filter, setFilter] = useState<SourceFilter>(initialSourceFilter ?? 'local');
   const [displayMode, setDisplayMode] = useState<DisplayMode>('albums');
   const [selectedAlbumKey, setSelectedAlbumKey] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [showFormatMatrix, setShowFormatMatrix] = useState(false);
   const [showSkippedDetails, setShowSkippedDetails] = useState(false);
+
+  useEffect(() => {
+    if (initialSourceFilter) {
+      setFilter(initialSourceFilter);
+      setSelectedAlbumKey(null);
+    }
+  }, [initialSourceFilter]);
 
   const supportedFormats = useMemo(() => getSupportedAudioFormatsMatrix(), []);
 
@@ -389,39 +427,60 @@ export function LibraryView({
         </div>
 
         {/* Display Mode Switch: Album Format (Default) vs Flat Tracklist */}
-        <div className="flex items-center gap-1 rounded-full bg-white/[0.04] border border-white/10 p-1 w-fit">
-          <button
-            type="button"
-            onClick={() => setDisplayMode('albums')}
-            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-              displayMode === 'albums'
-                ? 'bg-white text-[#070709]'
-                : 'text-[#9CA3AF] hover:text-white'
-            }`}
-          >
-            <LayoutGrid className="h-3.5 w-3.5" />
-            <span>Albums ({albums.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setDisplayMode('tracks');
-              setSelectedAlbumKey(null);
-            }}
-            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-              displayMode === 'tracks'
-                ? 'bg-white text-[#070709]'
-                : 'text-[#9CA3AF] hover:text-white'
-            }`}
-          >
-            <ListMusic className="h-3.5 w-3.5" />
-            <span>All Tracks ({filteredTracks.length})</span>
-          </button>
-        </div>
+        {filter !== 'spotify' && (
+          <div className="flex items-center gap-1 rounded-full bg-white/[0.04] border border-white/10 p-1 w-fit">
+            <button
+              type="button"
+              onClick={() => setDisplayMode('albums')}
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                displayMode === 'albums'
+                  ? 'bg-white text-[#070709]'
+                  : 'text-[#9CA3AF] hover:text-white'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              <span>Albums ({albums.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDisplayMode('tracks');
+                setSelectedAlbumKey(null);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                displayMode === 'tracks'
+                  ? 'bg-white text-[#070709]'
+                  : 'text-[#9CA3AF] hover:text-white'
+              }`}
+            >
+              <ListMusic className="h-3.5 w-3.5" />
+              <span>All Tracks ({filteredTracks.length})</span>
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Main Content Area: Album Format View (Grid -> Album Tracklist Detail) or All Tracks View */}
-      {filteredTracks.length === 0 ? (
+      {/* Main Content Area: Spotify Live Library/Catalogue Browser OR Album/Track Grid */}
+      {filter === 'spotify' ? (
+        <SpotifyBrowserPanel
+          user={spotifyUser}
+          config={spotifyConfig}
+          sdkStatus={spotifySdkStatus}
+          devices={spotifyDevices}
+          activeDeviceId={activeSpotifyDeviceId}
+          currentTrackId={currentTrackId}
+          isLoggingIn={isSpotifyLoggingIn}
+          authError={spotifyAuthError}
+          initialClientId={spotifySavedClientId}
+          onLogin={onSpotifyLogin}
+          onLogout={onSpotifyLogout}
+          onRefreshDevices={onRefreshSpotifyDevices}
+          onSelectDevice={onSelectSpotifyDevice}
+          onPlayCollection={onPlayAlbum}
+          onAddToQueue={onAddToQueue}
+          onQueueCollection={onQueueAlbum}
+        />
+      ) : filteredTracks.length === 0 ? (
         <div className="tvos-glass rounded-3xl p-12 text-center space-y-4">
           <Music2 className="mx-auto h-10 w-10 text-[#9CA3AF]" />
           <h2 className="font-display text-xl font-semibold text-white">

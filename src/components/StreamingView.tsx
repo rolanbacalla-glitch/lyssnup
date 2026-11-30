@@ -1,7 +1,22 @@
 import { useState } from 'react';
-import { Check, Link2, Play, Plus, Settings2, X } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  Copy,
+  Library,
+  Link2,
+  LogIn,
+  LogOut,
+  Play,
+  Plus,
+  Settings2,
+  X,
+} from 'lucide-react';
+import type { SpotifyAdapterStatus } from '../audio/SpotifyAdapter';
 import { pickQualityOption } from '../data/demoLibrary';
+import type { SpotifyConfigInfo } from '../services/spotifyService';
 import type {
+  SpotifyUserProfile,
   StreamingProviderId,
   StreamingProviderState,
   StreamingQualityTier,
@@ -17,6 +32,14 @@ interface StreamingViewProps {
   providers: StreamingProviderState[];
   catalogTracks: Track[];
   currentTrackId: string;
+  spotifyUser: SpotifyUserProfile | null;
+  spotifyConfig: SpotifyConfigInfo | null;
+  spotifySdkStatus: SpotifyAdapterStatus;
+  isSpotifyLoggingIn: boolean;
+  spotifyAuthError: string | null;
+  onSpotifyLogin: (clientId?: string) => Promise<void>;
+  onSpotifyLogout: () => Promise<void>;
+  onBrowseSpotifyLibrary: () => void;
   onUpdateProvider: (
     id: StreamingProviderId,
     patch: Partial<StreamingProviderState>
@@ -77,6 +100,14 @@ export function StreamingView({
   providers,
   catalogTracks,
   currentTrackId,
+  spotifyUser,
+  spotifyConfig,
+  spotifySdkStatus,
+  isSpotifyLoggingIn,
+  spotifyAuthError,
+  onSpotifyLogin,
+  onSpotifyLogout,
+  onBrowseSpotifyLibrary,
   onUpdateProvider,
   onChangeProviderQuality,
   onPlayTrack,
@@ -85,11 +116,25 @@ export function StreamingView({
   const [modalProvider, setModalProvider] = useState<StreamingProviderState | null>(null);
   const [clientIdDraft, setClientIdDraft] = useState('');
   const [tokenDraft, setTokenDraft] = useState('');
+  const [copiedUri, setCopiedUri] = useState(false);
+
+  const redirectUri =
+    spotifyConfig?.redirectUri || `${window.location.origin}/api/spotify/callback`;
 
   const openModal = (provider: StreamingProviderState) => {
     setModalProvider(provider);
     setClientIdDraft(provider.clientId ?? '');
     setTokenDraft(provider.developerToken ?? '');
+  };
+
+  const handleCopyRedirectUri = async () => {
+    try {
+      await navigator.clipboard.writeText(redirectUri);
+      setCopiedUri(true);
+      window.setTimeout(() => setCopiedUri(false), 2000);
+    } catch {
+      // Ignore clipboard failure
+    }
   };
 
   const handleSaveConfig = (mode: 'connected' | 'demo' | 'disconnected') => {
@@ -172,25 +217,53 @@ export function StreamingView({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => openModal(provider)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Settings2 className="h-3.5 w-3.5" />
-                  <span>
-                    {provider.status === 'disconnected' ? 'Connect' : 'Configure'}
-                  </span>
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {provider.id === 'spotify' && (
+                    <button
+                      type="button"
+                      onClick={onBrowseSpotifyLibrary}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-3.5 py-1.5 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] transition-colors whitespace-nowrap"
+                    >
+                      <Library className="h-3.5 w-3.5" />
+                      <span>{spotifyUser ? 'Browse Library' : 'Sign In'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => openModal(provider)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Settings2 className="h-3.5 w-3.5" />
+                    <span>
+                      {provider.status === 'disconnected' ? 'Connect' : 'Configure'}
+                    </span>
+                  </button>
+                </div>
               </div>
 
               <div className="flex items-center justify-between text-xs border-y border-white/10 py-2.5">
                 <span className="text-[#9CA3AF]">Session Mode</span>
                 <span className="inline-flex items-center gap-1.5 font-medium text-white">
-                  {provider.status !== 'disconnected' && (
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  {provider.id === 'spotify' ? (
+                    spotifyUser ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-[#1DB954]" />
+                        <span>
+                          {spotifyUser.displayName} ({spotifyUser.product === 'premium' ? 'Premium' : spotifyUser.product})
+                          {spotifySdkStatus.sdkReady ? ' · Web SDK Ready' : ''}
+                        </span>
+                      </>
+                    ) : (
+                      <span>Not Signed In (Demo Track Active)</span>
+                    )
+                  ) : (
+                    <>
+                      {provider.status !== 'disconnected' && (
+                        <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      )}
+                      {provider.accountLabel}
+                    </>
                   )}
-                  {provider.accountLabel}
                 </span>
               </div>
 
@@ -369,60 +442,180 @@ export function StreamingView({
               </button>
             </div>
 
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-[#9CA3AF]">
-                  Client ID / App Key
-                </label>
-                <input
-                  type="text"
-                  value={clientIdDraft}
-                  onChange={(e) => setClientIdDraft(e.target.value)}
-                  placeholder={`Enter ${modalProvider.name} Client ID`}
-                  className="w-full rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-[#9CA3AF]/50 focus:border-white/40 focus:outline-none"
-                />
-              </div>
+            {modalProvider.id === 'spotify' ? (
+              <div className="space-y-4">
+                {spotifyUser ? (
+                  <div className="rounded-2xl bg-[#1DB954]/12 border border-[#1DB954]/30 p-4 space-y-2">
+                    <p className="text-sm font-semibold text-white">
+                      Signed in as {spotifyUser.displayName}
+                    </p>
+                    <p className="text-xs text-[#9CA3AF]">
+                      Account tier: {spotifyUser.product} ·{' '}
+                      {spotifySdkStatus.sdkReady
+                        ? 'Web Playback SDK active in browser'
+                        : 'Spotify Connect ready'}
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    {!spotifyConfig?.hasEnvClientId && (
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-medium text-[#9CA3AF]">
+                          Spotify Client ID
+                        </label>
+                        <input
+                          type="text"
+                          value={clientIdDraft}
+                          onChange={(e) => setClientIdDraft(e.target.value)}
+                          placeholder="Paste your 32-character Spotify Client ID"
+                          className="w-full rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 font-mono-tabular text-xs sm:text-sm text-white placeholder-[#9CA3AF]/50 focus:border-[#1DB954]/60 focus:outline-none"
+                        />
+                      </div>
+                    )}
 
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-[#9CA3AF]">
-                  SDK Access / Developer Token
-                </label>
-                <input
-                  type="password"
-                  value={tokenDraft}
-                  onChange={(e) => setTokenDraft(e.target.value)}
-                  placeholder="Optional token for live SDK session"
-                  className="w-full rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-[#9CA3AF]/50 focus:border-white/40 focus:outline-none"
-                />
-              </div>
-            </div>
+                    <div className="space-y-1.5">
+                      <span className="block text-xs font-medium text-[#9CA3AF]">
+                        Redirect URI for Spotify Developer Dashboard
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <code className="flex-1 truncate rounded-xl bg-black/45 border border-white/15 px-3 py-2 font-mono-tabular text-[11px] text-emerald-300">
+                          {redirectUri}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyRedirectUri()}
+                          className="inline-flex items-center gap-1 rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-xs text-white hover:bg-white/20 shrink-0"
+                        >
+                          {copiedUri ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                          <span>{copiedUri ? 'Copied' : 'Copy'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
-              <button
-                type="button"
-                onClick={() => handleSaveConfig('disconnected')}
-                className="rounded-full px-4 py-2 text-xs font-medium text-[#9CA3AF] hover:text-white"
-              >
-                Disconnect
-              </button>
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => handleSaveConfig('demo')}
-                  className="rounded-full bg-white/10 border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/20"
-                >
-                  Use Demo Stream
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSaveConfig('connected')}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90"
-                >
-                  <Link2 className="h-3.5 w-3.5" />
-                  <span>Activate SDK</span>
-                </button>
+                {spotifyAuthError && (
+                  <div className="flex items-start gap-2 rounded-xl bg-rose-500/15 border border-rose-400/35 px-3 py-2.5 text-xs text-rose-100">
+                    <AlertCircle className="h-4 w-4 shrink-0 text-rose-300 mt-0.5" />
+                    <span>{spotifyAuthError}</span>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
+                  {spotifyUser ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void onSpotifyLogout();
+                          setModalProvider(null);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/20"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        <span>Sign out</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setModalProvider(null);
+                          onBrowseSpotifyLibrary();
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-5 py-2 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760]"
+                      >
+                        <Library className="h-3.5 w-3.5" />
+                        <span>Browse Spotify Library</span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveConfig('demo')}
+                        className="rounded-full bg-white/10 border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/20"
+                      >
+                        Keep Demo Mode
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSpotifyLoggingIn}
+                        onClick={() => {
+                          onUpdateProvider('spotify', {
+                            clientId: clientIdDraft.trim() || undefined,
+                          });
+                          void onSpotifyLogin(clientIdDraft.trim() || undefined).then(() => {
+                            setModalProvider(null);
+                          });
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-5 py-2 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] disabled:opacity-60"
+                      >
+                        <LogIn className="h-3.5 w-3.5" />
+                        <span>
+                          {isSpotifyLoggingIn ? 'Signing in...' : 'Sign in with Spotify'}
+                        </span>
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-[#9CA3AF]">
+                      Client ID / App Key
+                    </label>
+                    <input
+                      type="text"
+                      value={clientIdDraft}
+                      onChange={(e) => setClientIdDraft(e.target.value)}
+                      placeholder={`Enter ${modalProvider.name} Client ID`}
+                      className="w-full rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-[#9CA3AF]/50 focus:border-white/40 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-[#9CA3AF]">
+                      SDK Access / Developer Token
+                    </label>
+                    <input
+                      type="password"
+                      value={tokenDraft}
+                      onChange={(e) => setTokenDraft(e.target.value)}
+                      placeholder="Optional token for live SDK session"
+                      className="w-full rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-[#9CA3AF]/50 focus:border-white/40 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => handleSaveConfig('disconnected')}
+                    className="rounded-full px-4 py-2 text-xs font-medium text-[#9CA3AF] hover:text-white"
+                  >
+                    Disconnect
+                  </button>
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleSaveConfig('demo')}
+                      className="rounded-full bg-white/10 border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/20"
+                    >
+                      Use Demo Stream
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSaveConfig('connected')}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90"
+                    >
+                      <Link2 className="h-3.5 w-3.5" />
+                      <span>Activate SDK</span>
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

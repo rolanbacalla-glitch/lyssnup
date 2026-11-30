@@ -2,11 +2,11 @@ import type { AudioSourceType, Track } from '../types/media';
 import { LocalWebAudioAdapter } from './LocalWebAudioAdapter';
 import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
 import { RadioAdapter } from './RadioAdapter';
+import { SpotifyAdapter } from './SpotifyAdapter';
 import {
   AmazonMusicAdapter,
   AppleMusicAdapter,
   DeezerAdapter,
-  SpotifyAdapter,
 } from './StreamingAdapters';
 import { UPnPBridgeAdapter } from './UPnPBridgeAdapter';
 
@@ -58,15 +58,27 @@ export class PlaybackManager {
     this.onGraphChange = listener;
     this.radioAdapter.setGraphChangeListener(listener);
     this.localAdapter.setGraphChangeListener(listener);
+    this.spotifyAdapter.setGraphChangeListener(listener);
   }
 
   isCorsWaveFallback(): boolean {
-    return this.activeAdapter === this.radioAdapter && this.radioAdapter.isCorsRestricted();
+    return (
+      (this.activeAdapter === this.radioAdapter && this.radioAdapter.isCorsRestricted()) ||
+      (this.activeAdapter === this.spotifyAdapter && this.spotifyAdapter.isDrmStreamActive())
+    );
+  }
+
+  prepareForUserGesture(source?: AudioSourceType): void {
+    const target = source ? this.getAdapterForSource(source) : this.activeAdapter;
+    if (target === this.spotifyAdapter) {
+      this.spotifyAdapter.prepareForUserGesture();
+    }
   }
 
   stopAll(): void {
     this.radioAdapter.stop();
     this.localAdapter.stop();
+    this.spotifyAdapter.stop();
   }
 
   async loadTrack(track: Track, callbacks: PlaybackCallbacks): Promise<void> {

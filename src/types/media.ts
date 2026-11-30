@@ -107,6 +107,10 @@ export interface Track {
   countryCode?: string;
   liveTrackTitle?: string;
   liveTrackArtist?: string;
+  spotifyUri?: string;
+  spotifyId?: string;
+  spotifyAlbumId?: string;
+  isExplicit?: boolean;
 }
 
 export interface SkippedAudioFileReport {
@@ -245,3 +249,44 @@ export interface RecentPlaybackItem {
   playedAt: string;
   progressSeconds: number;
 }
+
+export interface SpotifyUserProfile {
+  id: string;
+  displayName: string;
+  email?: string;
+  product: string;
+  country?: string;
+  avatarUrl?: string;
+}
+
+export interface SpotifyDevice {
+  id: string;
+  is_active: boolean;
+  is_private_session: boolean;
+  is_restricted: boolean;
+  name: string;
+  type: string;
+  volume_percent: number | null;
+}
+
+export interface SpotifySavedAlbum {
+  id: string;
+  uri: string;
+  name: string;
+  artist: string;
+  coverUrl: string;
+  releaseDate?: string;
+  totalTracks: number;
+  tracks: Track[];
+}
+
+export interface SpotifyPlaylistSummary {
+  id: string;
+  uri: string;
+  name: string;
+  description: string;
+  ownerName: string;
+  coverUrl: string;
+  totalTracks: number;
+}
+

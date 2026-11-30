@@ -67,11 +67,8 @@ class BaseStreamingAdapter implements PlaybackAdapter {
   }
 }
 
-export class SpotifyAdapter extends BaseStreamingAdapter {
-  constructor(sharedAudio: LocalWebAudioAdapter) {
-    super('spotify', 'Spotify Web Playback SDK', sharedAudio);
-  }
-}
+export { SpotifyAdapter } from './SpotifyAdapter';
+
 
 export class AppleMusicAdapter extends BaseStreamingAdapter {
   constructor(sharedAudio: LocalWebAudioAdapter) {
