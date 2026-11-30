@@ -72,6 +72,11 @@ export class PlaybackManager {
     const target = source ? this.getAdapterForSource(source) : this.activeAdapter;
     if (target === this.spotifyAdapter) {
       this.spotifyAdapter.prepareForUserGesture();
+      this.localAdapter.prepareForUserGesture();
+    } else if (target === this.radioAdapter) {
+      this.radioAdapter.prepareForUserGesture();
+    } else {
+      this.localAdapter.prepareForUserGesture();
     }
   }
 

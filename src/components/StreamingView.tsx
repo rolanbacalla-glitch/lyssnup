@@ -119,7 +119,7 @@ export function StreamingView({
   const [copiedUri, setCopiedUri] = useState(false);
 
   const redirectUri =
-    spotifyConfig?.redirectUri || `${window.location.origin}/api/spotify/callback`;
+    spotifyConfig?.redirectUri || `${window.location.origin}/`;
 
   const openModal = (provider: StreamingProviderState) => {
     setModalProvider(provider);

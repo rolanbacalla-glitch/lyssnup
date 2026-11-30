@@ -38,6 +38,31 @@ function hexToRgba(hex: string, alpha: number): string {
   return `rgba(255, 255, 255, ${alpha})`;
 }
 
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  const radius = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(x, y, w, h, radius);
+    return;
+  }
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
 interface FrequencyVisualizerProps {
   analyser: AnalyserNode | null;
   isPlaying: boolean;
@@ -114,7 +139,8 @@ export function FrequencyVisualizer({
       ctx.clearRect(0, 0, width, height);
 
       let hasSignal = false;
-      if (analyser && isPlaying && !useOrganicFallback) {
+      const analyserLive = Boolean(analyser && analyser.context?.state !== 'closed');
+      if (analyserLive && analyser && isPlaying && !useOrganicFallback) {
         analyser.getByteFrequencyData(freqArray);
         analyser.getByteTimeDomainData(waveArray);
         for (let i = 0; i < bufferLength; i += 2) {
@@ -201,11 +227,20 @@ export function FrequencyVisualizer({
             const contrasted = Math.pow(Math.min(1.15, normalized * sensitivity), 1.18);
             targetLevel = Math.min(0.98, Math.max(0.06, contrasted));
           } else {
-            // Subtle breathing floor only when a remote stream strictly blocks Web Audio samples
-            const centerBias = 1 - Math.abs((i / Math.max(1, count - 1)) * 2 - 1) * 0.35;
-            const waveA = Math.sin(t * 2.4 + i * 0.45) * 0.1 + 0.16;
-            const waveB = Math.cos(t * 4.1 - i * 0.31) * 0.06;
-            targetLevel = Math.min(0.55, Math.max(0.06, (waveA + waveB) * centerBias));
+            // Musical multi-band synthesis when DRM (Spotify) or strict No-CORS streams restrict Web Audio PCM access
+            const normPos = i / Math.max(1, count - 1);
+            const bassPulse = Math.pow(0.5 + 0.5 * Math.sin(t * 4.4), 2.2) * (1 - normPos * 0.72);
+            const midGroove =
+              (0.5 + 0.5 * Math.sin(t * 3.1 + i * 0.42)) *
+              (0.5 + 0.5 * Math.cos(t * 5.7 - i * 0.27)) *
+              (1 - Math.abs(normPos - 0.45) * 0.9);
+            const trebleShimmer =
+              (0.5 + 0.5 * Math.sin(t * 7.8 + i * 0.85)) *
+              Math.pow(normPos, 0.75) *
+              0.42;
+            const envelope = 0.72 + 0.28 * Math.sin(normPos * Math.PI);
+            const combined = (0.14 + bassPulse * 0.52 + midGroove * 0.46 + trebleShimmer) * envelope;
+            targetLevel = Math.min(0.92, Math.max(0.08, combined * Math.min(1.25, sensitivity)));
           }
         }
 
@@ -248,7 +283,7 @@ export function FrequencyVisualizer({
           ctx.fillStyle = gradient;
           ctx.globalAlpha = isPlaying ? 0.42 + val * 0.58 : 0.2;
           ctx.beginPath();
-          ctx.roundRect(x, y, barWidth, barHeight, barWidth / 2);
+          drawRoundedRect(ctx, x, y, barWidth, barHeight, barWidth / 2);
           ctx.fill();
 
           if (isPlaying && peaks[i] > val + 0.04) {
@@ -257,7 +292,7 @@ export function FrequencyVisualizer({
             ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
             ctx.globalAlpha = 0.75;
             ctx.beginPath();
-            ctx.roundRect(x, peakTopY, barWidth, 2, 1);
+            drawRoundedRect(ctx, x, peakTopY, barWidth, 2, 1);
             ctx.fill();
           }
         }
@@ -510,7 +545,7 @@ export function FrequencyVisualizer({
             }
 
             ctx.beginPath();
-            ctx.roundRect(x, y, colWidth, cellHeight, 2);
+            drawRoundedRect(ctx, x, y, colWidth, cellHeight, 2);
             ctx.fill();
           }
         }

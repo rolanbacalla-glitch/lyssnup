@@ -108,7 +108,7 @@ export function SpotifyBrowserPanel({
 
   const [isRefreshingDevices, setIsRefreshingDevices] = useState(false);
 
-  const redirectUri = config?.redirectUri || `${window.location.origin}/api/spotify/callback`;
+  const redirectUri = config?.redirectUri || `${window.location.origin}/`;
   const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
 
   const handleCopyRedirectUri = async () => {

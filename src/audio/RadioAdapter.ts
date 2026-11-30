@@ -2,7 +2,7 @@ import Hls from 'hls.js';
 import type { Track } from '../types/media';
 import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
 
-type FallbackStep = 'proxy' | 'hls-proxy' | 'direct-cors' | 'direct-nocors';
+type FallbackStep = 'proxy' | 'hls-proxy' | 'hls-direct' | 'direct-cors' | 'direct-nocors';
 
 function isHlsStreamUrl(rawUrl: string): boolean {
   const pathOnly = rawUrl.split('?')[0].split('#')[0].toLowerCase();
@@ -67,6 +67,29 @@ export class RadioAdapter implements PlaybackAdapter {
     this.onGraphChange = listener;
   }
 
+  prepareForUserGesture(): void {
+    try {
+      if (this.audioCtx && this.audioCtx.state === 'closed') {
+        this.audioCtx = null;
+        this.gainNode = null;
+        this.analyserNode = null;
+        this.mediaSource = null;
+        this.mediaSourceElement = null;
+      }
+      if (!this.audioCtx) {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        this.audioCtx = new AudioCtx();
+      }
+      if (this.audioCtx.state === 'suspended') {
+        void this.audioCtx.resume().catch(() => undefined);
+      }
+    } catch {
+      // Ignore if AudioContext creation is deferred
+    }
+  }
+
   private getActiveCandidateUrl(): string {
     return this.candidateUrls[this.candidateIndex] || this.currentTrack?.streamUrl || '';
   }
@@ -75,6 +98,9 @@ export class RadioAdapter implements PlaybackAdapter {
     if (!rawUrl) return '';
     if (step === 'hls-proxy') {
       return `/api/hls-proxy?url=${encodeURIComponent(rawUrl)}`;
+    }
+    if (step === 'hls-direct') {
+      return rawUrl;
     }
     if (step === 'proxy' && (rawUrl.startsWith('https://') || rawUrl.startsWith('http://'))) {
       return `/api/radio-stream?url=${encodeURIComponent(rawUrl)}`;
@@ -170,7 +196,8 @@ export class RadioAdapter implements PlaybackAdapter {
   private startHlsPlayback(
     rawHlsUrl: string,
     expectedSeq: number,
-    autoPlay: boolean
+    autoPlay: boolean,
+    step: 'hls-proxy' | 'hls-direct' = 'hls-proxy'
   ): Promise<void> {
     return new Promise((resolve, reject) => {
       if (this.loadSequence !== expectedSeq) {
@@ -178,9 +205,9 @@ export class RadioAdapter implements PlaybackAdapter {
         return;
       }
 
-      this.fallbackStep = 'hls-proxy';
+      this.fallbackStep = step;
       const el = this.ensureAudioElement(true, expectedSeq);
-      const proxyManifestUrl = this.getTargetSrc('hls-proxy', rawHlsUrl);
+      const manifestUrl = this.getTargetSrc(step, rawHlsUrl);
       this.tryAttachWebAudio(el);
 
       if (Hls.isSupported()) {
@@ -251,14 +278,14 @@ export class RadioAdapter implements PlaybackAdapter {
           }
         });
 
-        hls.loadSource(proxyManifestUrl);
+        hls.loadSource(manifestUrl);
         hls.attachMedia(el);
         return;
       }
 
       // Native HLS (Safari / iOS)
       if (el.canPlayType('application/vnd.apple.mpegurl')) {
-        el.src = proxyManifestUrl;
+        el.src = manifestUrl;
         if (!autoPlay) {
           resolve();
           return;
@@ -300,8 +327,25 @@ export class RadioAdapter implements PlaybackAdapter {
       }
     }
 
+    // 1b. If HLS proxy failed (e.g. static deployment without Express), try direct HTTPS HLS via hls.js
+    if (this.fallbackStep === 'hls-proxy' && isHttps) {
+      try {
+        await this.startHlsPlayback(currentRawUrl, expectedSeq, true, 'hls-direct');
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'NotAllowedError') {
+          throw err;
+        }
+      }
+    }
+
     // 2. If candidate is HTTPS, try direct CORS then direct No-CORS
-    if ((this.fallbackStep === 'proxy' || this.fallbackStep === 'hls-proxy') && isHttps) {
+    if (
+      (this.fallbackStep === 'proxy' ||
+        this.fallbackStep === 'hls-proxy' ||
+        this.fallbackStep === 'hls-direct') &&
+      isHttps
+    ) {
       this.fallbackStep = 'direct-cors';
       const directEl = this.ensureAudioElement(true, expectedSeq);
       directEl.src = currentRawUrl;
@@ -384,11 +428,23 @@ export class RadioAdapter implements PlaybackAdapter {
 
   private tryAttachWebAudio(el: HTMLAudioElement): void {
     try {
+      if (this.audioCtx && this.audioCtx.state === 'closed') {
+        this.audioCtx = null;
+        this.gainNode = null;
+        this.analyserNode = null;
+        this.mediaSource = null;
+        this.mediaSourceElement = null;
+      }
+
       if (!this.audioCtx) {
         const AudioCtx =
           window.AudioContext ||
           (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         this.audioCtx = new AudioCtx();
+      }
+
+      if (this.audioCtx.state === 'suspended') {
+        void this.audioCtx.resume().catch(() => undefined);
       }
 
       if (!this.gainNode || !this.analyserNode) {
@@ -516,13 +572,22 @@ export class RadioAdapter implements PlaybackAdapter {
     if (this.loadSequence !== seq || !this.currentTrack) return;
 
     // If HLS stream, start/resume via hls.js
-    if (this.fallbackStep === 'hls-proxy' || (primaryUrl && isHlsStreamUrl(primaryUrl))) {
+    if (
+      this.fallbackStep === 'hls-proxy' ||
+      this.fallbackStep === 'hls-direct' ||
+      (primaryUrl && isHlsStreamUrl(primaryUrl))
+    ) {
       if (this.hlsInstance && this.audioEl) {
         this.tryAttachWebAudio(this.audioEl);
         await this.audioEl.play();
         return;
       }
-      await this.startHlsPlayback(primaryUrl, seq, true);
+      await this.startHlsPlayback(
+        primaryUrl,
+        seq,
+        true,
+        this.fallbackStep === 'hls-direct' ? 'hls-direct' : 'hls-proxy'
+      );
       return;
     }
 
@@ -585,8 +650,12 @@ export class RadioAdapter implements PlaybackAdapter {
 
   dispose(): void {
     this.stop();
+    this.gainNode = null;
+    this.analyserNode = null;
+    this.mediaSource = null;
+    this.mediaSourceElement = null;
     if (this.audioCtx) {
-      void this.audioCtx.close();
+      void this.audioCtx.close().catch(() => undefined);
       this.audioCtx = null;
     }
   }

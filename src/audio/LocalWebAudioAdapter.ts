@@ -64,11 +64,31 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
     this.onGraphChange = listener;
   }
 
+  prepareForUserGesture(): void {
+    try {
+      const { ctx } = this.ensureAudioGraph();
+      if (ctx.state === 'suspended') {
+        void ctx.resume().catch(() => undefined);
+      }
+    } catch {
+      // Ignore if audio context creation is deferred
+    }
+  }
+
   private ensureAudioGraph(): {
     ctx: AudioContext;
     gain: GainNode;
     analyser: AnalyserNode;
   } {
+    if (this.audioCtx && this.audioCtx.state === 'closed') {
+      this.audioCtx = null;
+      this.inputBus = null;
+      this.gainNode = null;
+      this.analyserNode = null;
+      this.mediaSourceNode = null;
+      this.audioEl = null;
+    }
+
     if (!this.audioCtx) {
       const AudioCtx =
         window.AudioContext ||
@@ -421,8 +441,20 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
   dispose(): void {
     this.stop();
+    if (this.mediaSourceNode) {
+      try {
+        this.mediaSourceNode.disconnect();
+      } catch {
+        // Ignore
+      }
+      this.mediaSourceNode = null;
+    }
+    this.audioEl = null;
+    this.inputBus = null;
+    this.gainNode = null;
+    this.analyserNode = null;
     if (this.audioCtx) {
-      void this.audioCtx.close();
+      void this.audioCtx.close().catch(() => undefined);
       this.audioCtx = null;
     }
   }
