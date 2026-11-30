@@ -3,6 +3,7 @@ import { AudioWaveform, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ColorPalette, TrackAudioProfile } from '../types/media';
 
 export type VisualizerMode =
+  | 'silk-mesh'
   | 'cyan-grid'
   | 'dot-wave'
   | 'melody-spectrum'
@@ -13,6 +14,7 @@ export type VisualizerMode =
   | 'pulse-matrix';
 
 const VISUALIZER_MODES: { id: VisualizerMode; label: string }[] = [
+  { id: 'silk-mesh', label: 'Silk Mesh' },
   { id: 'cyan-grid', label: 'Cyan Grid' },
   { id: 'dot-wave', label: 'Dot Wave' },
   { id: 'melody-spectrum', label: 'Melody Spectrum' },
@@ -1270,6 +1272,172 @@ export function FrequencyVisualizer({
             }
           }
         }
+      } else if (activeMode.id === 'silk-mesh') {
+        const midY = height * 0.5;
+        const motionPhase =
+          analyserLive && !useOrganicFallback ? t * 2.4 : beats * 1.5;
+        const steps = 76;
+        const strandCount = 15;
+        const activeGain = isPlaying ? 1 : 0.16;
+        const maxAmp = height * 0.43;
+
+        const meshX: number[][] = Array.from({ length: strandCount }, () =>
+          new Array<number>(steps + 1)
+        );
+        const meshY: number[][] = Array.from({ length: strandCount }, () =>
+          new Array<number>(steps + 1)
+        );
+
+        for (let step = 0; step <= steps; step++) {
+          const p = step / steps;
+          const bandPos = p * (count - 1);
+          const b0 = Math.floor(bandPos);
+          const b1 = Math.min(count - 1, b0 + 1);
+          const frac = bandPos - b0;
+          const bandVal = bars[b0] * (1 - frac) + bars[b1] * frac;
+          const peakVal = peaks[b0] * (1 - frac) + peaks[b1] * frac;
+          const localDrive = bandVal * 0.78 + peakVal * 0.22;
+
+          // Taper neatly to sharp laser-bright horizontal endpoints
+          const pinchEnv = Math.pow(Math.sin(p * Math.PI), 1.35);
+
+          let liveWave = 0;
+          if (isPlaying && hasSignal && analyser) {
+            const wIdx = Math.floor(p * Math.min(360, bufferLength - 1));
+            liveWave = ((waveArray[wIdx] - 128) / 128) * (0.35 + localDrive * 0.35);
+          }
+
+          const theta = p * Math.PI * 5.6 - motionPhase;
+          const baseSkewX =
+            Math.sin(theta * 0.5) * (width < 420 ? 3.5 : 5.5) * pinchEnv;
+
+          for (let s = 0; s < strandCount; s++) {
+            const u = -1 + (s / (strandCount - 1)) * 2;
+            const twist =
+              u * (0.48 + bassEnergy * 0.58) +
+              Math.sin(p * Math.PI * 2.4 - motionPhase * 0.45) * 0.34;
+            const waveDisp =
+              (Math.sin(theta + twist) * (0.46 + localDrive * 0.56) +
+                Math.cos(theta * 1.65 - u * 0.72 + motionPhase * 0.35) *
+                  (0.18 + midEnergy * 0.3) +
+                liveWave * 0.45) *
+              pinchEnv;
+
+            meshX[s][step] = Math.max(0, Math.min(width, p * width + u * baseSkewX));
+            meshY[s][step] =
+              midY +
+              Math.max(-1.05, Math.min(1.05, waveDisp)) * maxAmp * activeGain;
+          }
+        }
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+
+        // 1. Soft translucent indigo-violet silk fill for 3D ribbon volume
+        const volumeGrad = ctx.createLinearGradient(0, 0, 0, height);
+        const volAlpha = isPlaying ? 0.16 + midEnergy * 0.14 : 0.05;
+        volumeGrad.addColorStop(0, `rgba(99, 102, 241, ${volAlpha})`);
+        volumeGrad.addColorStop(0.5, `rgba(124, 58, 237, ${volAlpha * 0.4})`);
+        volumeGrad.addColorStop(1, `rgba(79, 70, 229, ${volAlpha})`);
+        ctx.fillStyle = volumeGrad;
+        ctx.beginPath();
+        ctx.moveTo(meshX[0][0], meshY[0][0]);
+        for (let step = 1; step <= steps; step++) {
+          ctx.lineTo(meshX[0][step], meshY[0][step]);
+        }
+        for (let step = steps; step >= 0; step--) {
+          ctx.lineTo(meshX[strandCount - 1][step], meshY[strandCount - 1][step]);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // 2. Transverse cross-ribs forming the 3D wireframe lattice
+        ctx.strokeStyle = isPlaying
+          ? `rgba(129, 140, 248, ${0.14 + highEnergy * 0.14})`
+          : 'rgba(129, 140, 248, 0.07)';
+        ctx.lineWidth = 0.55;
+        ctx.beginPath();
+        for (let step = 0; step <= steps; step++) {
+          ctx.moveTo(meshX[0][step], meshY[0][step]);
+          ctx.lineTo(meshX[strandCount - 1][step], meshY[strandCount - 1][step]);
+        }
+        ctx.stroke();
+
+        // 3. Longitudinal silk wireframe contours
+        const meshStrokeGrad = ctx.createLinearGradient(0, 0, width, 0);
+        meshStrokeGrad.addColorStop(0, '#A5B4FC');
+        meshStrokeGrad.addColorStop(0.22, '#6366F1');
+        meshStrokeGrad.addColorStop(0.5, '#8B5CF6');
+        meshStrokeGrad.addColorStop(0.78, '#60A5FA');
+        meshStrokeGrad.addColorStop(1, '#BAE6FD');
+
+        for (let s = 1; s < strandCount - 1; s++) {
+          const normEdge = Math.abs((s / (strandCount - 1)) * 2 - 1);
+          ctx.strokeStyle = meshStrokeGrad;
+          ctx.lineWidth = 0.68;
+          ctx.globalAlpha = isPlaying
+            ? 0.22 + normEdge * (0.28 + midEnergy * 0.24)
+            : 0.14;
+          ctx.beginPath();
+          ctx.moveTo(meshX[s][0], meshY[s][0]);
+          for (let step = 1; step <= steps; step++) {
+            ctx.lineTo(meshX[s][step], meshY[s][step]);
+          }
+          ctx.stroke();
+        }
+
+        // 4. Luminous outer cyan-white crest ridges + soft electric aura
+        const ridgeIndices = [0, strandCount - 1];
+        for (const rIdx of ridgeIndices) {
+          ctx.strokeStyle = isPlaying
+            ? `rgba(99, 102, 241, ${0.32 + bassEnergy * 0.25})`
+            : 'rgba(99, 102, 241, 0.14)';
+          ctx.lineWidth = 3.2;
+          ctx.globalAlpha = 1;
+          ctx.beginPath();
+          ctx.moveTo(meshX[rIdx][0], meshY[rIdx][0]);
+          for (let step = 1; step <= steps; step++) {
+            ctx.lineTo(meshX[rIdx][step], meshY[rIdx][step]);
+          }
+          ctx.stroke();
+
+          ctx.strokeStyle =
+            rIdx === 0
+              ? `rgba(224, 242, 254, ${isPlaying ? 0.72 + highEnergy * 0.26 : 0.3})`
+              : `rgba(165, 180, 252, ${isPlaying ? 0.65 + midEnergy * 0.28 : 0.25})`;
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.moveTo(meshX[rIdx][0], meshY[rIdx][0]);
+          for (let step = 1; step <= steps; step++) {
+            ctx.lineTo(meshX[rIdx][step], meshY[rIdx][step]);
+          }
+          ctx.stroke();
+        }
+
+        // 5. Laser-bright pinched endpoint highlights
+        const tailLen = width * 0.14;
+        const leftTailGrad = ctx.createLinearGradient(0, midY, tailLen, midY);
+        leftTailGrad.addColorStop(0, `rgba(255, 255, 255, ${isPlaying ? 0.9 : 0.4})`);
+        leftTailGrad.addColorStop(0.45, `rgba(129, 140, 248, ${isPlaying ? 0.55 : 0.2})`);
+        leftTailGrad.addColorStop(1, 'rgba(99, 102, 241, 0)');
+        ctx.strokeStyle = leftTailGrad;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(0, midY);
+        ctx.lineTo(tailLen, midY);
+        ctx.stroke();
+
+        const rightTailGrad = ctx.createLinearGradient(width - tailLen, midY, width, midY);
+        rightTailGrad.addColorStop(0, 'rgba(99, 102, 241, 0)');
+        rightTailGrad.addColorStop(0.55, `rgba(147, 197, 253, ${isPlaying ? 0.55 : 0.2})`);
+        rightTailGrad.addColorStop(1, `rgba(255, 255, 255, ${isPlaying ? 0.9 : 0.4})`);
+        ctx.strokeStyle = rightTailGrad;
+        ctx.beginPath();
+        ctx.moveTo(width - tailLen, midY);
+        ctx.lineTo(width, midY);
+        ctx.stroke();
+
+        ctx.restore();
       }
 
       ctx.globalAlpha = 1;
