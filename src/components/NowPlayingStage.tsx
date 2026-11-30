@@ -853,8 +853,8 @@ export function NowPlayingStage({
           aria-pressed={isEqEnabled}
           title={
             isEqEnabled
-              ? 'EQ visualizer enabled — click to disable'
-              : 'EQ visualizer disabled — click to enable'
+              ? 'Visualiser enabled — click to disable'
+              : 'Visualiser disabled — click to enable'
           }
           className={`inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
             isEqEnabled
@@ -863,7 +863,7 @@ export function NowPlayingStage({
           }`}
         >
           <AudioLines className="h-3.5 w-3.5" />
-          <span>EQ</span>
+          <span>Visualiser</span>
         </motion.button>
       </div>
     </div>
