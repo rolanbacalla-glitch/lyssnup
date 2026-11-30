@@ -3,6 +3,7 @@ import { AudioWaveform, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ColorPalette, TrackAudioProfile } from '../types/media';
 
 export type VisualizerMode =
+  | 'cyan-grid'
   | 'dot-wave'
   | 'melody-spectrum'
   | 'pill-spectrum'
@@ -12,6 +13,7 @@ export type VisualizerMode =
   | 'pulse-matrix';
 
 const VISUALIZER_MODES: { id: VisualizerMode; label: string }[] = [
+  { id: 'cyan-grid', label: 'Cyan Grid' },
   { id: 'dot-wave', label: 'Dot Wave' },
   { id: 'melody-spectrum', label: 'Melody Spectrum' },
   { id: 'pill-spectrum', label: 'Pill Spectrum' },
@@ -1146,6 +1148,126 @@ export function FrequencyVisualizer({
             ctx.beginPath();
             drawRoundedRect(ctx, x, y, colWidth, cellHeight, 2);
             ctx.fill();
+          }
+        }
+      } else if (activeMode.id === 'cyan-grid') {
+        const columns = Math.min(34, Math.max(18, Math.floor(width / 17)), count);
+        const colGap = width < 400 ? 2.5 : 3;
+        const colWidth = Math.max(4, (width - colGap * (columns - 1)) / columns);
+        const rows = 14;
+        const rowGap = 1.4;
+        const topPad = 6;
+        const cellHeight = (height - topPad - rowGap * (rows - 1)) / rows;
+
+        // 1. Subtle deep electric-blue ambient radial glow behind active equalizer
+        const bloomAlpha = isPlaying
+          ? Math.min(0.42, 0.16 + bassEnergy * 0.18 + midEnergy * 0.1)
+          : 0.08;
+        const bloom = ctx.createRadialGradient(
+          width * 0.5,
+          height * 0.72,
+          8,
+          width * 0.5,
+          height * 0.72,
+          width * 0.55
+        );
+        bloom.addColorStop(0, `rgba(56, 189, 248, ${bloomAlpha})`);
+        bloom.addColorStop(0.45, `rgba(37, 99, 235, ${bloomAlpha * 0.55})`);
+        bloom.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        ctx.fillStyle = bloom;
+        ctx.fillRect(0, 0, width, height);
+
+        // 2. Digital backdrop grid lines + lower-third horizon scanline
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+        ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        for (let c = 0; c <= columns; c++) {
+          const gx = Math.min(width - 0.5, c * (colWidth + colGap) - colGap * 0.5);
+          if (gx >= 0) {
+            ctx.moveTo(gx, 0);
+            ctx.lineTo(gx, height);
+          }
+        }
+        const hLines = 6;
+        for (let h = 1; h <= hLines; h++) {
+          const gy = (h / (hLines + 1)) * height;
+          ctx.moveTo(0, gy);
+          ctx.lineTo(width, gy);
+        }
+        ctx.stroke();
+
+        // Brighter horizon datum line cutting across the lower third
+        const horizonY = Math.round(height * 0.72) + 0.5;
+        ctx.strokeStyle = isPlaying
+          ? `rgba(125, 211, 252, ${0.2 + midEnergy * 0.16})`
+          : 'rgba(125, 211, 252, 0.12)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, horizonY);
+        ctx.lineTo(width, horizonY);
+        ctx.stroke();
+
+        // 3. Segmented electric-cyan bars with ghost decay trail & upward peak flares
+        const barGrad = ctx.createLinearGradient(0, height, 0, topPad);
+        barGrad.addColorStop(0, '#2563EB');
+        barGrad.addColorStop(0.38, '#0EA5E9');
+        barGrad.addColorStop(0.75, '#38BDF8');
+        barGrad.addColorStop(1, '#BAE6FD');
+
+        for (let c = 0; c < columns; c++) {
+          const bandPos = (c / Math.max(1, columns - 1)) * (count - 1);
+          const b0 = Math.floor(bandPos);
+          const b1 = Math.min(count - 1, b0 + 1);
+          const frac = bandPos - b0;
+          const level = bars[b0] * (1 - frac) + bars[b1] * frac;
+          const peakLevel = peaks[b0] * (1 - frac) + peaks[b1] * frac;
+
+          const activeRows = isPlaying ? Math.max(1, Math.round(level * rows)) : 1;
+          const peakRow = isPlaying ? Math.min(rows - 1, Math.round(peakLevel * rows)) : 0;
+          const x = c * (colWidth + colGap);
+
+          // Faint upward light ray shooting from peak columns
+          if (isPlaying && activeRows >= 5) {
+            const topRowIdx = Math.max(activeRows - 1, peakRow);
+            const rayStartY = height - (topRowIdx + 1) * cellHeight - topRowIdx * rowGap;
+            const rayLen = Math.min(rayStartY, 10 + level * 14);
+            if (rayLen > 2) {
+              const rayGrad = ctx.createLinearGradient(x, rayStartY, x, rayStartY - rayLen);
+              rayGrad.addColorStop(0, `rgba(186, 230, 253, ${0.28 + level * 0.25})`);
+              rayGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+              ctx.strokeStyle = rayGrad;
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(x + colWidth * 0.5, rayStartY);
+              ctx.lineTo(x + colWidth * 0.5, rayStartY - rayLen);
+              ctx.stroke();
+            }
+          }
+
+          for (let r = 0; r < rows; r++) {
+            const y = height - (r + 1) * cellHeight - r * rowGap;
+            const isLit = r < activeRows;
+            const isCrown = isPlaying && r === activeRows - 1;
+            const isGhostTrail = isPlaying && r >= activeRows && r < peakRow;
+            const isPeakCap = isPlaying && r === peakRow && peakRow >= activeRows;
+
+            if (isCrown) {
+              ctx.fillStyle = '#E0F2FE';
+              ctx.globalAlpha = 0.96;
+              ctx.fillRect(x, y, colWidth, cellHeight);
+            } else if (isLit) {
+              ctx.fillStyle = barGrad;
+              ctx.globalAlpha = isPlaying ? 0.72 + (r / rows) * 0.26 : 0.28;
+              ctx.fillRect(x, y, colWidth, cellHeight);
+            } else if (isPeakCap) {
+              ctx.fillStyle = '#BAE6FD';
+              ctx.globalAlpha = 0.82;
+              ctx.fillRect(x, y, colWidth, cellHeight);
+            } else if (isGhostTrail) {
+              ctx.fillStyle = 'rgba(56, 189, 248, 0.2)';
+              ctx.globalAlpha = 1;
+              ctx.fillRect(x, y, colWidth, cellHeight);
+            }
           }
         }
       }
