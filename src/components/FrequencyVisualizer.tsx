@@ -3,6 +3,7 @@ import { AudioWaveform, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ColorPalette, TrackAudioProfile } from '../types/media';
 
 export type VisualizerMode =
+  | 'melody-spectrum'
   | 'pill-spectrum'
   | 'harmonic-ribbon'
   | 'oscilloscope'
@@ -10,6 +11,7 @@ export type VisualizerMode =
   | 'pulse-matrix';
 
 const VISUALIZER_MODES: { id: VisualizerMode; label: string }[] = [
+  { id: 'melody-spectrum', label: 'Melody Spectrum' },
   { id: 'pill-spectrum', label: 'Pill Spectrum' },
   { id: 'harmonic-ribbon', label: 'Harmonic Ribbon' },
   { id: 'oscilloscope', label: 'Oscilloscope' },
@@ -18,6 +20,90 @@ const VISUALIZER_MODES: { id: VisualizerMode; label: string }[] = [
 ];
 
 const STORAGE_KEY = 'lyssnup_visualizer_mode';
+
+const SPECTRUM_STOPS: { pos: number; rgb: [number, number, number]; hex: string }[] = [
+  { pos: 0.0, rgb: [0, 194, 255], hex: '#00C2FF' },
+  { pos: 0.14, rgb: [59, 130, 246], hex: '#3B82F6' },
+  { pos: 0.3, rgb: [236, 72, 153], hex: '#EC4899' },
+  { pos: 0.46, rgb: [139, 92, 246], hex: '#8B5CF6' },
+  { pos: 0.62, rgb: [244, 63, 94], hex: '#F43F5E' },
+  { pos: 0.78, rgb: [249, 115, 22], hex: '#F97316' },
+  { pos: 0.9, rgb: [234, 179, 8], hex: '#EAB308' },
+  { pos: 1.0, rgb: [34, 197, 94], hex: '#22C55E' },
+];
+
+function sampleSpectrumRgba(p: number, alpha: number): string {
+  const clamped = Math.max(0, Math.min(1, p));
+  for (let i = 0; i < SPECTRUM_STOPS.length - 1; i++) {
+    const a = SPECTRUM_STOPS[i];
+    const b = SPECTRUM_STOPS[i + 1];
+    if (clamped >= a.pos && clamped <= b.pos) {
+      const t = (clamped - a.pos) / Math.max(0.0001, b.pos - a.pos);
+      const r = Math.round(a.rgb[0] + (b.rgb[0] - a.rgb[0]) * t);
+      const g = Math.round(a.rgb[1] + (b.rgb[1] - a.rgb[1]) * t);
+      const bl = Math.round(a.rgb[2] + (b.rgb[2] - a.rgb[2]) * t);
+      return `rgba(${r}, ${g}, ${bl}, ${alpha})`;
+    }
+  }
+  const last = SPECTRUM_STOPS[SPECTRUM_STOPS.length - 1];
+  return `rgba(${last.rgb[0]}, ${last.rgb[1]}, ${last.rgb[2]}, ${alpha})`;
+}
+
+type MelodyNoteKind = 'beamed' | 'eighth' | 'quarter' | 'half';
+
+interface MelodyNoteSpec {
+  pBase: number;
+  kind: MelodyNoteKind;
+  stemUp: boolean;
+  offsetY: number;
+  phase: number;
+  scale: number;
+}
+
+const MELODY_NOTE_SPECS: MelodyNoteSpec[] = [
+  { pBase: 0.06, kind: 'eighth', stemUp: true, offsetY: -5, phase: 0.4, scale: 0.85 },
+  { pBase: 0.16, kind: 'half', stemUp: true, offsetY: 6, phase: 1.1, scale: 0.82 },
+  { pBase: 0.27, kind: 'beamed', stemUp: false, offsetY: -8, phase: 2.0, scale: 0.96 },
+  { pBase: 0.37, kind: 'quarter', stemUp: true, offsetY: 7, phase: 2.8, scale: 0.88 },
+  { pBase: 0.48, kind: 'beamed', stemUp: true, offsetY: -6, phase: 3.6, scale: 0.92 },
+  { pBase: 0.58, kind: 'eighth', stemUp: false, offsetY: -9, phase: 4.3, scale: 0.9 },
+  { pBase: 0.69, kind: 'beamed', stemUp: true, offsetY: 5, phase: 5.1, scale: 0.94 },
+  { pBase: 0.79, kind: 'quarter', stemUp: false, offsetY: -7, phase: 5.8, scale: 0.86 },
+  { pBase: 0.88, kind: 'half', stemUp: true, offsetY: 4, phase: 6.4, scale: 0.85 },
+  { pBase: 0.94, kind: 'eighth', stemUp: true, offsetY: -4, phase: 7.2, scale: 0.82 },
+];
+
+function drawMusicalNoteHead(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+  hollow: boolean,
+  fillColor: string,
+  highlightAlpha: number
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-0.38);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+  if (hollow) {
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = fillColor;
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = fillColor;
+    ctx.fill();
+    if (highlightAlpha > 0.05) {
+      ctx.beginPath();
+      ctx.ellipse(-rx * 0.2, -ry * 0.2, rx * 0.48, ry * 0.42, 0, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, 255, 255, ${highlightAlpha})`;
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
 
 function hexToRgba(hex: string, alpha: number): string {
   const clean = hex.replace('#', '').trim();
@@ -386,7 +472,236 @@ export function FrequencyVisualizer({
       gradient.addColorStop(0.5, '#ffffff');
       gradient.addColorStop(1, palette.primary);
 
-      if (activeMode.id === 'pill-spectrum') {
+      if (activeMode.id === 'melody-spectrum') {
+        const midY = height * 0.5;
+        const motionPhase =
+          analyserLive && !useOrganicFallback ? t * 2.1 : beats * 1.35;
+
+        const spectrumGrad = ctx.createLinearGradient(0, 0, width, 0);
+        for (const stop of SPECTRUM_STOPS) {
+          spectrumGrad.addColorStop(stop.pos, stop.hex);
+        }
+
+        // Layer 1: Symmetrical fine vertical spectral light needles
+        const needleCount = Math.min(132, Math.max(68, Math.floor(width / 4.2)));
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        ctx.lineWidth = 0.9;
+
+        for (let n = 0; n < needleCount; n++) {
+          const p = n / Math.max(1, needleCount - 1);
+          const x = p * width;
+          const bandPos = p * (count - 1);
+          const b0 = Math.floor(bandPos);
+          const b1 = Math.min(count - 1, b0 + 1);
+          const frac = bandPos - b0;
+          const bandVal = bars[b0] * (1 - frac) + bars[b1] * frac;
+          const peakVal = peaks[b0] * (1 - frac) + peaks[b1] * frac;
+
+          // Multi-peak acoustic envelope mirroring crisp needle tufts across low, vocal, and air bands
+          const fineShimmer =
+            0.68 +
+            0.32 *
+              Math.abs(
+                Math.sin(p * 43 + motionPhase * 0.85) *
+                  Math.cos(p * 19 - motionPhase * 0.4)
+              );
+          const combinedEnergy = bandVal * 0.78 + peakVal * 0.22;
+          const needleAmp = isPlaying
+            ? Math.max(0.08, Math.min(1, combinedEnergy * fineShimmer * 1.08))
+            : 0.08 + 0.06 * Math.abs(Math.sin(p * 27 + t * 0.5));
+          const halfH = needleAmp * (height * 0.47);
+          const topY = midY - halfH;
+          const botY = midY + halfH;
+
+          const vGrad = ctx.createLinearGradient(x, topY, x, botY);
+          const coreAlpha = isPlaying ? 0.34 + combinedEnergy * 0.62 : 0.16;
+          vGrad.addColorStop(0, sampleSpectrumRgba(p, 0));
+          vGrad.addColorStop(0.28, sampleSpectrumRgba(p, coreAlpha * 0.55));
+          vGrad.addColorStop(0.5, sampleSpectrumRgba(p, Math.min(0.95, coreAlpha)));
+          vGrad.addColorStop(0.72, sampleSpectrumRgba(p, coreAlpha * 0.55));
+          vGrad.addColorStop(1, sampleSpectrumRgba(p, 0));
+
+          ctx.strokeStyle = vGrad;
+          ctx.beginPath();
+          ctx.moveTo(x, topY);
+          ctx.lineTo(x, botY);
+          ctx.stroke();
+        }
+
+        // Helper for undulating staff spine Y across horizontal coordinate p in [0, 1]
+        const computeStaffY = (p: number, strandOffsetNorm: number): number => {
+          const bandPos = Math.min(count - 1.001, Math.max(0, p * (count - 1)));
+          const b0 = Math.floor(bandPos);
+          const b1 = Math.min(count - 1, b0 + 1);
+          const bandVal = bars[b0] * (1 - (bandPos - b0)) + bars[b1] * (bandPos - b0);
+
+          let waveOffset = 0;
+          if (isPlaying && hasSignal && analyser) {
+            const wIdx = Math.floor(p * Math.min(360, bufferLength - 1));
+            waveOffset = ((waveArray[wIdx] - 128) / 128) * (0.28 + bandVal * 0.32);
+          }
+
+          const primaryWave =
+            Math.sin(p * Math.PI * 3.6 - motionPhase + strandOffsetNorm * 0.38) *
+            (0.22 + bandVal * 0.46 + bassEnergy * 0.16);
+          const secondaryWave =
+            Math.cos(p * Math.PI * 6.2 + motionPhase * 0.72 - strandOffsetNorm * 0.24) *
+            (0.08 + midEnergy * 0.24);
+          const edgeEnvelope = 0.42 + 0.58 * Math.sin(p * Math.PI);
+          const displacement = (primaryWave + secondaryWave + waveOffset) * edgeEnvelope;
+          const activeGain = isPlaying ? 1 : 0.22;
+
+          return midY + displacement * (height * 0.34) * activeGain;
+        };
+
+        // Layer 2: Soft glowing bokeh orbs drifting behind the musical staff
+        const orbCount = 9;
+        for (let o = 0; o < orbCount; o++) {
+          const op = (o + 0.5) / orbCount;
+          const ox = op * width;
+          const oy =
+            computeStaffY(op, 0) +
+            Math.sin(motionPhase * 0.7 + o * 1.9) * (height * 0.14);
+          const orbRadius = (isPlaying ? 4 + highEnergy * 5.5 : 3) * (width < 420 ? 0.85 : 1);
+          const orbGrad = ctx.createRadialGradient(ox, oy, 0, ox, oy, orbRadius);
+          const orbAlpha = isPlaying ? 0.24 + midEnergy * 0.28 : 0.08;
+          orbGrad.addColorStop(0, `rgba(255, 255, 255, ${orbAlpha})`);
+          orbGrad.addColorStop(0.45, sampleSpectrumRgba(op, orbAlpha * 0.75));
+          orbGrad.addColorStop(1, sampleSpectrumRgba(op, 0));
+          ctx.fillStyle = orbGrad;
+          ctx.beginPath();
+          ctx.arc(ox, oy, orbRadius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Layer 3: Multi-strand flowing musical staff wave ribbon (10 parallel curves)
+        const strandCount = 10;
+        const staffSteps = Math.min(96, Math.max(52, Math.floor(width / 6)));
+        const strandSpacing = (height < 90 ? 1.55 : 1.85) + (isPlaying ? bassEnergy * 0.65 : 0);
+
+        ctx.strokeStyle = spectrumGrad;
+        for (let s = 0; s < strandCount; s++) {
+          const normS = (s - (strandCount - 1) * 0.5) / ((strandCount - 1) * 0.5);
+          const centerBias = 1 - Math.abs(normS) * 0.55;
+          ctx.lineWidth = s === 0 || s === strandCount - 1 ? 0.95 : 0.75;
+          ctx.globalAlpha = isPlaying
+            ? (0.28 + midEnergy * 0.45) * centerBias + 0.14
+            : 0.16 * centerBias;
+
+          ctx.beginPath();
+          for (let step = 0; step <= staffSteps; step++) {
+            const p = step / staffSteps;
+            const x = p * width;
+            const pinch = 0.72 + 0.42 * Math.sin(p * Math.PI * 2.5 + motionPhase * 0.5 + normS * 0.35);
+            const y = computeStaffY(p, normS) + normS * strandSpacing * 4.2 * pinch;
+            if (step === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+
+        // Layer 4: Audio-reactive floating musical notes riding the wave
+        ctx.globalCompositeOperation = 'source-over';
+        const noteScaleBase = width < 420 ? 0.82 : 1;
+
+        for (let idx = 0; idx < MELODY_NOTE_SPECS.length; idx++) {
+          const spec = MELODY_NOTE_SPECS[idx];
+          const p = Math.max(
+            0.03,
+            Math.min(0.97, spec.pBase + Math.sin(motionPhase * 0.28 + spec.phase) * 0.012)
+          );
+          const x = p * width;
+
+          const bandPos = Math.min(count - 1.001, Math.max(0, p * (count - 1)));
+          const b0 = Math.floor(bandPos);
+          const b1 = Math.min(count - 1, b0 + 1);
+          const localEnergy = bars[b0] * (1 - (bandPos - b0)) + bars[b1] * (bandPos - b0);
+
+          const spineY = computeStaffY(p, 0);
+          const bounceY = isPlaying
+            ? -localEnergy * (height * 0.14) + Math.sin(motionPhase * 1.15 + spec.phase) * 2.5
+            : 0;
+          const noteY = Math.max(
+            13,
+            Math.min(height - 13, spineY + spec.offsetY * (height / 96) + bounceY)
+          );
+
+          const noteAlpha = isPlaying ? Math.min(1, 0.56 + localEnergy * 0.44) : 0.28;
+          const highlightAlpha = isPlaying ? Math.min(0.9, localEnergy * 0.92) : 0.1;
+          const color = sampleSpectrumRgba(p, noteAlpha);
+          const sc = spec.scale * noteScaleBase;
+          const rx = 3.2 * sc;
+          const ry = 2.25 * sc;
+          const stemDir = spec.stemUp ? -1 : 1;
+          const stemH = 14.5 * sc;
+
+          if (spec.kind === 'beamed') {
+            const dx = 8.4 * sc;
+            const dy = (spec.stemUp ? -2.2 : 2.2) * sc;
+            const x1 = x - dx * 0.5;
+            const y1 = noteY;
+            const x2 = x + dx * 0.5;
+            const y2 = Math.max(12, Math.min(height - 12, noteY + dy));
+
+            drawMusicalNoteHead(ctx, x1, y1, rx, ry, false, color, highlightAlpha);
+            drawMusicalNoteHead(ctx, x2, y2, rx, ry, false, color, highlightAlpha);
+
+            const stemX1 = spec.stemUp ? x1 + rx * 0.85 : x1 - rx * 0.85;
+            const stemX2 = spec.stemUp ? x2 + rx * 0.85 : x2 - rx * 0.85;
+            const tipY1 = Math.max(4, Math.min(height - 4, y1 + stemDir * stemH));
+            const tipY2 = Math.max(4, Math.min(height - 4, y2 + stemDir * stemH));
+
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.25 * sc;
+            ctx.beginPath();
+            ctx.moveTo(stemX1, y1);
+            ctx.lineTo(stemX1, tipY1);
+            ctx.moveTo(stemX2, y2);
+            ctx.lineTo(stemX2, tipY2);
+            ctx.stroke();
+
+            // Double connecting beam
+            ctx.lineWidth = 2.1 * sc;
+            ctx.beginPath();
+            ctx.moveTo(stemX1, tipY1);
+            ctx.lineTo(stemX2, tipY2);
+            ctx.stroke();
+
+            ctx.lineWidth = 1.4 * sc;
+            ctx.beginPath();
+            ctx.moveTo(stemX1, tipY1 - stemDir * 3.1 * sc);
+            ctx.lineTo(stemX2, tipY2 - stemDir * 3.1 * sc);
+            ctx.stroke();
+          } else {
+            const isHollow = spec.kind === 'half';
+            drawMusicalNoteHead(ctx, x, noteY, rx, ry, isHollow, color, highlightAlpha);
+
+            const stemX = spec.stemUp ? x + rx * 0.85 : x - rx * 0.85;
+            const tipY = Math.max(4, Math.min(height - 4, noteY + stemDir * stemH));
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.25 * sc;
+            ctx.beginPath();
+            ctx.moveTo(stemX, noteY);
+            ctx.lineTo(stemX, tipY);
+            ctx.stroke();
+
+            if (spec.kind === 'eighth') {
+              ctx.beginPath();
+              ctx.moveTo(stemX, tipY);
+              ctx.quadraticCurveTo(
+                stemX + 5.8 * sc,
+                tipY - stemDir * 4.2 * sc,
+                stemX + 4.2 * sc,
+                tipY - stemDir * 8.6 * sc
+              );
+              ctx.stroke();
+            }
+          }
+        }
+
+        ctx.restore();
+      } else if (activeMode.id === 'pill-spectrum') {
         const gap = width < 400 ? 3 : 3.5;
         const barWidth = Math.max(2.5, (width - gap * (count - 1)) / count);
         const usableHeight = height - 10;
@@ -726,7 +1041,11 @@ export function FrequencyVisualizer({
       <canvas
         ref={canvasRef}
         aria-label={`${activeMode.label} audio visualizer`}
-        className="h-20 w-full block"
+        className={
+          activeMode.id === 'melody-spectrum'
+            ? 'h-24 sm:h-28 w-full block'
+            : 'h-20 w-full block'
+        }
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -741,7 +1060,7 @@ export function FrequencyVisualizer({
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
 
-          <span className="min-w-[116px] text-center font-medium text-white/90 select-none">
+          <span className="min-w-[126px] text-center font-medium text-white/90 select-none whitespace-nowrap">
             {activeMode.label}
           </span>
 
