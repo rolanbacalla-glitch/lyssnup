@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowUpRight,
+  AudioLines,
   Check,
   ChevronDown,
   Disc3,
@@ -217,6 +218,14 @@ export function NowPlayingStage({
       return 'turntable';
     }
   });
+  const [isEqEnabled, setIsEqEnabled] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('lyssnup_eq_enabled');
+      return saved !== 'false';
+    } catch {
+      return true;
+    }
+  });
   const [showQualityMenu, setShowQualityMenu] = useState(false);
   const [isLyricsOpen, setIsLyricsOpen] = useState(false);
   const [isVideoOpen, setIsVideoOpen] = useState(false);
@@ -235,6 +244,18 @@ export function NowPlayingStage({
     } catch {
       // Ignore storage error
     }
+  };
+
+  const handleToggleEq = () => {
+    setIsEqEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('lyssnup_eq_enabled', String(next));
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
   };
 
   useEffect(() => {
@@ -788,12 +809,12 @@ export function NowPlayingStage({
         </AnimatePresence>
       </div>
 
-      {/* Vinyl Deck Toggle Button Pill Just Underneath Deck/Artwork */}
-      <div className="flex justify-center pt-0.5">
+      {/* Vinyl Deck & EQ Toggle Pill Buttons Just Underneath Deck/Artwork */}
+      <div className="flex flex-wrap items-center justify-center gap-2.5 pt-0.5">
         <motion.button
           type="button"
-          animate={{ scale: isVinylDeckEnabled ? 1.07 : 1 }}
-          whileHover={{ scale: isVinylDeckEnabled ? 1.09 : 1.04 }}
+          animate={{ scale: isVinylDeckEnabled ? 1.05 : 1 }}
+          whileHover={{ scale: isVinylDeckEnabled ? 1.07 : 1.03 }}
           whileTap={{ scale: 0.93 }}
           transition={{ type: 'spring', stiffness: 420, damping: 24 }}
           onClick={handleToggleVinylDeck}
@@ -803,7 +824,7 @@ export function NowPlayingStage({
               ? 'Vinyl Deck enabled — click to show plain static artwork'
               : 'Vinyl Deck disabled — click to enable animated turntable deck'
           }
-          className={`inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+          className={`inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
             isVinylDeckEnabled
               ? 'bg-white text-[#070709] border-white font-semibold shadow-[0_6px_20px_rgba(255,255,255,0.3)]'
               : 'bg-white/[0.06] border-white/15 text-[#9CA3AF] hover:bg-white/15 hover:text-white'
@@ -820,6 +841,29 @@ export function NowPlayingStage({
             }
           />
           <span>Vinyl Deck</span>
+        </motion.button>
+
+        <motion.button
+          type="button"
+          animate={{ scale: isEqEnabled ? 1.05 : 1 }}
+          whileHover={{ scale: isEqEnabled ? 1.07 : 1.03 }}
+          whileTap={{ scale: 0.93 }}
+          transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+          onClick={handleToggleEq}
+          aria-pressed={isEqEnabled}
+          title={
+            isEqEnabled
+              ? 'EQ visualizer enabled — click to disable'
+              : 'EQ visualizer disabled — click to enable'
+          }
+          className={`inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+            isEqEnabled
+              ? 'bg-white text-[#070709] border-white font-semibold shadow-[0_6px_20px_rgba(255,255,255,0.3)]'
+              : 'bg-white/[0.06] border-white/15 text-[#9CA3AF] hover:bg-white/15 hover:text-white'
+          }`}
+        >
+          <AudioLines className="h-3.5 w-3.5" />
+          <span>EQ</span>
         </motion.button>
       </div>
     </div>
@@ -896,241 +940,257 @@ export function NowPlayingStage({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ type: 'spring', stiffness: 260, damping: 28 }}
-          className="flex w-full flex-col lg:flex-row items-center lg:items-start gap-4 sm:gap-9 lg:gap-14"
+          className="flex w-full flex-col lg:flex-row items-stretch lg:items-start gap-3.5 sm:gap-7 lg:gap-14"
         >
-          {/* Left Focal Top-Down Hi-Fi Turntable Deck or Plain Static Album Cover */}
-          <div className="w-full max-w-[270px] sm:max-w-[360px] lg:w-[428px] lg:max-w-[428px] shrink-0 mx-auto lg:mx-0 lg:pt-14">
-            {artworkNode('max-w-[270px] sm:max-w-[360px] lg:w-[428px] lg:max-w-[428px]')}
+          {/* Focal Top-Down Hi-Fi Turntable Deck or Plain Static Album Cover + Vinyl Deck / EQ Pills */}
+          {/* On mobile: order-2 sits directly above Playback Controls (order-3); on desktop: left column */}
+          <div className="order-2 lg:order-none w-full max-w-[300px] sm:max-w-[360px] lg:w-[428px] lg:max-w-[428px] shrink-0 mx-auto lg:mx-0 lg:pt-12">
+            {artworkNode('max-w-[300px] sm:max-w-[360px] lg:w-[428px] lg:max-w-[428px]')}
           </div>
 
-          {/* Right Unified Borderless Typography, Actions, Visualizer & Transport */}
-          <div className="w-full flex-1 min-w-0 space-y-3.5 sm:space-y-5 text-left">
-            {/* Top Broadcast / Format Status + Vinyl Deck Toggle & Conditional Capability Icons */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center justify-start gap-2 text-xs text-[#D1D5DB]">
-                {currentTrack.isLiveRadio ? (
-                  <>
-                    <span
-                      className={`inline-flex items-center gap-2 font-mono-tabular font-semibold tracking-wider uppercase whitespace-nowrap transition-colors ${
-                        isPlaying ? 'text-rose-300' : 'text-white/55'
-                      }`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`h-2 w-2 rounded-full transition-colors ${
-                          isPlaying
-                            ? 'bg-rose-400 shadow-[0_0_8px_rgba(244,63,94,0.9)] animate-pulse'
-                            : 'bg-white/35'
-                        }`}
-                      />
-                      <span>{isPlaying ? 'On Air' : 'Stream Paused'}</span>
-                    </span>
-                    <span aria-hidden="true" className="text-white/25">
-                      ·
-                    </span>
-                    <span className="text-[#9CA3AF]">
-                      {station?.bbcServiceId
-                        ? 'BBC Live Track Polling'
-                        : 'Live Internet Radio'}
-                    </span>
-                    {hasMultipleQualities && (
-                      <>
-                        <span aria-hidden="true" className="text-white/25">
-                          ·
-                        </span>
-                        {qualitySelectorNode}
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    {qualitySelectorNode}
-                    <span aria-hidden="true" className="text-white/25">
-                      ·
-                    </span>
-                    <span className="font-mono-tabular text-[#9CA3AF]">
-                      {currentTrack.sampleRate} · {currentTrack.bitDepth}
-                      {currentTrack.bitrateKbps ? ` · ${currentTrack.bitrateKbps} kbps` : ''}
-                    </span>
-                  </>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center justify-start gap-2 shrink-0">
-                {hasSyncedLyrics && (
-                  <motion.button
-                    type="button"
-                    animate={{ scale: isLyricsOpen ? 1.08 : 1 }}
-                    whileTap={{ scale: 0.94 }}
-                    transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                    onClick={() => {
-                      setIsLyricsOpen((prev) => !prev);
-                      setIsVideoOpen(false);
-                    }}
-                    title={isLyricsOpen ? 'Hide synced lyrics' : 'Show synced lyrics'}
-                    aria-label={isLyricsOpen ? 'Hide synced lyrics' : 'Show synced lyrics'}
-                    aria-pressed={isLyricsOpen}
-                    className={`inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-                      isLyricsOpen
-                        ? 'bg-white text-[#070709] border-white shadow-[0_0_20px_rgba(255,255,255,0.35)]'
-                        : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
-                    }`}
-                  >
-                    <MicVocal className="h-4 w-4" />
-                  </motion.button>
-                )}
-
-                {hasVideoCapability && (
-                  <motion.button
-                    type="button"
-                    animate={{ scale: isVideoOpen ? 1.08 : 1 }}
-                    whileTap={{ scale: 0.94 }}
-                    transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                    onClick={() => {
-                      setIsVideoOpen((prev) => !prev);
-                      setIsLyricsOpen(false);
-                    }}
-                    title={isVideoOpen ? 'Hide track video' : 'Show track video'}
-                    aria-label={isVideoOpen ? 'Hide track video' : 'Show track video'}
-                    aria-pressed={isVideoOpen}
-                    className={`inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-                      isVideoOpen
-                        ? 'bg-white text-[#070709] border-white shadow-[0_0_20px_rgba(255,255,255,0.35)]'
-                        : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
-                    }`}
-                  >
-                    <Film className="h-4 w-4" />
-                  </motion.button>
-                )}
-
-                {currentTrack.isLiveRadio && (
-                  <>
-                    <motion.button
-                      type="button"
-                      animate={{ scale: isFavoriteStation ? 1.07 : 1 }}
-                      whileTap={{ scale: 0.94 }}
-                      transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                      onClick={onToggleFavoriteStation}
-                      className={`inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-                        isFavoriteStation
-                          ? 'bg-rose-500/20 border-rose-400/40 text-white'
-                          : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
-                      }`}
-                    >
-                      <Heart
-                        className={`h-3.5 w-3.5 ${
-                          isFavoriteStation ? 'fill-rose-400 text-rose-400' : ''
-                        }`}
-                      />
-                      <span>{isFavoriteStation ? 'Saved' : 'Save'}</span>
-                    </motion.button>
-
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.94 }}
-                      onClick={onRefreshRadioMetadata}
-                      disabled={isEnrichingMetadata}
-                      className="inline-flex min-h-[38px] sm:min-h-[40px] items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 px-3.5 py-1.5 text-xs font-medium text-white/90 hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-                    >
-                      <RefreshCw
-                        className={`h-3.5 w-3.5 ${
-                          isEnrichingMetadata ? 'animate-spin' : ''
-                        }`}
-                      />
-                      <span className="hidden xs:inline">Identify</span>
-                    </motion.button>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* Primary Display Typography & Unboxed Metadata */}
-            <div className="space-y-2">
-              <h1 className="font-display text-2xl sm:text-4xl lg:text-[3rem] font-bold leading-[1.1] tracking-[-0.03em] text-white text-balance">
-                {displayTitle}
-              </h1>
-
-              {(!currentTrack.isLiveRadio || Boolean(currentTrack.liveTrackArtist)) && (
-                <p className="text-sm sm:text-lg text-white/75 font-medium">
+          {/* Right Column on Desktop; Flat Ordered Blocks on Mobile (`contents lg:flex`) */}
+          <div className="contents lg:flex lg:flex-1 lg:min-w-0 lg:flex-col lg:gap-5 text-left">
+            {/* Mobile Order 1: Track Header (Broadcast / Format Status, Capability Icons & Title/Artist) */}
+            <div className="order-1 lg:order-none space-y-2.5 sm:space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-start gap-2 text-xs text-[#D1D5DB]">
                   {currentTrack.isLiveRadio ? (
                     <>
-                      <span>{currentTrack.liveTrackArtist}</span>
-                      <span className="mx-2 text-white/30" aria-hidden="true">
+                      <span
+                        className={`inline-flex items-center gap-2 font-mono-tabular font-semibold tracking-wider uppercase whitespace-nowrap transition-colors ${
+                          isPlaying ? 'text-rose-300' : 'text-white/55'
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`h-2 w-2 rounded-full transition-colors ${
+                            isPlaying
+                              ? 'bg-rose-400 shadow-[0_0_8px_rgba(244,63,94,0.9)] animate-pulse'
+                              : 'bg-white/35'
+                          }`}
+                        />
+                        <span>{isPlaying ? 'On Air' : 'Stream Paused'}</span>
+                      </span>
+                      <span aria-hidden="true" className="text-white/25">
                         ·
                       </span>
                       <span className="text-[#9CA3AF]">
-                        via {station?.name || currentTrack.title}
+                        {station?.bbcServiceId
+                          ? 'BBC Live Track Polling'
+                          : 'Live Internet Radio'}
                       </span>
+                      {hasMultipleQualities && (
+                        <>
+                          <span aria-hidden="true" className="text-white/25">
+                            ·
+                          </span>
+                          {qualitySelectorNode}
+                        </>
+                      )}
                     </>
                   ) : (
                     <>
-                      <span>{displayArtist}</span>
-                      <span className="mx-2 text-white/30" aria-hidden="true">
+                      {qualitySelectorNode}
+                      <span aria-hidden="true" className="text-white/25">
                         ·
                       </span>
-                      <span className="text-[#9CA3AF]">{currentTrack.album}</span>
+                      <span className="font-mono-tabular text-[#9CA3AF]">
+                        {currentTrack.sampleRate} · {currentTrack.bitDepth}
+                        {currentTrack.bitrateKbps ? ` · ${currentTrack.bitrateKbps} kbps` : ''}
+                      </span>
                     </>
                   )}
-                </p>
-              )}
+                </div>
 
-              {currentTrack.isLiveRadio && station?.tags && station.tags.length > 0 && (
-                <p className="pt-0.5 text-xs tracking-wide text-[#9CA3AF] capitalize">
-                  {station.tags.slice(0, 5).join('  ·  ')}
-                </p>
-              )}
+                <div className="flex flex-wrap items-center justify-start gap-2 shrink-0">
+                  {hasSyncedLyrics && (
+                    <motion.button
+                      type="button"
+                      animate={{ scale: isLyricsOpen ? 1.08 : 1 }}
+                      whileTap={{ scale: 0.94 }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                      onClick={() => {
+                        setIsLyricsOpen((prev) => !prev);
+                        setIsVideoOpen(false);
+                      }}
+                      title={isLyricsOpen ? 'Hide synced lyrics' : 'Show synced lyrics'}
+                      aria-label={isLyricsOpen ? 'Hide synced lyrics' : 'Show synced lyrics'}
+                      aria-pressed={isLyricsOpen}
+                      className={`inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                        isLyricsOpen
+                          ? 'bg-white text-[#070709] border-white shadow-[0_0_20px_rgba(255,255,255,0.35)]'
+                          : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                      }`}
+                    >
+                      <MicVocal className="h-4 w-4" />
+                    </motion.button>
+                  )}
+
+                  {hasVideoCapability && (
+                    <motion.button
+                      type="button"
+                      animate={{ scale: isVideoOpen ? 1.08 : 1 }}
+                      whileTap={{ scale: 0.94 }}
+                      transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                      onClick={() => {
+                        setIsVideoOpen((prev) => !prev);
+                        setIsLyricsOpen(false);
+                      }}
+                      title={isVideoOpen ? 'Hide track video' : 'Show track video'}
+                      aria-label={isVideoOpen ? 'Hide track video' : 'Show track video'}
+                      aria-pressed={isVideoOpen}
+                      className={`inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                        isVideoOpen
+                          ? 'bg-white text-[#070709] border-white shadow-[0_0_20px_rgba(255,255,255,0.35)]'
+                          : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                      }`}
+                    >
+                      <Film className="h-4 w-4" />
+                    </motion.button>
+                  )}
+
+                  {currentTrack.isLiveRadio && (
+                    <>
+                      <motion.button
+                        type="button"
+                        animate={{ scale: isFavoriteStation ? 1.07 : 1 }}
+                        whileTap={{ scale: 0.94 }}
+                        transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                        onClick={onToggleFavoriteStation}
+                        className={`inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-3 sm:px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                          isFavoriteStation
+                            ? 'bg-rose-500/20 border-rose-400/40 text-white'
+                            : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                        }`}
+                      >
+                        <Heart
+                          className={`h-3.5 w-3.5 ${
+                            isFavoriteStation ? 'fill-rose-400 text-rose-400' : ''
+                          }`}
+                        />
+                        <span>{isFavoriteStation ? 'Saved' : 'Save'}</span>
+                      </motion.button>
+
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.94 }}
+                        onClick={onRefreshRadioMetadata}
+                        disabled={isEnrichingMetadata}
+                        className="inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 px-3 sm:px-3.5 py-1.5 text-xs font-medium text-white/90 hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                      >
+                        <RefreshCw
+                          className={`h-3.5 w-3.5 ${
+                            isEnrichingMetadata ? 'animate-spin' : ''
+                          }`}
+                        />
+                        <span className="hidden xs:inline">Identify</span>
+                      </motion.button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Primary Display Typography & Unboxed Metadata */}
+              <div className="space-y-1 sm:space-y-2">
+                <h1 className="font-display text-xl sm:text-4xl lg:text-[3rem] font-bold leading-[1.12] tracking-[-0.03em] text-white text-balance">
+                  {displayTitle}
+                </h1>
+
+                {(!currentTrack.isLiveRadio || Boolean(currentTrack.liveTrackArtist)) && (
+                  <p className="text-sm sm:text-lg text-white/75 font-medium truncate">
+                    {currentTrack.isLiveRadio ? (
+                      <>
+                        <span>{currentTrack.liveTrackArtist}</span>
+                        <span className="mx-2 text-white/30" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-[#9CA3AF]">
+                          via {station?.name || currentTrack.title}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span>{displayArtist}</span>
+                        <span className="mx-2 text-white/30" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="text-[#9CA3AF]">{currentTrack.album}</span>
+                      </>
+                    )}
+                  </p>
+                )}
+
+                {currentTrack.isLiveRadio && station?.tags && station.tags.length > 0 && (
+                  <p className="pt-0.5 text-xs tracking-wide text-[#9CA3AF] capitalize truncate">
+                    {station.tags.slice(0, 5).join('  ·  ')}
+                  </p>
+                )}
+              </div>
             </div>
 
-            {/* Integrated 60fps Frequency Visualizer */}
-            <div className="pt-1">
-              <FrequencyVisualizer
-                analyser={analyser}
-                isPlaying={isAudioActive}
-                useOrganicFallback={useOrganicWaveFallback}
-                palette={currentTrack.palette}
-                barCount={visualizerBars}
-                sensitivity={visualizerSensitivity}
-                trackTime={currentTime}
-                trackDuration={duration}
-                audioProfile={currentTrack.audioProfile}
-                canSyncLiveAudio={canSyncLiveAudio}
-                isLiveAudioSynced={isLiveAudioSynced}
-                onToggleLiveAudioSync={onToggleLiveAudioSync}
+            {/* Mobile Order 3: Integrated Hero Playback Transport (Directly Beneath Artwork / Deck) */}
+            <div className="order-3 lg:order-none">
+              <HeroTransportControls
+                currentTrack={currentTrack}
+                isPlaying={isPlaying}
+                currentTime={currentTime}
+                duration={duration}
+                volume={volume}
+                muted={muted}
+                shuffle={shuffle}
+                repeat={repeat}
+                queueCount={queueCount}
+                isQueueOpen={isQueueOpen}
+                outputDevices={outputDevices}
+                activeOutputId={activeOutputId}
+                isScanningOutputs={isScanningOutputs}
+                onTogglePlay={onTogglePlay}
+                onPrev={onPrev}
+                onNext={onNext}
+                onSeek={onSeek}
+                onVolumeChange={onVolumeChange}
+                onToggleMute={onToggleMute}
+                onToggleShuffle={onToggleShuffle}
+                onCycleRepeat={onCycleRepeat}
+                onToggleQueue={onToggleQueue}
+                onSelectOutput={onSelectOutput}
+                onScanOutputs={onScanOutputs}
+                onAddCustomOutput={onAddCustomOutput}
+                onRemoveCustomOutput={onRemoveCustomOutput}
               />
             </div>
 
-            {/* Integrated Hero Playback Transport */}
-            <HeroTransportControls
-              currentTrack={currentTrack}
-              isPlaying={isPlaying}
-              currentTime={currentTime}
-              duration={duration}
-              volume={volume}
-              muted={muted}
-              shuffle={shuffle}
-              repeat={repeat}
-              queueCount={queueCount}
-              isQueueOpen={isQueueOpen}
-              outputDevices={outputDevices}
-              activeOutputId={activeOutputId}
-              isScanningOutputs={isScanningOutputs}
-              onTogglePlay={onTogglePlay}
-              onPrev={onPrev}
-              onNext={onNext}
-              onSeek={onSeek}
-              onVolumeChange={onVolumeChange}
-              onToggleMute={onToggleMute}
-              onToggleShuffle={onToggleShuffle}
-              onCycleRepeat={onCycleRepeat}
-              onToggleQueue={onToggleQueue}
-              onSelectOutput={onSelectOutput}
-              onScanOutputs={onScanOutputs}
-              onAddCustomOutput={onAddCustomOutput}
-              onRemoveCustomOutput={onRemoveCustomOutput}
-            />
+            {/* Mobile Order 4: Integrated 60fps Frequency Visualizer Below Playback Controls (Toggled via EQ Pill) */}
+            <AnimatePresence initial={false}>
+              {isEqEnabled && (
+                <motion.div
+                  key="eq-visualizer-panel"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="order-4 lg:order-none overflow-hidden pt-0.5"
+                >
+                  <FrequencyVisualizer
+                    analyser={analyser}
+                    isPlaying={isAudioActive}
+                    useOrganicFallback={useOrganicWaveFallback}
+                    palette={currentTrack.palette}
+                    barCount={visualizerBars}
+                    sensitivity={visualizerSensitivity}
+                    trackTime={currentTime}
+                    trackDuration={duration}
+                    audioProfile={currentTrack.audioProfile}
+                    canSyncLiveAudio={canSyncLiveAudio}
+                    isLiveAudioSynced={isLiveAudioSynced}
+                    onToggleLiveAudioSync={onToggleLiveAudioSync}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
 
-            {/* Borderless Hairline Ecosystem & Metadata Strip */}
-            <div className="space-y-4 border-t border-white/10 pt-5 text-left text-xs">
+            {/* Mobile Order 5: Borderless Hairline Ecosystem & Metadata Strip */}
+            <div className="order-5 lg:order-none space-y-4 border-t border-white/10 pt-4 sm:pt-5 text-left text-xs">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 {currentTrack.isLiveRadio ? (
                   <>
