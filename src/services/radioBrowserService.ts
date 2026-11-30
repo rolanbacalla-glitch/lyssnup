@@ -29,6 +29,7 @@ interface RawRadioBrowserStation {
 
 export interface RadioStationWithQualities extends RadioStation {
   availableQualities?: QualityOption[];
+  fallbackUrls?: string[];
 }
 
 export type RadioSortBy =
@@ -61,14 +62,14 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
   {
     stationuuid: 'uk-bbc-6music',
     name: 'BBC Radio 6 Music',
-    url: 'https://stream.live.vc.bbcmedia.co.uk/bbc_6music',
-    urlResolved: 'https://stream.live.vc.bbcmedia.co.uk/bbc_6music',
+    url: 'https://as-hls-ww-live.akamaized.net/pool_81827798/live/ww/bbc_6music/bbc_6music.isml/bbc_6music-audio%3d320000.norewind.m3u8',
+    urlResolved: 'https://as-hls-ww-live.akamaized.net/pool_81827798/live/ww/bbc_6music/bbc_6music.isml/bbc_6music-audio%3d320000.norewind.m3u8',
     homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_6music',
     favicon: obsidianTideCover,
     countrycode: 'GB',
     country: 'United Kingdom',
     tags: ['alternative', 'electronic', 'indie'],
-    codec: 'MP3',
+    codec: 'AAC',
     bitrate: 320,
     votes: 9800,
     bbcServiceId: 'bbc_6music',
@@ -78,21 +79,21 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
         id: 'best',
         label: 'HD Broadcast (Best)',
         badge: 'LIVE RADIO · GB · 320KBPS',
-        sampleRate: '320 kbps MP3',
-        bitDepth: 'Live Stream',
-        format: 'MP3',
+        sampleRate: '320 kbps AAC',
+        bitDepth: 'Live HLS Stream',
+        format: 'AAC',
         bitrateKbps: 320,
-        streamUrl: 'https://stream.live.vc.bbcmedia.co.uk/bbc_6music',
+        streamUrl: 'https://as-hls-ww-live.akamaized.net/pool_81827798/live/ww/bbc_6music/bbc_6music.isml/bbc_6music-audio%3d320000.norewind.m3u8',
       },
       {
         id: 'high',
         label: 'Standard FM',
         badge: 'LIVE RADIO · GB · 128KBPS',
-        sampleRate: '128 kbps MP3',
-        bitDepth: 'Live Stream',
-        format: 'MP3',
+        sampleRate: '128 kbps AAC',
+        bitDepth: 'Live HLS Stream',
+        format: 'AAC',
         bitrateKbps: 128,
-        streamUrl: 'https://stream.live.vc.bbcmedia.co.uk/bbc_6music',
+        streamUrl: 'https://as-hls-ww-live.akamaized.net/pool_81827798/live/ww/bbc_6music/bbc_6music.isml/bbc_6music-audio%3d128000.norewind.m3u8',
       },
     ],
   },
@@ -100,20 +101,31 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
     stationuuid: 'uk-nts-1',
     name: 'NTS Radio 1',
     url: 'https://stream-relay-geo.ntslive.net/stream',
-    urlResolved: 'https://stream-relay-geo.ntslive.net/stream',
+    urlResolved: 'https://audio-edge-vqwx4.yyz.g.radiomast.io/nts1',
     homepage: 'https://www.nts.live',
     favicon: emeraldStaticCover,
     countrycode: 'GB',
     country: 'United Kingdom',
     tags: ['electronic', 'ambient', 'experimental'],
     codec: 'MP3',
-    bitrate: 192,
+    bitrate: 256,
     votes: 9400,
     isHighlightedUK: true,
+    fallbackUrls: ['https://stream-relay-geo.ntslive.net/stream'],
     availableQualities: [
       {
         id: 'best',
         label: 'High Bitrate (Best)',
+        badge: 'LIVE RADIO · GB · 256KBPS',
+        sampleRate: '256 kbps MP3',
+        bitDepth: 'Live Stream',
+        format: 'MP3',
+        bitrateKbps: 256,
+        streamUrl: 'https://audio-edge-vqwx4.yyz.g.radiomast.io/nts1',
+      },
+      {
+        id: 'standard',
+        label: 'Relay Mirror',
         badge: 'LIVE RADIO · GB · 192KBPS',
         sampleRate: '192 kbps MP3',
         bitDepth: 'Live Stream',
@@ -121,23 +133,13 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
         bitrateKbps: 192,
         streamUrl: 'https://stream-relay-geo.ntslive.net/stream',
       },
-      {
-        id: 'standard',
-        label: 'Data Saver',
-        badge: 'LIVE RADIO · GB · 96KBPS',
-        sampleRate: '96 kbps MP3',
-        bitDepth: 'Live Stream',
-        format: 'MP3',
-        bitrateKbps: 96,
-        streamUrl: 'https://stream-relay-geo.ntslive.net/stream',
-      },
     ],
   },
   {
     stationuuid: 'uk-capital-fm',
     name: 'Capital FM UK',
-    url: 'https://media-ice.musicradio.com/CapitalUKMP3',
-    urlResolved: 'https://media-ice.musicradio.com/CapitalUKMP3',
+    url: 'https://media-ssl.musicradio.com/CapitalUKMP3',
+    urlResolved: 'https://media-ssl.musicradio.com/CapitalUKMP3',
     homepage: 'https://www.capitalfm.com',
     favicon: velvetEchoCover,
     countrycode: 'GB',
@@ -156,7 +158,7 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
         bitDepth: 'Live Stream',
         format: 'MP3',
         bitrateKbps: 128,
-        streamUrl: 'https://media-ice.musicradio.com/CapitalUKMP3',
+        streamUrl: 'https://media-ssl.musicradio.com/CapitalUKMP3',
       },
       {
         id: 'standard',
@@ -166,30 +168,53 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
         bitDepth: 'Live Stream',
         format: 'AAC',
         bitrateKbps: 48,
-        streamUrl: 'https://media-ice.musicradio.com/CapitalUK',
+        streamUrl: 'https://media-ssl.musicradio.com/CapitalUK',
       },
     ],
   },
   {
-    stationuuid: 'uk-jazz-fm',
-    name: 'Jazz FM UK',
-    url: 'https://edge-bauerall-01-gos2.sharp-stream.com/jazz.mp3',
-    urlResolved: 'https://edge-bauerall-01-gos2.sharp-stream.com/jazz.mp3',
-    homepage: 'https://planetradio.co.uk/jazz-fm',
+    stationuuid: 'uk-jazz-london',
+    name: 'Jazz London Radio',
+    url: 'https://radio.canstream.co.uk:8075/live.mp3',
+    urlResolved: 'https://radio.canstream.co.uk:8075/live.mp3',
+    homepage: 'https://jazzlondonradio.com',
     favicon: solarDriftCover,
     countrycode: 'GB',
     country: 'United Kingdom',
     tags: ['jazz', 'soul', 'blues'],
     codec: 'MP3',
-    bitrate: 128,
+    bitrate: 256,
     votes: 7900,
     isHighlightedUK: true,
+    fallbackUrls: ['https://radio.canstream.co.uk:8075/live.aac'],
+    availableQualities: [
+      {
+        id: 'best',
+        label: 'MP3 High (Best)',
+        badge: 'LIVE RADIO · GB · 256KBPS',
+        sampleRate: '256 kbps MP3',
+        bitDepth: 'Live Stream',
+        format: 'MP3',
+        bitrateKbps: 256,
+        streamUrl: 'https://radio.canstream.co.uk:8075/live.mp3',
+      },
+      {
+        id: 'standard',
+        label: 'AAC Compact',
+        badge: 'LIVE RADIO · GB · 64KBPS',
+        sampleRate: '64 kbps AAC',
+        bitDepth: 'Live Stream',
+        format: 'AAC',
+        bitrateKbps: 64,
+        streamUrl: 'https://radio.canstream.co.uk:8075/live.aac',
+      },
+    ],
   },
   {
     stationuuid: 'uk-classic-fm',
     name: 'Classic FM UK',
-    url: 'https://media-ice.musicradio.com/ClassicFMMP3',
-    urlResolved: 'https://media-ice.musicradio.com/ClassicFMMP3',
+    url: 'https://media-ssl.musicradio.com/ClassicFMMP3',
+    urlResolved: 'https://media-ssl.musicradio.com/ClassicFMMP3',
     homepage: 'https://www.classicfm.com',
     favicon: quartzNocturneCover,
     countrycode: 'GB',
@@ -208,7 +233,7 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
         bitDepth: 'Live Stream',
         format: 'MP3',
         bitrateKbps: 128,
-        streamUrl: 'https://media-ice.musicradio.com/ClassicFMMP3',
+        streamUrl: 'https://media-ssl.musicradio.com/ClassicFMMP3',
       },
       {
         id: 'standard',
@@ -218,53 +243,59 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
         bitDepth: 'Live Stream',
         format: 'AAC',
         bitrateKbps: 48,
-        streamUrl: 'https://media-ice.musicradio.com/ClassicFM',
+        streamUrl: 'https://media-ssl.musicradio.com/ClassicFM',
       },
     ],
   },
   {
     stationuuid: 'uk-bbc-radio1',
     name: 'BBC Radio 1',
-    url: 'https://stream.live.vc.bbcmedia.co.uk/bbc_radio_one',
-    urlResolved: 'https://stream.live.vc.bbcmedia.co.uk/bbc_radio_one',
+    url: 'https://as-hls-ww-live.akamaized.net/pool_01505109/live/ww/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d320000.norewind.m3u8',
+    urlResolved: 'https://as-hls-ww-live.akamaized.net/pool_01505109/live/ww/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d320000.norewind.m3u8',
     homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_radio_one',
     favicon: cobaltHorizonCover,
     countrycode: 'GB',
     country: 'United Kingdom',
     tags: ['pop', 'electronic', 'dance'],
-    codec: 'MP3',
-    bitrate: 128,
+    codec: 'AAC',
+    bitrate: 320,
     votes: 9100,
     bbcServiceId: 'bbc_radio_one',
     isHighlightedUK: true,
+    fallbackUrls: [
+      'https://as-hls-ww-live.akamaized.net/pool_01505109/live/ww/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d128000.norewind.m3u8',
+    ],
   },
   {
     stationuuid: 'uk-bbc-radio2',
     name: 'BBC Radio 2',
-    url: 'https://stream.live.vc.bbcmedia.co.uk/bbc_radio_two',
-    urlResolved: 'https://stream.live.vc.bbcmedia.co.uk/bbc_radio_two',
+    url: 'https://as-hls-ww-live.akamaized.net/pool_74208725/live/ww/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d320000.norewind.m3u8',
+    urlResolved: 'https://as-hls-ww-live.akamaized.net/pool_74208725/live/ww/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d320000.norewind.m3u8',
     homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_radio_two',
     favicon: solarDriftCover,
     countrycode: 'GB',
     country: 'United Kingdom',
     tags: ['pop', 'soul', 'alternative'],
-    codec: 'MP3',
-    bitrate: 128,
+    codec: 'AAC',
+    bitrate: 320,
     votes: 8800,
     bbcServiceId: 'bbc_radio_two',
     isHighlightedUK: true,
+    fallbackUrls: [
+      'https://as-hls-ww-live.akamaized.net/pool_74208725/live/ww/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d128000.norewind.m3u8',
+    ],
   },
   {
     stationuuid: 'uk-bbc-1xtra',
     name: 'BBC Radio 1Xtra',
-    url: 'https://stream.live.vc.bbcmedia.co.uk/bbc_1xtra',
-    urlResolved: 'https://stream.live.vc.bbcmedia.co.uk/bbc_1xtra',
+    url: 'https://as-hls-ww-live.akamaized.net/pool_92079267/live/ww/bbc_1xtra/bbc_1xtra.isml/bbc_1xtra-audio%3d128000.norewind.m3u8',
+    urlResolved: 'https://as-hls-ww-live.akamaized.net/pool_92079267/live/ww/bbc_1xtra/bbc_1xtra.isml/bbc_1xtra-audio%3d128000.norewind.m3u8',
     homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_1xtra',
     favicon: velvetEchoCover,
     countrycode: 'GB',
     country: 'United Kingdom',
     tags: ['electronic', 'soul', 'hip-hop'],
-    codec: 'MP3',
+    codec: 'AAC',
     bitrate: 128,
     votes: 7600,
     bbcServiceId: 'bbc_1xtra',
@@ -385,6 +416,23 @@ function groupRawStations(
       'united states',
     ]);
 
+    const isHlsUrl = streamUrl.split('?')[0].toLowerCase().endsWith('.m3u8');
+    let parsedCodec = (raw.codec || '').trim().toUpperCase();
+    if (!parsedCodec || parsedCodec === 'UNKNOWN') {
+      parsedCodec = isHlsUrl ? 'AAC' : 'MP3';
+    }
+    let parsedBitrate = raw.bitrate || 0;
+    if (parsedBitrate === 0 && isHlsUrl) {
+      const bpsMatch = decodeURIComponent(streamUrl).match(/audio=(\d{5,6})/i);
+      if (bpsMatch?.[1]) {
+        parsedBitrate = Math.round(Number(bpsMatch[1]) / 1000);
+      } else {
+        parsedBitrate = 128;
+      }
+    } else if (parsedBitrate === 0) {
+      parsedBitrate = 128;
+    }
+
     const entry: RadioStationWithQualities = {
       stationuuid: raw.stationuuid,
       name: cleanName,
@@ -403,8 +451,8 @@ function groupRawStations(
             .map((t) => t.trim().toLowerCase())
             .filter((t) => Boolean(t) && !locationNoise.has(t))
         : [],
-      codec: (raw.codec || 'MP3').toUpperCase(),
-      bitrate: raw.bitrate || 128,
+      codec: parsedCodec,
+      bitrate: parsedBitrate,
       votes: raw.votes || 0,
       bbcServiceId,
       isHighlightedUK,
@@ -424,6 +472,19 @@ function groupRawStations(
       return bHttps - aHttps;
     });
     const best = sorted[0];
+
+    const fallbackUrlSet = new Set<string>();
+    for (const v of sorted) {
+      if (v.urlResolved && v.urlResolved !== best.urlResolved) {
+        fallbackUrlSet.add(v.urlResolved);
+      }
+      if (v.url && v.url !== best.urlResolved && /^https?:\/\//i.test(v.url)) {
+        fallbackUrlSet.add(v.url);
+      }
+    }
+    if (fallbackUrlSet.size > 0) {
+      best.fallbackUrls = Array.from(fallbackUrlSet);
+    }
 
     if (sorted.length > 1) {
       const tiers: StreamingQualityTier[] = ['best', 'high', 'standard'];
@@ -777,6 +838,26 @@ export function stationToTrack(
   const bitrateNum = chosen?.bitrateKbps || station.bitrate;
   const bitrateLabel = bitrateNum > 0 ? `${bitrateNum}KBPS ` : '';
 
+  const primaryStreamUrl = chosen?.streamUrl || station.urlResolved || station.url;
+  const fallbackSet = new Set<string>(station.fallbackUrls ?? []);
+  if (station.url && station.url !== primaryStreamUrl && /^https?:\/\//i.test(station.url)) {
+    fallbackSet.add(station.url);
+  }
+  if (
+    station.urlResolved &&
+    station.urlResolved !== primaryStreamUrl &&
+    /^https?:\/\//i.test(station.urlResolved)
+  ) {
+    fallbackSet.add(station.urlResolved);
+  }
+  if (sortedQualities) {
+    for (const q of sortedQualities) {
+      if (q.streamUrl && q.streamUrl !== primaryStreamUrl) {
+        fallbackSet.add(q.streamUrl);
+      }
+    }
+  }
+
   return {
     id: `radio-${station.stationuuid}`,
     title: station.name,
@@ -798,7 +879,8 @@ export function stationToTrack(
     availableQualities: sortedQualities,
     selectedQualityId: chosen?.id ?? 'best',
     lrcLyrics: '',
-    streamUrl: chosen?.streamUrl || station.urlResolved || station.url,
+    streamUrl: primaryStreamUrl,
+    fallbackStreamUrls: fallbackSet.size > 0 ? Array.from(fallbackSet) : undefined,
     isLiveRadio: true,
     radioStation: station,
     countryCode: station.countrycode,

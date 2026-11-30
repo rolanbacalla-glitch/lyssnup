@@ -99,6 +99,7 @@ export interface Track {
   hasVideo?: boolean;
   objectUrl?: string;
   streamUrl?: string;
+  fallbackStreamUrls?: string[];
   upnpServerName?: string;
   synthProfile?: SynthProfile;
   isLiveRadio?: boolean;

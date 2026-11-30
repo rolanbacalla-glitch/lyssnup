@@ -578,6 +578,11 @@ export default function App() {
   const handleNextRef = useRef<() => void>(() => {});
   const playbackRequestIdRef = useRef(0);
 
+  const latestAudioVolRef = useRef({ volume, muted });
+  useEffect(() => {
+    latestAudioVolRef.current = { volume, muted };
+  }, [volume, muted]);
+
   const loadAndPlayIndex = useCallback(
     async (
       nextIndex: number,
@@ -631,10 +636,25 @@ export default function App() {
         try {
           if (!options?.isInitialRestore) {
             setIsPlaying(true);
-            await new Promise((resolve) => setTimeout(resolve, 700));
-            if (playbackRequestIdRef.current !== requestId) return;
+            if (track.isLiveRadio) {
+              // Start buffering immediately under user gesture while muted, then unmute 0.7s after animation starts
+              manager.setVolume(volume, true);
+              await manager.play();
+              if (playbackRequestIdRef.current !== requestId) return;
+              await new Promise((resolve) => setTimeout(resolve, 700));
+              if (playbackRequestIdRef.current !== requestId) {
+                manager.pause();
+                return;
+              }
+              manager.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
+            } else {
+              await new Promise((resolve) => setTimeout(resolve, 700));
+              if (playbackRequestIdRef.current !== requestId) return;
+              await manager.play();
+            }
+          } else {
+            await manager.play();
           }
-          await manager.play();
           if (playbackRequestIdRef.current !== requestId) return;
           setIsPlaying(true);
           const updatedRecent = pbRef.current?.recordRecentPlayback(track, seekStart);
@@ -643,6 +663,7 @@ export default function App() {
           if (updatedHist) setListeningHistory(updatedHist);
         } catch {
           if (playbackRequestIdRef.current !== requestId) return;
+          manager.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
           setIsPlaying(false);
           if (options?.isInitialRestore) {
             showToast(`Restored "${track.title}" — press Play to resume`);
@@ -864,19 +885,39 @@ export default function App() {
     const manager = managerRef.current;
     if (!manager) return;
     if (isPlaying) {
+      playbackRequestIdRef.current += 1;
       manager.pause();
+      manager.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
       setIsPlaying(false);
     } else {
+      const requestId = ++playbackRequestIdRef.current;
       try {
         setIsPlaying(true);
-        await new Promise((resolve) => setTimeout(resolve, 700));
-        await manager.play();
+        if (currentTrack.isLiveRadio) {
+          manager.setVolume(latestAudioVolRef.current.volume, true);
+          await manager.play();
+          if (playbackRequestIdRef.current !== requestId) return;
+          await new Promise((resolve) => setTimeout(resolve, 700));
+          if (playbackRequestIdRef.current !== requestId) {
+            manager.pause();
+            return;
+          }
+          manager.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
+        } else {
+          await new Promise((resolve) => setTimeout(resolve, 700));
+          if (playbackRequestIdRef.current !== requestId) return;
+          await manager.play();
+        }
+        if (playbackRequestIdRef.current !== requestId) return;
         setIsPlaying(true);
         const updatedRecent = pbRef.current?.recordRecentPlayback(currentTrack, currentTime);
         if (updatedRecent) setRecentItems(updatedRecent);
         const updatedHist = await pbRef.current?.recordHistory(currentTrack);
         if (updatedHist) setListeningHistory(updatedHist);
       } catch {
+        if (playbackRequestIdRef.current !== requestId) return;
+        manager.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
+        setIsPlaying(false);
         showToast('Click Play again to unlock browser audio playback.');
       }
     }

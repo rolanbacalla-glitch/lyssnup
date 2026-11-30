@@ -1,11 +1,20 @@
+import Hls from 'hls.js';
 import type { Track } from '../types/media';
 import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
+
+type FallbackStep = 'proxy' | 'hls-proxy' | 'direct-cors' | 'direct-nocors';
+
+function isHlsStreamUrl(rawUrl: string): boolean {
+  const pathOnly = rawUrl.split('?')[0].split('#')[0].toLowerCase();
+  return pathOnly.endsWith('.m3u8');
+}
 
 export class RadioAdapter implements PlaybackAdapter {
   readonly id = 'radio' as const;
   readonly label = 'Live Radio Stream';
 
   private audioEl: HTMLAudioElement | null = null;
+  private hlsInstance: Hls | null = null;
   private audioCtx: AudioContext | null = null;
   private mediaSource: MediaElementAudioSourceNode | null = null;
   private mediaSourceElement: HTMLAudioElement | null = null;
@@ -18,6 +27,12 @@ export class RadioAdapter implements PlaybackAdapter {
   private volume = 0.8;
   private muted = false;
   private currentSinkId = '';
+
+  private corsRestricted = true;
+  private fallbackStep: FallbackStep = 'proxy';
+  private candidateUrls: string[] = [];
+  private candidateIndex = 0;
+  private loadSequence = 0;
 
   async setOutputSinkId(sinkId: string): Promise<boolean> {
     this.currentSinkId = sinkId;
@@ -47,24 +62,40 @@ export class RadioAdapter implements PlaybackAdapter {
 
     return applied;
   }
-  private corsRestricted = true;
-  private fallbackStep: 'proxy' | 'direct-cors' | 'direct-nocors' = 'proxy';
-  private loadSequence = 0;
 
   setGraphChangeListener(listener: (() => void) | null): void {
     this.onGraphChange = listener;
   }
 
-  private getTargetSrc(step: 'proxy' | 'direct-cors' | 'direct-nocors'): string {
-    const raw = this.currentTrack?.streamUrl || '';
-    if (!raw) return '';
-    if (step === 'proxy' && (raw.startsWith('https://') || raw.startsWith('http://'))) {
-      return `/api/radio-stream?url=${encodeURIComponent(raw)}`;
+  private getActiveCandidateUrl(): string {
+    return this.candidateUrls[this.candidateIndex] || this.currentTrack?.streamUrl || '';
+  }
+
+  private getTargetSrc(step: FallbackStep, rawUrl = this.getActiveCandidateUrl()): string {
+    if (!rawUrl) return '';
+    if (step === 'hls-proxy') {
+      return `/api/hls-proxy?url=${encodeURIComponent(rawUrl)}`;
     }
-    return raw;
+    if (step === 'proxy' && (rawUrl.startsWith('https://') || rawUrl.startsWith('http://'))) {
+      return `/api/radio-stream?url=${encodeURIComponent(rawUrl)}`;
+    }
+    return rawUrl;
+  }
+
+  private teardownHls(): void {
+    if (this.hlsInstance) {
+      try {
+        this.hlsInstance.destroy();
+      } catch {
+        // Ignore
+      }
+      this.hlsInstance = null;
+    }
   }
 
   private teardownActiveElement(): void {
+    this.teardownHls();
+
     if (this.audioEl) {
       const prevEl = this.audioEl;
       this.audioEl = null;
@@ -105,55 +136,250 @@ export class RadioAdapter implements PlaybackAdapter {
     });
 
     el.addEventListener('error', () => {
-      if (
-        this.audioEl !== el ||
-        this.loadSequence !== expectedSeq ||
-        !this.currentTrack?.streamUrl
-      ) {
+      if (this.audioEl !== el || this.loadSequence !== expectedSeq) {
         return;
       }
-
-      if (this.fallbackStep === 'proxy') {
-        this.fallbackStep = 'direct-cors';
-        const directCorsEl = this.ensureAudioElement(true, expectedSeq);
-        directCorsEl.src = this.getTargetSrc('direct-cors');
-        this.tryAttachWebAudio(directCorsEl);
-        void directCorsEl.play().catch((err) => {
-          if (this.audioEl !== directCorsEl || this.loadSequence !== expectedSeq) return;
-          if (err instanceof DOMException && err.name === 'NotAllowedError') return;
-          this.fallbackToDirectNoCors(expectedSeq);
-        });
-        return;
-      }
-
-      if (this.fallbackStep === 'direct-cors') {
-        this.fallbackToDirectNoCors(expectedSeq);
-        return;
-      }
-
-      this.callbacks?.onError(
-        `Stream connection interrupted for "${this.currentTrack?.title ?? 'station'}".`
-      );
+      void this.advanceFallbackAndPlay(expectedSeq);
     });
 
     this.audioEl = el;
     return el;
   }
 
-  private fallbackToDirectNoCors(expectedSeq: number): void {
-    if (this.loadSequence !== expectedSeq || !this.currentTrack?.streamUrl) return;
-    this.fallbackStep = 'direct-nocors';
-    this.corsRestricted = true;
-    this.onGraphChange?.();
-    const fallbackEl = this.ensureAudioElement(false, expectedSeq);
-    fallbackEl.src = this.getTargetSrc('direct-nocors');
-    void fallbackEl.play().catch((err) => {
-      if (this.audioEl !== fallbackEl || this.loadSequence !== expectedSeq) return;
-      if (err instanceof DOMException && err.name === 'NotAllowedError') return;
-      this.callbacks?.onError(
-        `Live stream unavailable for "${this.currentTrack?.title ?? 'station'}". Try another station.`
-      );
+  private async detectIfProxyReturnedHls(rawUrl: string): Promise<string | null> {
+    try {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 3000);
+      const res = await fetch(this.getTargetSrc('proxy', rawUrl), {
+        method: 'GET',
+        signal: controller.signal,
+      });
+      window.clearTimeout(timeout);
+      if (res.status === 415 || res.headers.get('X-Stream-Is-HLS') === 'true') {
+        const resolved = res.headers.get('X-Resolved-Url') || rawUrl;
+        void res.body?.cancel?.().catch(() => undefined);
+        return resolved;
+      }
+      void res.body?.cancel?.().catch(() => undefined);
+    } catch {
+      // Ignore probe error
+    }
+    return null;
+  }
+
+  private startHlsPlayback(
+    rawHlsUrl: string,
+    expectedSeq: number,
+    autoPlay: boolean
+  ): Promise<void> {
+    return new Promise((resolve, reject) => {
+      if (this.loadSequence !== expectedSeq) {
+        resolve();
+        return;
+      }
+
+      this.fallbackStep = 'hls-proxy';
+      const el = this.ensureAudioElement(true, expectedSeq);
+      const proxyManifestUrl = this.getTargetSrc('hls-proxy', rawHlsUrl);
+      this.tryAttachWebAudio(el);
+
+      if (Hls.isSupported()) {
+        const hls = new Hls({
+          enableWorker: true,
+          lowLatencyMode: false,
+          backBufferLength: 30,
+          maxBufferLength: 30,
+          manifestLoadingTimeOut: 12000,
+          fragLoadingTimeOut: 15000,
+        });
+        this.hlsInstance = hls;
+
+        let settled = false;
+        const finishResolve = () => {
+          if (!settled) {
+            settled = true;
+            resolve();
+          }
+        };
+
+        hls.on(Hls.Events.MANIFEST_PARSED, async () => {
+          if (this.loadSequence !== expectedSeq || this.hlsInstance !== hls) {
+            finishResolve();
+            return;
+          }
+          if (!autoPlay) {
+            finishResolve();
+            return;
+          }
+          try {
+            await el.play();
+            if (this.loadSequence !== expectedSeq || this.audioEl !== el) {
+              el.pause();
+            }
+            finishResolve();
+          } catch (err) {
+            if (!settled) {
+              settled = true;
+              reject(err);
+            }
+          }
+        });
+
+        hls.on(Hls.Events.ERROR, (_event, data) => {
+          if (this.loadSequence !== expectedSeq || this.hlsInstance !== hls) return;
+          if (data.fatal) {
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+              // Attempt direct HTTPS HLS if proxy fails (or advance candidate)
+              this.teardownHls();
+              if (!settled) {
+                settled = true;
+                void this.advanceFallbackAndPlay(expectedSeq).then(resolve, reject);
+              } else {
+                void this.advanceFallbackAndPlay(expectedSeq);
+              }
+            } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+              hls.recoverMediaError();
+            } else {
+              this.teardownHls();
+              if (!settled) {
+                settled = true;
+                void this.advanceFallbackAndPlay(expectedSeq).then(resolve, reject);
+              } else {
+                void this.advanceFallbackAndPlay(expectedSeq);
+              }
+            }
+          }
+        });
+
+        hls.loadSource(proxyManifestUrl);
+        hls.attachMedia(el);
+        return;
+      }
+
+      // Native HLS (Safari / iOS)
+      if (el.canPlayType('application/vnd.apple.mpegurl')) {
+        el.src = proxyManifestUrl;
+        if (!autoPlay) {
+          resolve();
+          return;
+        }
+        el.play()
+          .then(() => {
+            if (this.loadSequence !== expectedSeq || this.audioEl !== el) {
+              el.pause();
+            }
+            resolve();
+          })
+          .catch(reject);
+        return;
+      }
+
+      reject(new Error('HLS playback not supported in this browser'));
     });
+  }
+
+  private async advanceFallbackAndPlay(expectedSeq: number): Promise<void> {
+    if (this.loadSequence !== expectedSeq || !this.currentTrack) return;
+
+    const currentRawUrl = this.getActiveCandidateUrl();
+    const isHttps = currentRawUrl.startsWith('https://');
+
+    // 1. If proxy just failed, check if upstream actually returned an HLS playlist
+    if (this.fallbackStep === 'proxy' && currentRawUrl) {
+      const hlsUrl = await this.detectIfProxyReturnedHls(currentRawUrl);
+      if (this.loadSequence !== expectedSeq) return;
+      if (hlsUrl) {
+        try {
+          await this.startHlsPlayback(hlsUrl, expectedSeq, true);
+          return;
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'NotAllowedError') {
+            throw err;
+          }
+        }
+      }
+    }
+
+    // 2. If candidate is HTTPS, try direct CORS then direct No-CORS
+    if ((this.fallbackStep === 'proxy' || this.fallbackStep === 'hls-proxy') && isHttps) {
+      this.fallbackStep = 'direct-cors';
+      const directEl = this.ensureAudioElement(true, expectedSeq);
+      directEl.src = currentRawUrl;
+      this.tryAttachWebAudio(directEl);
+      try {
+        await directEl.play();
+        if (this.loadSequence !== expectedSeq || this.audioEl !== directEl) {
+          directEl.pause();
+        }
+        return;
+      } catch (err) {
+        if (this.loadSequence !== expectedSeq || this.audioEl !== directEl) return;
+        if (err instanceof DOMException && err.name === 'NotAllowedError') {
+          throw err;
+        }
+      }
+    }
+
+    if (this.fallbackStep === 'direct-cors' && isHttps) {
+      this.fallbackStep = 'direct-nocors';
+      this.corsRestricted = true;
+      this.onGraphChange?.();
+      const noCorsEl = this.ensureAudioElement(false, expectedSeq);
+      noCorsEl.src = currentRawUrl;
+      try {
+        await noCorsEl.play();
+        if (this.loadSequence !== expectedSeq || this.audioEl !== noCorsEl) {
+          noCorsEl.pause();
+        }
+        return;
+      } catch (err) {
+        if (this.loadSequence !== expectedSeq || this.audioEl !== noCorsEl) return;
+        if (err instanceof DOMException && err.name === 'NotAllowedError') {
+          throw err;
+        }
+      }
+    }
+
+    // 3. Try next mirror / fallback URL if the station has alternates
+    if (this.candidateIndex + 1 < this.candidateUrls.length) {
+      this.candidateIndex += 1;
+      const nextUrl = this.getActiveCandidateUrl();
+      if (isHlsStreamUrl(nextUrl)) {
+        try {
+          await this.startHlsPlayback(nextUrl, expectedSeq, true);
+          return;
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'NotAllowedError') {
+            throw err;
+          }
+          await this.advanceFallbackAndPlay(expectedSeq);
+          return;
+        }
+      }
+
+      this.fallbackStep = 'proxy';
+      const proxyEl = this.ensureAudioElement(true, expectedSeq);
+      proxyEl.src = this.getTargetSrc('proxy', nextUrl);
+      this.tryAttachWebAudio(proxyEl);
+      try {
+        await proxyEl.play();
+        if (this.loadSequence !== expectedSeq || this.audioEl !== proxyEl) {
+          proxyEl.pause();
+        }
+        return;
+      } catch (err) {
+        if (this.loadSequence !== expectedSeq || this.audioEl !== proxyEl) return;
+        if (err instanceof DOMException && err.name === 'NotAllowedError') {
+          throw err;
+        }
+        await this.advanceFallbackAndPlay(expectedSeq);
+        return;
+      }
+    }
+
+    this.callbacks?.onError(
+      `Live stream unavailable for "${this.currentTrack?.title ?? 'station'}". Try another station.`
+    );
   }
 
   private tryAttachWebAudio(el: HTMLAudioElement): void {
@@ -212,6 +438,8 @@ export class RadioAdapter implements PlaybackAdapter {
     this.loadSequence += 1;
     this.currentTrack = null;
     this.callbacks = null;
+    this.candidateUrls = [];
+    this.candidateIndex = 0;
     this.teardownActiveElement();
   }
 
@@ -221,23 +449,62 @@ export class RadioAdapter implements PlaybackAdapter {
 
     this.currentTrack = track;
     this.callbacks = callbacks;
-    this.fallbackStep = track.streamUrl?.startsWith('https://') ? 'proxy' : 'direct-cors';
+
+    const normalizeLegacyUrl = (raw: string): string => {
+      if (raw.includes('stream.live.vc.bbcmedia.co.uk/bbc_6music')) {
+        return 'https://as-hls-ww-live.akamaized.net/pool_81827798/live/ww/bbc_6music/bbc_6music.isml/bbc_6music-audio%3d320000.norewind.m3u8';
+      }
+      if (raw.includes('stream.live.vc.bbcmedia.co.uk/bbc_radio_one')) {
+        return 'https://as-hls-ww-live.akamaized.net/pool_01505109/live/ww/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d320000.norewind.m3u8';
+      }
+      if (raw.includes('stream.live.vc.bbcmedia.co.uk/bbc_radio_two')) {
+        return 'https://as-hls-ww-live.akamaized.net/pool_74208725/live/ww/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d320000.norewind.m3u8';
+      }
+      if (raw.includes('stream.live.vc.bbcmedia.co.uk/bbc_1xtra')) {
+        return 'https://as-hls-ww-live.akamaized.net/pool_92079267/live/ww/bbc_1xtra/bbc_1xtra.isml/bbc_1xtra-audio%3d128000.norewind.m3u8';
+      }
+      if (raw.includes('edge-bauerall-01-gos2.sharp-stream.com/jazz.mp3')) {
+        return 'https://radio.canstream.co.uk:8075/live.mp3';
+      }
+      return raw;
+    };
+
+    const urlSet = new Set<string>();
+    if (track.streamUrl) urlSet.add(normalizeLegacyUrl(track.streamUrl));
+    if (track.fallbackStreamUrls) {
+      for (const alt of track.fallbackStreamUrls) {
+        if (alt) urlSet.add(normalizeLegacyUrl(alt));
+      }
+    }
+    if (track.radioStation?.urlResolved) urlSet.add(normalizeLegacyUrl(track.radioStation.urlResolved));
+    if (track.radioStation?.url && /^https?:\/\//i.test(track.radioStation.url)) {
+      urlSet.add(normalizeLegacyUrl(track.radioStation.url));
+    }
+
+    this.candidateUrls = Array.from(urlSet);
+    this.candidateIndex = 0;
     this.corsRestricted = true;
 
-    const el = this.ensureAudioElement(true, seq);
-    el.src = this.getTargetSrc(this.fallbackStep);
+    const primaryUrl = this.getActiveCandidateUrl();
+    if (primaryUrl && isHlsStreamUrl(primaryUrl)) {
+      this.fallbackStep = 'hls-proxy';
+      // Prepare audio element; Hls attaches on play() to avoid prefetching segments while idle
+      this.ensureAudioElement(true, seq);
+    } else {
+      this.fallbackStep = 'proxy';
+      const el = this.ensureAudioElement(true, seq);
+      el.src = this.getTargetSrc('proxy', primaryUrl);
+    }
+
     callbacks.onTimeUpdate(0);
     callbacks.onDurationChange(0);
     this.onGraphChange?.();
   }
 
   async play(): Promise<void> {
-    if (!this.audioEl || !this.currentTrack) return;
+    if (!this.currentTrack) return;
     const seq = this.loadSequence;
-
-    if (this.fallbackStep !== 'direct-nocors' && this.audioEl.crossOrigin === 'anonymous') {
-      this.tryAttachWebAudio(this.audioEl);
-    }
+    const primaryUrl = this.getActiveCandidateUrl();
 
     if (this.audioCtx && this.audioCtx.state === 'suspended') {
       await Promise.race([
@@ -246,8 +513,29 @@ export class RadioAdapter implements PlaybackAdapter {
       ]);
     }
 
-    if (this.loadSequence !== seq || !this.audioEl || !this.currentTrack) return;
+    if (this.loadSequence !== seq || !this.currentTrack) return;
+
+    // If HLS stream, start/resume via hls.js
+    if (this.fallbackStep === 'hls-proxy' || (primaryUrl && isHlsStreamUrl(primaryUrl))) {
+      if (this.hlsInstance && this.audioEl) {
+        this.tryAttachWebAudio(this.audioEl);
+        await this.audioEl.play();
+        return;
+      }
+      await this.startHlsPlayback(primaryUrl, seq, true);
+      return;
+    }
+
+    if (!this.audioEl) return;
+
+    if (this.fallbackStep !== 'direct-nocors' && this.audioEl.crossOrigin === 'anonymous') {
+      this.tryAttachWebAudio(this.audioEl);
+    }
+
     const activeEl = this.audioEl;
+    if (!activeEl.src && primaryUrl) {
+      activeEl.src = this.getTargetSrc(this.fallbackStep, primaryUrl);
+    }
 
     try {
       await activeEl.play();
@@ -259,41 +547,7 @@ export class RadioAdapter implements PlaybackAdapter {
       if (err instanceof DOMException && err.name === 'NotAllowedError') {
         throw err;
       }
-
-      if (this.fallbackStep === 'proxy' && this.currentTrack.streamUrl) {
-        this.fallbackStep = 'direct-cors';
-        const directCorsEl = this.ensureAudioElement(true, seq);
-        directCorsEl.src = this.getTargetSrc('direct-cors');
-        this.tryAttachWebAudio(directCorsEl);
-        try {
-          await directCorsEl.play();
-          if (this.loadSequence !== seq || this.audioEl !== directCorsEl) {
-            directCorsEl.pause();
-          }
-          return;
-        } catch (directErr) {
-          if (this.loadSequence !== seq || this.audioEl !== directCorsEl) return;
-          if (directErr instanceof DOMException && directErr.name === 'NotAllowedError') {
-            throw directErr;
-          }
-        }
-      }
-
-      if (this.loadSequence !== seq) return;
-
-      if (this.fallbackStep !== 'direct-nocors' && this.currentTrack?.streamUrl) {
-        this.fallbackStep = 'direct-nocors';
-        this.corsRestricted = true;
-        this.onGraphChange?.();
-        const fallbackEl = this.ensureAudioElement(false, seq);
-        fallbackEl.src = this.getTargetSrc('direct-nocors');
-        await fallbackEl.play();
-        if (this.loadSequence !== seq || this.audioEl !== fallbackEl) {
-          fallbackEl.pause();
-        }
-      } else {
-        throw new Error('Playback blocked or stream offline');
-      }
+      await this.advanceFallbackAndPlay(seq);
     }
   }
 

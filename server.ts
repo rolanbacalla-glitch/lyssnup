@@ -1,4 +1,6 @@
 import dns from 'node:dns/promises';
+import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -10,7 +12,7 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
-const MAX_REDIRECTS = 4;
+const MAX_REDIRECTS = 8;
 
 function isPrivateOrBlockedIp(ip: string): boolean {
   const clean = ip.replace(/^::ffff:/i, '');
@@ -98,15 +100,13 @@ async function assertSafeExternalStreamUrl(rawUrl: string): Promise<URL> {
 }
 
 function isAllowedAudioContentType(contentType: string | null): boolean {
-  if (!contentType) return true; // Some Icecast relays omit Content-Type
+  if (!contentType) return true; // Some Icecast/Shoutcast relays omit Content-Type
   const lower = contentType.toLowerCase().split(';')[0].trim();
   if (
     lower.startsWith('text/html') ||
     lower.startsWith('application/json') ||
     lower.startsWith('application/javascript') ||
-    lower.startsWith('text/javascript') ||
-    lower.startsWith('application/xml') ||
-    lower.startsWith('text/xml')
+    lower.startsWith('text/javascript')
   ) {
     return false;
   }
@@ -116,48 +116,413 @@ function isAllowedAudioContentType(contentType: string | null): boolean {
     lower === 'application/octet-stream' ||
     lower === 'application/vnd.apple.mpegurl' ||
     lower === 'application/x-mpegurl' ||
-    lower === 'video/mp2t'
+    lower === 'application/pls+xml' ||
+    lower === 'video/mp2t' ||
+    lower === 'video/mp4' ||
+    lower === 'text/plain'
   );
+}
+
+function isPlaylistContentTypeOrUrl(contentType: string | null, urlStr: string): boolean {
+  const lowerCt = (contentType || '').toLowerCase().split(';')[0].trim();
+  const lowerPath = urlStr.split('?')[0].toLowerCase();
+  return (
+    lowerCt === 'application/vnd.apple.mpegurl' ||
+    lowerCt === 'application/x-mpegurl' ||
+    lowerCt === 'audio/mpegurl' ||
+    lowerCt === 'audio/x-mpegurl' ||
+    lowerCt === 'audio/x-scpls' ||
+    lowerCt === 'application/pls+xml' ||
+    lowerCt === 'video/x-ms-asf' ||
+    lowerPath.endsWith('.m3u8') ||
+    lowerPath.endsWith('.m3u') ||
+    lowerPath.endsWith('.pls') ||
+    lowerPath.endsWith('.asx')
+  );
+}
+
+function parsePlaylistText(
+  text: string,
+  baseUrl: string
+): { kind: 'hls' } | { kind: 'redirect'; url: string } | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+
+  // Detect HLS manifest
+  if (
+    /#EXT-X-(?:VERSION|TARGETDURATION|MEDIA-SEQUENCE|STREAM-INF|INDEPENDENT-SEGMENTS|MAP|KEY)/i.test(
+      trimmed
+    )
+  ) {
+    return { kind: 'hls' };
+  }
+
+  // Detect .pls playlist
+  const plsMatch = trimmed.match(/^File\d+\s*=\s*(https?:\/\/\S+)/im);
+  if (plsMatch?.[1]) {
+    try {
+      return { kind: 'redirect', url: new URL(plsMatch[1].trim(), baseUrl).toString() };
+    } catch {
+      return null;
+    }
+  }
+
+  // Detect .asx playlist
+  const asxMatch = trimmed.match(/<ref\s+href\s*=\s*["'](https?:\/\/[^"']+)["']/i);
+  if (asxMatch?.[1]) {
+    try {
+      return { kind: 'redirect', url: new URL(asxMatch[1].trim(), baseUrl).toString() };
+    } catch {
+      return null;
+    }
+  }
+
+  // Detect non-HLS .m3u or plain text URL list
+  const lines = trimmed.split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    if (/^https?:\/\//i.test(line)) {
+      try {
+        return { kind: 'redirect', url: new URL(line, baseUrl).toString() };
+      } catch {
+        continue;
+      }
+    }
+  }
+
+  return null;
+}
+
+function rewriteHlsPlaylist(manifestText: string, playlistBaseUrl: string): string {
+  const toProxyUrl = (rawRef: string): string => {
+    const resolved = new URL(rawRef, playlistBaseUrl).toString();
+    return `/api/hls-proxy?url=${encodeURIComponent(resolved)}`;
+  };
+
+  return manifestText
+    .split(/\r?\n/)
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return line;
+      if (trimmed.startsWith('#')) {
+        // Rewrite URI="..." inside #EXT-X-KEY, #EXT-X-MAP, #EXT-X-MEDIA, etc.
+        return line.replace(/URI="([^"]+)"/gi, (_m, uriValue: string) => {
+          try {
+            return `URI="${toProxyUrl(uriValue)}"`;
+          } catch {
+            return `URI="${uriValue}"`;
+          }
+        });
+      }
+      try {
+        return toProxyUrl(trimmed);
+      } catch {
+        return line;
+      }
+    })
+    .join('\n');
+}
+
+interface OpenedStreamResult {
+  finalUrl: string;
+  statusCode: number;
+  contentType: string;
+  stream: Readable;
+}
+
+class HlsDetectedError extends Error {
+  resolvedUrl: string;
+  constructor(resolvedUrl: string) {
+    super('HLS playlist detected');
+    this.resolvedUrl = resolvedUrl;
+  }
+}
+
+async function openNodeHttpStream(
+  targetUrl: URL,
+  signal: AbortSignal,
+  userAgent = 'Lyssnup/1.0 (Spatial Audio Player)'
+): Promise<{
+  statusCode: number;
+  headers: http.IncomingHttpHeaders;
+  stream: Readable;
+}> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new Error('Request aborted'));
+      return;
+    }
+
+    const client = targetUrl.protocol === 'https:' ? https : http;
+    const req = client.request(
+      targetUrl,
+      {
+        method: 'GET',
+        insecureHTTPParser: true,
+        timeout: 9000,
+        headers: {
+          'User-Agent': userAgent,
+          Accept: 'audio/*,*/*;q=0.8',
+          'Icy-MetaData': '0',
+          Connection: 'close',
+        },
+      },
+      (res) => {
+        resolve({
+          statusCode: res.statusCode ?? 200,
+          headers: res.headers,
+          stream: res,
+        });
+      }
+    );
+
+    const onAbort = () => {
+      req.destroy();
+      reject(new Error('Request aborted'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+
+    req.on('timeout', () => {
+      req.destroy(new Error('Upstream stream timed out'));
+    });
+
+    req.on('error', (err) => {
+      signal.removeEventListener('abort', onAbort);
+      reject(err);
+    });
+  });
+}
+
+async function openRawIcySocketStream(
+  targetUrl: URL,
+  signal: AbortSignal
+): Promise<{ contentType: string; stream: Readable }> {
+  return new Promise((resolve, reject) => {
+    const port = Number(targetUrl.port) || 80;
+    const hostHeader = targetUrl.port ? `${targetUrl.hostname}:${targetUrl.port}` : targetUrl.hostname;
+    const pathAndQuery = `${targetUrl.pathname || '/'}${targetUrl.search || ''}`;
+
+    const socket = net.connect({ host: targetUrl.hostname, port });
+    let headerBuffer = Buffer.alloc(0);
+    let headersParsed = false;
+
+    const cleanup = () => {
+      signal.removeEventListener('abort', onAbort);
+      socket.destroy();
+    };
+    const onAbort = () => cleanup();
+    signal.addEventListener('abort', onAbort, { once: true });
+
+    socket.setTimeout(8000, () => {
+      if (!headersParsed) {
+        cleanup();
+        reject(new Error('ICY stream timed out'));
+      }
+    });
+
+    socket.on('error', (err) => {
+      if (!headersParsed) {
+        cleanup();
+        reject(err);
+      }
+    });
+
+    socket.on('connect', () => {
+      socket.write(
+        `GET ${pathAndQuery} HTTP/1.0\r\nHost: ${hostHeader}\r\nUser-Agent: WinampMPEG/5.0\r\nAccept: */*\r\nIcy-MetaData: 0\r\nConnection: close\r\n\r\n`
+      );
+    });
+
+    const passThrough = new Readable({
+      read() {
+        socket.resume();
+      },
+      destroy(_err, cb) {
+        cleanup();
+        cb(null);
+      },
+    });
+
+    socket.on('data', (chunk: Buffer) => {
+      if (headersParsed) {
+        if (!passThrough.push(chunk)) {
+          socket.pause();
+        }
+        return;
+      }
+
+      headerBuffer = Buffer.concat([headerBuffer, chunk]);
+      const delimiterIdx = headerBuffer.indexOf('\r\n\r\n');
+      if (delimiterIdx === -1) {
+        if (headerBuffer.length > 16384) {
+          cleanup();
+          reject(new Error('Invalid Shoutcast response header'));
+        }
+        return;
+      }
+
+      headersParsed = true;
+      const rawHead = headerBuffer.subarray(0, delimiterIdx).toString('latin1');
+      const remainder = headerBuffer.subarray(delimiterIdx + 4);
+      const firstLine = rawHead.split(/\r?\n/)[0] || '';
+
+      if (!/(?:ICY|HTTP\/1\.[01])\s+200/i.test(firstLine)) {
+        cleanup();
+        reject(new Error(`Upstream ICY returned ${firstLine}`));
+        return;
+      }
+
+      const ctMatch = rawHead.match(/^content-type:\s*([^\r\n;]+)/im);
+      const contentType = ctMatch?.[1]?.trim() || 'audio/mpeg';
+
+      if (remainder.length > 0) {
+        passThrough.push(remainder);
+      }
+
+      resolve({ contentType, stream: passThrough });
+    });
+
+    socket.on('end', () => {
+      if (headersParsed) {
+        passThrough.push(null);
+      } else {
+        reject(new Error('Upstream closed before sending headers'));
+      }
+    });
+  });
+}
+
+async function readStreamTextLimited(stream: Readable, maxBytes = 1024 * 1024): Promise<string> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of stream) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > maxBytes) {
+      stream.destroy();
+      throw new Error('Playlist exceeded size limit');
+    }
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks).toString('utf8');
 }
 
 async function fetchValidatedAudioStream(
   initialUrl: string,
-  signal: AbortSignal
-): Promise<Response> {
+  signal: AbortSignal,
+  allowHls = false
+): Promise<OpenedStreamResult> {
   let currentUrl = initialUrl;
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const safeUrl = await assertSafeExternalStreamUrl(currentUrl);
-    const upstream = await fetch(safeUrl.toString(), {
-      method: 'GET',
-      redirect: 'manual',
-      signal,
-      headers: {
-        'User-Agent': 'Lyssnup/1.0',
-        Accept: 'audio/*,*/*;q=0.8',
-      },
-    });
+    let response: {
+      statusCode: number;
+      headers: http.IncomingHttpHeaders;
+      stream: Readable;
+    };
 
-    if (
-      upstream.status >= 300 &&
-      upstream.status < 400 &&
-      upstream.headers.has('location')
-    ) {
-      const location = upstream.headers.get('location') || '';
+    try {
+      response = await openNodeHttpStream(safeUrl, signal);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const code = (err as { code?: string })?.code || '';
+      // Shoutcast v1 responds with "ICY 200 OK" instead of "HTTP/1.x 200 OK"
+      if (
+        safeUrl.protocol === 'http:' &&
+        (code === 'HPE_INVALID_CONSTANT' || msg.includes('HPE_INVALID_CONSTANT'))
+      ) {
+        const icy = await openRawIcySocketStream(safeUrl, signal);
+        return {
+          finalUrl: safeUrl.toString(),
+          statusCode: 200,
+          contentType: icy.contentType,
+          stream: icy.stream,
+        };
+      }
+      throw err;
+    }
+
+    const { statusCode, headers, stream } = response;
+    const location = typeof headers.location === 'string' ? headers.location : undefined;
+
+    if (statusCode >= 300 && statusCode < 400 && location) {
+      stream.destroy();
       currentUrl = new URL(location, safeUrl).toString();
       continue;
     }
 
-    if (!upstream.ok || !upstream.body) {
-      throw new Error(`Upstream stream returned HTTP ${upstream.status}`);
+    if (statusCode === 403 || statusCode === 406) {
+      // Retry once with standard browser User-Agent for strict radio CDNs
+      stream.destroy();
+      const retry = await openNodeHttpStream(
+        safeUrl,
+        signal,
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
+      );
+      if (retry.statusCode >= 300 && retry.statusCode < 400 && typeof retry.headers.location === 'string') {
+        retry.stream.destroy();
+        currentUrl = new URL(retry.headers.location, safeUrl).toString();
+        continue;
+      }
+      if (retry.statusCode < 200 || retry.statusCode >= 400) {
+        retry.stream.destroy();
+        throw new Error(`Upstream stream returned HTTP ${retry.statusCode}`);
+      }
+      const retryCt = typeof retry.headers['content-type'] === 'string' ? retry.headers['content-type'] : null;
+      if (!isAllowedAudioContentType(retryCt)) {
+        retry.stream.destroy();
+        throw new Error('Upstream response is not an audio stream');
+      }
+      return {
+        finalUrl: safeUrl.toString(),
+        statusCode: retry.statusCode,
+        contentType: retryCt || 'audio/mpeg',
+        stream: retry.stream,
+      };
     }
 
-    const contentType = upstream.headers.get('content-type');
-    if (!isAllowedAudioContentType(contentType)) {
+    if (statusCode < 200 || statusCode >= 400) {
+      stream.destroy();
+      throw new Error(`Upstream stream returned HTTP ${statusCode}`);
+    }
+
+    const rawCt = typeof headers['content-type'] === 'string' ? headers['content-type'] : null;
+
+    // Handle .pls, .m3u, .m3u8, .asx playlists
+    if (isPlaylistContentTypeOrUrl(rawCt, safeUrl.toString())) {
+      const playlistText = await readStreamTextLimited(stream);
+      const parsed = parsePlaylistText(playlistText, safeUrl.toString());
+      if (parsed?.kind === 'hls') {
+        if (allowHls) {
+          return {
+            finalUrl: safeUrl.toString(),
+            statusCode: 200,
+            contentType: 'application/vnd.apple.mpegurl',
+            stream: Readable.from([Buffer.from(playlistText, 'utf8')]),
+          };
+        }
+        throw new HlsDetectedError(safeUrl.toString());
+      }
+      if (parsed?.kind === 'redirect') {
+        currentUrl = parsed.url;
+        continue;
+      }
+      throw new Error('Empty or invalid radio playlist');
+    }
+
+    if (!isAllowedAudioContentType(rawCt)) {
+      stream.destroy();
       throw new Error('Upstream response is not an audio stream');
     }
 
-    return upstream;
+    return {
+      finalUrl: safeUrl.toString(),
+      statusCode,
+      contentType: rawCt || 'audio/mpeg',
+      stream,
+    };
   }
 
   throw new Error('Too many stream redirects');
@@ -407,25 +772,23 @@ async function createAppServer() {
     }
 
     const controller = new AbortController();
+    let openedStream: Readable | null = null;
     req.on('close', () => {
       controller.abort();
+      openedStream?.destroy();
     });
 
     try {
-      const upstream = await fetchValidatedAudioStream(rawUrl, controller.signal);
-      const contentType = upstream.headers.get('content-type') || 'audio/mpeg';
+      const upstream = await fetchValidatedAudioStream(rawUrl, controller.signal, false);
+      openedStream = upstream.stream;
 
       res.status(200);
-      res.setHeader('Content-Type', contentType);
+      res.setHeader('Content-Type', upstream.contentType);
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
       res.setHeader('Cache-Control', 'no-store');
 
-      const nodeStream = Readable.fromWeb(
-        upstream.body as unknown as import('node:stream/web').ReadableStream<Uint8Array>
-      );
-
-      nodeStream.on('error', () => {
+      upstream.stream.on('error', () => {
         if (!res.headersSent) {
           res.status(502).end();
         } else {
@@ -433,10 +796,79 @@ async function createAppServer() {
         }
       });
 
-      nodeStream.pipe(res);
-    } catch {
+      upstream.stream.pipe(res);
+    } catch (err) {
+      if (err instanceof HlsDetectedError) {
+        if (!res.headersSent && !controller.signal.aborted) {
+          res.setHeader('X-Stream-Is-HLS', 'true');
+          res.setHeader('X-Resolved-Url', err.resolvedUrl);
+          res.status(415).json({
+            error: 'HLS playlist requires hls-proxy',
+            isHls: true,
+            resolvedUrl: err.resolvedUrl,
+          });
+        }
+        return;
+      }
       if (!res.headersSent && !controller.signal.aborted) {
         res.status(502).json({ error: 'Unable to relay live audio stream' });
+      }
+    }
+  });
+
+  // Same-origin CORS-enabled HLS (.m3u8 + .ts/.aac/.m4s segments) proxy for BBC & global HLS stations
+  app.get('/api/hls-proxy', async (req, res) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    if (!rawUrl) {
+      res.status(400).json({ error: 'Missing url parameter' });
+      return;
+    }
+
+    const controller = new AbortController();
+    let openedStream: Readable | null = null;
+    req.on('close', () => {
+      controller.abort();
+      openedStream?.destroy();
+    });
+
+    try {
+      const upstream = await fetchValidatedAudioStream(rawUrl, controller.signal, true);
+      openedStream = upstream.stream;
+
+      const isManifest =
+        upstream.contentType.toLowerCase().includes('mpegurl') ||
+        upstream.finalUrl.split('?')[0].toLowerCase().endsWith('.m3u8');
+
+      if (isManifest) {
+        const text = await readStreamTextLimited(upstream.stream, 2 * 1024 * 1024);
+        const rewritten = rewriteHlsPlaylist(text, upstream.finalUrl);
+        res.status(200);
+        res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+        res.setHeader('Cache-Control', 'no-store');
+        res.send(rewritten);
+        return;
+      }
+
+      res.status(200);
+      res.setHeader('Content-Type', upstream.contentType);
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.setHeader('Cache-Control', 'no-store');
+
+      upstream.stream.on('error', () => {
+        if (!res.headersSent) {
+          res.status(502).end();
+        } else {
+          res.end();
+        }
+      });
+
+      upstream.stream.pipe(res);
+    } catch {
+      if (!res.headersSent && !controller.signal.aborted) {
+        res.status(502).json({ error: 'Unable to relay HLS audio stream' });
       }
     }
   });
