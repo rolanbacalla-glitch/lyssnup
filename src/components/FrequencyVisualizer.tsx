@@ -89,7 +89,8 @@ function drawReflectiveOrb(
   rightRgb: [number, number, number],
   energy: number,
   isPlaying: boolean,
-  isAirBubble: boolean
+  isAirBubble: boolean,
+  rollAngle = 0
 ): void {
   const [lr, lg, lb] = leftRgb;
   const [rr, rg, rb] = rightRgb;
@@ -151,14 +152,43 @@ function drawReflectiveOrb(
   ctx.fillStyle = rightCaustic;
   ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
 
-  // Upper reflected wave ribbon arc inside the dome
+  // Rotating internal glass swirl & refracted marbling when the sphere rolls across the surface
+  if (!isAirBubble) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rollAngle);
+
+    ctx.strokeStyle = `rgba(${lr}, ${lg}, ${lb}, ${0.52 * glowBoost})`;
+    ctx.lineWidth = Math.max(0.9, r * 0.11);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.64, 0.2, 1.35);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(${rr}, ${rg}, ${rb}, ${0.56 * glowBoost})`;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.64, Math.PI + 0.2, Math.PI + 1.35);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(255, 255, 255, ${0.34 * glowBoost})`;
+    ctx.lineWidth = Math.max(0.75, r * 0.075);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.42, 1.8, 2.75);
+    ctx.moveTo(Math.cos(4.9) * r * 0.42, Math.sin(4.9) * r * 0.42);
+    ctx.arc(0, 0, r * 0.42, 4.9, 5.85);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  // Stationary upper reflected wave ribbon arc inside the dome
   ctx.strokeStyle = `rgba(255, 255, 255, ${0.45 * glowBoost})`;
   ctx.lineWidth = Math.max(0.8, r * 0.09);
   ctx.beginPath();
   ctx.arc(cx, cy, r * 0.84, Math.PI * 1.12, Math.PI * 1.62);
   ctx.stroke();
 
-  // Lower warm refracted crescent arc
+  // Stationary lower warm refracted crescent arc
   ctx.strokeStyle = `rgba(${rr}, ${rg}, ${rb}, ${0.72 * glowBoost})`;
   ctx.lineWidth = Math.max(0.8, r * 0.11);
   ctx.beginPath();
@@ -389,6 +419,75 @@ export function FrequencyVisualizer({
   const rollingPeakRef = useRef<number>(0.42);
   const rollingWaveAmpRef = useRef<number>(0.18);
   const effectiveMaxFreqRef = useRef<number>(11500);
+  const glassPhysicsRef = useRef<{
+    lastNow: number;
+    balls: {
+      p: number;
+      dir: number;
+      vel: number;
+      baseSpeed: number;
+      angle: number;
+      rMobile: number;
+      rDesktop: number;
+    }[];
+    bubbles: {
+      pBase: number;
+      yFrac: number;
+      dir: number;
+      velY: number;
+      baseSpeedY: number;
+      yMin: number;
+      yMax: number;
+      rMobile: number;
+      rDesktop: number;
+      phaseX: number;
+    }[];
+  }>({
+    lastNow: 0,
+    balls: [
+      { p: 0.16, dir: 1, vel: 0.088, baseSpeed: 0.088, angle: 0, rMobile: 12.5, rDesktop: 15 },
+      { p: 0.5, dir: -1, vel: -0.132, baseSpeed: 0.132, angle: 1.4, rMobile: 6.5, rDesktop: 7.5 },
+      { p: 0.83, dir: -1, vel: -0.106, baseSpeed: 0.106, angle: 2.8, rMobile: 11, rDesktop: 13.5 },
+    ],
+    bubbles: [
+      {
+        pBase: 0.12,
+        yFrac: 0.18,
+        dir: 1,
+        velY: 0.175,
+        baseSpeedY: 0.175,
+        yMin: 0.13,
+        yMax: 0.52,
+        rMobile: 5.2,
+        rDesktop: 6,
+        phaseX: 0.7,
+      },
+      {
+        pBase: 0.51,
+        yFrac: 0.34,
+        dir: -1,
+        velY: -0.125,
+        baseSpeedY: 0.125,
+        yMin: 0.19,
+        yMax: 0.48,
+        rMobile: 10.5,
+        rDesktop: 12.5,
+        phaseX: 2.6,
+      },
+      {
+        pBase: 0.85,
+        yFrac: 0.25,
+        dir: 1,
+        velY: 0.152,
+        baseSpeedY: 0.152,
+        yMin: 0.16,
+        yMax: 0.5,
+        rMobile: 8,
+        rDesktop: 9.5,
+        phaseX: 4.5,
+      },
+    ],
+  });
   const clockAnchorRef = useRef<{ baseTime: number; basePerf: number }>({
     baseTime: trackTime,
     basePerf: typeof performance !== 'undefined' ? performance.now() : 0,
@@ -1583,80 +1682,224 @@ export function FrequencyVisualizer({
         ctx.lineTo(width, floorY);
         ctx.stroke();
 
-        // 2. Resting glass spheres on the glossy floor + mirrored caustic glow pools underneath
-        const surfaceBalls = [
-          { p: 0.16, rMobile: 12.5, rDesktop: 15, phase: 0.2 },
-          { p: 0.5, rMobile: 6.5, rDesktop: 7.5, phase: 2.1 },
-          { p: 0.83, rMobile: 11, rDesktop: 13.5, phase: 4.0 },
-        ];
+        // 2. Rolling glass spheres on the glossy floor with distinct speeds & mutual avoidance
+        const phys = glassPhysicsRef.current;
+        const dt =
+          phys.lastNow > 0
+            ? Math.min(0.05, Math.max(0.001, (now - phys.lastNow) * 0.001))
+            : 0.016;
+        phys.lastNow = now;
 
-        for (const ball of surfaceBalls) {
-          const bandIdx = Math.min(count - 1, Math.floor(ball.p * (count - 1)));
-          const localDrive = bars[bandIdx];
-          const baseR = width < 420 ? ball.rMobile : ball.rDesktop;
-          const r = baseR * (isPlaying ? 1 + localDrive * 0.08 : 1);
-          const swayX = isPlaying
-            ? Math.sin(motionPhase * 0.38 + ball.phase) * 1.8
-            : 0;
-          const cx = ball.p * width + swayX;
-          const cy = floorY - r + 0.5;
+        const isMobileWidth = width < 420;
+        const ballRadii = phys.balls.map((ball, idx) => {
+          const bandIdx = Math.min(
+            count - 1,
+            Math.max(0, Math.floor(ball.p * (count - 1)))
+          );
+          const localDrive = bars[bandIdx] ?? 0;
+          const baseR = isMobileWidth ? ball.rMobile : ball.rDesktop;
+          return (
+            baseR *
+            (isPlaying ? 1 + localDrive * 0.07 : 1) +
+            (idx === 1 ? 0 : 0)
+          );
+        });
 
-          const leftRgb = sampleGlassWaveRgb(ball.p - 0.08);
-          const rightRgb = sampleGlassWaveRgb(ball.p + 0.08);
+        // Advance rolling positions & reverse cleanly before hitting outer walls or an adjacent ball
+        const wallBufferPx = isMobileWidth ? 8 : 14;
+        const neighborBufferPx = isMobileWidth ? 18 : 28;
+        const paceScale = isPlaying
+          ? 0.92 + (bassEnergy * 0.5 + midEnergy * 0.45)
+          : 0.35;
+
+        for (let i = 0; i < phys.balls.length; i++) {
+          const b = phys.balls[i];
+          const rPx = ballRadii[i];
+          const minEdgeP = (rPx + wallBufferPx) / width;
+          const maxEdgeP = 1 - (rPx + wallBufferPx) / width;
+
+          if (b.p <= minEdgeP + 0.012 && b.dir < 0) {
+            b.dir = 1;
+          } else if (b.p >= maxEdgeP - 0.012 && b.dir > 0) {
+            b.dir = -1;
+          }
+
+          if (i > 0) {
+            const leftNeighbor = phys.balls[i - 1];
+            const safeDistP =
+              (rPx + ballRadii[i - 1] + neighborBufferPx) / width;
+            if (b.p - leftNeighbor.p <= safeDistP) {
+              if (b.dir < 0) b.dir = 1;
+              if (leftNeighbor.dir > 0) leftNeighbor.dir = -1;
+            }
+          }
+
+          if (i < phys.balls.length - 1) {
+            const rightNeighbor = phys.balls[i + 1];
+            const safeDistP =
+              (rPx + ballRadii[i + 1] + neighborBufferPx) / width;
+            if (rightNeighbor.p - b.p <= safeDistP) {
+              if (b.dir > 0) b.dir = -1;
+              if (rightNeighbor.dir < 0) rightNeighbor.dir = 1;
+            }
+          }
+        }
+
+        for (let i = 0; i < phys.balls.length; i++) {
+          const b = phys.balls[i];
+          const rPx = ballRadii[i];
+          const bandIdx = Math.min(
+            count - 1,
+            Math.max(0, Math.floor(b.p * (count - 1)))
+          );
+          const localDrive = bars[bandIdx] ?? 0;
+          const targetVel =
+            b.dir * b.baseSpeed * paceScale * (1 + localDrive * 0.35);
+          const smoothRate = Math.min(1, dt * 8.5);
+          b.vel += (targetVel - b.vel) * smoothRate;
+
+          const dp = b.vel * dt;
+          b.p += dp;
+
+          // Strictly clamp inside valid non-overlapping interval so spheres never touch
+          const minBoundP =
+            i === 0
+              ? (rPx + wallBufferPx) / width
+              : phys.balls[i - 1].p +
+                (rPx + ballRadii[i - 1] + neighborBufferPx * 0.78) / width;
+          const maxBoundP =
+            i === phys.balls.length - 1
+              ? 1 - (rPx + wallBufferPx) / width
+              : phys.balls[i + 1].p -
+                (rPx + ballRadii[i + 1] + neighborBufferPx * 0.78) / width;
+
+          if (b.p < minBoundP) {
+            b.p = minBoundP;
+            b.dir = 1;
+            b.vel = Math.abs(b.vel) * 0.65;
+          } else if (b.p > maxBoundP) {
+            b.p = maxBoundP;
+            b.dir = -1;
+            b.vel = -Math.abs(b.vel) * 0.65;
+          }
+
+          const dxPx = dp * width;
+          b.angle += dxPx / Math.max(4, rPx);
+
+          const cx = b.p * width;
+          const cy = floorY - rPx + 0.5;
+
+          const leftRgb = sampleGlassWaveRgb(b.p - 0.08);
+          const rightRgb = sampleGlassWaveRgb(b.p + 0.08);
           const [lr, lg, lb] = leftRgb;
           const [rr, rg, rb] = rightRgb;
 
-          // Glossy floor caustic glow pool directly beneath each glass sphere
-          const poolAlpha = isPlaying ? 0.34 + localDrive * 0.36 : 0.12;
+          // Glossy floor caustic glow pool tracking directly beneath each rolling glass sphere
+          const poolAlpha = isPlaying ? 0.34 + localDrive * 0.36 : 0.14;
           const poolGrad = ctx.createRadialGradient(
             cx,
             floorY + 3,
             1,
             cx,
             floorY + 5,
-            r * 1.45
+            rPx * 1.45
           );
           poolGrad.addColorStop(0, `rgba(${lr}, ${lg}, ${lb}, ${poolAlpha})`);
-          poolGrad.addColorStop(0.55, `rgba(${rr}, ${rg}, ${rb}, ${poolAlpha * 0.6})`);
+          poolGrad.addColorStop(
+            0.55,
+            `rgba(${rr}, ${rg}, ${rb}, ${poolAlpha * 0.6})`
+          );
           poolGrad.addColorStop(1, `rgba(${rr}, ${rg}, ${rb}, 0)`);
           ctx.fillStyle = poolGrad;
           ctx.beginPath();
-          ctx.ellipse(cx, floorY + 5, r * 1.35, Math.max(4, height - floorY - 3), 0, 0, Math.PI * 2);
+          ctx.ellipse(
+            cx,
+            floorY + 5,
+            rPx * 1.35,
+            Math.max(4, height - floorY - 3),
+            0,
+            0,
+            Math.PI * 2
+          );
           ctx.fill();
 
           ctx.globalCompositeOperation = 'source-over';
-          drawReflectiveOrb(ctx, cx, cy, r, leftRgb, rightRgb, localDrive, isPlaying, false);
+          drawReflectiveOrb(
+            ctx,
+            cx,
+            cy,
+            rPx,
+            leftRgb,
+            rightRgb,
+            localDrive,
+            isPlaying,
+            false,
+            b.angle
+          );
           ctx.globalCompositeOperation = 'screen';
         }
 
-        // 3. Floating translucent air bubbles gently bobbing and reflecting the wave below
-        const airBubbles = [
-          { p: 0.12, yFrac: 0.2, rMobile: 5.2, rDesktop: 6, phase: 0.7 },
-          { p: 0.51, yFrac: 0.29, rMobile: 10.5, rDesktop: 12.5, phase: 2.6 },
-          { p: 0.85, yFrac: 0.24, rMobile: 8, rDesktop: 9.5, phase: 4.5 },
-        ];
-
+        // 3. Floating translucent air bubbles moving up and down at their own independent paces
         ctx.globalCompositeOperation = 'source-over';
-        for (const bubble of airBubbles) {
-          const bandIdx = Math.min(count - 1, Math.floor(bubble.p * (count - 1)));
-          const localDrive = bars[bandIdx];
-          const baseR = width < 420 ? bubble.rMobile : bubble.rDesktop;
-          const r = baseR * (isPlaying ? 1 + localDrive * 0.1 : 1);
-          const driftX = isPlaying
-            ? Math.cos(motionPhase * 0.28 + bubble.phase) * 2.4
-            : 0;
-          const driftY = isPlaying
-            ? Math.sin(motionPhase * 0.44 + bubble.phase) * 2.4 - localDrive * 2.8
-            : 0;
-          const cx = Math.max(r + 2, Math.min(width - r - 2, bubble.p * width + driftX));
-          const cy = Math.max(
-            r + 2,
-            Math.min(floorY - r - 6, height * bubble.yFrac + driftY)
+        const bubblePaceScale = isPlaying
+          ? 0.95 + (midEnergy * 0.45 + highEnergy * 0.45)
+          : 0.38;
+
+        for (let i = 0; i < phys.bubbles.length; i++) {
+          const bub = phys.bubbles[i];
+          const bandIdx = Math.min(
+            count - 1,
+            Math.max(0, Math.floor(bub.pBase * (count - 1)))
+          );
+          const localDrive = bars[bandIdx] ?? 0;
+          const baseR = isMobileWidth ? bub.rMobile : bub.rDesktop;
+          const rPx = baseR * (isPlaying ? 1 + localDrive * 0.09 : 1);
+
+          // Reverse vertical direction smoothly at top & bottom float limits
+          if (bub.yFrac <= bub.yMin + 0.015 && bub.dir < 0) {
+            bub.dir = 1;
+          } else if (bub.yFrac >= bub.yMax - 0.015 && bub.dir > 0) {
+            bub.dir = -1;
+          }
+
+          const targetVelY =
+            bub.dir *
+            bub.baseSpeedY *
+            bubblePaceScale *
+            (1 + localDrive * 0.32);
+          bub.velY += (targetVelY - bub.velY) * Math.min(1, dt * 6.5);
+          bub.yFrac = Math.max(
+            bub.yMin,
+            Math.min(bub.yMax, bub.yFrac + bub.velY * dt)
           );
 
-          const leftRgb = sampleGlassWaveRgb(bubble.p - 0.1);
-          const rightRgb = sampleGlassWaveRgb(bubble.p + 0.1);
-          drawReflectiveOrb(ctx, cx, cy, r, leftRgb, rightRgb, localDrive, isPlaying, true);
+          const driftX =
+            Math.sin(t * (0.9 + i * 0.32) + bub.phaseX) *
+            (isPlaying ? 3.2 : 1.2);
+          const cx = Math.max(
+            rPx + 2,
+            Math.min(width - rPx - 2, bub.pBase * width + driftX)
+          );
+          const cy = Math.max(
+            rPx + 2,
+            Math.min(floorY - rPx - 5, bub.yFrac * height)
+          );
+
+          const normP = cx / width;
+          const leftRgb = sampleGlassWaveRgb(normP - 0.1);
+          const rightRgb = sampleGlassWaveRgb(normP + 0.1);
+          drawReflectiveOrb(
+            ctx,
+            cx,
+            cy,
+            rPx,
+            leftRgb,
+            rightRgb,
+            localDrive,
+            isPlaying,
+            true,
+            0
+          );
         }
 
         ctx.restore();
