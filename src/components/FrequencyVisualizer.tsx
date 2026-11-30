@@ -507,7 +507,7 @@ export function FrequencyVisualizer({
           analyserLive && !useOrganicFallback ? t * 2.35 : beats * 1.45;
         const colCount = Math.min(148, Math.max(76, Math.floor(width / 4)));
         const maxSwing = height * 0.44;
-        const dotStepPx = height < 90 ? 3.2 : 3.6;
+        const dotStepPx = 3.0;
 
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
@@ -575,7 +575,7 @@ export function FrequencyVisualizer({
             const spineAlpha = isPlaying ? 0.55 * (1 - edgeMask * 0.65) : 0.42;
             ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${spineAlpha})`;
             ctx.beginPath();
-            ctx.arc(x, midY, width < 420 ? 1.15 : 1.35, 0, Math.PI * 2);
+            ctx.arc(x, midY, width < 420 ? 1.1 : 1.25, 0, Math.PI * 2);
             ctx.fill();
           }
 
@@ -593,7 +593,7 @@ export function FrequencyVisualizer({
                 ? (0.16 + localDrive * 0.34 + edgeBoost * (0.48 + localDrive * 0.3)) * layerWeight
                 : 0.2 * layerWeight;
               const dotRadius =
-                (width < 420 ? 0.85 : 1.0) + edgeBoost * (isPlaying ? 0.55 + localDrive * 0.3 : 0.2);
+                (width < 420 ? 0.8 : 0.92) + edgeBoost * (isPlaying ? 0.45 + localDrive * 0.25 : 0.18);
 
               ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${Math.min(0.98, baseAlpha)})`;
               ctx.beginPath();
@@ -710,13 +710,13 @@ export function FrequencyVisualizer({
         // Layer 3: Multi-strand flowing musical staff wave ribbon (10 parallel curves)
         const strandCount = 10;
         const staffSteps = Math.min(96, Math.max(52, Math.floor(width / 6)));
-        const strandSpacing = (height < 90 ? 1.55 : 1.85) + (isPlaying ? bassEnergy * 0.65 : 0);
+        const strandSpacing = 1.35 + (isPlaying ? bassEnergy * 0.45 : 0);
 
         ctx.strokeStyle = spectrumGrad;
         for (let s = 0; s < strandCount; s++) {
           const normS = (s - (strandCount - 1) * 0.5) / ((strandCount - 1) * 0.5);
           const centerBias = 1 - Math.abs(normS) * 0.55;
-          ctx.lineWidth = s === 0 || s === strandCount - 1 ? 0.95 : 0.75;
+          ctx.lineWidth = s === 0 || s === strandCount - 1 ? 0.9 : 0.7;
           ctx.globalAlpha = isPlaying
             ? (0.28 + midEnergy * 0.45) * centerBias + 0.14
             : 0.16 * centerBias;
@@ -735,7 +735,7 @@ export function FrequencyVisualizer({
 
         // Layer 4: Audio-reactive floating musical notes riding the wave
         ctx.globalCompositeOperation = 'source-over';
-        const noteScaleBase = width < 420 ? 0.82 : 1;
+        const noteScaleBase = width < 420 ? 0.74 : 0.85;
 
         for (let idx = 0; idx < MELODY_NOTE_SPECS.length; idx++) {
           const spec = MELODY_NOTE_SPECS[idx];
@@ -752,21 +752,21 @@ export function FrequencyVisualizer({
 
           const spineY = computeStaffY(p, 0);
           const bounceY = isPlaying
-            ? -localEnergy * (height * 0.14) + Math.sin(motionPhase * 1.15 + spec.phase) * 2.5
+            ? -localEnergy * (height * 0.14) + Math.sin(motionPhase * 1.15 + spec.phase) * 2.2
             : 0;
           const noteY = Math.max(
-            13,
-            Math.min(height - 13, spineY + spec.offsetY * (height / 96) + bounceY)
+            10,
+            Math.min(height - 10, spineY + spec.offsetY * (height / 80) + bounceY)
           );
 
           const noteAlpha = isPlaying ? Math.min(1, 0.56 + localEnergy * 0.44) : 0.28;
           const highlightAlpha = isPlaying ? Math.min(0.9, localEnergy * 0.92) : 0.1;
           const color = sampleSpectrumRgba(p, noteAlpha);
           const sc = spec.scale * noteScaleBase;
-          const rx = 3.2 * sc;
-          const ry = 2.25 * sc;
+          const rx = 3.0 * sc;
+          const ry = 2.1 * sc;
           const stemDir = spec.stemUp ? -1 : 1;
-          const stemH = 14.5 * sc;
+          const stemH = 12.5 * sc;
 
           if (spec.kind === 'beamed') {
             const dx = 8.4 * sc;
@@ -1173,11 +1173,7 @@ export function FrequencyVisualizer({
       <canvas
         ref={canvasRef}
         aria-label={`${activeMode.label} audio visualizer`}
-        className={
-          activeMode.id === 'melody-spectrum' || activeMode.id === 'dot-wave'
-            ? 'h-24 sm:h-28 w-full block'
-            : 'h-20 w-full block'
-        }
+        className="h-20 w-full block"
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2.5">
