@@ -36,7 +36,7 @@ import type {
 } from '../types/media';
 import { formatTime, parseLRC } from '../utils/lrcParser';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
-import { FrequencyVisualizer } from './FrequencyVisualizer';
+import { FrequencyVisualizer, type VisualizerMode } from './FrequencyVisualizer';
 import { HeroTransportControls } from './HeroTransportControls';
 import { SyncedLyricsPanel } from './SyncedLyricsPanel';
 
@@ -67,6 +67,7 @@ interface NowPlayingStageProps {
   onToggleLiveAudioSync?: () => void;
   visualizerBars: number;
   visualizerSensitivity: number;
+  onVisualizerModeChange?: (mode: VisualizerMode) => void;
   catalogTracks: Track[];
   recentItems: RecentPlaybackItem[];
   isFavoriteStation: boolean;
@@ -189,6 +190,7 @@ export function NowPlayingStage({
   onToggleLiveAudioSync,
   visualizerBars,
   visualizerSensitivity,
+  onVisualizerModeChange,
   catalogTracks,
   recentItems,
   isFavoriteStation,
@@ -1215,6 +1217,7 @@ export function NowPlayingStage({
                     canSyncLiveAudio={canSyncLiveAudio}
                     isLiveAudioSynced={isLiveAudioSynced}
                     onToggleLiveAudioSync={onToggleLiveAudioSync}
+                    onModeChange={onVisualizerModeChange}
                   />
                 </motion.div>
               )}

@@ -30,6 +30,22 @@ const VISUALIZER_MODES: { id: VisualizerMode; label: string }[] = [
 
 const STORAGE_KEY = 'lyssnup_visualizer_mode';
 
+export function getInitialVisualizerMode(): VisualizerMode {
+  try {
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    const normalized =
+      saved === 'cyan-grid'
+        ? 'spectrum-grid'
+        : saved === 'analog-vu-lamp'
+          ? 'analog-vu'
+          : saved;
+    const found = VISUALIZER_MODES.find((m) => m.id === normalized);
+    return found ? found.id : VISUALIZER_MODES[0].id;
+  } catch {
+    return VISUALIZER_MODES[0].id;
+  }
+}
+
 const SPECTRUM_GRID_STOPS: { pos: number; rgb: [number, number, number]; hex: string }[] = [
   { pos: 0.0, rgb: [59, 130, 246], hex: '#3B82F6' },   // Cobalt blue
   { pos: 0.18, rgb: [139, 92, 246], hex: '#8B5CF6' },  // Electric violet
@@ -400,6 +416,7 @@ interface FrequencyVisualizerProps {
   canSyncLiveAudio?: boolean;
   isLiveAudioSynced?: boolean;
   onToggleLiveAudioSync?: () => void;
+  onModeChange?: (mode: VisualizerMode) => void;
 }
 
 export function FrequencyVisualizer({
@@ -415,6 +432,7 @@ export function FrequencyVisualizer({
   canSyncLiveAudio = false,
   isLiveAudioSynced = false,
   onToggleLiveAudioSync,
+  onModeChange,
 }: FrequencyVisualizerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const smoothedBarsRef = useRef<Float32Array>(new Float32Array(64));
@@ -522,15 +540,15 @@ export function FrequencyVisualizer({
   const activeMode = VISUALIZER_MODES[modeIndex] ?? VISUALIZER_MODES[0];
 
   const stepMode = (delta: number) => {
-    setModeIndex((prev) => {
-      const next = (prev + delta + VISUALIZER_MODES.length) % VISUALIZER_MODES.length;
-      try {
-        window.localStorage.setItem(STORAGE_KEY, VISUALIZER_MODES[next].id);
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
+    const next = (modeIndex + delta + VISUALIZER_MODES.length) % VISUALIZER_MODES.length;
+    const nextMode = VISUALIZER_MODES[next];
+    setModeIndex(next);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, nextMode.id);
+    } catch {
+      // Ignore storage errors
+    }
+    onModeChange?.(nextMode.id);
   };
 
   useEffect(() => {
@@ -2035,6 +2053,7 @@ export function FrequencyVisualizer({
                   } catch {
                     // Ignore
                   }
+                  onModeChange?.(m.id);
                 }}
                 className="flex h-7 items-center px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-full"
               >

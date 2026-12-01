@@ -6,6 +6,7 @@ import type { SpotifyAdapterStatus } from './audio/SpotifyAdapter';
 import type { UPnPBridgeMode, UPnPSocketStatus } from './audio/UPnPBridgeAdapter';
 import { AmbientMeshBackground } from './components/AmbientMeshBackground';
 import { BottomControlDock } from './components/BottomControlDock';
+import { getInitialVisualizerMode, type VisualizerMode } from './components/FrequencyVisualizer';
 import { GlobalDropOverlay } from './components/GlobalDropOverlay';
 import { LibraryView } from './components/LibraryView';
 import { LiveRadioView, type RadioBrowserFilters } from './components/LiveRadioView';
@@ -240,16 +241,19 @@ export default function App() {
     () => pbRef.current?.getCachedRecentPlayback() ?? []
   );
 
-  const [settings, setSettings] = useState<AudioSettings>({
+  const activeVisualizerModeRef = useRef<VisualizerMode>(getInitialVisualizerMode());
+  const sensitivityByTypeRef = useRef<{ vu: number; eq: number }>({ vu: 0.5, eq: 1.1 });
+
+  const [settings, setSettings] = useState<AudioSettings>(() => ({
     crossfadeSeconds: 4,
     loudnessNormalization: true,
     preferredStreamingQuality: 'best',
     visualizerBars: 44,
-    visualizerSensitivity: 1.1,
+    visualizerSensitivity: activeVisualizerModeRef.current === 'analog-vu' ? 0.5 : 1.1,
     targetSampleRate: '96 kHz',
     upnpBridgeUrl: 'ws://localhost:8080/upnp',
     pocketbaseUrl: import.meta.env.VITE_POCKETBASE_URL || 'http://127.0.0.1:8090',
-  });
+  }));
 
   const currentTrack = queue[currentIndex] ?? DEMO_TRACKS[0];
   const [ambientPalette, setAmbientPalette] = useState<ColorPalette>(currentTrack.palette);
@@ -1517,6 +1521,10 @@ export default function App() {
 
   const handleUpdateSettings = useCallback(
     (patch: Partial<AudioSettings>) => {
+      if (patch.visualizerSensitivity !== undefined) {
+        const key = activeVisualizerModeRef.current === 'analog-vu' ? 'vu' : 'eq';
+        sensitivityByTypeRef.current[key] = patch.visualizerSensitivity;
+      }
       setSettings((prev) => ({ ...prev, ...patch }));
       if (patch.preferredStreamingQuality) {
         const nextTier = patch.preferredStreamingQuality;
@@ -1538,6 +1546,19 @@ export default function App() {
     },
     []
   );
+
+  const handleVisualizerModeChange = useCallback((mode: VisualizerMode) => {
+    activeVisualizerModeRef.current = mode;
+    const nextSensitivity =
+      mode === 'analog-vu'
+        ? sensitivityByTypeRef.current.vu
+        : sensitivityByTypeRef.current.eq;
+    setSettings((prev) =>
+      prev.visualizerSensitivity === nextSensitivity
+        ? prev
+        : { ...prev, visualizerSensitivity: nextSensitivity }
+    );
+  }, []);
 
   const handleUpdateTrackLrc = useCallback((trackId: string, lrc: string) => {
     setQueue((prev) =>
@@ -2275,6 +2296,7 @@ export default function App() {
                     onToggleLiveAudioSync={() => void handleToggleSpotifyLiveEq()}
                     visualizerBars={settings.visualizerBars}
                     visualizerSensitivity={settings.visualizerSensitivity}
+                    onVisualizerModeChange={handleVisualizerModeChange}
                     catalogTracks={catalogTracks}
                     recentItems={recentItems}
                     isFavoriteStation={isCurrentRadioSaved}
