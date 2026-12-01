@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link2, RotateCcw, Unlink2 } from 'lucide-react';
+import { Lightbulb, Link2, RotateCcw, Unlink2 } from 'lucide-react';
 import type { TrackAudioProfile } from '../types/media';
 
 export interface AnalogVuMeterProps {
@@ -9,8 +9,9 @@ export interface AnalogVuMeterProps {
   sensitivity?: number;
   trackTime?: number;
   audioProfile?: TrackAudioProfile | null;
-  variant?: 'matte' | 'lamp';
 }
+
+const LAMP_STORAGE_KEY = 'lyssnup_vu_lamp_on';
 
 type RefCalibration = -20 | -18 | -14;
 
@@ -563,9 +564,31 @@ export function AnalogVuMeter({
   sensitivity = 1,
   trackTime = 0,
   audioProfile,
-  variant = 'matte',
 }: AnalogVuMeterProps) {
-  const isLamp = variant === 'lamp';
+  const [isLamp, setIsLamp] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem(LAMP_STORAGE_KEY);
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const isLampRef = useRef<boolean>(isLamp);
+  isLampRef.current = isLamp;
+
+  const toggleLamp = useCallback(() => {
+    setIsLamp((prev) => {
+      const next = !prev;
+      isLampRef.current = next;
+      try {
+        window.localStorage.setItem(LAMP_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
   const leftCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const rightCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const stereoAnalysersRef = useRef<{
@@ -877,7 +900,15 @@ export function AnalogVuMeter({
           canvas.height = h * dpr;
         }
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawMeterFace(ctx, w, h, state.needlePos, state.olGlow, label, variant);
+        drawMeterFace(
+          ctx,
+          w,
+          h,
+          state.needlePos,
+          state.olGlow,
+          label,
+          isLampRef.current ? 'lamp' : 'matte'
+        );
       };
 
       renderSide(leftCanvas, leftCtx, phys.left, 'L');
@@ -907,7 +938,7 @@ export function AnalogVuMeter({
 
     animId = window.requestAnimationFrame(drawFrame);
     return () => window.cancelAnimationFrame(animId);
-  }, [analyser, isPlaying, useOrganicFallback, sensitivity, audioProfile, trimLeftDb, trimRightDb, refCalibration, variant]);
+  }, [analyser, isPlaying, useOrganicFallback, sensitivity, audioProfile, trimLeftDb, trimRightDb, refCalibration]);
 
   return (
     <div
@@ -1043,6 +1074,21 @@ export function AnalogVuMeter({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={toggleLamp}
+            aria-pressed={isLamp}
+            aria-label={isLamp ? 'Turn VU lamp off' : 'Turn VU lamp on'}
+            title={isLamp ? 'Lamp On — click to switch light off' : 'Lamp Off — click to switch warm light on'}
+            className={`inline-flex h-5 w-6 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+              isLamp
+                ? 'border-amber-300/45 bg-amber-400/15 text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.2)] hover:bg-amber-400/25'
+                : 'border-white/12 bg-white/[0.04] text-white/60 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <Lightbulb className="h-3 w-3" />
+          </button>
+
           <button
             type="button"
             onClick={cycleCalibration}

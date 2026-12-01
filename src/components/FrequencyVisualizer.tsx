@@ -5,7 +5,6 @@ import { AnalogVuMeter } from './AnalogVuMeter';
 
 export type VisualizerMode =
   | 'analog-vu'
-  | 'analog-vu-lamp'
   | 'glass-bubbles'
   | 'spectrum-grid'
   | 'dot-wave'
@@ -18,7 +17,6 @@ export type VisualizerMode =
 
 const VISUALIZER_MODES: { id: VisualizerMode; label: string }[] = [
   { id: 'analog-vu', label: 'Analog VU' },
-  { id: 'analog-vu-lamp', label: 'Backlit VU' },
   { id: 'glass-bubbles', label: 'Glass Bubbles' },
   { id: 'spectrum-grid', label: 'Spectrum Grid' },
   { id: 'dot-wave', label: 'Dot Wave' },
@@ -508,7 +506,12 @@ export function FrequencyVisualizer({
   const [modeIndex, setModeIndex] = useState<number>(() => {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY);
-      const normalized = saved === 'cyan-grid' ? 'spectrum-grid' : saved;
+      const normalized =
+        saved === 'cyan-grid'
+          ? 'spectrum-grid'
+          : saved === 'analog-vu-lamp'
+            ? 'analog-vu'
+            : saved;
       const found = VISUALIZER_MODES.findIndex((m) => m.id === normalized);
       return found >= 0 ? found : 0;
     } catch {
@@ -531,7 +534,7 @@ export function FrequencyVisualizer({
   };
 
   useEffect(() => {
-    if (activeMode.id === 'analog-vu' || activeMode.id === 'analog-vu-lamp') return;
+    if (activeMode.id === 'analog-vu') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -1951,7 +1954,7 @@ export function FrequencyVisualizer({
 
   return (
     <div className="w-full pt-1 space-y-2.5">
-      {activeMode.id === 'analog-vu' || activeMode.id === 'analog-vu-lamp' ? (
+      {activeMode.id === 'analog-vu' ? (
         <AnalogVuMeter
           analyser={analyser}
           isPlaying={isPlaying}
@@ -1959,7 +1962,6 @@ export function FrequencyVisualizer({
           sensitivity={sensitivity}
           trackTime={trackTime}
           audioProfile={audioProfile}
-          variant={activeMode.id === 'analog-vu-lamp' ? 'lamp' : 'matte'}
         />
       ) : (
         <canvas
