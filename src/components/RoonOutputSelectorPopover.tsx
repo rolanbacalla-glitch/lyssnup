@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -13,6 +13,7 @@ import {
   Server,
   ShieldCheck,
   Sparkles,
+  Speaker,
   Trash2,
   X,
 } from 'lucide-react';
@@ -113,18 +114,18 @@ function getSignalDotMeta(device: OutputDevice): {
   const q = device.signalPathQuality;
   if (q === 'lossless' || device.exclusiveMode) {
     return {
-      colorClass: 'bg-violet-400 shadow-[0_0_10px_rgba(167,139,250,0.95)]',
+      colorClass: 'bg-violet-400 shadow-[0_0_8px_rgba(167,139,250,0.85)]',
       label: 'Lossless Bit-Perfect',
     };
   }
   if (q === 'enhanced') {
     return {
-      colorClass: 'bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.95)]',
+      colorClass: 'bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.85)]',
       label: 'Enhanced 64-bit DSP',
     };
   }
   return {
-    colorClass: 'bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.95)]',
+    colorClass: 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]',
     label: 'High Quality Wireless',
   };
 }
@@ -159,117 +160,27 @@ export function RoonOutputSelectorPopover({
   onAddCustomEndpoint,
   onRemoveCustomEndpoint,
   onClose,
-  anchorRef,
-  preferredPlacement = 'auto',
 }: RoonOutputSelectorPopoverProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const [showAddForm, setShowAddForm] = useState(false);
   const [showSignalPath, setShowSignalPath] = useState(true);
-  const popoverRef = useRef<HTMLDivElement>(null);
-  const [floatingStyle, setFloatingStyle] = useState<CSSProperties | null>(null);
-  const [opensUpward, setOpensUpward] = useState(preferredPlacement === 'top');
 
-  // Close on Escape key
+  // Close on Escape key & lock background page scroll while dialog window is open
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
       }
     };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
-
-  // Compute strict viewport-clamped coordinates relative to the trigger button
-  useLayoutEffect(() => {
-    const updatePosition = () => {
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const margin = 12;
-
-      // Mobile bottom sheet layout (< 640px)
-      if (vw < 640) {
-        setOpensUpward(true);
-        setFloatingStyle({
-          position: 'fixed',
-          left: 10,
-          right: 10,
-          bottom: 12,
-          maxHeight: Math.max(280, vh - 24),
-        });
-        return;
-      }
-
-      const maxWidth = Math.min(460, vw - margin * 2);
-      const maxAllowedHeight = Math.min(580, vh - margin * 2);
-      const rect = anchorRef?.current?.getBoundingClientRect();
-
-      if (!rect) {
-        setOpensUpward(false);
-        setFloatingStyle({
-          position: 'fixed',
-          top: Math.max(margin, Math.round((vh - maxAllowedHeight) / 2)),
-          right: margin,
-          width: maxWidth,
-          maxHeight: maxAllowedHeight,
-        });
-        return;
-      }
-
-      const gap = 10;
-      const spaceAbove = rect.top - margin - gap;
-      const spaceBelow = vh - rect.bottom - margin - gap;
-
-      // Horizontal alignment: align right edge to trigger, clamped inside viewport
-      let left = rect.right - maxWidth;
-      left = Math.max(margin, Math.min(left, vw - maxWidth - margin));
-
-      let top: number;
-      let maxHeight: number;
-      let upward = false;
-
-      if (preferredPlacement === 'top' && spaceAbove >= 340) {
-        upward = true;
-        maxHeight = Math.min(maxAllowedHeight, spaceAbove);
-        top = Math.max(margin, rect.top - gap - maxHeight);
-      } else if (preferredPlacement === 'bottom' && spaceBelow >= 340) {
-        upward = false;
-        top = rect.bottom + gap;
-        maxHeight = Math.min(maxAllowedHeight, vh - top - margin);
-      } else if (spaceBelow >= 380 || (spaceBelow >= spaceAbove && spaceBelow >= 300)) {
-        upward = false;
-        top = rect.bottom + gap;
-        maxHeight = Math.min(maxAllowedHeight, vh - top - margin);
-      } else if (spaceAbove >= 380 || (spaceAbove > spaceBelow && spaceAbove >= 300)) {
-        upward = true;
-        maxHeight = Math.min(maxAllowedHeight, spaceAbove);
-        top = Math.max(margin, rect.top - gap - maxHeight);
-      } else {
-        // Short viewport where trigger sits near the middle: center/clamp vertically so nothing ever clips
-        upward = spaceAbove > spaceBelow;
-        maxHeight = maxAllowedHeight;
-        top = Math.max(margin, Math.round((vh - maxHeight) / 2));
-      }
-
-      setOpensUpward(upward);
-      setFloatingStyle({
-        position: 'fixed',
-        top,
-        left,
-        width: maxWidth,
-        maxHeight,
-      });
-    };
-
-    updatePosition();
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
     return () => {
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [anchorRef, preferredPlacement]);
+  }, [onClose]);
 
   // Add Custom Network / Hardware Zone form state
   const [customName, setCustomName] = useState('');
@@ -335,489 +246,502 @@ export function RoonOutputSelectorPopover({
     setShowAddForm(false);
   };
 
-  const popoverContent = (
-    <>
-      {/* Subtle Backdrop to close menu when clicking outside */}
+  const modalContent = (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6">
+      {/* Backdrop matching StreamingView SDK Connection Modal */}
       <motion.div
+        aria-hidden="true"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        transition={{ duration: 0.16 }}
+        transition={{ duration: 0.18 }}
         onClick={onClose}
-        aria-hidden="true"
-        className="fixed inset-0 z-[90] bg-black/35 sm:bg-black/20 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-black/70 backdrop-blur-md"
       />
 
+      {/* Centered Popout Modal Window (tvos-glass-elevated) */}
       <motion.div
-        ref={popoverRef}
         role="dialog"
-        aria-label="Audio Zones and DAC Endpoints"
-        initial={{ opacity: 0, y: opensUpward ? 10 : -10, scale: 0.96 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: opensUpward ? 8 : -8, scale: 0.96 }}
-        transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-        style={floatingStyle ?? undefined}
-        className="fixed z-[100] flex flex-col overflow-hidden rounded-3xl bg-[#090A0F]/98 backdrop-blur-3xl border border-white/20 p-3.5 sm:p-4 text-left shadow-[0_28px_80px_rgba(0,0,0,0.95)]"
+        aria-modal="true"
+        aria-labelledby="audio-zones-modal-title"
+        initial={{ opacity: 0, scale: 0.96, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.96, y: 10 }}
+        transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+        className="tvos-glass-elevated relative z-10 flex w-full max-w-3xl max-h-[88vh] flex-col overflow-hidden rounded-3xl text-left shadow-2xl"
       >
-        {/* Top Header: Pinned so title, Scan & Close button never scroll out of view */}
-        <div className="shrink-0 flex items-center justify-between gap-2 pb-3 border-b border-white/10">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className={`h-2.5 w-2.5 rounded-full ${activeSignalMeta.colorClass}`} />
-            <h3 className="font-display text-sm font-bold text-white truncate">
-              Audio Zones &amp; DAC Endpoints
-            </h3>
-            <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono-tabular text-[10px] font-semibold text-white/80">
-              {outputDevices.length} Zones
-            </span>
-          </div>
-          <p className="mt-0.5 text-[11px] text-[#9CA3AF] truncate">
-            RAAT, USB DACs, AirPlay 2, Chromecast &amp; UPnP Renderers
-          </p>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          {onScanDevices && (
-            <motion.button
-              type="button"
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.93 }}
-              onClick={() => onScanDevices(true)}
-              disabled={isScanning}
-              title="Scan attached USB DACs, CoreAudio/WASAPI outputs & network zones"
-              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-2.5 text-[11px] font-medium text-white hover:bg-white/15 transition-colors disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3 w-3 ${isScanning ? 'animate-spin' : ''}`} />
-              <span>Scan Hardware</span>
-            </motion.button>
-          )}
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close audio output selector"
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-white/75 hover:bg-white/15 hover:text-white transition-colors"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        </div>
-
-        {/* Single Clean Scrollable Body (prevents nested scrollbars and guarantees nothing overflows viewport) */}
-        <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
-          {/* Live Google Cast Hardware Discovery & Session Hub */}
-      {onTriggerGoogleCast && (
-        <div
-          className={`mt-3 rounded-2xl border p-3 transition-colors ${
-            castStatus?.isConnected
-              ? 'border-white/35 bg-white/12 shadow-[0_8px_24px_rgba(0,0,0,0.45)]'
-              : 'border-white/15 bg-white/[0.05]'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border transition-colors ${
-                  castStatus?.isConnected
-                    ? 'border-white bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
-                    : 'border-white/15 bg-white/[0.06] text-[#D1D5DB]'
-                }`}
-              >
-                <Cast className="h-4 w-4" />
-              </span>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <p className="font-display text-xs font-bold text-white truncate">
-                    {castStatus?.isConnected
-                      ? `Casting to ${castStatus.deviceName || 'Google Cast Receiver'}`
-                      : 'Google Cast · Home Speakers & TV'}
-                  </p>
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 font-mono-tabular text-[9px] font-semibold uppercase shrink-0 ${
-                      castStatus?.isConnected
-                        ? 'bg-white text-[#070709]'
-                        : 'bg-white/10 text-white/70'
-                    }`}
-                  >
-                    {castStatus?.isConnected
-                      ? 'Active'
-                      : castStatus?.castState === 'NOT_CONNECTED'
-                        ? 'Ready'
-                        : 'Cast SDK'}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-[11px] text-[#9CA3AF] truncate">
-                  {castStatus?.statusMessage ||
-                    'Stream Live Radio, Local Audio & UPnP to Chromecast / Nest Audio'}
-                </p>
-              </div>
+        {/* Pinned Modal Header */}
+        <div className="shrink-0 flex items-start justify-between gap-4 border-b border-white/10 px-5 py-4 sm:px-6 sm:py-5">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-white">
+              <Speaker className="h-5 w-5" />
             </div>
+            <div className="min-w-0">
+              <h2
+                id="audio-zones-modal-title"
+                className="font-display text-lg sm:text-xl font-bold tracking-[-0.02em] text-white truncate"
+              >
+                Audio Zones &amp; DAC Endpoints
+              </h2>
+              <p className="mt-0.5 text-xs text-[#9CA3AF] truncate">
+                <span className="font-mono-tabular text-white/80">{outputDevices.length} Zones</span>
+                <span aria-hidden="true" className="mx-1.5 text-white/30">·</span>
+                <span>RAAT, USB DACs, AirPlay 2, Chromecast &amp; UPnP Renderers</span>
+              </p>
+            </div>
+          </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            {onScanDevices && (
               <motion.button
                 type="button"
-                animate={{ scale: castStatus?.isConnected ? 1.05 : 1 }}
-                whileHover={{ scale: castStatus?.isConnected ? 1.08 : 1.04 }}
-                whileTap={{ scale: 0.94 }}
-                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                onClick={
-                  castStatus?.isConnected && onDisconnectGoogleCast
-                    ? onDisconnectGoogleCast
-                    : onTriggerGoogleCast
-                }
-                aria-pressed={Boolean(castStatus?.isConnected)}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-                  castStatus?.isConnected
-                    ? 'bg-white text-[#070709] border-white shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
-                    : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
-                }`}
+                whileHover={{ scale: 1.03 }}
+                whileTap={{ scale: 0.95 }}
+                onClick={() => onScanDevices(true)}
+                disabled={isScanning}
+                title="Scan attached USB DACs, CoreAudio/WASAPI outputs & network zones"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3.5 text-xs font-medium text-white hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
               >
-                <Cast className="h-3.5 w-3.5" />
-                <span>{castStatus?.isConnected ? 'Stop Cast' : 'Cast Audio'}</span>
+                <RefreshCw className={`h-3.5 w-3.5 ${isScanning ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">Scan Hardware</span>
+                <span className="sm:hidden">Scan</span>
               </motion.button>
-            </div>
-          </div>
-        </div>
-      )}
+            )}
 
-      {/* Roon Signal Path Inspector Card for Active Output Zone */}
-      <div className="mt-3 rounded-2xl border border-white/12 bg-white/[0.04] p-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className={`h-2 w-2 shrink-0 rounded-full ${activeSignalMeta.colorClass}`} />
-            <span className="font-mono-tabular text-[10px] font-semibold tracking-wider text-white/90 uppercase truncate">
-              Signal Path · {activeSignalMeta.label}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowSignalPath((prev) => !prev)}
-            className="text-[10px] font-medium text-white/60 hover:text-white transition-colors shrink-0"
-          >
-            {showSignalPath ? 'Hide Path' : 'Inspect Path'}
-          </button>
-        </div>
-
-        {showSignalPath && (
-          <div className="mt-2.5 space-y-1.5 border-t border-white/10 pt-2 text-[11px]">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#9CA3AF]">Source Stream</span>
-              <span className="font-mono-tabular text-white font-medium truncate">
-                {currentTrack.format} · {currentTrack.sampleRate} · {currentTrack.bitDepth}
-                {currentTrack.bitrateKbps ? ` (${currentTrack.bitrateKbps} kbps)` : ''}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#9CA3AF]">Transport Protocol</span>
-              <span className="font-mono-tabular text-white/90 truncate">
-                {activeDevice.protocol}
-                {activeDevice.ipAddress ? ` (${activeDevice.ipAddress})` : ''}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#9CA3AF]">Output Stage</span>
-              <span className="font-mono-tabular text-emerald-300 truncate">
-                {activeDevice.name} ({activeDevice.maxResolution || '24-bit / 192 kHz'})
-              </span>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Search & Protocol Category Filter Pills */}
-      <div className="mt-3 space-y-2">
-        <div className="relative flex items-center">
-          <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#9CA3AF]" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filter DACs, AirPlay, Chromecast, Roon Ready or IP..."
-            aria-label="Filter audio output zones"
-            className="w-full rounded-xl border border-white/12 bg-black/50 pl-8 pr-8 py-1.5 text-xs text-white placeholder:text-white/40 focus:border-white/35 focus:outline-none"
-          />
-          {searchQuery && (
             <button
               type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Clear search"
-              className="absolute right-2.5 text-white/50 hover:text-white"
+              onClick={onClose}
+              aria-label="Close audio output selector"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/20 hover:text-white transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
-          )}
+          </div>
         </div>
 
-        {/* Protocol Filter Bar with Shared Layout Transition */}
-        <div className="flex items-center gap-1 overflow-x-auto pb-1 no-scrollbar">
-          {FILTER_TABS.map((tab) => {
-            const isTabActive = activeTab === tab.id;
-            return (
-              <motion.button
-                key={tab.id}
-                type="button"
-                layout
-                animate={{ scale: isTabActive ? 1.05 : 1 }}
-                whileTap={{ scale: 0.95 }}
-                transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-                onClick={() => setActiveTab(tab.id)}
-                className={`relative rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors shrink-0 ${
-                  isTabActive
-                    ? 'bg-white text-[#070709] font-semibold shadow-sm'
-                    : 'bg-white/[0.06] text-[#9CA3AF] hover:bg-white/12 hover:text-white'
+        {/* Scrollable Modal Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 py-4 sm:px-6 sm:py-5 space-y-5">
+          {/* Top Overview Grid: Google Cast Hub + Signal Path Inspector side-by-side on desktop */}
+          <div className={`grid grid-cols-1 ${onTriggerGoogleCast ? 'md:grid-cols-2' : ''} gap-3.5`}>
+            {onTriggerGoogleCast && (
+              <div
+                className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 transition-colors ${
+                  castStatus?.isConnected
+                    ? 'border-white/35 bg-white/[0.1]'
+                    : 'border-white/12 bg-white/[0.04]'
                 }`}
               >
-                {tab.label}
-              </motion.button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Categorized Zone List */}
-      <div className="mt-2.5 space-y-3.5">
-        {groupedDevices.length === 0 ? (
-          <div className="rounded-2xl border border-white/10 bg-white/[0.02] px-4 py-6 text-center text-xs text-[#9CA3AF]">
-            No audio zones match &ldquo;{searchQuery}&rdquo;. Click <strong>Scan Hardware</strong> or add a network endpoint below.
-          </div>
-        ) : (
-          groupedDevices.map((group) => {
-            const CatIcon = getCategoryIcon(group.category);
-            return (
-              <div key={group.category} className="space-y-1.5">
-                <div className="flex items-center justify-between px-1">
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-white/80">
-                    <CatIcon className="h-3.5 w-3.5 text-white/65" />
-                    <span>{group.header.title}</span>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <span
+                      className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                        castStatus?.isConnected
+                          ? 'border-white bg-white text-[#070709]'
+                          : 'border-white/15 bg-white/[0.06] text-[#D1D5DB]'
+                      }`}
+                    >
+                      <Cast className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="font-display text-sm font-semibold text-white truncate">
+                        {castStatus?.isConnected
+                          ? `Casting to ${castStatus.deviceName || 'Google Cast'}`
+                          : 'Google Cast'}
+                      </p>
+                      <p className="mt-0.5 text-xs text-[#9CA3AF]">
+                        <span className="font-mono-tabular text-white/75">
+                          {castStatus?.isConnected
+                            ? 'Active Session'
+                            : castStatus?.castState === 'NOT_CONNECTED'
+                              ? 'Devices Ready'
+                              : 'Cast Sender SDK'}
+                        </span>
+                        <span aria-hidden="true" className="mx-1.5 text-white/30">·</span>
+                        <span>Home Speakers &amp; TV</span>
+                      </p>
+                    </div>
                   </div>
-                  <span className="font-mono-tabular text-[10px] text-white/45">
-                    {group.devices.length}
+
+                  <motion.button
+                    type="button"
+                    whileHover={{ scale: 1.03 }}
+                    whileTap={{ scale: 0.95 }}
+                    onClick={
+                      castStatus?.isConnected && onDisconnectGoogleCast
+                        ? onDisconnectGoogleCast
+                        : onTriggerGoogleCast
+                    }
+                    aria-pressed={Boolean(castStatus?.isConnected)}
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                      castStatus?.isConnected
+                        ? 'bg-white text-[#070709] border-white shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
+                        : 'bg-white/[0.08] border-white/15 text-white hover:bg-white/15'
+                    }`}
+                  >
+                    <Cast className="h-3.5 w-3.5" />
+                    <span>{castStatus?.isConnected ? 'Stop Cast' : 'Cast Audio'}</span>
+                  </motion.button>
+                </div>
+
+                <p className="text-xs text-[#9CA3AF] leading-relaxed">
+                  {castStatus?.statusMessage ||
+                    'Stream Live Radio, Local Audio & UPnP to Chromecast or Nest Audio devices on your network.'}
+                </p>
+              </div>
+            )}
+
+            {/* Signal Path Inspector Card */}
+            <div className="rounded-2xl border border-white/12 bg-white/[0.04] p-4 flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className={`h-2 w-2 shrink-0 rounded-full ${activeSignalMeta.colorClass}`} />
+                  <span className="font-display text-sm font-semibold text-white truncate">
+                    Signal Path
+                  </span>
+                  <span aria-hidden="true" className="text-white/30">·</span>
+                  <span className="text-xs text-[#9CA3AF] truncate">
+                    {activeSignalMeta.label}
                   </span>
                 </div>
-
-                <div className="space-y-1">
-                  {group.devices.map((device) => {
-                    const selected = device.id === activeOutputId;
-                    const sig = getSignalDotMeta(device);
-
-                    return (
-                      <motion.div
-                        key={device.id}
-                        layout
-                        animate={{
-                          scale: selected ? 1.015 : 1,
-                        }}
-                        transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-                        className={`group flex items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 transition-colors ${
-                          selected
-                            ? 'bg-white/15 border-white/35 text-white shadow-[0_8px_24px_rgba(0,0,0,0.5)]'
-                            : 'bg-white/[0.03] border-white/8 text-[#9CA3AF] hover:bg-white/[0.08] hover:border-white/20 hover:text-white'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSelectOutput(device.id);
-                          }}
-                          className="min-w-0 flex-1 text-left focus-visible:outline-none"
-                        >
-                          <div className="flex items-center gap-2">
-                            <span
-                              title={sig.label}
-                              className={`h-2 w-2 shrink-0 rounded-full ${sig.colorClass}`}
-                            />
-                            <p className="text-xs font-semibold text-white truncate">
-                              {device.name}
-                            </p>
-                            {device.exclusiveMode && (
-                              <span className="inline-flex items-center gap-0.5 rounded bg-violet-500/20 border border-violet-400/35 px-1.5 py-0.2 font-mono-tabular text-[9px] font-semibold text-violet-200 uppercase shrink-0">
-                                <ShieldCheck className="h-2.5 w-2.5" />
-                                <span>Bit-Perfect</span>
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono-tabular text-[10px] text-[#9CA3AF]">
-                            <span className="text-white/75">{device.protocol}</span>
-                            <span aria-hidden="true">·</span>
-                            <span className="truncate">
-                              {device.maxResolution || device.detail}
-                            </span>
-                            {device.ipAddress && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span className="text-white/60">
-                                  {device.ipAddress}
-                                  {device.port ? `:${device.port}` : ''}
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        </button>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {device.isCustomEndpoint && onRemoveCustomEndpoint && (
-                            <button
-                              type="button"
-                              onClick={() => onRemoveCustomEndpoint(device.id)}
-                              title="Remove custom endpoint"
-                              aria-label={`Remove ${device.name}`}
-                              className="flex h-6 w-6 items-center justify-center rounded-full text-white/45 hover:bg-rose-500/20 hover:text-rose-300 transition-colors"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-
-                          {selected ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 font-mono-tabular text-[10px] font-bold text-[#070709]">
-                              <Check className="h-3 w-3 stroke-[2.5]" />
-                              <span>ACTIVE</span>
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => onSelectOutput(device.id)}
-                              className="rounded-full bg-white/[0.08] px-2.5 py-1 text-[10px] font-medium text-white/80 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-white hover:text-[#070709] transition-all"
-                            >
-                              Enable
-                            </button>
-                          )}
-                        </div>
-                      </motion.div>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
-
-      {/* Bottom Footer: Add Custom Network / DAC Endpoint */}
-      <div className="mt-3 border-t border-white/10 pt-2.5">
-        <AnimatePresence initial={false}>
-          {!showAddForm ? (
-            <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setShowAddForm(true)}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-white/85 hover:text-white transition-colors"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add Network Cast / AirPlay / Roon / DAC Endpoint</span>
-              </button>
-              <span className="font-mono-tabular text-[10px] text-white/45">
-                RAAT · AirPlay 2 · Cast
-              </span>
-            </div>
-          ) : (
-            <motion.form
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              onSubmit={handleCreateCustom}
-              className="space-y-2.5 overflow-hidden pt-1"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-white">
-                  Register Network or Hardware Audio Zone
-                </span>
                 <button
                   type="button"
-                  onClick={() => setShowAddForm(false)}
-                  className="text-[11px] text-[#9CA3AF] hover:text-white"
+                  onClick={() => setShowSignalPath((prev) => !prev)}
+                  className="text-xs font-medium text-white/65 hover:text-white transition-colors whitespace-nowrap shrink-0"
                 >
-                  Cancel
+                  {showSignalPath ? 'Hide' : 'Inspect'}
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  required
-                  value={customName}
-                  onChange={(e) => setCustomName(e.target.value)}
-                  placeholder="Zone Name (e.g. Chord Hugo TT2 / Office Cast)"
-                  className="rounded-xl border border-white/15 bg-black/60 px-2.5 py-1.5 text-xs text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none sm:col-span-2"
-                />
+              {showSignalPath && (
+                <div className="space-y-1.5 border-t border-white/10 pt-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[#9CA3AF] shrink-0">Source</span>
+                    <span className="font-mono-tabular text-white font-medium truncate">
+                      {currentTrack.format} · {currentTrack.sampleRate} · {currentTrack.bitDepth}
+                      {currentTrack.bitrateKbps ? ` (${currentTrack.bitrateKbps} kbps)` : ''}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[#9CA3AF] shrink-0">Transport</span>
+                    <span className="font-mono-tabular text-white/90 truncate">
+                      {activeDevice.protocol}
+                      {activeDevice.ipAddress ? ` (${activeDevice.ipAddress})` : ''}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[#9CA3AF] shrink-0">Output</span>
+                    <span className="font-mono-tabular text-emerald-300 truncate">
+                      {activeDevice.name}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
 
-                <select
-                  value={customProtocol}
-                  onChange={(e) => {
-                    const proto = e.target.value as OutputProtocolType;
-                    setCustomProtocol(proto);
-                    if (proto === 'AirPlay 2') {
-                      setCustomPort('7000');
-                      setCustomRes('24-bit / 48 kHz ALAC');
-                    } else if (proto === 'Chromecast Built-in') {
-                      setCustomPort('8009');
-                      setCustomRes('24-bit / 96 kHz FLAC');
-                    } else if (proto === 'UPnP / DLNA Renderer') {
-                      setCustomPort('49152');
-                      setCustomRes('24-bit / 192 kHz WAV');
-                    } else if (proto === 'USB DAC / CoreAudio' || proto === 'ASIO / WASAPI Exclusive') {
-                      setCustomPort('');
-                      setCustomRes('32-bit / 384 kHz');
-                    } else {
-                      setCustomPort('9100');
-                      setCustomRes('24-bit / 192 kHz');
-                    }
-                  }}
-                  aria-label="Endpoint protocol"
-                  className="rounded-xl border border-white/15 bg-black/60 px-2.5 py-1.5 text-xs text-white focus:border-white/40 focus:outline-none"
+          {/* Search & Protocol Category Filter Controls */}
+          <div className="space-y-3">
+            <div className="relative flex items-center">
+              <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#9CA3AF]" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter DACs, AirPlay, Chromecast, Roon Ready or IP address..."
+                aria-label="Filter audio output zones"
+                className="w-full rounded-xl border border-white/15 bg-black/45 pl-10 pr-9 py-2.5 text-sm text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-3 text-white/50 hover:text-white"
                 >
-                  <option value="Roon Ready (RAAT)">Roon Ready (RAAT)</option>
-                  <option value="AirPlay 2">Apple AirPlay 2</option>
-                  <option value="Chromecast Built-in">Google Chromecast Built-in</option>
-                  <option value="UPnP / DLNA Renderer">UPnP / DLNA Renderer</option>
-                  <option value="USB DAC / CoreAudio">USB DAC / CoreAudio</option>
-                  <option value="ASIO / WASAPI Exclusive">ASIO / WASAPI Exclusive</option>
-                </select>
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
 
-                <input
-                  type="text"
-                  value={customRes}
-                  onChange={(e) => setCustomRes(e.target.value)}
-                  placeholder="Max Spec (24-bit / 192 kHz)"
-                  className="rounded-xl border border-white/15 bg-black/60 px-2.5 py-1.5 font-mono-tabular text-xs text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none"
-                />
+            <div className="flex flex-wrap items-center gap-1.5">
+              {FILTER_TABS.map((tab) => {
+                const isTabActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                      isTabActive
+                        ? 'bg-white text-[#070709] font-semibold shadow-sm'
+                        : 'bg-white/[0.06] text-[#9CA3AF] hover:bg-white/12 hover:text-white'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-                <input
-                  type="text"
-                  value={customIp}
-                  onChange={(e) => setCustomIp(e.target.value)}
-                  placeholder="IP / Host (192.168.1.x)"
-                  className="rounded-xl border border-white/15 bg-black/60 px-2.5 py-1.5 font-mono-tabular text-xs text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none"
-                />
+          {/* Categorized Zone Grid */}
+          <div className="space-y-5">
+            {groupedDevices.length === 0 ? (
+              <div className="rounded-2xl border border-white/10 bg-white/[0.02] px-4 py-8 text-center text-sm text-[#9CA3AF]">
+                No audio zones match &ldquo;{searchQuery}&rdquo;. Click{' '}
+                <strong className="text-white">Scan Hardware</strong> or add a custom network endpoint below.
+              </div>
+            ) : (
+              groupedDevices.map((group) => {
+                const CatIcon = getCategoryIcon(group.category);
+                return (
+                  <section key={group.category} className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-1.5">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <CatIcon className="h-4 w-4 text-white/70 shrink-0" />
+                        <h3 className="font-display text-xs sm:text-sm font-semibold text-white truncate">
+                          {group.header.title}
+                        </h3>
+                        <span className="hidden sm:inline text-xs text-white/30" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="hidden sm:inline text-xs text-[#9CA3AF] truncate">
+                          {group.header.subtitle}
+                        </span>
+                      </div>
+                      <span className="font-mono-tabular text-xs text-white/50 shrink-0">
+                        {group.devices.length}
+                      </span>
+                    </div>
 
-                <div className="flex items-center gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {group.devices.map((device) => {
+                        const selected = device.id === activeOutputId;
+                        const sig = getSignalDotMeta(device);
+
+                        return (
+                          <div
+                            key={device.id}
+                            className={`group flex items-center justify-between gap-3 rounded-2xl border px-3.5 py-3 transition-colors min-w-0 ${
+                              selected
+                                ? 'bg-white/[0.14] border-white/40 text-white shadow-[0_8px_24px_rgba(0,0,0,0.4)]'
+                                : 'bg-white/[0.03] border-white/10 text-[#9CA3AF] hover:bg-white/[0.08] hover:border-white/25 hover:text-white'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onSelectOutput(device.id)}
+                              className="min-w-0 flex-1 text-left focus-visible:outline-none"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  title={sig.label}
+                                  className={`h-2 w-2 shrink-0 rounded-full ${sig.colorClass}`}
+                                />
+                                <p className="text-sm font-semibold text-white truncate">
+                                  {device.name}
+                                </p>
+                              </div>
+
+                              <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono-tabular text-[11px] text-[#9CA3AF]">
+                                <span className="text-white/80">{device.protocol}</span>
+                                <span aria-hidden="true">·</span>
+                                <span className="truncate">
+                                  {device.maxResolution || device.detail}
+                                </span>
+                                {device.exclusiveMode && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="inline-flex items-center gap-1 text-violet-300">
+                                      <ShieldCheck className="h-3 w-3 shrink-0" />
+                                      <span>Bit-Perfect</span>
+                                    </span>
+                                  </>
+                                )}
+                                {device.ipAddress && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="text-white/60">
+                                      {device.ipAddress}
+                                      {device.port ? `:${device.port}` : ''}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </button>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {device.isCustomEndpoint && onRemoveCustomEndpoint && (
+                                <button
+                                  type="button"
+                                  onClick={() => onRemoveCustomEndpoint(device.id)}
+                                  title="Remove custom endpoint"
+                                  aria-label={`Remove ${device.name}`}
+                                  className="flex h-7 w-7 items-center justify-center rounded-full text-white/45 hover:bg-rose-500/20 hover:text-rose-300 transition-colors"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+
+                              {selected ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 font-mono-tabular text-[11px] font-bold text-[#070709] whitespace-nowrap">
+                                  <Check className="h-3 w-3 stroke-[2.5]" />
+                                  <span>Active</span>
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectOutput(device.id)}
+                                  className="rounded-full bg-white/[0.08] border border-white/10 px-3 py-1 text-xs font-medium text-white/85 hover:bg-white hover:text-[#070709] hover:border-white transition-colors whitespace-nowrap"
+                                >
+                                  Select
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Pinned Modal Footer: Add Custom Endpoint & Close */}
+        <div className="shrink-0 border-t border-white/10 bg-black/25 px-5 py-3.5 sm:px-6 sm:py-4">
+          <AnimatePresence initial={false} mode="wait">
+            {!showAddForm ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowAddForm(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add Network or DAC Endpoint</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap"
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
+              <motion.form
+                key="add-custom-endpoint-form"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 6 }}
+                transition={{ duration: 0.16 }}
+                onSubmit={handleCreateCustom}
+                className="space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display text-sm font-semibold text-white">
+                    Register Network or Hardware Audio Zone
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddForm(false)}
+                    className="text-xs text-[#9CA3AF] hover:text-white"
+                  >
+                    Cancel
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-6 gap-2.5">
+                  <input
+                    type="text"
+                    required
+                    value={customName}
+                    onChange={(e) => setCustomName(e.target.value)}
+                    placeholder="Zone Name (e.g. Chord Hugo TT2 / Office Cast)"
+                    className="sm:col-span-3 rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-xs text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none"
+                  />
+
+                  <select
+                    value={customProtocol}
+                    onChange={(e) => {
+                      const proto = e.target.value as OutputProtocolType;
+                      setCustomProtocol(proto);
+                      if (proto === 'AirPlay 2') {
+                        setCustomPort('7000');
+                        setCustomRes('24-bit / 48 kHz ALAC');
+                      } else if (proto === 'Chromecast Built-in') {
+                        setCustomPort('8009');
+                        setCustomRes('24-bit / 96 kHz FLAC');
+                      } else if (proto === 'UPnP / DLNA Renderer') {
+                        setCustomPort('49152');
+                        setCustomRes('24-bit / 192 kHz WAV');
+                      } else if (
+                        proto === 'USB DAC / CoreAudio' ||
+                        proto === 'ASIO / WASAPI Exclusive'
+                      ) {
+                        setCustomPort('');
+                        setCustomRes('32-bit / 384 kHz');
+                      } else {
+                        setCustomPort('9100');
+                        setCustomRes('24-bit / 192 kHz');
+                      }
+                    }}
+                    aria-label="Endpoint protocol"
+                    className="sm:col-span-3 rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-xs text-white focus:border-white/40 focus:outline-none"
+                  >
+                    <option value="Roon Ready (RAAT)">Roon Ready (RAAT)</option>
+                    <option value="AirPlay 2">Apple AirPlay 2</option>
+                    <option value="Chromecast Built-in">Google Chromecast Built-in</option>
+                    <option value="UPnP / DLNA Renderer">UPnP / DLNA Renderer</option>
+                    <option value="USB DAC / CoreAudio">USB DAC / CoreAudio</option>
+                    <option value="ASIO / WASAPI Exclusive">ASIO / WASAPI Exclusive</option>
+                  </select>
+
+                  <input
+                    type="text"
+                    value={customIp}
+                    onChange={(e) => setCustomIp(e.target.value)}
+                    placeholder="IP / Host (192.168.1.x)"
+                    className="sm:col-span-2 rounded-xl border border-white/15 bg-black/50 px-3 py-2 font-mono-tabular text-xs text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none"
+                  />
+
                   <input
                     type="text"
                     value={customPort}
                     onChange={(e) => setCustomPort(e.target.value)}
                     placeholder="Port"
-                    className="w-20 rounded-xl border border-white/15 bg-black/60 px-2.5 py-1.5 font-mono-tabular text-xs text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none"
+                    className="sm:col-span-1 rounded-xl border border-white/15 bg-black/50 px-3 py-2 font-mono-tabular text-xs text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none"
                   />
+
+                  <input
+                    type="text"
+                    value={customRes}
+                    onChange={(e) => setCustomRes(e.target.value)}
+                    placeholder="Max Spec (24-bit / 192 kHz)"
+                    className="sm:col-span-2 rounded-xl border border-white/15 bg-black/50 px-3 py-2 font-mono-tabular text-xs text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none"
+                  />
+
                   <button
                     type="submit"
-                    className="flex-1 rounded-xl bg-white py-1.5 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors"
+                    className="sm:col-span-1 rounded-xl bg-white py-2 px-3 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap"
                   >
                     Add Zone
                   </button>
                 </div>
-              </div>
-            </motion.form>
-          )}
-        </AnimatePresence>
-      </div>
+              </motion.form>
+            )}
+          </AnimatePresence>
         </div>
       </motion.div>
-    </>
+    </div>
   );
 
   if (typeof document === 'undefined') {
     return null;
   }
 
-  return createPortal(popoverContent, document.body);
+  return createPortal(modalContent, document.body);
 }
