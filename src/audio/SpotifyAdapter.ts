@@ -594,6 +594,65 @@ export class SpotifyAdapter implements PlaybackAdapter {
     }
   }
 
+  private isDeviceNotFoundError(err: unknown): boolean {
+    if (!(err instanceof Error)) return false;
+    return /device not found|no active device|404/i.test(err.message);
+  }
+
+  private async playWithDeviceRecovery(
+    target: { deviceId: string; isLocalSdk: boolean },
+    playParams: {
+      uris?: string[];
+      contextUri?: string;
+      offsetUri?: string;
+      positionMs?: number;
+    }
+  ): Promise<void> {
+    try {
+      await spotifyService.playOnDevice({ deviceId: target.deviceId, ...playParams });
+      return;
+    } catch (err) {
+      if (!this.isDeviceNotFoundError(err)) throw err;
+    }
+
+    // Retry local Web Playback SDK after short delay (Spotify backend registration lag after ready event)
+    if (target.isLocalSdk) {
+      for (const delayMs of [500, 900]) {
+        await new Promise<void>((r) => window.setTimeout(r, delayMs));
+        try {
+          await spotifyService.transferPlayback(target.deviceId, false).catch(() => undefined);
+          await spotifyService.playOnDevice({ deviceId: target.deviceId, ...playParams });
+          return;
+        } catch (retryErr) {
+          if (!this.isDeviceNotFoundError(retryErr)) throw retryErr;
+        }
+      }
+    }
+
+    // Fallback: clear stale preferredDeviceId and resolve an online, non-restricted device
+    if (!target.isLocalSdk && this.preferredDeviceId === target.deviceId) {
+      this.preferredDeviceId = null;
+      this.emitStatus();
+    }
+
+    const devices = await spotifyService.getDevices().catch(() => []);
+    const fallback =
+      devices.find((d) => d.id && d.id !== target.deviceId && d.is_active && !d.is_restricted) ||
+      devices.find((d) => d.id && d.id !== target.deviceId && !d.is_restricted) ||
+      (this.sdkReady && this.sdkDeviceId && this.sdkDeviceId !== target.deviceId
+        ? { id: this.sdkDeviceId }
+        : null);
+
+    if (fallback?.id) {
+      await spotifyService.playOnDevice({ deviceId: fallback.id, ...playParams });
+      return;
+    }
+
+    throw new Error(
+      'Spotify device not found or offline. Ensure your target Spotify Connect device is awake, or select Lyssnup Spatial Player.'
+    );
+  }
+
   private async resolveTargetDeviceId(): Promise<{ deviceId: string; isLocalSdk: boolean }> {
     if (this.preferredDeviceId) {
       if (this.preferredDeviceId === this.sdkDeviceId && this.sdkReady) {
@@ -699,21 +758,42 @@ export class SpotifyAdapter implements PlaybackAdapter {
     }
 
     if (this.hasStartedCurrentTrack && isLocalSdk && this.sdkPlayer) {
-      await this.sdkPlayer.resume();
+      try {
+        await this.sdkPlayer.resume();
+      } catch (err) {
+        if (!this.isDeviceNotFoundError(err)) throw err;
+        await this.playWithDeviceRecovery(
+          { deviceId, isLocalSdk },
+          track.spotifyContextUri
+            ? {
+                contextUri: track.spotifyContextUri,
+                offsetUri: track.spotifyUri,
+                positionMs: Math.max(0, Math.floor(this.lastPositionMs)),
+              }
+            : {
+                uris: [track.spotifyUri!],
+                positionMs: Math.max(0, Math.floor(this.lastPositionMs)),
+              }
+        );
+      }
     } else if (track.spotifyContextUri) {
-      await spotifyService.playOnDevice({
-        deviceId,
-        contextUri: track.spotifyContextUri,
-        offsetUri: track.spotifyUri,
-        positionMs: Math.max(0, Math.floor(this.lastPositionMs)),
-      });
+      await this.playWithDeviceRecovery(
+        { deviceId, isLocalSdk },
+        {
+          contextUri: track.spotifyContextUri,
+          offsetUri: track.spotifyUri,
+          positionMs: Math.max(0, Math.floor(this.lastPositionMs)),
+        }
+      );
       this.hasStartedCurrentTrack = true;
     } else {
-      await spotifyService.playOnDevice({
-        deviceId,
-        uris: [track.spotifyUri!],
-        positionMs: Math.max(0, Math.floor(this.lastPositionMs)),
-      });
+      await this.playWithDeviceRecovery(
+        { deviceId, isLocalSdk },
+        {
+          uris: [track.spotifyUri!],
+          positionMs: Math.max(0, Math.floor(this.lastPositionMs)),
+        }
+      );
       this.hasStartedCurrentTrack = true;
     }
 
