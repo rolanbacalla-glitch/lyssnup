@@ -2,8 +2,8 @@ import type { LyricLine } from '../types/media';
 
 const TIMESTAMP_REGEX = /\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]/g;
 
-export function parseLRC(lrcText: string): LyricLine[] {
-  if (!lrcText.trim()) return [];
+export function parseLRC(lrcText?: string | null): LyricLine[] {
+  if (!lrcText || !lrcText.trim()) return [];
 
   const parsed: LyricLine[] = [];
   const lines = lrcText.split(/\r?\n/);

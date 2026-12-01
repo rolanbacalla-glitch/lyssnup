@@ -496,7 +496,10 @@ export class RadioAdapter implements PlaybackAdapter {
         this.gainNode.connect(this.audioCtx.destination);
       }
 
-      this.gainNode.gain.value = this.muted ? 0 : this.volume;
+      if (this.gainNode) {
+        this.gainNode.gain.cancelScheduledValues(this.audioCtx.currentTime);
+        this.gainNode.gain.value = this.muted ? 0 : this.volume;
+      }
       // Avoid double attenuation when Web Audio drives output gain
       el.volume = 1;
 
@@ -594,6 +597,24 @@ export class RadioAdapter implements PlaybackAdapter {
     this.onGraphChange?.();
   }
 
+  private async ensureAudioContextRunning(): Promise<void> {
+    if (!this.audioCtx || this.corsRestricted) return;
+    if (this.audioCtx.state === 'suspended') {
+      await Promise.race([
+        this.audioCtx.resume().catch(() => undefined),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 500)),
+      ]);
+    }
+    if (this.audioCtx.state === 'suspended') {
+      throw new Error('Playback awaiting user gesture');
+    }
+    if (this.gainNode) {
+      const effective = this.muted ? 0 : this.volume;
+      this.gainNode.gain.cancelScheduledValues(this.audioCtx.currentTime);
+      this.gainNode.gain.value = effective;
+    }
+  }
+
   async play(): Promise<void> {
     if (!this.currentTrack) return;
     const seq = this.loadSequence;
@@ -602,7 +623,7 @@ export class RadioAdapter implements PlaybackAdapter {
     if (this.audioCtx && this.audioCtx.state === 'suspended') {
       await Promise.race([
         this.audioCtx.resume().catch(() => undefined),
-        new Promise<void>((resolve) => window.setTimeout(resolve, 180)),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 500)),
       ]);
     }
 
@@ -616,6 +637,7 @@ export class RadioAdapter implements PlaybackAdapter {
     ) {
       if (this.hlsInstance && this.audioEl) {
         this.tryAttachWebAudio(this.audioEl);
+        await this.ensureAudioContextRunning();
         await this.audioEl.play();
         return;
       }
@@ -626,9 +648,13 @@ export class RadioAdapter implements PlaybackAdapter {
           true,
           this.fallbackStep === 'hls-direct' ? 'hls-direct' : 'hls-proxy'
         );
+        await this.ensureAudioContextRunning();
       } catch (err) {
         if (this.loadSequence !== seq) return;
-        if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        if (
+          (err instanceof DOMException && err.name === 'NotAllowedError') ||
+          (err instanceof Error && err.message === 'Playback awaiting user gesture')
+        ) {
           throw err;
         }
         await this.triggerFallback(seq);
@@ -648,13 +674,17 @@ export class RadioAdapter implements PlaybackAdapter {
     }
 
     try {
+      await this.ensureAudioContextRunning();
       await activeEl.play();
       if (this.loadSequence !== seq || this.audioEl !== activeEl) {
         activeEl.pause();
       }
     } catch (err) {
       if (this.loadSequence !== seq) return;
-      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+      if (
+        (err instanceof DOMException && err.name === 'NotAllowedError') ||
+        (err instanceof Error && err.message === 'Playback awaiting user gesture')
+      ) {
         throw err;
       }
       await this.triggerFallback(seq, activeEl);
@@ -677,7 +707,16 @@ export class RadioAdapter implements PlaybackAdapter {
       this.audioEl.volume = this.corsRestricted ? effective : 1;
     }
     if (this.gainNode && this.audioCtx) {
-      this.gainNode.gain.setTargetAtTime(effective, this.audioCtx.currentTime, 0.03);
+      const now = this.audioCtx.currentTime;
+      this.gainNode.gain.cancelScheduledValues(now);
+      if (this.audioCtx.state === 'running') {
+        this.gainNode.gain.setTargetAtTime(effective, now, 0.03);
+      } else {
+        this.gainNode.gain.value = effective;
+        if (!muted && this.audioCtx.state === 'suspended') {
+          void this.audioCtx.resume().catch(() => undefined);
+        }
+      }
     }
   }
 

@@ -407,12 +407,18 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
     const { ctx } = this.ensureAudioGraph();
     if (ctx.state === 'suspended') {
       await Promise.race([
-        ctx.resume(),
-        new Promise<void>((resolve) => window.setTimeout(resolve, 180)),
+        ctx.resume().catch(() => undefined),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 500)),
       ]);
       if (ctx.state === 'suspended') {
         throw new Error('Playback awaiting user gesture');
       }
+    }
+
+    if (this.gainNode) {
+      const target = this.muted ? 0 : this.volume;
+      this.gainNode.gain.cancelScheduledValues(ctx.currentTime);
+      this.gainNode.gain.value = target;
     }
 
     if (this.loadSequence !== seq || !this.currentTrack) return;
@@ -468,7 +474,16 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
     this.muted = muted;
     if (this.gainNode && this.audioCtx) {
       const target = muted ? 0 : this.volume;
-      this.gainNode.gain.setTargetAtTime(target, this.audioCtx.currentTime, 0.03);
+      const now = this.audioCtx.currentTime;
+      this.gainNode.gain.cancelScheduledValues(now);
+      if (this.audioCtx.state === 'running') {
+        this.gainNode.gain.setTargetAtTime(target, now, 0.03);
+      } else {
+        this.gainNode.gain.value = target;
+        if (!muted && this.audioCtx.state === 'suspended') {
+          void this.audioCtx.resume().catch(() => undefined);
+        }
+      }
     }
   }
 

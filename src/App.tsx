@@ -434,8 +434,7 @@ export default function App() {
   }, [showToast]);
 
   useEffect(() => {
-    const manager = managerRef.current;
-    if (!manager) return;
+    const manager = managerRef.current ?? (managerRef.current = new PlaybackManager());
     manager.setAudioGraphListener(() => {
       setAudioGraphVersion((v) => v + 1);
     });
@@ -464,9 +463,13 @@ export default function App() {
       if (user) applySpotifyConnectedUser(user);
     });
     return () => {
+      playbackRequestIdRef.current += 1;
       manager.setAudioGraphListener(null);
       manager.spotifyAdapter.setStatusListener(null);
       manager.dispose();
+      if (managerRef.current === manager) {
+        managerRef.current = null;
+      }
     };
   }, [applySpotifyConnectedUser, handleRefreshSpotifyDevices]);
 
@@ -608,11 +611,19 @@ export default function App() {
     managerRef.current?.setVolume(latestAudioVolRef.current.volume, true);
     showToast(`Casting "${currentTrack.title}" to ${res.deviceName}`);
 
-    await castMgr.loadAndCastTrack(currentTrack, {
+    const casted = await castMgr.loadAndCastTrack(currentTrack, {
       startTime: currentTrack.isLiveRadio ? 0 : currentTime,
       autoPlay: true,
     });
-    setIsPlaying(true);
+    if (casted) {
+      setIsPlaying(true);
+    } else if (!castMgr.getStatus().isConnected) {
+      managerRef.current?.setVolume(
+        latestAudioVolRef.current.volume,
+        latestAudioVolRef.current.muted
+      );
+      setActiveOutputId(OUTPUT_DEVICES[0].id);
+    }
   }, [currentTime, currentTrack, handleDisconnectGoogleCast, showToast]);
 
   const handleSelectOutput = useCallback(
@@ -888,7 +899,7 @@ export default function App() {
         },
       });
 
-      if (playbackRequestIdRef.current !== requestId) return;
+      if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
 
       const isCasting = Boolean(castManagerRef.current?.getStatus().isConnected);
       manager.setVolume(volume, isCasting ? true : muted);
@@ -909,13 +920,18 @@ export default function App() {
             manager.prepareForUserGesture(track.source);
             setIsPlaying(true);
             setIsLeadInPending(true);
-            if (track.isLiveRadio) {
-              // Start buffering immediately under user gesture while muted, then unmute 0.7s after animation starts
+            const usesHtmlMedia = Boolean(track.isLiveRadio || track.objectUrl || track.streamUrl);
+            if (usesHtmlMedia) {
+              // Start buffering/playing immediately under user gesture while muted, then unmute 0.7s after animation starts
               manager.setVolume(volume, true);
               await manager.play();
-              if (playbackRequestIdRef.current !== requestId) return;
+              if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
+                setIsLeadInPending(false);
+                manager.pause();
+                return;
+              }
               await new Promise((resolve) => setTimeout(resolve, 700));
-              if (playbackRequestIdRef.current !== requestId) {
+              if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
                 setIsLeadInPending(false);
                 manager.pause();
                 return;
@@ -928,7 +944,10 @@ export default function App() {
               setIsLeadInPending(false);
             } else {
               await new Promise((resolve) => setTimeout(resolve, 700));
-              if (playbackRequestIdRef.current !== requestId) return;
+              if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
+                setIsLeadInPending(false);
+                return;
+              }
               await manager.play();
               setIsLeadInPending(false);
             }
@@ -936,7 +955,7 @@ export default function App() {
             setIsLeadInPending(false);
             await manager.play();
           }
-          if (playbackRequestIdRef.current !== requestId) return;
+          if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
           setIsLeadInPending(false);
           setIsPlaying(true);
           const updatedRecent = pbRef.current?.recordRecentPlayback(track, seekStart);
@@ -944,7 +963,7 @@ export default function App() {
           const updatedHist = await pbRef.current?.recordHistory(track);
           if (updatedHist) setListeningHistory(updatedHist);
         } catch (err) {
-          if (playbackRequestIdRef.current !== requestId) return;
+          if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
           const stillCasting = Boolean(castManagerRef.current?.getStatus().isConnected);
           manager.setVolume(
             latestAudioVolRef.current.volume,
@@ -985,6 +1004,8 @@ export default function App() {
         if (remoteDur > 0) setDuration(remoteDur);
       },
       onRemotePlayStateChange: (remotePlaying) => {
+        const status = castMgr.getStatus();
+        if (!status.isConnected || !status.isMediaLoaded) return;
         setIsPlaying(remotePlaying);
         if (remotePlaying) {
           void managerRef.current?.play().catch(() => undefined);
@@ -1001,6 +1022,12 @@ export default function App() {
     });
     castManagerRef.current = castMgr;
     setCastStatus(castMgr.getStatus());
+    return () => {
+      castMgr.dispose();
+      if (castManagerRef.current === castMgr) {
+        castManagerRef.current = null;
+      }
+    };
   }, [showToast]);
 
   const syncPocketBase = useCallback(
@@ -1010,6 +1037,7 @@ export default function App() {
       if (customUrl) {
         repo.setUrl(customUrl);
       }
+      const startReqId = playbackRequestIdRef.current;
       const online = await repo.checkHealth();
       setPocketbaseOnline(online);
       const [favs, pls, hist, remotePlayback] = await Promise.all([
@@ -1023,6 +1051,8 @@ export default function App() {
       setListeningHistory(hist);
 
       if (
+        online &&
+        playbackRequestIdRef.current === startReqId &&
         remotePlayback &&
         (!initialPlaybackRef.current ||
           new Date(remotePlayback.updatedAt).getTime() >
@@ -1089,7 +1119,12 @@ export default function App() {
   }, [queue, currentIndex, currentTime, volume, muted, isPlaying, countryCode]);
 
   // Persist structural playback changes immediately (track switch, play/pause, quality, volume, country)
+  const initialStructKey = `${restoredQueue.map((t) => `${t.id}:${t.selectedQualityId ?? ''}`).join(',')}|${restoredIndex}|false|${initialPlayback?.volume ?? 0.8}|${initialPlayback?.muted ?? false}|${initialPlayback?.countryCode || detectPreferredCountryCode()}`;
+  const lastSavedStructKeyRef = useRef<string>(initialStructKey);
   useEffect(() => {
+    const structKey = `${queue.map((t) => `${t.id}:${t.selectedQualityId ?? ''}`).join(',')}|${currentIndex}|${isPlaying}|${volume}|${muted}|${countryCode}`;
+    if (structKey === lastSavedStructKeyRef.current) return;
+    lastSavedStructKeyRef.current = structKey;
     const snapshot: PersistedPlaybackState = {
       queue,
       currentIndex,
@@ -1241,12 +1276,19 @@ export default function App() {
         manager.prepareForUserGesture(currentTrack.source);
         setIsPlaying(true);
         setIsLeadInPending(true);
-        if (currentTrack.isLiveRadio) {
+        const usesHtmlMedia = Boolean(
+          currentTrack.isLiveRadio || currentTrack.objectUrl || currentTrack.streamUrl
+        );
+        if (usesHtmlMedia) {
           manager.setVolume(latestAudioVolRef.current.volume, true);
           await manager.play();
-          if (playbackRequestIdRef.current !== requestId) return;
+          if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
+            setIsLeadInPending(false);
+            manager.pause();
+            return;
+          }
           await new Promise((resolve) => setTimeout(resolve, 700));
-          if (playbackRequestIdRef.current !== requestId) {
+          if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
             setIsLeadInPending(false);
             manager.pause();
             return;
@@ -1259,11 +1301,14 @@ export default function App() {
           setIsLeadInPending(false);
         } else {
           await new Promise((resolve) => setTimeout(resolve, 700));
-          if (playbackRequestIdRef.current !== requestId) return;
+          if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
+            setIsLeadInPending(false);
+            return;
+          }
           await manager.play();
           setIsLeadInPending(false);
         }
-        if (playbackRequestIdRef.current !== requestId) return;
+        if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
         setIsLeadInPending(false);
         setIsPlaying(true);
         const updatedRecent = pbRef.current?.recordRecentPlayback(currentTrack, currentTime);
@@ -1271,7 +1316,7 @@ export default function App() {
         const updatedHist = await pbRef.current?.recordHistory(currentTrack);
         if (updatedHist) setListeningHistory(updatedHist);
       } catch (err) {
-        if (playbackRequestIdRef.current !== requestId) return;
+        if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
         const stillCasting = Boolean(castManagerRef.current?.getStatus().isConnected);
         manager.setVolume(
           latestAudioVolRef.current.volume,

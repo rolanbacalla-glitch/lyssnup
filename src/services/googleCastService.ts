@@ -307,6 +307,7 @@ export class GoogleCastManager {
   private stagedUrlCache = new Map<string, { url: string; contentType: string }>();
   private wasPlayingTrack = false;
   private scriptInjected = false;
+  private disposed = false;
 
   constructor(callbacks?: GoogleCastTransportCallbacks) {
     if (callbacks) {
@@ -317,6 +318,11 @@ export class GoogleCastManager {
 
   setCallbacks(callbacks: GoogleCastTransportCallbacks): void {
     this.callbacks = callbacks;
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.callbacks = {};
   }
 
   getStatus(): GoogleCastStatus {
@@ -333,6 +339,7 @@ export class GoogleCastManager {
   }
 
   private emitStatus(patch?: Partial<GoogleCastStatus>): void {
+    if (this.disposed) return;
     if (patch) {
       this.status = { ...this.status, ...patch };
     }
@@ -402,7 +409,7 @@ export class GoogleCastManager {
       context.setOptions({
         receiverApplicationId: appId,
         autoJoinPolicy: chromeCast.AutoJoinPolicy.TAB_AND_ORIGIN_SCOPED,
-        resumeSavedSession: true,
+        resumeSavedSession: false,
       });
 
       this.remotePlayer = new framework.RemotePlayer();
@@ -411,31 +418,31 @@ export class GoogleCastManager {
       context.addEventListener(
         framework.CastContextEventType.CAST_STATE_CHANGED,
         () => {
-          this.syncSessionState();
+          if (!this.disposed) this.syncSessionState();
         }
       );
 
       context.addEventListener(
         framework.CastContextEventType.SESSION_STATE_CHANGED,
         () => {
-          this.syncSessionState();
+          if (!this.disposed) this.syncSessionState();
         }
       );
 
       const ev = framework.RemotePlayerEventType;
       this.remoteController.addEventListener(ev.IS_CONNECTED_CHANGED, () => {
-        this.syncSessionState();
+        if (!this.disposed) this.syncSessionState();
       });
 
       this.remoteController.addEventListener(ev.CURRENT_TIME_CHANGED, () => {
-        if (!this.remotePlayer || !this.status.isConnected) return;
+        if (this.disposed || !this.remotePlayer || !this.status.isConnected) return;
         const t = Number(this.remotePlayer.currentTime) || 0;
         this.status.remoteCurrentTime = t;
         this.callbacks.onRemoteTimeUpdate?.(t);
       });
 
       this.remoteController.addEventListener(ev.DURATION_CHANGED, () => {
-        if (!this.remotePlayer || !this.status.isConnected) return;
+        if (this.disposed || !this.remotePlayer || !this.status.isConnected) return;
         const d = Number(this.remotePlayer.duration) || 0;
         if (d > 0) {
           this.status.remoteDuration = d;
@@ -444,14 +451,14 @@ export class GoogleCastManager {
       });
 
       this.remoteController.addEventListener(ev.IS_PAUSED_CHANGED, () => {
-        if (!this.remotePlayer || !this.status.isConnected) return;
+        if (this.disposed || !this.remotePlayer || !this.status.isConnected) return;
         const paused = Boolean(this.remotePlayer.isPaused);
         this.emitStatus({ isRemotePaused: paused });
         this.callbacks.onRemotePlayStateChange?.(!paused);
       });
 
       this.remoteController.addEventListener(ev.VOLUME_LEVEL_CHANGED, () => {
-        if (!this.remotePlayer || !this.status.isConnected) return;
+        if (this.disposed || !this.remotePlayer || !this.status.isConnected) return;
         const vol = Number(this.remotePlayer.volumeLevel) || 0;
         const muted = Boolean(this.remotePlayer.isMuted);
         this.status.remoteVolume = vol;
@@ -460,7 +467,7 @@ export class GoogleCastManager {
       });
 
       this.remoteController.addEventListener(ev.IS_MUTED_CHANGED, () => {
-        if (!this.remotePlayer || !this.status.isConnected) return;
+        if (this.disposed || !this.remotePlayer || !this.status.isConnected) return;
         const vol = Number(this.remotePlayer.volumeLevel) || 0;
         const muted = Boolean(this.remotePlayer.isMuted);
         this.status.remoteVolume = vol;
@@ -469,7 +476,7 @@ export class GoogleCastManager {
       });
 
       this.remoteController.addEventListener(ev.PLAYER_STATE_CHANGED, () => {
-        if (!this.remotePlayer || !this.status.isConnected) return;
+        if (this.disposed || !this.remotePlayer || !this.status.isConnected) return;
         const pState = this.remotePlayer.playerState;
         if (pState === 'PLAYING' || pState === 'BUFFERING') {
           this.wasPlayingTrack = true;
