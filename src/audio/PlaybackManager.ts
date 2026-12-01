@@ -140,6 +140,13 @@ export class PlaybackManager {
     return this.activeAdapter.getAnalyserNode();
   }
 
+  getActiveMediaElement(): HTMLAudioElement | null {
+    if (this.activeAdapter === this.radioAdapter) {
+      return this.radioAdapter.getMediaElement();
+    }
+    return this.localAdapter.getMediaElement();
+  }
+
   dispose(): void {
     Object.values(this.adapters).forEach((adapter) => {
       if (adapter !== this.localAdapter) {

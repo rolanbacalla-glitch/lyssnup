@@ -476,6 +476,10 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
     return this.analyserNode;
   }
 
+  getMediaElement(): HTMLAudioElement | null {
+    return this.audioEl;
+  }
+
   getCurrentTime(): number {
     if (this.currentTrack && (this.currentTrack.objectUrl || this.currentTrack.streamUrl)) {
       return this.audioEl?.currentTime ?? 0;

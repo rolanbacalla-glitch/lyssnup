@@ -1,4 +1,5 @@
 import {
+  Cast,
   Cpu,
   Database,
   RefreshCw,
@@ -8,6 +9,7 @@ import {
   Volume2,
   Wifi,
 } from 'lucide-react';
+import type { GoogleCastStatus } from '../services/googleCastService';
 import type { AudioSettings, OutputDevice } from '../types/media';
 
 interface SettingsViewProps {
@@ -16,6 +18,9 @@ interface SettingsViewProps {
   activeOutputId: string;
   pocketbaseOnline: boolean;
   isScanningOutputs?: boolean;
+  castStatus?: GoogleCastStatus;
+  onTriggerGoogleCast?: () => void;
+  onDisconnectGoogleCast?: () => void;
   onUpdateSettings: (patch: Partial<AudioSettings>) => void;
   onSelectOutput: (id: string) => void;
   onScanOutputs?: (requestBrowserPrompt?: boolean) => void;
@@ -29,6 +34,9 @@ export function SettingsView({
   activeOutputId,
   pocketbaseOnline,
   isScanningOutputs = false,
+  castStatus,
+  onTriggerGoogleCast,
+  onDisconnectGoogleCast,
   onUpdateSettings,
   onSelectOutput,
   onScanOutputs,
@@ -290,17 +298,41 @@ export function SettingsView({
               </div>
             </div>
 
-            {onScanOutputs && (
-              <button
-                type="button"
-                onClick={() => onScanOutputs(true)}
-                disabled={isScanningOutputs}
-                className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 transition-colors disabled:opacity-50"
-              >
-                <Cpu className={`h-3.5 w-3.5 ${isScanningOutputs ? 'animate-spin' : ''}`} />
-                <span>{isScanningOutputs ? 'Scanning Audio Sinks...' : 'Scan USB DACs & Hardware'}</span>
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {onTriggerGoogleCast && (
+                castStatus?.isConnected && onDisconnectGoogleCast ? (
+                  <button
+                    type="button"
+                    onClick={onDisconnectGoogleCast}
+                    className="inline-flex items-center gap-2 rounded-full bg-emerald-400 text-[#070709] px-4 py-2 text-xs font-semibold hover:bg-emerald-300 transition-colors shadow-[0_0_16px_rgba(52,211,153,0.4)]"
+                  >
+                    <Cast className="h-3.5 w-3.5" />
+                    <span>Casting: {castStatus.deviceName || 'Google Cast'} (Stop)</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onTriggerGoogleCast}
+                    className="inline-flex items-center gap-2 rounded-full bg-white text-[#070709] px-4 py-2 text-xs font-semibold hover:bg-white/90 transition-colors"
+                  >
+                    <Cast className="h-3.5 w-3.5" />
+                    <span>Google Cast to Home Devices</span>
+                  </button>
+                )
+              )}
+
+              {onScanOutputs && (
+                <button
+                  type="button"
+                  onClick={() => onScanOutputs(true)}
+                  disabled={isScanningOutputs}
+                  className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 px-4 py-2 text-xs font-semibold text-white hover:bg-white/15 transition-colors disabled:opacity-50"
+                >
+                  <Cpu className={`h-3.5 w-3.5 ${isScanningOutputs ? 'animate-spin' : ''}`} />
+                  <span>{isScanningOutputs ? 'Scanning Audio Sinks...' : 'Scan USB DACs & Hardware'}</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

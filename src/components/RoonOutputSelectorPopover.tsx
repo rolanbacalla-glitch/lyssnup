@@ -15,6 +15,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import type { GoogleCastStatus } from '../services/googleCastService';
 import type {
   OutputDevice,
   OutputDeviceCategory,
@@ -27,6 +28,9 @@ interface RoonOutputSelectorPopoverProps {
   activeOutputId: string;
   currentTrack: Track;
   isScanning?: boolean;
+  castStatus?: GoogleCastStatus;
+  onTriggerGoogleCast?: () => void;
+  onDisconnectGoogleCast?: () => void;
   onSelectOutput: (id: string) => void;
   onScanDevices?: (requestBrowserPrompt?: boolean) => void;
   onAddCustomEndpoint?: (params: {
@@ -144,6 +148,9 @@ export function RoonOutputSelectorPopover({
   activeOutputId,
   currentTrack,
   isScanning = false,
+  castStatus,
+  onTriggerGoogleCast,
+  onDisconnectGoogleCast,
   onSelectOutput,
   onScanDevices,
   onAddCustomEndpoint,
@@ -271,6 +278,80 @@ export function RoonOutputSelectorPopover({
           </button>
         </div>
       </div>
+
+      {/* Live Google Cast Hardware Discovery & Session Hub */}
+      {onTriggerGoogleCast && (
+        <div
+          className={`mt-3 rounded-2xl border p-3 transition-colors ${
+            castStatus?.isConnected
+              ? 'border-emerald-400/45 bg-emerald-500/12'
+              : 'border-white/15 bg-white/[0.05]'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${
+                  castStatus?.isConnected
+                    ? 'border-emerald-300/60 bg-emerald-400 text-[#070709] shadow-[0_0_14px_rgba(52,211,153,0.45)]'
+                    : 'border-white/15 bg-white/10 text-white'
+                }`}
+              >
+                <Cast className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <p className="font-display text-xs font-bold text-white truncate">
+                    {castStatus?.isConnected
+                      ? `Casting to ${castStatus.deviceName || 'Google Cast Receiver'}`
+                      : 'Google Cast · Home Speakers & TV'}
+                  </p>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 font-mono-tabular text-[9px] font-semibold uppercase shrink-0 ${
+                      castStatus?.isConnected
+                        ? 'bg-emerald-400/25 text-emerald-200 border border-emerald-400/40'
+                        : castStatus?.castState === 'NOT_CONNECTED'
+                          ? 'bg-sky-400/20 text-sky-200 border border-sky-400/30'
+                          : 'bg-white/10 text-white/70'
+                    }`}
+                  >
+                    {castStatus?.isConnected
+                      ? 'Live Cast'
+                      : castStatus?.castState === 'NOT_CONNECTED'
+                        ? 'Ready'
+                        : 'Cast SDK'}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-[#9CA3AF] truncate">
+                  {castStatus?.statusMessage ||
+                    'Stream Live Radio, Local Audio & UPnP to Chromecast / Nest Audio'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {castStatus?.isConnected && onDisconnectGoogleCast ? (
+                <button
+                  type="button"
+                  onClick={onDisconnectGoogleCast}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full bg-rose-500/20 border border-rose-400/40 px-3 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/30 transition-colors whitespace-nowrap"
+                >
+                  <span>Stop Cast</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onTriggerGoogleCast}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3 text-[11px] font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shadow-sm"
+                >
+                  <Cast className="h-3.5 w-3.5" />
+                  <span>Cast Audio</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Roon Signal Path Inspector Card for Active Output Zone */}
       <div className="mt-3 rounded-2xl border border-white/12 bg-white/[0.04] p-3">

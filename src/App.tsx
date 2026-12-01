@@ -43,6 +43,10 @@ import {
   stationToTrack,
   type RadioStationWithQualities,
 } from './services/radioBrowserService';
+import {
+  GoogleCastManager,
+  type GoogleCastStatus,
+} from './services/googleCastService';
 import { spotifyService, type SpotifyConfigInfo } from './services/spotifyService';
 import { fetchTrackAudioProfile } from './services/trackAudioProfileService';
 import type {
@@ -154,6 +158,24 @@ export default function App() {
     loadSavedCustomOutputEndpoints()
   );
   const [isScanningOutputs, setIsScanningOutputs] = useState<boolean>(false);
+  const castManagerRef = useRef<GoogleCastManager | null>(null);
+  const [castStatus, setCastStatus] = useState<GoogleCastStatus>({
+    sdkLoaded: false,
+    isAvailable: false,
+    isConnected: false,
+    castState: 'NO_DEVICES_AVAILABLE',
+    deviceName: '',
+    sessionId: '',
+    receiverAppId: 'CC1AD845',
+    isMediaLoaded: false,
+    isRemotePaused: true,
+    remoteCurrentTime: 0,
+    remoteDuration: 0,
+    remoteVolume: 0.8,
+    remoteMuted: false,
+    activeCastTrackId: null,
+    statusMessage: 'Initializing Google Cast SDK...',
+  });
   const [streamingProviders, setStreamingProviders] = useState<StreamingProviderState[]>(
     INITIAL_STREAMING_PROVIDERS
   );
@@ -502,6 +524,24 @@ export default function App() {
       pushUnique(hw);
     }
 
+    // 1b. Live Connected Google Cast Hardware Receiver (if a Cast session is active)
+    if (castStatus.isConnected) {
+      pushUnique({
+        id: 'google-cast-active-session',
+        name: `${castStatus.deviceName || 'Google Cast Receiver'} (Live Cast)`,
+        category: 'chromecast',
+        protocol: 'Chromecast Built-in',
+        detail: `Connected Google Cast Session · App ${castStatus.receiverAppId}`,
+        manufacturer: 'Google Cast Hardware Receiver',
+        model: castStatus.deviceName || 'Chromecast / Nest Audio',
+        maxResolution: '24-bit / 96 kHz Lossless Cast',
+        signalPathQuality: 'lossless',
+        signalPathSummary: `Source → Google Cast CAF Receiver (${castStatus.deviceName || 'Cast'}) → Hardware DAC`,
+        isNetworkDiscovered: true,
+        exclusiveMode: true,
+      });
+    }
+
     // 2. User-registered Custom Network / USB DAC Endpoints
     for (const custom of customOutputs) {
       pushUnique(custom);
@@ -532,13 +572,70 @@ export default function App() {
     }
 
     return merged;
-  }, [customOutputs, hardwareOutputs, upnpServers]);
+  }, [castStatus.deviceName, castStatus.isConnected, castStatus.receiverAppId, customOutputs, hardwareOutputs, upnpServers]);
+
+  const handleDisconnectGoogleCast = useCallback(() => {
+    castManagerRef.current?.disconnectSession(true);
+    managerRef.current?.setVolume(
+      latestAudioVolRef.current.volume,
+      latestAudioVolRef.current.muted
+    );
+    setActiveOutputId(OUTPUT_DEVICES[0].id);
+    showToast('Disconnected from Google Cast device');
+  }, [showToast]);
+
+  const handleTriggerGoogleCast = useCallback(async () => {
+    const castMgr = castManagerRef.current;
+    if (!castMgr) return;
+
+    const mediaEl = managerRef.current?.getActiveMediaElement() ?? null;
+    const res = await castMgr.requestSession(mediaEl);
+    if (!res.connected) {
+      if (res.message && res.message !== 'Cast device picker closed') {
+        showToast(res.message);
+      }
+      return;
+    }
+
+    setActiveOutputId('google-cast-active-session');
+    // Mute local computer speakers while casting to the remote Google Cast device
+    managerRef.current?.setVolume(latestAudioVolRef.current.volume, true);
+    showToast(`Casting "${currentTrack.title}" to ${res.deviceName}`);
+
+    await castMgr.loadAndCastTrack(currentTrack, {
+      startTime: currentTrack.isLiveRadio ? 0 : currentTime,
+      autoPlay: true,
+    });
+    setIsPlaying(true);
+  }, [currentTime, currentTrack, showToast]);
 
   const handleSelectOutput = useCallback(
     (id: string) => {
-      setActiveOutputId(id);
       const device = allOutputDevices.find((d) => d.id === id);
       if (!device) return;
+
+      // If user clicked a Google Cast / Chromecast zone and no Cast session is connected yet, launch the Google Cast picker
+      const isCastZone =
+        id === 'google-cast-active-session' ||
+        device.category === 'chromecast' ||
+        device.protocol === 'Chromecast Built-in';
+
+      if (isCastZone && !castManagerRef.current?.getStatus().isConnected) {
+        setActiveOutputId(id);
+        void handleTriggerGoogleCast();
+        return;
+      }
+
+      // If switching away from an active Google Cast session back to local/USB DAC
+      if (!isCastZone && castManagerRef.current?.getStatus().isConnected) {
+        castManagerRef.current.disconnectSession(true);
+        managerRef.current?.setVolume(
+          latestAudioVolRef.current.volume,
+          latestAudioVolRef.current.muted
+        );
+      }
+
+      setActiveOutputId(id);
 
       // Route real browser audio sink if this is a physical computer / USB DAC sink
       if (device.sinkId !== undefined) {
@@ -556,7 +653,7 @@ export default function App() {
             : 'High-Quality Wireless';
       showToast(`Routed audio to ${device.name} (${qualityTag})`);
     },
-    [allOutputDevices, showToast]
+    [allOutputDevices, handleTriggerGoogleCast, showToast]
   );
 
   const handleAddCustomOutput = useCallback(
@@ -787,9 +884,17 @@ export default function App() {
 
       if (playbackRequestIdRef.current !== requestId) return;
 
-      manager.setVolume(volume, muted);
+      const isCasting = Boolean(castManagerRef.current?.getStatus().isConnected);
+      manager.setVolume(volume, isCasting ? true : muted);
       if (seekStart > 0 && !track.isLiveRadio) {
         manager.seek(seekStart);
+      }
+
+      if (isCasting && castManagerRef.current) {
+        void castManagerRef.current.loadAndCastTrack(track, {
+          startTime: track.isLiveRadio ? 0 : seekStart,
+          autoPlay,
+        });
       }
 
       if (autoPlay) {
@@ -809,7 +914,11 @@ export default function App() {
                 manager.pause();
                 return;
               }
-              manager.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
+              const stillCasting = Boolean(castManagerRef.current?.getStatus().isConnected);
+              manager.setVolume(
+                latestAudioVolRef.current.volume,
+                stillCasting ? true : latestAudioVolRef.current.muted
+              );
               setIsLeadInPending(false);
             } else {
               await new Promise((resolve) => setTimeout(resolve, 700));
@@ -830,7 +939,11 @@ export default function App() {
           if (updatedHist) setListeningHistory(updatedHist);
         } catch (err) {
           if (playbackRequestIdRef.current !== requestId) return;
-          manager.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
+          const stillCasting = Boolean(castManagerRef.current?.getStatus().isConnected);
+          manager.setVolume(
+            latestAudioVolRef.current.volume,
+            stillCasting ? true : latestAudioVolRef.current.muted
+          );
           setIsLeadInPending(false);
           setIsPlaying(false);
           if (options?.isInitialRestore) {
@@ -846,6 +959,43 @@ export default function App() {
     },
     [muted, showToast, volume]
   );
+
+  // Initialize Google Cast Web Sender SDK & sync remote Cast player events
+  useEffect(() => {
+    const castMgr = new GoogleCastManager({
+      onStatusChange: (nextStatus) => {
+        setCastStatus(nextStatus);
+        if (!nextStatus.isConnected) {
+          managerRef.current?.setVolume(
+            latestAudioVolRef.current.volume,
+            latestAudioVolRef.current.muted
+          );
+        }
+      },
+      onRemoteTimeUpdate: (remoteSec) => {
+        setCurrentTime(remoteSec);
+      },
+      onRemoteDurationChange: (remoteDur) => {
+        if (remoteDur > 0) setDuration(remoteDur);
+      },
+      onRemotePlayStateChange: (remotePlaying) => {
+        setIsPlaying(remotePlaying);
+        if (remotePlaying) {
+          void managerRef.current?.play().catch(() => undefined);
+        } else {
+          managerRef.current?.pause();
+        }
+      },
+      onRemoteTrackEnded: () => {
+        handleNextRef.current();
+      },
+      onError: (msg) => {
+        showToast(msg);
+      },
+    });
+    castManagerRef.current = castMgr;
+    setCastStatus(castMgr.getStatus());
+  }, [showToast]);
 
   const syncPocketBase = useCallback(
     async (customUrl?: string) => {
@@ -1055,15 +1205,33 @@ export default function App() {
   const handleTogglePlay = useCallback(async () => {
     const manager = managerRef.current;
     if (!manager) return;
+    const isCasting = Boolean(castManagerRef.current?.getStatus().isConnected);
+
     if (isPlaying) {
       playbackRequestIdRef.current += 1;
       manager.pause();
-      manager.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
+      if (isCasting) {
+        castManagerRef.current?.pauseRemote();
+      }
+      manager.setVolume(
+        latestAudioVolRef.current.volume,
+        isCasting ? true : latestAudioVolRef.current.muted
+      );
       setIsLeadInPending(false);
       setIsPlaying(false);
     } else {
       const requestId = ++playbackRequestIdRef.current;
       try {
+        if (isCasting && castManagerRef.current) {
+          if (castManagerRef.current.getStatus().activeCastTrackId !== currentTrack.id) {
+            void castManagerRef.current.loadAndCastTrack(currentTrack, {
+              startTime: currentTrack.isLiveRadio ? 0 : currentTime,
+              autoPlay: true,
+            });
+          } else {
+            castManagerRef.current.playRemote();
+          }
+        }
         manager.prepareForUserGesture(currentTrack.source);
         setIsPlaying(true);
         setIsLeadInPending(true);
@@ -1077,7 +1245,11 @@ export default function App() {
             manager.pause();
             return;
           }
-          manager.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
+          const stillCasting = Boolean(castManagerRef.current?.getStatus().isConnected);
+          manager.setVolume(
+            latestAudioVolRef.current.volume,
+            stillCasting ? true : latestAudioVolRef.current.muted
+          );
           setIsLeadInPending(false);
         } else {
           await new Promise((resolve) => setTimeout(resolve, 700));
@@ -1094,7 +1266,11 @@ export default function App() {
         if (updatedHist) setListeningHistory(updatedHist);
       } catch (err) {
         if (playbackRequestIdRef.current !== requestId) return;
-        manager.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
+        const stillCasting = Boolean(castManagerRef.current?.getStatus().isConnected);
+        manager.setVolume(
+          latestAudioVolRef.current.volume,
+          stillCasting ? true : latestAudioVolRef.current.muted
+        );
         setIsLeadInPending(false);
         setIsPlaying(false);
         showToast(
@@ -1108,6 +1284,9 @@ export default function App() {
 
   const handleSeek = useCallback((seconds: number) => {
     managerRef.current?.seek(seconds);
+    if (castManagerRef.current?.getStatus().isConnected) {
+      castManagerRef.current.seekRemote(seconds);
+    }
     setCurrentTime(seconds);
   }, []);
 
@@ -1115,13 +1294,23 @@ export default function App() {
     setVolume(nextVol);
     const nextMuted = nextVol === 0;
     setMuted(nextMuted);
-    managerRef.current?.setVolume(nextVol, nextMuted);
+    if (castManagerRef.current?.getStatus().isConnected) {
+      castManagerRef.current.setRemoteVolume(nextVol, nextMuted);
+      managerRef.current?.setVolume(nextVol, true);
+    } else {
+      managerRef.current?.setVolume(nextVol, nextMuted);
+    }
   }, []);
 
   const handleToggleMute = useCallback(() => {
     const nextMuted = !muted;
     setMuted(nextMuted);
-    managerRef.current?.setVolume(volume, nextMuted);
+    if (castManagerRef.current?.getStatus().isConnected) {
+      castManagerRef.current.setRemoteVolume(volume, nextMuted);
+      managerRef.current?.setVolume(volume, true);
+    } else {
+      managerRef.current?.setVolume(volume, nextMuted);
+    }
   }, [muted, volume]);
 
   const handlePlayTrack = useCallback(
@@ -2020,6 +2209,9 @@ export default function App() {
                     outputDevices={allOutputDevices}
                     activeOutputId={activeOutputId}
                     isScanningOutputs={isScanningOutputs}
+                    castStatus={castStatus}
+                    onTriggerGoogleCast={() => void handleTriggerGoogleCast()}
+                    onDisconnectGoogleCast={handleDisconnectGoogleCast}
                     analyser={managerRef.current?.getAnalyserNode() ?? null}
                     useOrganicWaveFallback={managerRef.current?.isCorsWaveFallback() ?? false}
                     canSyncLiveAudio={
@@ -2203,6 +2395,9 @@ export default function App() {
                     activeOutputId={activeOutputId}
                     pocketbaseOnline={pocketbaseOnline}
                     isScanningOutputs={isScanningOutputs}
+                    castStatus={castStatus}
+                    onTriggerGoogleCast={() => void handleTriggerGoogleCast()}
+                    onDisconnectGoogleCast={handleDisconnectGoogleCast}
                     onUpdateSettings={handleUpdateSettings}
                     onSelectOutput={handleSelectOutput}
                     onScanOutputs={(prompt) => void handleScanOutputDevices(prompt)}
@@ -2246,6 +2441,9 @@ export default function App() {
           outputDevices={allOutputDevices}
           activeOutputId={activeOutputId}
           isScanningOutputs={isScanningOutputs}
+          castStatus={castStatus}
+          onTriggerGoogleCast={() => void handleTriggerGoogleCast()}
+          onDisconnectGoogleCast={handleDisconnectGoogleCast}
           onTogglePlay={() => void handleTogglePlay()}
           onPrev={handlePrev}
           onNext={handleNext}

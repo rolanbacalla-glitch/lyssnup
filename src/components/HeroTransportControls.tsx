@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Airplay,
+  Cast,
   ListMusic,
   Pause,
   Play,
@@ -12,6 +13,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import type { GoogleCastStatus } from '../services/googleCastService';
 import type { OutputDevice, OutputProtocolType, Track } from '../types/media';
 import { formatTime } from '../utils/lrcParser';
 import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
@@ -31,6 +33,9 @@ interface HeroTransportControlsProps {
   activeOutputId: string;
   compact?: boolean;
   isScanningOutputs?: boolean;
+  castStatus?: GoogleCastStatus;
+  onTriggerGoogleCast?: () => void;
+  onDisconnectGoogleCast?: () => void;
   onTogglePlay: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -67,6 +72,9 @@ export function HeroTransportControls({
   activeOutputId,
   compact = false,
   isScanningOutputs = false,
+  castStatus,
+  onTriggerGoogleCast,
+  onDisconnectGoogleCast,
   onTogglePlay,
   onPrev,
   onNext,
@@ -350,6 +358,36 @@ export function HeroTransportControls({
           )}
 
           <div className="flex items-center gap-2 shrink-0 ml-auto sm:ml-0">
+            {onTriggerGoogleCast && (
+              <motion.button
+                type="button"
+                animate={{
+                  scale: castStatus?.isConnected ? 1.08 : 1,
+                }}
+                whileHover={{ scale: 1.08 }}
+                whileTap={{ scale: 0.92 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                onClick={onTriggerGoogleCast}
+                aria-label={
+                  castStatus?.isConnected
+                    ? `Casting to ${castStatus.deviceName || 'Google Cast'}`
+                    : 'Cast audio to Google Cast device'
+                }
+                title={
+                  castStatus?.isConnected
+                    ? `Casting to ${castStatus.deviceName || 'Google Cast'} (Click to manage)`
+                    : 'Google Cast to Chromecast / Nest Audio'
+                }
+                className={`flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                  castStatus?.isConnected
+                    ? 'bg-emerald-400 text-[#070709] border-emerald-300 shadow-[0_6px_18px_rgba(52,211,153,0.42)]'
+                    : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                }`}
+              >
+                <Cast className="h-4 w-4" />
+              </motion.button>
+            )}
+
             <motion.button
               type="button"
               animate={{
@@ -398,6 +436,9 @@ export function HeroTransportControls({
                 activeOutputId={activeOutputId}
                 currentTrack={currentTrack}
                 isScanning={isScanningOutputs}
+                castStatus={castStatus}
+                onTriggerGoogleCast={onTriggerGoogleCast}
+                onDisconnectGoogleCast={onDisconnectGoogleCast}
                 onSelectOutput={onSelectOutput}
                 onScanDevices={onScanOutputs}
                 onAddCustomEndpoint={onAddCustomOutput}

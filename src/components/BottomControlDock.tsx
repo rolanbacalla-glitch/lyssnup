@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Airplay,
+  Cast,
   Check,
   ListMusic,
   Pause,
@@ -14,6 +15,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import type { GoogleCastStatus } from '../services/googleCastService';
 import type {
   OutputDevice,
   OutputProtocolType,
@@ -38,6 +40,9 @@ interface BottomControlDockProps {
   outputDevices: OutputDevice[];
   activeOutputId: string;
   isScanningOutputs?: boolean;
+  castStatus?: GoogleCastStatus;
+  onTriggerGoogleCast?: () => void;
+  onDisconnectGoogleCast?: () => void;
   onTogglePlay: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -76,6 +81,9 @@ export function BottomControlDock({
   outputDevices,
   activeOutputId,
   isScanningOutputs = false,
+  castStatus,
+  onTriggerGoogleCast,
+  onDisconnectGoogleCast,
   onTogglePlay,
   onPrev,
   onNext,
@@ -172,6 +180,9 @@ export function BottomControlDock({
               activeOutputId={activeOutputId}
               currentTrack={currentTrack}
               isScanning={isScanningOutputs}
+              castStatus={castStatus}
+              onTriggerGoogleCast={onTriggerGoogleCast}
+              onDisconnectGoogleCast={onDisconnectGoogleCast}
               onSelectOutput={onSelectOutput}
               onScanDevices={onScanOutputs}
               onAddCustomEndpoint={onAddCustomOutput}
@@ -434,6 +445,36 @@ export function BottomControlDock({
                 >
                   <Sliders className="h-3.5 w-3.5" />
                   <span>{currentTrack.format}</span>
+                </motion.button>
+              )}
+
+              {onTriggerGoogleCast && (
+                <motion.button
+                  type="button"
+                  animate={{
+                    scale: castStatus?.isConnected ? 1.1 : 1,
+                  }}
+                  whileHover={{ scale: 1.08 }}
+                  whileTap={{ scale: 0.9 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                  onClick={onTriggerGoogleCast}
+                  aria-label={
+                    castStatus?.isConnected
+                      ? `Casting to ${castStatus.deviceName || 'Google Cast'}`
+                      : 'Cast audio to Google Cast device'
+                  }
+                  title={
+                    castStatus?.isConnected
+                      ? `Casting to ${castStatus.deviceName || 'Google Cast'}`
+                      : 'Google Cast to Chromecast / Nest Audio'
+                  }
+                  className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                    castStatus?.isConnected
+                      ? 'bg-emerald-400 text-[#070709] shadow-[0_4px_14px_rgba(52,211,153,0.45)]'
+                      : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
+                  }`}
+                >
+                  <Cast className="h-4 w-4" />
                 </motion.button>
               )}
 

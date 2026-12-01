@@ -685,6 +685,10 @@ export class RadioAdapter implements PlaybackAdapter {
     return this.corsRestricted ? null : this.analyserNode;
   }
 
+  getMediaElement(): HTMLAudioElement | null {
+    return this.audioEl;
+  }
+
   getCurrentTime(): number {
     return this.audioEl?.currentTime ?? 0;
   }

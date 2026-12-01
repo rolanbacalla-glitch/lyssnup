@@ -25,6 +25,7 @@ import {
   stationToTrack,
   type RadioStationWithQualities,
 } from '../services/radioBrowserService';
+import type { GoogleCastStatus } from '../services/googleCastService';
 import type {
   AudioSourceType,
   OutputDevice,
@@ -55,6 +56,9 @@ interface NowPlayingStageProps {
   outputDevices: OutputDevice[];
   activeOutputId: string;
   isScanningOutputs?: boolean;
+  castStatus?: GoogleCastStatus;
+  onTriggerGoogleCast?: () => void;
+  onDisconnectGoogleCast?: () => void;
   analyser: AnalyserNode | null;
   useOrganicWaveFallback: boolean;
   canSyncLiveAudio?: boolean;
@@ -174,6 +178,9 @@ export function NowPlayingStage({
   outputDevices,
   activeOutputId,
   isScanningOutputs = false,
+  castStatus,
+  onTriggerGoogleCast,
+  onDisconnectGoogleCast,
   analyser,
   useOrganicWaveFallback,
   canSyncLiveAudio = false,
@@ -1144,6 +1151,9 @@ export function NowPlayingStage({
                 outputDevices={outputDevices}
                 activeOutputId={activeOutputId}
                 isScanningOutputs={isScanningOutputs}
+                castStatus={castStatus}
+                onTriggerGoogleCast={onTriggerGoogleCast}
+                onDisconnectGoogleCast={onDisconnectGoogleCast}
                 onTogglePlay={onTogglePlay}
                 onPrev={onPrev}
                 onNext={onNext}

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
@@ -7,6 +8,32 @@ import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { createSpotifyRouter } from './server/spotifyAuth.ts';
+
+interface StagedCastMediaEntry {
+  id: string;
+  buffer: Buffer;
+  contentType: string;
+  createdAt: number;
+}
+
+const CAST_MEDIA_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+const MAX_CAST_MEDIA_ENTRIES = 16;
+const MAX_CAST_MEDIA_BYTES = 180 * 1024 * 1024; // 180 MB
+const stagedCastMediaStore = new Map<string, StagedCastMediaEntry>();
+
+function pruneStagedCastMedia(): void {
+  const now = Date.now();
+  for (const [key, entry] of stagedCastMediaStore.entries()) {
+    if (now - entry.createdAt > CAST_MEDIA_TTL_MS) {
+      stagedCastMediaStore.delete(key);
+    }
+  }
+  while (stagedCastMediaStore.size >= MAX_CAST_MEDIA_ENTRIES) {
+    const oldestKey = stagedCastMediaStore.keys().next().value;
+    if (!oldestKey) break;
+    stagedCastMediaStore.delete(oldestKey);
+  }
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1017,6 +1044,105 @@ async function createAppServer() {
         res.status(502).json({ error: 'Unable to relay HLS audio stream' });
       }
     }
+  });
+
+  // Temporary local audio staging endpoint for Google Cast hardware receivers.
+  // Cast receivers cannot resolve browser-only `blob:` URLs; staging the audio buffer
+  // exposes an HTTPS byte-range-capable stream with CORS headers that Cast devices can fetch directly.
+  app.post(
+    '/api/cast-media',
+    express.raw({
+      type: () => true,
+      limit: '180mb',
+    }),
+    (req, res) => {
+      const body = req.body;
+      if (!Buffer.isBuffer(body) || body.byteLength === 0) {
+        res.status(400).json({ error: 'Empty or invalid audio payload' });
+        return;
+      }
+      if (body.byteLength > MAX_CAST_MEDIA_BYTES) {
+        res.status(413).json({ error: 'Audio payload exceeds maximum Cast staging size' });
+        return;
+      }
+
+      const rawMime =
+        typeof req.query.mime === 'string' && req.query.mime.trim()
+          ? req.query.mime.trim().toLowerCase()
+          : (req.headers['content-type'] || 'audio/wav').toString().toLowerCase();
+      const safeMime = isAllowedAudioContentType(rawMime) ? rawMime.split(';')[0].trim() : 'audio/wav';
+
+      pruneStagedCastMedia();
+      const id = crypto.randomBytes(18).toString('hex');
+      stagedCastMediaStore.set(id, {
+        id,
+        buffer: body,
+        contentType: safeMime,
+        createdAt: Date.now(),
+      });
+
+      res.status(201).json({
+        id,
+        urlPath: `/api/cast-media/${id}`,
+        contentType: safeMime,
+        byteLength: body.byteLength,
+      });
+    }
+  );
+
+  app.options('/api/cast-media/:id', (_req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type');
+    res.status(204).end();
+  });
+
+  app.get('/api/cast-media/:id', (req, res) => {
+    const id = (req.params.id || '').trim();
+    if (!/^[a-f0-9]{36}$/.test(id)) {
+      res.status(404).end();
+      return;
+    }
+
+    pruneStagedCastMedia();
+    const entry = stagedCastMediaStore.get(id);
+    if (!entry) {
+      res.status(404).json({ error: 'Staged Cast media expired or not found' });
+      return;
+    }
+
+    const total = entry.buffer.byteLength;
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Content-Type', entry.contentType);
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+
+    const rangeHeader = req.headers.range;
+    if (typeof rangeHeader === 'string' && rangeHeader.startsWith('bytes=')) {
+      const [startStr, endStr] = rangeHeader.replace(/bytes=/, '').split('-');
+      const start = Number.parseInt(startStr, 10);
+      const end = endStr ? Number.parseInt(endStr, 10) : total - 1;
+      if (
+        !Number.isNaN(start) &&
+        !Number.isNaN(end) &&
+        start >= 0 &&
+        end >= start &&
+        end < total
+      ) {
+        const chunk = entry.buffer.subarray(start, end + 1);
+        res.status(206);
+        res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+        res.setHeader('Content-Length', String(chunk.byteLength));
+        res.end(chunk);
+        return;
+      }
+    }
+
+    res.status(200);
+    res.setHeader('Content-Length', String(total));
+    res.end(entry.buffer);
   });
 
   if (process.env.NODE_ENV !== 'production') {
