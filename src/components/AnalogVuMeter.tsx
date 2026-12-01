@@ -1062,7 +1062,7 @@ export function AnalogVuMeter({
       </div>
 
       {/* Bottom Matte Chassis Calibration & Reset Strip */}
-      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-white/60">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-white/60">
         <div className="flex items-center gap-2">
           <span className="font-semibold tracking-[0.12em] text-amber-400/90 uppercase">
             Lyssnup
@@ -1073,27 +1073,40 @@ export function AnalogVuMeter({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={toggleLamp}
             aria-pressed={isLamp}
-            aria-label={isLamp ? 'Turn VU lamp off' : 'Turn VU lamp on'}
-            title={isLamp ? 'Lamp On — click to switch light off' : 'Lamp Off — click to switch warm light on'}
-            className={`inline-flex h-5 w-6 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+            aria-label={isLamp ? 'Turn VU dial light off' : 'Turn VU dial light on'}
+            title={isLamp ? 'Dial light is ON — tap to switch off' : 'Dial light is OFF — tap to switch warm lamp on'}
+            className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium transition-all cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/80 ${
               isLamp
-                ? 'border-amber-300/45 bg-amber-400/15 text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.2)] hover:bg-amber-400/25'
-                : 'border-white/12 bg-white/[0.04] text-white/60 hover:bg-white/10 hover:text-white'
+                ? 'border-amber-300/70 bg-amber-400/20 text-amber-100 shadow-[0_0_14px_rgba(251,191,36,0.28),inset_0_1px_0_rgba(255,255,255,0.18)] hover:bg-amber-400/30'
+                : 'border-white/25 bg-white/[0.09] text-white/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] hover:bg-white/[0.16] hover:border-white/40'
             }`}
           >
-            <Lightbulb className="h-3 w-3" />
+            <Lightbulb
+              className={`h-3.5 w-3.5 transition-colors ${
+                isLamp ? 'text-amber-300 fill-amber-300/45' : 'text-white/75'
+              }`}
+            />
+            <span>{isLamp ? 'Light On' : 'Light Off'}</span>
+            <span
+              aria-hidden="true"
+              className={`h-1.5 w-1.5 rounded-full transition-all ${
+                isLamp
+                  ? 'bg-amber-300 shadow-[0_0_6px_rgba(252,211,77,0.95)]'
+                  : 'bg-white/30'
+              }`}
+            />
           </button>
 
           <button
             type="button"
             onClick={cycleCalibration}
             title="Cycle 0 VU digital reference level (-20 / -18 / -14 dBFS)"
-            className="rounded-md border border-white/12 bg-white/[0.04] px-2 py-0.5 font-mono tabular-nums text-[10px] text-white/80 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            className="inline-flex h-7 items-center rounded-lg border border-white/15 bg-white/[0.05] px-2.5 font-mono tabular-nums text-[10.5px] text-white/85 hover:bg-white/12 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
           >
             0 VU = {refCalibration} dBFS
           </button>
@@ -1102,9 +1115,9 @@ export function AnalogVuMeter({
             type="button"
             onClick={() => resetMaxPeak()}
             title="Reset L/R peak hold readouts"
-            className="inline-flex items-center gap-1 rounded-md border border-white/12 bg-white/[0.04] px-2 py-0.5 text-[10px] text-white/80 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.05] px-2.5 text-[11px] font-medium text-white/85 hover:bg-white/12 hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
           >
-            <RotateCcw className="h-2.5 w-2.5" />
+            <RotateCcw className="h-3 w-3" />
             <span>Reset Peak</span>
           </button>
         </div>
