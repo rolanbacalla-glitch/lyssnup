@@ -958,7 +958,7 @@ export function NowPlayingStage({
           {/* Right Column on Desktop; Flat Ordered Blocks on Mobile (`contents lg:flex`) */}
           <div className="contents lg:flex lg:flex-1 lg:min-w-0 lg:flex-col lg:gap-5 text-left">
             {/* Mobile Order 1: Track Header (Broadcast / Format Status, Capability Icons & Title/Artist) */}
-            <div className="order-1 lg:order-none space-y-2.5 sm:space-y-3">
+            <div className="order-1 lg:order-1 space-y-2.5 sm:space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center justify-start gap-2 text-xs text-[#D1D5DB]">
                   {currentTrack.isLiveRadio ? (
@@ -1135,8 +1135,8 @@ export function NowPlayingStage({
               </div>
             </div>
 
-            {/* Mobile Order 3: Integrated Hero Playback Transport (Directly Beneath Artwork / Deck) */}
-            <div className="order-3 lg:order-none">
+            {/* Mobile Order 3: Integrated Hero Playback Transport; sits below Visualiser on tablet landscape / desktop */}
+            <div className="order-3 md:landscape:order-4 lg:order-3">
               <HeroTransportControls
                 currentTrack={currentTrack}
                 isPlaying={isPlaying}
@@ -1179,7 +1179,7 @@ export function NowPlayingStage({
                   animate={{ opacity: 1, height: 'auto' }}
                   exit={{ opacity: 0, height: 0 }}
                   transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                  className="order-4 lg:order-none overflow-hidden pt-0.5"
+                  className="order-4 md:landscape:order-3 lg:order-2 overflow-hidden pt-0.5"
                 >
                   <FrequencyVisualizer
                     analyser={analyser}
@@ -1200,7 +1200,7 @@ export function NowPlayingStage({
             </AnimatePresence>
 
             {/* Mobile Order 5: Borderless Hairline Ecosystem & Metadata Strip */}
-            <div className="order-5 lg:order-none space-y-4 border-t border-white/10 pt-4 sm:pt-5 text-left text-xs">
+            <div className="order-5 lg:order-4 space-y-4 border-t border-white/10 pt-4 sm:pt-5 text-left text-xs">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 {currentTrack.isLiveRadio ? (
                   <>
