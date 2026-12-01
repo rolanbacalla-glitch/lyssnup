@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Cast,
@@ -90,6 +90,7 @@ export function HeroTransportControls({
   onRemoveCustomOutput,
 }: HeroTransportControlsProps) {
   const [showOutputMenu, setShowOutputMenu] = useState(false);
+  const outputButtonRef = useRef<HTMLButtonElement>(null);
 
   const isLiveRadio = Boolean(currentTrack.isLiveRadio);
   const safeDuration = Math.max(1, duration || currentTrack.duration);
@@ -410,6 +411,7 @@ export function HeroTransportControls({
             })()}
 
             <motion.button
+              ref={outputButtonRef}
               type="button"
               animate={{
                 scale:
@@ -479,7 +481,8 @@ export function HeroTransportControls({
                 onAddCustomEndpoint={onAddCustomOutput}
                 onRemoveCustomEndpoint={onRemoveCustomOutput}
                 onClose={() => setShowOutputMenu(false)}
-                alignClass="right-0 bottom-[calc(100%+14px)]"
+                anchorRef={outputButtonRef}
+                preferredPlacement="auto"
               />
             )}
           </AnimatePresence>

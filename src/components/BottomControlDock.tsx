@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Cast,
@@ -102,6 +102,7 @@ export function BottomControlDock({
 }: BottomControlDockProps) {
   const [showOutputMenu, setShowOutputMenu] = useState(false);
   const [showQualityMenu, setShowQualityMenu] = useState(false);
+  const outputButtonRef = useRef<HTMLButtonElement>(null);
 
   const isLiveRadio = Boolean(currentTrack.isLiveRadio);
   const safeDuration = Math.max(1, duration || currentTrack.duration);
@@ -188,7 +189,8 @@ export function BottomControlDock({
               onAddCustomEndpoint={onAddCustomOutput}
               onRemoveCustomEndpoint={onRemoveCustomOutput}
               onClose={() => setShowOutputMenu(false)}
-              alignClass="right-2 bottom-[calc(100%+14px)]"
+              anchorRef={outputButtonRef}
+              preferredPlacement="top"
             />
           )}
         </AnimatePresence>
@@ -500,6 +502,7 @@ export function BottomControlDock({
               })()}
 
               <motion.button
+                ref={outputButtonRef}
                 type="button"
                 animate={{
                   scale:

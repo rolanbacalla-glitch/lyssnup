@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Airplay,
@@ -43,6 +44,8 @@ interface RoonOutputSelectorPopoverProps {
   onRemoveCustomEndpoint?: (id: string) => void;
   onClose: () => void;
   alignClass?: string;
+  anchorRef?: RefObject<HTMLElement | null>;
+  preferredPlacement?: 'top' | 'bottom' | 'auto';
 }
 
 type FilterTab = 'all' | 'dac-local' | 'roon-raat' | 'airplay' | 'chromecast' | 'upnp-dlna';
@@ -156,12 +159,117 @@ export function RoonOutputSelectorPopover({
   onAddCustomEndpoint,
   onRemoveCustomEndpoint,
   onClose,
-  alignClass = 'right-0 bottom-[calc(100%+12px)]',
+  anchorRef,
+  preferredPlacement = 'auto',
 }: RoonOutputSelectorPopoverProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const [showAddForm, setShowAddForm] = useState(false);
   const [showSignalPath, setShowSignalPath] = useState(true);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const [floatingStyle, setFloatingStyle] = useState<CSSProperties | null>(null);
+  const [opensUpward, setOpensUpward] = useState(preferredPlacement === 'top');
+
+  // Close on Escape key
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  // Compute strict viewport-clamped coordinates relative to the trigger button
+  useLayoutEffect(() => {
+    const updatePosition = () => {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const margin = 12;
+
+      // Mobile bottom sheet layout (< 640px)
+      if (vw < 640) {
+        setOpensUpward(true);
+        setFloatingStyle({
+          position: 'fixed',
+          left: 10,
+          right: 10,
+          bottom: 12,
+          maxHeight: Math.max(280, vh - 24),
+        });
+        return;
+      }
+
+      const maxWidth = Math.min(460, vw - margin * 2);
+      const maxAllowedHeight = Math.min(580, vh - margin * 2);
+      const rect = anchorRef?.current?.getBoundingClientRect();
+
+      if (!rect) {
+        setOpensUpward(false);
+        setFloatingStyle({
+          position: 'fixed',
+          top: Math.max(margin, Math.round((vh - maxAllowedHeight) / 2)),
+          right: margin,
+          width: maxWidth,
+          maxHeight: maxAllowedHeight,
+        });
+        return;
+      }
+
+      const gap = 10;
+      const spaceAbove = rect.top - margin - gap;
+      const spaceBelow = vh - rect.bottom - margin - gap;
+
+      // Horizontal alignment: align right edge to trigger, clamped inside viewport
+      let left = rect.right - maxWidth;
+      left = Math.max(margin, Math.min(left, vw - maxWidth - margin));
+
+      let top: number;
+      let maxHeight: number;
+      let upward = false;
+
+      if (preferredPlacement === 'top' && spaceAbove >= 340) {
+        upward = true;
+        maxHeight = Math.min(maxAllowedHeight, spaceAbove);
+        top = Math.max(margin, rect.top - gap - maxHeight);
+      } else if (preferredPlacement === 'bottom' && spaceBelow >= 340) {
+        upward = false;
+        top = rect.bottom + gap;
+        maxHeight = Math.min(maxAllowedHeight, vh - top - margin);
+      } else if (spaceBelow >= 380 || (spaceBelow >= spaceAbove && spaceBelow >= 300)) {
+        upward = false;
+        top = rect.bottom + gap;
+        maxHeight = Math.min(maxAllowedHeight, vh - top - margin);
+      } else if (spaceAbove >= 380 || (spaceAbove > spaceBelow && spaceAbove >= 300)) {
+        upward = true;
+        maxHeight = Math.min(maxAllowedHeight, spaceAbove);
+        top = Math.max(margin, rect.top - gap - maxHeight);
+      } else {
+        // Short viewport where trigger sits near the middle: center/clamp vertically so nothing ever clips
+        upward = spaceAbove > spaceBelow;
+        maxHeight = maxAllowedHeight;
+        top = Math.max(margin, Math.round((vh - maxHeight) / 2));
+      }
+
+      setOpensUpward(upward);
+      setFloatingStyle({
+        position: 'fixed',
+        top,
+        left,
+        width: maxWidth,
+        maxHeight,
+      });
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [anchorRef, preferredPlacement]);
 
   // Add Custom Network / Hardware Zone form state
   const [customName, setCustomName] = useState('');
@@ -227,16 +335,32 @@ export function RoonOutputSelectorPopover({
     setShowAddForm(false);
   };
 
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 10, scale: 0.96 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 8, scale: 0.96 }}
-      transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-      className={`fixed inset-x-2.5 bottom-3 sm:inset-x-auto sm:absolute ${alignClass} z-50 w-auto sm:w-[460px] max-w-[calc(100vw-1.25rem)] max-h-[82vh] overflow-y-auto rounded-3xl bg-[#090A0F]/98 backdrop-blur-3xl border border-white/20 p-3.5 sm:p-4 text-left shadow-[0_28px_80px_rgba(0,0,0,0.95)]`}
-    >
-      {/* Top Header: Roon Audio Zones & Signal Path Summary */}
-      <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
+  const popoverContent = (
+    <>
+      {/* Subtle Backdrop to close menu when clicking outside */}
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.16 }}
+        onClick={onClose}
+        aria-hidden="true"
+        className="fixed inset-0 z-[90] bg-black/35 sm:bg-black/20 backdrop-blur-[1px]"
+      />
+
+      <motion.div
+        ref={popoverRef}
+        role="dialog"
+        aria-label="Audio Zones and DAC Endpoints"
+        initial={{ opacity: 0, y: opensUpward ? 10 : -10, scale: 0.96 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: opensUpward ? 8 : -8, scale: 0.96 }}
+        transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+        style={floatingStyle ?? undefined}
+        className="fixed z-[100] flex flex-col overflow-hidden rounded-3xl bg-[#090A0F]/98 backdrop-blur-3xl border border-white/20 p-3.5 sm:p-4 text-left shadow-[0_28px_80px_rgba(0,0,0,0.95)]"
+      >
+        {/* Top Header: Pinned so title, Scan & Close button never scroll out of view */}
+        <div className="shrink-0 flex items-center justify-between gap-2 pb-3 border-b border-white/10">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <span className={`h-2.5 w-2.5 rounded-full ${activeSignalMeta.colorClass}`} />
@@ -277,9 +401,11 @@ export function RoonOutputSelectorPopover({
             <X className="h-4 w-4" />
           </button>
         </div>
-      </div>
+        </div>
 
-      {/* Live Google Cast Hardware Discovery & Session Hub */}
+        {/* Single Clean Scrollable Body (prevents nested scrollbars and guarantees nothing overflows viewport) */}
+        <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+          {/* Live Google Cast Hardware Discovery & Session Hub */}
       {onTriggerGoogleCast && (
         <div
           className={`mt-3 rounded-2xl border p-3 transition-colors ${
@@ -448,8 +574,8 @@ export function RoonOutputSelectorPopover({
         </div>
       </div>
 
-      {/* Scrollable Categorized Zone List (Handles 20+ Attached DACs, AirPlay & Cast Devices) */}
-      <div className="mt-2.5 max-h-[290px] overflow-y-auto pr-1 space-y-3.5">
+      {/* Categorized Zone List */}
+      <div className="mt-2.5 space-y-3.5">
         {groupedDevices.length === 0 ? (
           <div className="rounded-2xl border border-white/10 bg-white/[0.02] px-4 py-6 text-center text-xs text-[#9CA3AF]">
             No audio zones match &ldquo;{searchQuery}&rdquo;. Click <strong>Scan Hardware</strong> or add a network endpoint below.
@@ -684,6 +810,14 @@ export function RoonOutputSelectorPopover({
           )}
         </AnimatePresence>
       </div>
-    </motion.div>
+        </div>
+      </motion.div>
+    </>
   );
+
+  if (typeof document === 'undefined') {
+    return null;
+  }
+
+  return createPortal(popoverContent, document.body);
 }
