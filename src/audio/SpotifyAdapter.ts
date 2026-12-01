@@ -217,6 +217,11 @@ export class SpotifyAdapter implements PlaybackAdapter {
 
   setPreferredDeviceId(deviceId: string | null): void {
     this.preferredDeviceId = deviceId;
+    const isExternalConnect = Boolean(deviceId && deviceId !== this.sdkDeviceId);
+    if (isExternalConnect && this.isTabCaptureActive()) {
+      this.stopTabAudioCapture();
+      return;
+    }
     this.emitStatus();
   }
 
