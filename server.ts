@@ -622,6 +622,469 @@ async function createAppServer() {
     }
   });
 
+  // Safe, cached radio station logo & broadcaster artwork resolver.
+  // Supports HTTP/HTTPS favicons, upgrades dead or tiny `.ico` favicons by discovering
+  // official `apple-touch-icon`, SVG icons, or `og:image` from the broadcaster homepage,
+  // and optionally falls back to a Radio Browser name lookup for persisted stations.
+  interface StationLogoCacheEntry {
+    miss?: boolean;
+    buffer?: Buffer;
+    contentType?: string;
+    cachedAt: number;
+  }
+
+  const STATION_LOGO_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+  const STATION_LOGO_MISS_TTL_MS = 15 * 60 * 1000;
+  const STATION_LOGO_MAX_ENTRIES = 250;
+  const STATION_LOGO_MAX_CACHE_BYTES = 24 * 1024 * 1024;
+  const STATION_LOGO_MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+  const STATION_LOGO_MAX_HTML_BYTES = 128 * 1024;
+  const STATION_LOGO_MAX_REDIRECTS = 5;
+
+  const stationLogoCache = new Map<string, StationLogoCacheEntry>();
+  let stationLogoCacheBytes = 0;
+
+  const ALLOWED_IMAGE_MIMES = new Set([
+    'image/png',
+    'image/jpeg',
+    'image/jpg',
+    'image/webp',
+    'image/gif',
+    'image/x-icon',
+    'image/vnd.microsoft.icon',
+    'image/avif',
+    'image/svg+xml',
+  ]);
+
+  const pruneStationLogoCache = () => {
+    const now = Date.now();
+    for (const [k, v] of stationLogoCache.entries()) {
+      const ttl = v.miss ? STATION_LOGO_MISS_TTL_MS : STATION_LOGO_CACHE_TTL_MS;
+      if (now - v.cachedAt > ttl) {
+        stationLogoCacheBytes -= v.buffer?.byteLength ?? 0;
+        stationLogoCache.delete(k);
+      }
+    }
+    while (
+      stationLogoCache.size > STATION_LOGO_MAX_ENTRIES ||
+      stationLogoCacheBytes > STATION_LOGO_MAX_CACHE_BYTES
+    ) {
+      const oldestKey = stationLogoCache.keys().next().value;
+      if (!oldestKey) break;
+      const oldest = stationLogoCache.get(oldestKey);
+      stationLogoCacheBytes -= oldest?.buffer?.byteLength ?? 0;
+      stationLogoCache.delete(oldestKey);
+    }
+  };
+
+  const setStationLogoCache = (key: string, entry: StationLogoCacheEntry) => {
+    const existing = stationLogoCache.get(key);
+    if (existing) {
+      stationLogoCacheBytes -= existing.buffer?.byteLength ?? 0;
+      stationLogoCache.delete(key);
+    }
+    stationLogoCache.set(key, entry);
+    stationLogoCacheBytes += entry.buffer?.byteLength ?? 0;
+    pruneStationLogoCache();
+  };
+
+  const detectImageMime = (rawCt: string | null, buf: Buffer): string | null => {
+    if (buf.byteLength < 64) return null;
+    const headStr = buf.subarray(0, Math.min(256, buf.byteLength)).toString('utf8').trimStart();
+    if (/^(?:<!doctype\s+html|<html[\s>])/i.test(headStr)) {
+      return null;
+    }
+
+    const baseCt = (rawCt || '').toLowerCase().split(';')[0].trim();
+    if (ALLOWED_IMAGE_MIMES.has(baseCt)) {
+      if (baseCt === 'image/svg+xml' && !/<svg[\s>]/i.test(headStr)) {
+        return null;
+      }
+      return baseCt === 'image/jpg' ? 'image/jpeg' : baseCt;
+    }
+
+    // Magic byte sniffing for CDNs returning application/octet-stream
+    if (buf.byteLength >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+      return 'image/png';
+    }
+    if (buf.byteLength >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+      return 'image/jpeg';
+    }
+    if (buf.byteLength >= 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') {
+      return 'image/webp';
+    }
+    if (buf.byteLength >= 4 && buf.subarray(0, 4).toString('ascii') === 'GIF8') {
+      return 'image/gif';
+    }
+    if (buf.byteLength >= 4 && buf[0] === 0x00 && buf[1] === 0x00 && buf[2] === 0x01 && buf[3] === 0x00) {
+      return 'image/x-icon';
+    }
+    if (/<svg[\s>]/i.test(headStr)) {
+      return 'image/svg+xml';
+    }
+    return null;
+  };
+
+  const fetchSafeExternalBuffer = async (
+    initialUrl: string,
+    accept: string,
+    maxBytes: number,
+    timeoutMs: number
+  ): Promise<{ buffer: Buffer; contentType: string; finalUrl: string } | null> => {
+    let currentUrl = initialUrl;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      for (let hop = 0; hop <= STATION_LOGO_MAX_REDIRECTS; hop++) {
+        const safeUrl = await assertSafeExternalStreamUrl(currentUrl);
+        const upstream = await fetch(safeUrl.toString(), {
+          method: 'GET',
+          redirect: 'manual',
+          signal: controller.signal,
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+            Accept: accept,
+          },
+        });
+
+        if (upstream.status >= 300 && upstream.status < 400) {
+          const loc = upstream.headers.get('location');
+          if (!loc) return null;
+          currentUrl = new URL(loc, safeUrl).toString();
+          continue;
+        }
+
+        if (!upstream.ok || !upstream.body) {
+          return null;
+        }
+
+        const reader = upstream.body.getReader();
+        const chunks: Uint8Array[] = [];
+        let total = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            total += value.byteLength;
+            if (total > maxBytes) {
+              await reader.cancel().catch(() => undefined);
+              // For HTML pages, returning the capped prefix (head section) is enough to extract meta/link tags
+              if (accept.includes('text/html')) {
+                chunks.push(value.subarray(0, Math.max(0, value.byteLength - (total - maxBytes))));
+                break;
+              }
+              return null;
+            }
+            chunks.push(value);
+          }
+        }
+
+        return {
+          buffer: Buffer.concat(chunks.map((c) => Buffer.from(c))),
+          contentType: upstream.headers.get('content-type') || '',
+          finalUrl: safeUrl.toString(),
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const fetchVerifiedImage = async (
+    rawUrl: string,
+    timeoutMs = 3000
+  ): Promise<{ buffer: Buffer; contentType: string } | null> => {
+    const trimmed = rawUrl.trim();
+    if (!/^https?:\/\//i.test(trimmed)) return null;
+
+    const attempts: string[] = [];
+    if (trimmed.startsWith('http://')) {
+      attempts.push(trimmed.replace(/^http:\/\//i, 'https://'));
+      attempts.push(trimmed);
+    } else {
+      attempts.push(trimmed);
+    }
+
+    for (const candidate of attempts) {
+      const res = await fetchSafeExternalBuffer(
+        candidate,
+        'image/avif,image/webp,image/png,image/svg+xml,image/jpeg,image/*;q=0.8',
+        STATION_LOGO_MAX_IMAGE_BYTES,
+        timeoutMs
+      );
+      if (!res) continue;
+      const mime = detectImageMime(res.contentType, res.buffer);
+      if (mime) {
+        return { buffer: res.buffer, contentType: mime };
+      }
+    }
+    return null;
+  };
+
+  const isLowQualityFaviconUrl = (urlStr: string): boolean => {
+    const lower = urlStr.toLowerCase();
+    try {
+      const parsed = new URL(urlStr);
+      const host = parsed.hostname.toLowerCase();
+      if (host === 'ui-avatars.com' || host.endsWith('.ui-avatars.com')) return true;
+      const p = parsed.pathname.toLowerCase();
+      if (p.endsWith('.ico')) return true;
+      if (/favicon-(?:16x16|32x32)\./i.test(p)) return true;
+    } catch {
+      return true;
+    }
+    return lower.includes('ui-avatars.com');
+  };
+
+  const extractBrandImageCandidatesFromHtml = (html: string, baseUrl: string): string[] => {
+    const scored: Array<{ url: string; score: number }> = [];
+    const seen = new Set<string>();
+
+    const addCandidate = (rawHref: string | undefined, score: number) => {
+      if (!rawHref) return;
+      const cleaned = rawHref.trim().replace(/&amp;/g, '&');
+      if (!cleaned || cleaned.startsWith('data:') || cleaned.startsWith('javascript:')) return;
+      try {
+        const resolved = new URL(cleaned, baseUrl).toString();
+        if (!/^https?:\/\//i.test(resolved)) return;
+        if (seen.has(resolved)) return;
+        seen.add(resolved);
+        scored.push({ url: resolved, score });
+      } catch {
+        // Ignore malformed URLs
+      }
+    };
+
+    const getAttr = (tag: string, attrName: string): string | undefined => {
+      const re = new RegExp(`\\b${attrName}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i');
+      const m = tag.match(re);
+      return m?.[1] ?? m?.[2] ?? m?.[3];
+    };
+
+    const parseSizeScore = (sizes?: string): number => {
+      if (!sizes) return 0;
+      const matches = [...sizes.matchAll(/(\d{2,4})x(\d{2,4})/gi)];
+      let best = 0;
+      for (const m of matches) {
+        const dim = Math.min(Number(m[1]), Number(m[2]));
+        if (Number.isFinite(dim) && dim > best) best = dim;
+      }
+      return Math.min(260, best);
+    };
+
+    const headSlice = html.slice(0, 65536);
+
+    for (const m of headSlice.matchAll(/<link\b[^>]*>/gi)) {
+      const tag = m[0];
+      const rel = (getAttr(tag, 'rel') || '').toLowerCase();
+      const href = getAttr(tag, 'href');
+      if (!href) continue;
+      const type = (getAttr(tag, 'type') || '').toLowerCase();
+      const sizes = getAttr(tag, 'sizes');
+      const sizeBonus = parseSizeScore(sizes);
+
+      if (rel.includes('apple-touch-icon')) {
+        addCandidate(href, 180 + (sizeBonus || 120));
+      } else if (rel.includes('icon')) {
+        if (type.includes('svg') || /\.svg(?:$|\?)/i.test(href)) {
+          addCandidate(href, 240);
+        } else if (sizeBonus >= 96) {
+          addCandidate(href, 140 + sizeBonus);
+        } else if (!/\.ico(?:$|\?)/i.test(href)) {
+          addCandidate(href, 95 + sizeBonus);
+        } else {
+          addCandidate(href, 35);
+        }
+      }
+    }
+
+    for (const m of headSlice.matchAll(/<meta\b[^>]*>/gi)) {
+      const tag = m[0];
+      const prop = (getAttr(tag, 'property') || getAttr(tag, 'name') || '').toLowerCase();
+      const content = getAttr(tag, 'content');
+      if (!content) continue;
+      if (prop === 'og:image' || prop === 'og:image:url' || prop === 'og:image:secure_url') {
+        addCandidate(content, 220);
+      } else if (prop === 'twitter:image' || prop === 'twitter:image:src') {
+        addCandidate(content, 190);
+      } else if (prop === 'msapplication-tileimage') {
+        addCandidate(content, 150);
+      }
+    }
+
+    // Standard origin-level fallback locations
+    try {
+      const origin = new URL(baseUrl).origin;
+      addCandidate(`${origin}/apple-touch-icon.png`, 70);
+      addCandidate(`${origin}/favicon.ico`, 20);
+    } catch {
+      // Ignore
+    }
+
+    return scored
+      .sort((a, b) => b.score - a.score)
+      .map((item) => item.url)
+      .slice(0, 6);
+  };
+
+  app.get('/api/station-logo', async (req, res) => {
+    const rawFavicon = typeof req.query.favicon === 'string' ? req.query.favicon.trim().slice(0, 1024) : '';
+    const rawHomepage = typeof req.query.homepage === 'string' ? req.query.homepage.trim().slice(0, 1024) : '';
+    const rawName = typeof req.query.name === 'string' ? req.query.name.trim().slice(0, 120) : '';
+    const rawCc = typeof req.query.cc === 'string' ? req.query.cc.trim().toUpperCase().slice(0, 4) : '';
+
+    if (!rawFavicon && !rawHomepage && !rawName) {
+      res.status(400).json({ error: 'Missing favicon, homepage, or station name' });
+      return;
+    }
+
+    const cacheKey = `${rawFavicon}|${rawHomepage}|${rawName.toLowerCase()}|${rawCc}`;
+    const sendImageResponse = (buffer: Buffer, contentType: string) => {
+      res.status(200);
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      if (contentType === 'image/svg+xml') {
+        res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+      }
+      res.end(buffer);
+    };
+
+    const cached = stationLogoCache.get(cacheKey);
+    if (cached) {
+      const ttl = cached.miss ? STATION_LOGO_MISS_TTL_MS : STATION_LOGO_CACHE_TTL_MS;
+      if (Date.now() - cached.cachedAt <= ttl) {
+        if (cached.miss || !cached.buffer || !cached.contentType) {
+          res.status(404).json({ error: 'Station logo unavailable' });
+          return;
+        }
+        sendImageResponse(cached.buffer, cached.contentType);
+        return;
+      }
+      stationLogoCacheBytes -= cached.buffer?.byteLength ?? 0;
+      stationLogoCache.delete(cacheKey);
+    }
+
+    const lowQualityFavicon = rawFavicon ? isLowQualityFaviconUrl(rawFavicon) : false;
+
+    // 1. Direct high-quality favicon fetch (supports both https:// and http:// Radio Browser URLs)
+    if (rawFavicon && !lowQualityFavicon) {
+      const directImg = await fetchVerifiedImage(rawFavicon, 3000);
+      if (directImg) {
+        setStationLogoCache(cacheKey, {
+          buffer: directImg.buffer,
+          contentType: directImg.contentType,
+          cachedAt: Date.now(),
+        });
+        sendImageResponse(directImg.buffer, directImg.contentType);
+        return;
+      }
+    }
+
+    // 2. Discover official high-res brand icon / og:image from the broadcaster's homepage
+    if (rawHomepage && /^https?:\/\//i.test(rawHomepage)) {
+      const homepageTarget = rawHomepage.startsWith('http://')
+        ? rawHomepage.replace(/^http:\/\//i, 'https://')
+        : rawHomepage;
+      let htmlRes = await fetchSafeExternalBuffer(
+        homepageTarget,
+        'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+        STATION_LOGO_MAX_HTML_BYTES,
+        3200
+      );
+      if (!htmlRes && rawHomepage.startsWith('http://')) {
+        htmlRes = await fetchSafeExternalBuffer(
+          rawHomepage,
+          'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+          STATION_LOGO_MAX_HTML_BYTES,
+          2500
+        );
+      }
+
+      if (htmlRes) {
+        const htmlText = htmlRes.buffer.toString('utf8');
+        const candidates = extractBrandImageCandidatesFromHtml(htmlText, htmlRes.finalUrl);
+        for (const candidateUrl of candidates) {
+          const img = await fetchVerifiedImage(candidateUrl, 2500);
+          if (img && (img.contentType === 'image/svg+xml' || img.buffer.byteLength >= 200)) {
+            setStationLogoCache(cacheKey, {
+              buffer: img.buffer,
+              contentType: img.contentType,
+              cachedAt: Date.now(),
+            });
+            sendImageResponse(img.buffer, img.contentType);
+            return;
+          }
+        }
+      }
+    }
+
+    // 3. Fallback to the original `.ico` favicon (skip generic ui-avatars placeholders)
+    if (rawFavicon && lowQualityFavicon && !rawFavicon.toLowerCase().includes('ui-avatars.com')) {
+      const icoImg = await fetchVerifiedImage(rawFavicon, 2500);
+      if (icoImg) {
+        setStationLogoCache(cacheKey, {
+          buffer: icoImg.buffer,
+          contentType: icoImg.contentType,
+          cachedAt: Date.now(),
+        });
+        sendImageResponse(icoImg.buffer, icoImg.contentType);
+        return;
+      }
+    }
+
+    // 4. Last-resort Radio Browser name lookup (helps recover logos for persisted stations whose favicon/homepage was missing)
+    if (rawName) {
+      try {
+        const sp = new URLSearchParams();
+        sp.set('name', rawName);
+        sp.set('limit', '6');
+        sp.set('order', 'votes');
+        sp.set('reverse', 'true');
+        sp.set('hidebroken', 'true');
+        if (rawCc && /^[A-Z]{2}$/.test(rawCc)) {
+          sp.set('countrycode', rawCc);
+        }
+        const lookupController = new AbortController();
+        const lookupTimer = setTimeout(() => lookupController.abort(), 3000);
+        const rows = (await fetchRadioBrowserMirror(
+          `/json/stations/search?${sp.toString()}`,
+          lookupController.signal
+        ).catch(() => [])) as Array<{ favicon?: string; name?: string }>;
+        clearTimeout(lookupTimer);
+
+        for (const row of rows) {
+          const fav = (row?.favicon || '').trim();
+          if (!fav || !/^https?:\/\//i.test(fav) || fav.toLowerCase().includes('ui-avatars.com')) {
+            continue;
+          }
+          const img = await fetchVerifiedImage(fav, 2500);
+          if (img) {
+            setStationLogoCache(cacheKey, {
+              buffer: img.buffer,
+              contentType: img.contentType,
+              cachedAt: Date.now(),
+            });
+            sendImageResponse(img.buffer, img.contentType);
+            return;
+          }
+        }
+      } catch {
+        // Fall through to clean 404
+      }
+    }
+
+    setStationLogoCache(cacheKey, { miss: true, cachedAt: Date.now() });
+    res.status(404).json({ error: 'Station logo unavailable' });
+  });
+
   // High-Resolution Album Artwork Database Resolver (Minimum Acceptance: 600x600px, Target: 1000x1000px+)
   // Queries iTunes Album/Track API (1000x1000bb), Deezer Public Album API (1000x1000 cover_xl),
   // and MusicBrainz Cover Art Archive (front-1200)

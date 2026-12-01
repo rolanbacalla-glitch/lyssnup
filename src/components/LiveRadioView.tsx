@@ -241,7 +241,7 @@ export function LiveRadioView({
     });
   };
 
-  const renderStationCard = (station: RadioStation, index: number) => {
+  const renderStationCard = (station: RadioStation, _index: number) => {
     const track = stationToTrack(station, preferredStreamingQuality);
     const isPlayingNow = track.id === currentTrackId;
     const isFav = favoriteIds.has(station.stationuuid);
@@ -280,11 +280,13 @@ export function LiveRadioView({
           className="relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-white/15 bg-black/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
         >
           <img
-            src={station.favicon || getStationFallbackCover(index)}
+            src={station.favicon || getStationFallbackCover(station)}
             alt={station.name}
             referrerPolicy="no-referrer"
             onError={(e) => {
-              e.currentTarget.src = getStationFallbackCover(index);
+              if (e.currentTarget.dataset.fallbackApplied) return;
+              e.currentTarget.dataset.fallbackApplied = '1';
+              e.currentTarget.src = getStationFallbackCover(station);
             }}
             className={`h-full w-full object-cover transition-transform duration-500 ${
               isPlayingNow ? 'scale-105' : 'group-hover:scale-105'

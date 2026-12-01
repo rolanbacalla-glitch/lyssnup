@@ -1,16 +1,15 @@
-import obsidianTideCover from '../assets/images/album_obsidian_tide_1795936403854.jpg';
-import solarDriftCover from '../assets/images/album_solar_drift_1795936404957.jpg';
-import velvetEchoCover from '../assets/images/album_velvet_echo_1795936402823.jpg';
-import emeraldStaticCover from '../assets/images/album_emerald_static_1795936405736.jpg';
-import quartzNocturneCover from '../assets/images/album_quartz_nocturne_1795936406231.jpg';
-import cobaltHorizonCover from '../assets/images/album_cobalt_horizon_1795936405558.jpg';
-
 import type {
   QualityOption,
   RadioStation,
   StreamingQualityTier,
   Track,
 } from '../types/media';
+import {
+  generateStationBrandArtwork,
+  isPlaceholderAvatarUrl,
+  isValidHttpUrl,
+  resolveStationArtworkUrl,
+} from '../utils/stationArtwork';
 
 interface RawRadioBrowserStation {
   stationuuid: string;
@@ -65,7 +64,12 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
     url: 'https://as-hls-ww-live.akamaized.net/pool_81827798/live/ww/bbc_6music/bbc_6music.isml/bbc_6music-audio%3d320000.norewind.m3u8',
     urlResolved: 'https://as-hls-ww-live.akamaized.net/pool_81827798/live/ww/bbc_6music/bbc_6music.isml/bbc_6music-audio%3d320000.norewind.m3u8',
     homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_6music',
-    favicon: obsidianTideCover,
+    favicon: resolveStationArtworkUrl({
+      favicon: 'https://sounds.files.bbci.co.uk/3.7.0/networks/bbc_6music/colour_default.svg',
+      homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_6music',
+      name: 'BBC Radio 6 Music',
+      countrycode: 'GB',
+    }),
     countrycode: 'GB',
     country: 'United Kingdom',
     tags: ['alternative', 'electronic', 'indie'],
@@ -103,7 +107,12 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
     url: 'https://stream-relay-geo.ntslive.net/stream',
     urlResolved: 'https://audio-edge-vqwx4.yyz.g.radiomast.io/nts1',
     homepage: 'https://www.nts.live',
-    favicon: emeraldStaticCover,
+    favicon: resolveStationArtworkUrl({
+      favicon: 'https://www.nts.live/apple-touch-icon.png',
+      homepage: 'https://www.nts.live',
+      name: 'NTS Radio 1',
+      countrycode: 'GB',
+    }),
     countrycode: 'GB',
     country: 'United Kingdom',
     tags: ['electronic', 'ambient', 'experimental'],
@@ -141,7 +150,12 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
     url: 'https://media-ssl.musicradio.com/CapitalUKMP3',
     urlResolved: 'https://media-ssl.musicradio.com/CapitalUKMP3',
     homepage: 'https://www.capitalfm.com',
-    favicon: velvetEchoCover,
+    favicon: resolveStationArtworkUrl({
+      favicon: 'https://www.capitalfm.com/assets_v4r/capital/img/favicon-196x196.png',
+      homepage: 'https://www.capitalfm.com',
+      name: 'Capital FM UK',
+      countrycode: 'GB',
+    }),
     countrycode: 'GB',
     country: 'United Kingdom',
     tags: ['pop', 'hits', 'dance'],
@@ -177,8 +191,13 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
     name: 'Jazz London Radio',
     url: 'https://radio.canstream.co.uk:8075/live.mp3',
     urlResolved: 'https://radio.canstream.co.uk:8075/live.mp3',
-    homepage: 'https://jazzlondonradio.com',
-    favicon: solarDriftCover,
+    homepage: 'https://www.jazzlondonradio.com/',
+    favicon: resolveStationArtworkUrl({
+      favicon: 'https://www.jazzlondonradio.com/images/favicon.ico',
+      homepage: 'https://www.jazzlondonradio.com/',
+      name: 'Jazz London Radio',
+      countrycode: 'GB',
+    }),
     countrycode: 'GB',
     country: 'United Kingdom',
     tags: ['jazz', 'soul', 'blues'],
@@ -216,7 +235,12 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
     url: 'https://media-ssl.musicradio.com/ClassicFMMP3',
     urlResolved: 'https://media-ssl.musicradio.com/ClassicFMMP3',
     homepage: 'https://www.classicfm.com',
-    favicon: quartzNocturneCover,
+    favicon: resolveStationArtworkUrl({
+      favicon: 'https://www.classicfm.com/assets_v4r/classic/img/favicon-196x196.png',
+      homepage: 'https://www.classicfm.com',
+      name: 'Classic FM UK',
+      countrycode: 'GB',
+    }),
     countrycode: 'GB',
     country: 'United Kingdom',
     tags: ['classical', 'orchestral', 'ambient'],
@@ -253,7 +277,12 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
     url: 'https://as-hls-ww-live.akamaized.net/pool_01505109/live/ww/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d320000.norewind.m3u8',
     urlResolved: 'https://as-hls-ww-live.akamaized.net/pool_01505109/live/ww/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d320000.norewind.m3u8',
     homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_radio_one',
-    favicon: cobaltHorizonCover,
+    favicon: resolveStationArtworkUrl({
+      favicon: 'https://sounds.files.bbci.co.uk/3.7.0/networks/bbc_radio_one/colour_default.svg',
+      homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_radio_one',
+      name: 'BBC Radio 1',
+      countrycode: 'GB',
+    }),
     countrycode: 'GB',
     country: 'United Kingdom',
     tags: ['pop', 'electronic', 'dance'],
@@ -272,7 +301,12 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
     url: 'https://as-hls-ww-live.akamaized.net/pool_74208725/live/ww/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d320000.norewind.m3u8',
     urlResolved: 'https://as-hls-ww-live.akamaized.net/pool_74208725/live/ww/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d320000.norewind.m3u8',
     homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_radio_two',
-    favicon: solarDriftCover,
+    favicon: resolveStationArtworkUrl({
+      favicon: 'https://sounds.files.bbci.co.uk/3.7.0/networks/bbc_radio_two/colour_default.svg',
+      homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_radio_two',
+      name: 'BBC Radio 2',
+      countrycode: 'GB',
+    }),
     countrycode: 'GB',
     country: 'United Kingdom',
     tags: ['pop', 'soul', 'alternative'],
@@ -291,7 +325,12 @@ const UK_FEATURED_STATIONS: RadioStationWithQualities[] = [
     url: 'https://as-hls-ww-live.akamaized.net/pool_92079267/live/ww/bbc_1xtra/bbc_1xtra.isml/bbc_1xtra-audio%3d128000.norewind.m3u8',
     urlResolved: 'https://as-hls-ww-live.akamaized.net/pool_92079267/live/ww/bbc_1xtra/bbc_1xtra.isml/bbc_1xtra-audio%3d128000.norewind.m3u8',
     homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_1xtra',
-    favicon: velvetEchoCover,
+    favicon: resolveStationArtworkUrl({
+      favicon: 'https://sounds.files.bbci.co.uk/3.7.0/networks/bbc_1xtra/colour_default.svg',
+      homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_1xtra',
+      name: 'BBC Radio 1Xtra',
+      countrycode: 'GB',
+    }),
     countrycode: 'GB',
     country: 'United Kingdom',
     tags: ['electronic', 'soul', 'hip-hop'],
@@ -313,17 +352,19 @@ function inferBbcServiceId(name: string, url: string): string | undefined {
   return undefined;
 }
 
-const FALLBACK_COVERS = [
-  obsidianTideCover,
-  emeraldStaticCover,
-  solarDriftCover,
-  velvetEchoCover,
-  quartzNocturneCover,
-  cobaltHorizonCover,
-];
-
-export function getStationFallbackCover(index: number): string {
-  return FALLBACK_COVERS[index % FALLBACK_COVERS.length];
+export function getStationFallbackCover(
+  stationOrIndex:
+    | number
+    | Pick<RadioStation, 'name' | 'countrycode' | 'tags'>
+): string {
+  if (typeof stationOrIndex === 'number') {
+    return generateStationBrandArtwork(`FM ${stationOrIndex + 1}`);
+  }
+  return generateStationBrandArtwork(
+    stationOrIndex.name,
+    stationOrIndex.countrycode,
+    stationOrIndex.tags
+  );
 }
 
 const CLIENT_RADIO_MIRRORS = [
@@ -381,7 +422,7 @@ function groupRawStations(
 ): RadioStationWithQualities[] {
   const grouped = new Map<string, RadioStationWithQualities[]>();
 
-  rawList.forEach((raw, idx) => {
+  rawList.forEach((raw) => {
     const streamUrl = (raw.url_resolved || raw.url || '').trim();
     if (!streamUrl.startsWith('https://') && !streamUrl.startsWith('http://')) {
       return;
@@ -433,16 +474,19 @@ function groupRawStations(
       parsedBitrate = 128;
     }
 
+    const rawFavicon = (raw.favicon || '').trim();
+    const rawHomepage = (raw.homepage || '').trim();
+    const cleanRawFavicon =
+      isValidHttpUrl(rawFavicon) && !isPlaceholderAvatarUrl(rawFavicon) ? rawFavicon : '';
+    const cleanRawHomepage = isValidHttpUrl(rawHomepage) ? rawHomepage : '';
+
     const entry: RadioStationWithQualities = {
       stationuuid: raw.stationuuid,
       name: cleanName,
       url: raw.url,
       urlResolved: streamUrl,
-      homepage: raw.homepage || '',
-      favicon:
-        raw.favicon && raw.favicon.startsWith('https://')
-          ? raw.favicon
-          : getStationFallbackCover(idx),
+      homepage: cleanRawHomepage,
+      favicon: cleanRawFavicon,
       countrycode: cc === 'ALL' ? 'INTL' : cc,
       country: raw.country || (cc === 'ALL' ? 'International' : cc),
       tags: raw.tags
@@ -463,6 +507,21 @@ function groupRawStations(
     grouped.set(key, bucket);
   });
 
+  const scoreRawFavicon = (fav: string): number => {
+    if (!fav || !isValidHttpUrl(fav) || isPlaceholderAvatarUrl(fav)) return 0;
+    let score = fav.startsWith('https://') ? 30 : 20;
+    const lowerPath = fav.split('?')[0].toLowerCase();
+    if (lowerPath.endsWith('.svg')) score += 45;
+    else if (lowerPath.endsWith('.png') || lowerPath.endsWith('.webp')) score += 35;
+    else if (lowerPath.endsWith('.jpg') || lowerPath.endsWith('.jpeg')) score += 28;
+    else if (lowerPath.endsWith('.ico')) score += 5;
+    else score += 15;
+    if (/(?:196x196|192x192|256x256|512x512|apple-touch|logo)/i.test(fav)) {
+      score += 18;
+    }
+    return score;
+  };
+
   const mapped: RadioStationWithQualities[] = [];
   for (const variants of grouped.values()) {
     const sorted = [...variants].sort((a, b) => {
@@ -471,7 +530,37 @@ function groupRawStations(
       if (b.bitrate !== a.bitrate) return b.bitrate - a.bitrate;
       return bHttps - aHttps;
     });
-    const best = sorted[0];
+    const best = { ...sorted[0] };
+
+    // Inherit the highest-quality official favicon & homepage across ALL variants of the same station
+    let bestFavicon = '';
+    let bestFaviconScore = 0;
+    let bestHomepage = best.homepage || '';
+    for (const v of sorted) {
+      const fScore = scoreRawFavicon(v.favicon);
+      if (fScore > bestFaviconScore) {
+        bestFaviconScore = fScore;
+        bestFavicon = v.favicon;
+      }
+      if (!bestHomepage && v.homepage) {
+        bestHomepage = v.homepage;
+      } else if (
+        bestHomepage &&
+        bestHomepage.startsWith('http://') &&
+        v.homepage.startsWith('https://')
+      ) {
+        bestHomepage = v.homepage;
+      }
+    }
+
+    best.homepage = bestHomepage;
+    best.favicon = resolveStationArtworkUrl({
+      favicon: bestFavicon,
+      homepage: bestHomepage,
+      name: best.name,
+      countrycode: best.countrycode,
+      tags: best.tags,
+    });
 
     const fallbackUrlSet = new Set<string>();
     for (const v of sorted) {
@@ -864,7 +953,9 @@ export function stationToTrack(
     artist: station.tags.slice(0, 2).join(' · ') || 'Live Broadcast',
     album: station.tags.slice(0, 2).join(' · ') || 'Live FM / Internet Radio',
     duration: 0,
-    coverUrl: station.favicon || obsidianTideCover,
+    coverUrl:
+      station.favicon ||
+      generateStationBrandArtwork(station.name, station.countrycode, station.tags),
     palette: {
       primary: '#be123c',
       secondary: '#1e1b4b',

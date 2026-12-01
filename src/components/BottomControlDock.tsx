@@ -23,6 +23,7 @@ import type {
   Track,
 } from '../types/media';
 import { formatTime } from '../utils/lrcParser';
+import { generateStationBrandArtwork } from '../utils/stationArtwork';
 import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
 
 interface BottomControlDockProps {
@@ -215,9 +216,19 @@ export function BottomControlDock({
               className="flex min-w-0 flex-1 items-center gap-3 text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-xl"
             >
               <img
+                key={currentTrack.coverUrl}
                 src={currentTrack.coverUrl}
                 alt={currentTrack.title}
                 referrerPolicy="no-referrer"
+                onError={(e) => {
+                  if (!isLiveRadio || e.currentTarget.dataset.fallbackApplied) return;
+                  e.currentTarget.dataset.fallbackApplied = '1';
+                  e.currentTarget.src = generateStationBrandArtwork(
+                    currentTrack.radioStation?.name || currentTrack.title,
+                    currentTrack.radioStation?.countrycode || currentTrack.countryCode,
+                    currentTrack.radioStation?.tags
+                  );
+                }}
                 className="h-10 w-10 sm:h-11 sm:w-11 shrink-0 rounded-xl object-cover border border-white/15 transition-transform duration-200 group-hover:scale-105"
               />
               <div className="min-w-0">

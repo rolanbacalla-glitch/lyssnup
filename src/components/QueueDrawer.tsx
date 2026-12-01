@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowDown, ArrowUp, BookmarkPlus, Play, Trash2, X } from 'lucide-react';
 import type { AudioSourceType, Track } from '../types/media';
 import { formatTime } from '../utils/lrcParser';
+import { generateStationBrandArtwork } from '../utils/stationArtwork';
 
 interface QueueDrawerProps {
   isOpen: boolean;
@@ -127,9 +128,19 @@ export function QueueDrawer({
                   <p className="text-xs font-medium text-[#9CA3AF]">Now Playing</p>
                   <div className="flex items-center gap-3.5 rounded-2xl bg-white/[0.08] border border-white/15 p-3">
                     <img
+                      key={currentTrack.coverUrl}
                       src={currentTrack.coverUrl}
                       alt={currentTrack.title}
                       referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        if (!currentTrack.isLiveRadio || e.currentTarget.dataset.fallbackApplied) return;
+                        e.currentTarget.dataset.fallbackApplied = '1';
+                        e.currentTarget.src = generateStationBrandArtwork(
+                          currentTrack.radioStation?.name || currentTrack.title,
+                          currentTrack.radioStation?.countrycode || currentTrack.countryCode,
+                          currentTrack.radioStation?.tags
+                        );
+                      }}
                       className="h-12 w-12 shrink-0 rounded-xl object-cover"
                     />
                     <div className="min-w-0 flex-1">
@@ -188,6 +199,15 @@ export function QueueDrawer({
                             src={track.coverUrl}
                             alt={track.title}
                             referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              if (!track.isLiveRadio || e.currentTarget.dataset.fallbackApplied) return;
+                              e.currentTarget.dataset.fallbackApplied = '1';
+                              e.currentTarget.src = generateStationBrandArtwork(
+                                track.radioStation?.name || track.title,
+                                track.radioStation?.countrycode || track.countryCode,
+                                track.radioStation?.tags
+                              );
+                            }}
                             className="h-full w-full object-cover"
                           />
                           <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity">

@@ -8,6 +8,12 @@ import type {
   Track,
   UPnPServer,
 } from '../types/media';
+import {
+  isDemoAlbumArtworkUrl,
+  normalizePersistedRadioStation,
+  normalizePersistedRadioTrack,
+  resolveStationArtworkUrl,
+} from '../utils/stationArtwork';
 
 const STORAGE_KEYS = {
   favorites: 'lyssnup_favorite_stations',
@@ -36,7 +42,7 @@ function sanitizePlaybackState(state: PersistedPlaybackState): PersistedPlayback
     } else if (idx < state.currentIndex && (!activeTrack || !isPersistentTrack(activeTrack))) {
       mappedIndex = filteredQueue.length;
     }
-    filteredQueue.push(track);
+    filteredQueue.push(normalizePersistedRadioTrack(track));
   });
 
   if (filteredQueue.length === 0) return null;
@@ -126,7 +132,12 @@ export class PocketBaseRepository {
   getCachedRecentPlayback(): RecentPlaybackItem[] {
     const items = readLocal<RecentPlaybackItem[]>(STORAGE_KEYS.recentPlayback, []);
     if (!Array.isArray(items)) return [];
-    return items.filter((item) => item?.track && isPersistentTrack(item.track));
+    return items
+      .filter((item) => item?.track && isPersistentTrack(item.track))
+      .map((item) => ({
+        ...item,
+        track: normalizePersistedRadioTrack(item.track),
+      }));
   }
 
   recordRecentPlayback(track: Track, progressSeconds = 0): RecentPlaybackItem[] {
@@ -252,27 +263,31 @@ export class PocketBaseRepository {
 
   // --- favorite_stations ---
   async getFavoriteStations(): Promise<RadioStation[]> {
-    const local = readLocal<RadioStation[]>(STORAGE_KEYS.favorites, []);
+    const local = readLocal<RadioStation[]>(STORAGE_KEYS.favorites, []).map(
+      normalizePersistedRadioStation
+    );
     if (!this.isOnline) return local;
     try {
       const records = await this.pb.collection('favorite_stations').getFullList({
         sort: '-created',
       });
-      const mapped = records.map((r) => ({
-        stationuuid: String(r.stationuuid || r.id),
-        name: String(r.name || 'Radio Station'),
-        url: String(r.url || ''),
-        urlResolved: String(r.url_resolved || r.url || ''),
-        homepage: String(r.homepage || ''),
-        favicon: String(r.favicon || ''),
-        countrycode: String(r.countrycode || 'GB'),
-        country: String(r.country || 'United Kingdom'),
-        tags: Array.isArray(r.tags) ? (r.tags as string[]) : [],
-        codec: String(r.codec || 'MP3'),
-        bitrate: Number(r.bitrate || 128),
-        votes: Number(r.votes || 0),
-        bbcServiceId: r.bbc_service_id ? String(r.bbc_service_id) : undefined,
-      }));
+      const mapped = records.map((r) =>
+        normalizePersistedRadioStation({
+          stationuuid: String(r.stationuuid || r.id),
+          name: String(r.name || 'Radio Station'),
+          url: String(r.url || ''),
+          urlResolved: String(r.url_resolved || r.url || ''),
+          homepage: String(r.homepage || ''),
+          favicon: String(r.favicon || ''),
+          countrycode: String(r.countrycode || 'GB'),
+          country: String(r.country || 'United Kingdom'),
+          tags: Array.isArray(r.tags) ? (r.tags as string[]) : [],
+          codec: String(r.codec || 'MP3'),
+          bitrate: Number(r.bitrate || 128),
+          votes: Number(r.votes || 0),
+          bbcServiceId: r.bbc_service_id ? String(r.bbc_service_id) : undefined,
+        })
+      );
       writeLocal(STORAGE_KEYS.favorites, mapped);
       return mapped;
     } catch {
@@ -408,22 +423,41 @@ export class PocketBaseRepository {
 
   // --- listening_history ---
   async getListeningHistory(): Promise<ListeningHistoryEntry[]> {
-    const local = readLocal<ListeningHistoryEntry[]>(STORAGE_KEYS.history, []);
+    const normalizeHist = (entry: ListeningHistoryEntry): ListeningHistoryEntry => {
+      if (
+        entry.source === 'radio' &&
+        (!entry.coverUrl ||
+          isDemoAlbumArtworkUrl(entry.coverUrl) ||
+          entry.coverUrl.startsWith('http://'))
+      ) {
+        return {
+          ...entry,
+          coverUrl: resolveStationArtworkUrl({
+            favicon: isDemoAlbumArtworkUrl(entry.coverUrl) ? '' : entry.coverUrl,
+            name: entry.title,
+          }),
+        };
+      }
+      return entry;
+    };
+    const local = readLocal<ListeningHistoryEntry[]>(STORAGE_KEYS.history, []).map(normalizeHist);
     if (!this.isOnline) return local;
     try {
       const records = await this.pb.collection('listening_history').getList(1, 30, {
         sort: '-created',
       });
-      const mapped: ListeningHistoryEntry[] = records.items.map((r) => ({
-        id: r.id,
-        trackId: String(r.track_id || ''),
-        title: String(r.title || ''),
-        artist: String(r.artist || ''),
-        album: String(r.album || ''),
-        source: (r.source || 'local') as ListeningHistoryEntry['source'],
-        coverUrl: String(r.cover_url || ''),
-        playedAt: String(r.played_at || r.created || new Date().toISOString()),
-      }));
+      const mapped: ListeningHistoryEntry[] = records.items.map((r) =>
+        normalizeHist({
+          id: r.id,
+          trackId: String(r.track_id || ''),
+          title: String(r.title || ''),
+          artist: String(r.artist || ''),
+          album: String(r.album || ''),
+          source: (r.source || 'local') as ListeningHistoryEntry['source'],
+          coverUrl: String(r.cover_url || ''),
+          playedAt: String(r.played_at || r.created || new Date().toISOString()),
+        })
+      );
       writeLocal(STORAGE_KEYS.history, mapped);
       return mapped;
     } catch {

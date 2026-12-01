@@ -35,6 +35,7 @@ import type {
   Track,
 } from '../types/media';
 import { formatTime, parseLRC } from '../utils/lrcParser';
+import { generateStationBrandArtwork } from '../utils/stationArtwork';
 import { FrequencyVisualizer } from './FrequencyVisualizer';
 import { HeroTransportControls } from './HeroTransportControls';
 import { SyncedLyricsPanel } from './SyncedLyricsPanel';
@@ -394,9 +395,19 @@ export function NowPlayingStage({
             >
               {currentTrack.coverUrl ? (
                 <img
+                  key={currentTrack.coverUrl}
                   src={currentTrack.coverUrl}
                   alt={`${currentTrack.title} album cover`}
                   referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    if (!currentTrack.isLiveRadio || e.currentTarget.dataset.fallbackApplied) return;
+                    e.currentTarget.dataset.fallbackApplied = '1';
+                    e.currentTarget.src = generateStationBrandArtwork(
+                      station?.name || currentTrack.title,
+                      station?.countrycode || currentTrack.countryCode,
+                      station?.tags
+                    );
+                  }}
                   className="h-full w-full object-cover"
                 />
               ) : (
@@ -479,9 +490,19 @@ export function NowPlayingStage({
                     <div className="absolute inset-[23.5%] overflow-hidden rounded-full border border-white/20 bg-[#070709] shadow-[0_0_28px_rgba(0,0,0,0.92)]">
                       {currentTrack.coverUrl ? (
                         <img
+                          key={currentTrack.coverUrl}
                           src={currentTrack.coverUrl}
                           alt={`${currentTrack.title} album disc`}
                           referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            if (!currentTrack.isLiveRadio || e.currentTarget.dataset.fallbackApplied) return;
+                            e.currentTarget.dataset.fallbackApplied = '1';
+                            e.currentTarget.src = generateStationBrandArtwork(
+                              station?.name || currentTrack.title,
+                              station?.countrycode || currentTrack.countryCode,
+                              station?.tags
+                            );
+                          }}
                           className="h-full w-full object-cover"
                         />
                       ) : (
@@ -1398,6 +1419,15 @@ export function NowPlayingStage({
                           src={track.coverUrl}
                           alt={`${recentTitle} artwork`}
                           referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            if (!track.isLiveRadio || e.currentTarget.dataset.fallbackApplied) return;
+                            e.currentTarget.dataset.fallbackApplied = '1';
+                            e.currentTarget.src = generateStationBrandArtwork(
+                              track.radioStation?.name || track.title,
+                              track.radioStation?.countrycode || track.countryCode,
+                              track.radioStation?.tags
+                            );
+                          }}
                           className={`h-full w-full object-cover transition-transform duration-500 ${
                             isActivelyStreaming ? 'scale-[1.03]' : 'group-hover:scale-105'
                           }`}
@@ -1676,6 +1706,15 @@ export function NowPlayingStage({
                                 src={simTrack.coverUrl}
                                 alt={sim.name}
                                 referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                  if (e.currentTarget.dataset.fallbackApplied) return;
+                                  e.currentTarget.dataset.fallbackApplied = '1';
+                                  e.currentTarget.src = generateStationBrandArtwork(
+                                    sim.name,
+                                    sim.countrycode,
+                                    sim.tags
+                                  );
+                                }}
                                 className="h-full w-full object-cover"
                               />
                             ) : (
