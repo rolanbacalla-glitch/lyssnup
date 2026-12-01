@@ -445,43 +445,43 @@ export function FrequencyVisualizer({
   }>({
     lastNow: 0,
     balls: [
-      { p: 0.16, dir: 1, vel: 0.088, baseSpeed: 0.088, angle: 0, rMobile: 12.5, rDesktop: 15 },
-      { p: 0.5, dir: -1, vel: -0.132, baseSpeed: 0.132, angle: 1.4, rMobile: 6.5, rDesktop: 7.5 },
-      { p: 0.83, dir: -1, vel: -0.106, baseSpeed: 0.106, angle: 2.8, rMobile: 11, rDesktop: 13.5 },
+      { p: 0.16, dir: 1, vel: 0.036, baseSpeed: 0.036, angle: 0, rMobile: 12.5, rDesktop: 15 },
+      { p: 0.5, dir: -1, vel: -0.052, baseSpeed: 0.052, angle: 1.4, rMobile: 6.5, rDesktop: 7.5 },
+      { p: 0.83, dir: -1, vel: -0.043, baseSpeed: 0.043, angle: 2.8, rMobile: 11, rDesktop: 13.5 },
     ],
     bubbles: [
       {
         pBase: 0.12,
-        yFrac: 0.18,
+        yFrac: 0.13,
         dir: 1,
-        velY: 0.175,
-        baseSpeedY: 0.175,
-        yMin: 0.13,
-        yMax: 0.52,
+        velY: 0.088,
+        baseSpeedY: 0.088,
+        yMin: 0.08,
+        yMax: 0.34,
         rMobile: 5.2,
         rDesktop: 6,
         phaseX: 0.7,
       },
       {
         pBase: 0.51,
-        yFrac: 0.34,
+        yFrac: 0.24,
         dir: -1,
-        velY: -0.125,
-        baseSpeedY: 0.125,
-        yMin: 0.19,
-        yMax: 0.48,
+        velY: -0.068,
+        baseSpeedY: 0.068,
+        yMin: 0.16,
+        yMax: 0.37,
         rMobile: 10.5,
         rDesktop: 12.5,
         phaseX: 2.6,
       },
       {
         pBase: 0.85,
-        yFrac: 0.25,
+        yFrac: 0.18,
         dir: 1,
-        velY: 0.152,
-        baseSpeedY: 0.152,
-        yMin: 0.16,
-        yMax: 0.5,
+        velY: 0.078,
+        baseSpeedY: 0.078,
+        yMin: 0.12,
+        yMax: 0.35,
         rMobile: 8,
         rDesktop: 9.5,
         phaseX: 4.5,
@@ -1709,8 +1709,8 @@ export function FrequencyVisualizer({
         const wallBufferPx = isMobileWidth ? 8 : 14;
         const neighborBufferPx = isMobileWidth ? 18 : 28;
         const paceScale = isPlaying
-          ? 0.92 + (bassEnergy * 0.5 + midEnergy * 0.45)
-          : 0.35;
+          ? 0.78 + (bassEnergy * 0.22 + midEnergy * 0.18)
+          : 0.32;
 
         for (let i = 0; i < phys.balls.length; i++) {
           const b = phys.balls[i];
@@ -1754,8 +1754,8 @@ export function FrequencyVisualizer({
           );
           const localDrive = bars[bandIdx] ?? 0;
           const targetVel =
-            b.dir * b.baseSpeed * paceScale * (1 + localDrive * 0.35);
-          const smoothRate = Math.min(1, dt * 8.5);
+            b.dir * b.baseSpeed * paceScale * (1 + localDrive * 0.18);
+          const smoothRate = Math.min(1, dt * 6.5);
           b.vel += (targetVel - b.vel) * smoothRate;
 
           const dp = b.vel * dt;
@@ -1839,11 +1839,12 @@ export function FrequencyVisualizer({
           ctx.globalCompositeOperation = 'screen';
         }
 
-        // 3. Floating translucent air bubbles moving up and down at their own independent paces
+        // 3. Floating translucent air bubbles moving up and down high in the upper sky, avoiding surface glass balls
         ctx.globalCompositeOperation = 'source-over';
         const bubblePaceScale = isPlaying
-          ? 0.95 + (midEnergy * 0.45 + highEnergy * 0.45)
-          : 0.38;
+          ? 0.82 + (midEnergy * 0.25 + highEnergy * 0.25)
+          : 0.35;
+        const ballClearanceGapPx = isMobileWidth ? 11 : 14;
 
         for (let i = 0; i < phys.bubbles.length; i++) {
           const bub = phys.bubbles[i];
@@ -1853,12 +1854,41 @@ export function FrequencyVisualizer({
           );
           const localDrive = bars[bandIdx] ?? 0;
           const baseR = isMobileWidth ? bub.rMobile : bub.rDesktop;
-          const rPx = baseR * (isPlaying ? 1 + localDrive * 0.09 : 1);
+          const rPx = baseR * (isPlaying ? 1 + localDrive * 0.08 : 1);
 
-          // Reverse vertical direction smoothly at top & bottom float limits
-          if (bub.yFrac <= bub.yMin + 0.015 && bub.dir < 0) {
+          const driftX =
+            Math.sin(t * (0.65 + i * 0.24) + bub.phaseX) *
+            (isPlaying ? 2.6 : 1.0);
+          const cx = Math.max(
+            rPx + 2,
+            Math.min(width - rPx - 2, bub.pBase * width + driftX)
+          );
+
+          // Ensure bubble can float right up near the top ceiling and stays well above any rolling glass ball below it
+          const topCeilingFrac = (rPx + 1.2) / height;
+          const effectiveYMin = Math.max(topCeilingFrac, bub.yMin);
+          let effectiveYMax = bub.yMax;
+
+          for (let j = 0; j < phys.balls.length; j++) {
+            const ballX = phys.balls[j].p * width;
+            const ballR = ballRadii[j];
+            const ballY = floorY - ballR + 0.5;
+            const dx = Math.abs(cx - ballX);
+            const minSafeDist = rPx + ballR + ballClearanceGapPx;
+            if (dx < minSafeDist) {
+              const verticalSpan = Math.sqrt(
+                Math.max(0, minSafeDist * minSafeDist - dx * dx)
+              );
+              const maxAllowedCy = ballY - verticalSpan;
+              effectiveYMax = Math.min(effectiveYMax, maxAllowedCy / height);
+            }
+          }
+          effectiveYMax = Math.max(effectiveYMin + 0.06, effectiveYMax);
+
+          // Reverse vertical direction smoothly at top & bottom float limits (or when a glass ball rolls underneath)
+          if (bub.yFrac <= effectiveYMin + 0.012 && bub.dir < 0) {
             bub.dir = 1;
-          } else if (bub.yFrac >= bub.yMax - 0.015 && bub.dir > 0) {
+          } else if (bub.yFrac >= effectiveYMax - 0.012 && bub.dir > 0) {
             bub.dir = -1;
           }
 
@@ -1866,24 +1896,14 @@ export function FrequencyVisualizer({
             bub.dir *
             bub.baseSpeedY *
             bubblePaceScale *
-            (1 + localDrive * 0.32);
-          bub.velY += (targetVelY - bub.velY) * Math.min(1, dt * 6.5);
+            (1 + localDrive * 0.22);
+          bub.velY += (targetVelY - bub.velY) * Math.min(1, dt * 5.5);
           bub.yFrac = Math.max(
-            bub.yMin,
-            Math.min(bub.yMax, bub.yFrac + bub.velY * dt)
+            effectiveYMin,
+            Math.min(effectiveYMax, bub.yFrac + bub.velY * dt)
           );
 
-          const driftX =
-            Math.sin(t * (0.9 + i * 0.32) + bub.phaseX) *
-            (isPlaying ? 3.2 : 1.2);
-          const cx = Math.max(
-            rPx + 2,
-            Math.min(width - rPx - 2, bub.pBase * width + driftX)
-          );
-          const cy = Math.max(
-            rPx + 2,
-            Math.min(floorY - rPx - 5, bub.yFrac * height)
-          );
+          const cy = bub.yFrac * height;
 
           const normP = cx / width;
           const leftRgb = sampleGlassWaveRgb(normP - 0.1);
