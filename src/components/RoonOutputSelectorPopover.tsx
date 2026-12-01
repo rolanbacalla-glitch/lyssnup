@@ -49,7 +49,14 @@ interface RoonOutputSelectorPopoverProps {
   preferredPlacement?: 'top' | 'bottom' | 'auto';
 }
 
-type FilterTab = 'all' | 'dac-local' | 'roon-raat' | 'airplay' | 'chromecast' | 'upnp-dlna';
+type FilterTab =
+  | 'all'
+  | 'dac-local'
+  | 'roon-raat'
+  | 'airplay'
+  | 'chromecast'
+  | 'spotify-connect'
+  | 'upnp-dlna';
 
 const FILTER_TABS: { id: FilterTab; label: string }[] = [
   { id: 'all', label: 'All Zones' },
@@ -57,12 +64,14 @@ const FILTER_TABS: { id: FilterTab; label: string }[] = [
   { id: 'roon-raat', label: 'Roon RAAT' },
   { id: 'airplay', label: 'AirPlay 2' },
   { id: 'chromecast', label: 'Chromecast' },
+  { id: 'spotify-connect', label: 'Spotify Connect' },
   { id: 'upnp-dlna', label: 'UPnP / DLNA' },
 ];
 
 const CATEGORY_ORDER: OutputDeviceCategory[] = [
   'this-computer',
   'usb-dac',
+  'spotify-connect',
   'roon-raat',
   'airplay',
   'chromecast',
@@ -77,6 +86,10 @@ const CATEGORY_HEADERS: Record<OutputDeviceCategory, { title: string; subtitle: 
   'usb-dac': {
     title: 'USB DACs & Digital Audio Interfaces',
     subtitle: 'Exclusive Bit-Perfect USB Audio Class 2.0 & S/PDIF Endpoints',
+  },
+  'spotify-connect': {
+    title: 'Spotify Connect Network Players',
+    subtitle: 'Active Spotify Connect Speakers, Streamers & Desktop Clients',
   },
   'roon-raat': {
     title: 'Roon Ready & RAAT Network Bridges',
@@ -100,6 +113,7 @@ function inferCategory(device: OutputDevice): OutputDeviceCategory {
   if (device.category) return device.category;
   const p = device.protocol.toLowerCase();
   if (p.includes('dac') || p.includes('asio') || p.includes('wasapi')) return 'usb-dac';
+  if (p.includes('spotify')) return 'spotify-connect';
   if (p.includes('roon') || p.includes('raat')) return 'roon-raat';
   if (p.includes('airplay')) return 'airplay';
   if (p.includes('cast')) return 'chromecast';
@@ -134,6 +148,8 @@ function getCategoryIcon(cat: OutputDeviceCategory) {
   switch (cat) {
     case 'usb-dac':
       return Cpu;
+    case 'spotify-connect':
+      return Speaker;
     case 'roon-raat':
       return Sparkles;
     case 'airplay':
@@ -203,6 +219,7 @@ export function RoonOutputSelectorPopover({
       if (activeTab === 'roon-raat' && cat !== 'roon-raat') return false;
       if (activeTab === 'airplay' && cat !== 'airplay') return false;
       if (activeTab === 'chromecast' && cat !== 'chromecast') return false;
+      if (activeTab === 'spotify-connect' && cat !== 'spotify-connect') return false;
       if (activeTab === 'upnp-dlna' && cat !== 'upnp-dlna') return false;
 
       if (q) {

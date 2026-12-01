@@ -190,6 +190,7 @@ export type OutputDeviceCategory =
   | 'roon-raat'
   | 'airplay'
   | 'chromecast'
+  | 'spotify-connect'
   | 'upnp-dlna';
 
 export type OutputProtocolType =
@@ -199,6 +200,7 @@ export type OutputProtocolType =
   | 'Roon Ready (RAAT)'
   | 'AirPlay 2'
   | 'Chromecast Built-in'
+  | 'Spotify Connect'
   | 'UPnP / DLNA Renderer';
 
 export interface OutputDevice {
@@ -208,6 +210,7 @@ export interface OutputDevice {
   detail: string;
   category?: OutputDeviceCategory;
   sinkId?: string;
+  spotifyDeviceId?: string;
   ipAddress?: string;
   port?: number;
   manufacturer?: string;

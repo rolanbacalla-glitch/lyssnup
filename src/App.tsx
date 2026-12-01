@@ -400,19 +400,62 @@ export default function App() {
   }, [applySpotifyConnectedUser, showToast]);
 
   const handleSelectSpotifyDevice = useCallback(
-    (deviceId: string | null) => {
+    async (deviceId: string | null) => {
       setActiveSpotifyDeviceId(deviceId);
       managerRef.current?.spotifyAdapter.setPreferredDeviceId(deviceId);
-      if (deviceId) {
-        const dev = spotifyDevices.find((d) => d.id === deviceId);
-        if (dev) {
-          showToast(`Spotify playback routed to ${dev.name}`);
-        } else if (deviceId === spotifySdkStatus.sdkDeviceId) {
-          showToast('Spotify playback routed to Lyssnup Spatial Player');
+      if (!deviceId) {
+        if (activeOutputId.startsWith('spotify-connect-')) {
+          setActiveOutputId(OUTPUT_DEVICES[0].id);
+        }
+        return;
+      }
+
+      const dev = spotifyDevices.find((d) => d.id === deviceId);
+      const isLocalSdk = deviceId === spotifySdkStatus.sdkDeviceId;
+
+      if (dev?.is_restricted) {
+        showToast(`${dev.name} is restricted by Spotify Connect and cannot be controlled remotely`);
+        return;
+      }
+
+      if (isLocalSdk) {
+        if (activeOutputId.startsWith('spotify-connect-')) {
+          setActiveOutputId(OUTPUT_DEVICES[0].id);
+        }
+      } else if (dev) {
+        setActiveOutputId(`spotify-connect-${deviceId}`);
+      }
+
+      if (spotifyUser && (currentTrack.source === 'spotify' || !isLocalSdk)) {
+        try {
+          const shouldPlay = isPlaying && currentTrack.source === 'spotify';
+          await spotifyService.transferPlayback(deviceId, shouldPlay);
+          window.setTimeout(() => {
+            void handleRefreshSpotifyDevices();
+          }, 450);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Could not transfer Spotify playback';
+          showToast(`Spotify Connect: ${msg}`);
+          return;
         }
       }
+
+      if (dev) {
+        showToast(`Spotify Connect routed to ${dev.name}`);
+      } else if (isLocalSdk) {
+        showToast('Spotify playback routed to Lyssnup Spatial Player');
+      }
     },
-    [showToast, spotifyDevices, spotifySdkStatus.sdkDeviceId]
+    [
+      activeOutputId,
+      currentTrack.source,
+      handleRefreshSpotifyDevices,
+      isPlaying,
+      showToast,
+      spotifyDevices,
+      spotifySdkStatus.sdkDeviceId,
+      spotifyUser,
+    ]
   );
 
   const handleToggleSpotifyLiveEq = useCallback(async () => {
@@ -482,20 +525,23 @@ export default function App() {
     async (requestBrowserPrompt = false) => {
       setIsScanningOutputs(true);
       try {
-        const discovered = await discoverAttachedHardwareOutputs(requestBrowserPrompt);
+        const [discovered] = await Promise.all([
+          discoverAttachedHardwareOutputs(requestBrowserPrompt),
+          spotifyUser ? handleRefreshSpotifyDevices() : Promise.resolve(),
+        ]);
         setHardwareOutputs(discovered);
         if (requestBrowserPrompt) {
           showToast(
             discovered.length > 0
               ? `Discovered ${discovered.length} hardware DAC / audio output sink${discovered.length === 1 ? '' : 's'}`
-              : 'Hardware audio scan complete'
+              : 'Hardware & network audio scan complete'
           );
         }
       } finally {
         setIsScanningOutputs(false);
       }
     },
-    [showToast]
+    [handleRefreshSpotifyDevices, showToast, spotifyUser]
   );
 
   useEffect(() => {
@@ -574,13 +620,47 @@ export default function App() {
       });
     }
 
+    // 3b. Live Spotify Connect Network Players
+    for (const dev of spotifyDevices) {
+      if (!dev.id || dev.id === spotifySdkStatus.sdkDeviceId) continue;
+      const metaParts = [
+        dev.type || 'Network Player',
+        dev.is_active ? 'Active' : null,
+        dev.is_restricted ? 'Restricted' : null,
+        typeof dev.volume_percent === 'number' ? `${dev.volume_percent}%` : null,
+      ].filter(Boolean);
+      pushUnique({
+        id: `spotify-connect-${dev.id}`,
+        spotifyDeviceId: dev.id,
+        name: dev.name,
+        category: 'spotify-connect',
+        protocol: 'Spotify Connect',
+        detail: metaParts.join(' · '),
+        manufacturer: 'Spotify Connect',
+        model: dev.type || 'Spotify Connect Player',
+        maxResolution: 'Up to 24-bit / 44.1 kHz (Device Native)',
+        signalPathQuality: 'high-quality',
+        signalPathSummary: `Spotify Connect → ${dev.name} (${dev.type || 'Network Player'})`,
+        isNetworkDiscovered: true,
+      });
+    }
+
     // 4. Built-in Roon Ready RAAT, AirPlay 2, Chromecast, and Reference DAC Zones
     for (const preset of OUTPUT_DEVICES.slice(1)) {
       pushUnique(preset);
     }
 
     return merged;
-  }, [castStatus.deviceName, castStatus.isConnected, castStatus.receiverAppId, customOutputs, hardwareOutputs, upnpServers]);
+  }, [
+    castStatus.deviceName,
+    castStatus.isConnected,
+    castStatus.receiverAppId,
+    customOutputs,
+    hardwareOutputs,
+    spotifyDevices,
+    spotifySdkStatus.sdkDeviceId,
+    upnpServers,
+  ]);
 
   const handleDisconnectGoogleCast = useCallback(() => {
     castManagerRef.current?.disconnectSession(true);
@@ -657,6 +737,24 @@ export default function App() {
         );
       }
 
+      // If user clicked a Spotify Connect network player, transfer Spotify Connect playback
+      if (device.category === 'spotify-connect' && device.spotifyDeviceId) {
+        if (castManagerRef.current?.getStatus().isConnected) {
+          castManagerRef.current.disconnectSession(true);
+          managerRef.current?.setVolume(
+            latestAudioVolRef.current.volume,
+            latestAudioVolRef.current.muted
+          );
+        }
+        void handleSelectSpotifyDevice(device.spotifyDeviceId);
+        return;
+      }
+
+      // If switching away from an active Spotify Connect player back to local/USB DAC
+      if (activeOutputId.startsWith('spotify-connect-') && spotifySdkStatus.sdkDeviceId) {
+        void handleSelectSpotifyDevice(spotifySdkStatus.sdkDeviceId);
+      }
+
       setActiveOutputId(id);
 
       // Route real browser audio sink if this is a physical computer / USB DAC sink
@@ -675,7 +773,14 @@ export default function App() {
             : 'High-Quality Wireless';
       showToast(`Routed audio to ${device.name} (${qualityTag})`);
     },
-    [allOutputDevices, handleTriggerGoogleCast, showToast]
+    [
+      activeOutputId,
+      allOutputDevices,
+      handleSelectSpotifyDevice,
+      handleTriggerGoogleCast,
+      showToast,
+      spotifySdkStatus.sdkDeviceId,
+    ]
   );
 
   const handleAddCustomOutput = useCallback(
