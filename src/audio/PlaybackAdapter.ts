@@ -6,6 +6,7 @@ export interface PlaybackCallbacks {
   onEnded: () => void;
   onError: (message: string) => void;
   onPlayStateChange?: (isPlaying: boolean) => void;
+  onMetadataUpdate?: (patch: Partial<Track>) => void;
 }
 
 export interface PlaybackAdapter {

@@ -5,7 +5,15 @@ import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
 
 interface SpotifyWebPlayerTrack {
   uri?: string;
+  id?: string;
   name?: string;
+  duration_ms?: number;
+  artists?: Array<{ name?: string; uri?: string }>;
+  album?: {
+    name?: string;
+    uri?: string;
+    images?: Array<{ url?: string }>;
+  };
 }
 
 interface SpotifyWebPlayerState {
@@ -24,6 +32,8 @@ interface SpotifyWebPlayerInstance {
   activateElement?(): Promise<void>;
   pause(): Promise<void>;
   resume(): Promise<void>;
+  nextTrack?(): Promise<void>;
+  previousTrack?(): Promise<void>;
   seek(positionMs: number): Promise<void>;
   setVolume(volume: number): Promise<void>;
   getCurrentState(): Promise<SpotifyWebPlayerState | null>;
@@ -139,6 +149,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
   private lastDurationMs = 0;
   private lastStateTimestamp = 0;
   private endedEmittedForTrack = false;
+  private liveContextTrackUri: string | null = null;
   private tickTimer: number | null = null;
   private pollTimer: number | null = null;
   private loadSequence = 0;
@@ -209,8 +220,12 @@ export class SpotifyAdapter implements PlaybackAdapter {
     this.emitStatus();
   }
 
+  private isSpotifyTarget(track: Track | null): boolean {
+    return Boolean(track?.spotifyUri || track?.spotifyContextUri);
+  }
+
   isDrmStreamActive(): boolean {
-    return Boolean(this.currentTrack?.spotifyUri) && !this.isTabCaptureActive();
+    return this.isSpotifyTarget(this.currentTrack) && !this.isTabCaptureActive();
   }
 
   async startTabAudioCapture(): Promise<boolean> {
@@ -396,16 +411,42 @@ export class SpotifyAdapter implements PlaybackAdapter {
         });
 
         player.addListener('player_state_changed', (state) => {
-          if (!state || !this.currentTrack?.spotifyUri) return;
-          const activeUri = state.track_window?.current_track?.uri;
-          if (activeUri && activeUri !== this.currentTrack.spotifyUri) {
+          if (!state || !this.isSpotifyTarget(this.currentTrack)) return;
+          const activeTrack = state.track_window?.current_track;
+          const activeUri = activeTrack?.uri;
+          const isContextPlayback = Boolean(this.currentTrack?.spotifyContextUri);
+
+          if (!isContextPlayback && activeUri && this.currentTrack?.spotifyUri && activeUri !== this.currentTrack.spotifyUri) {
             return;
+          }
+
+          if (isContextPlayback && activeTrack?.name && activeUri && activeUri !== this.liveContextTrackUri) {
+            this.liveContextTrackUri = activeUri;
+            const artistStr =
+              activeTrack.artists?.map((a) => a.name).filter(Boolean).join(', ') ||
+              this.currentTrack?.artist ||
+              'Spotify';
+            const coverStr = activeTrack.album?.images?.[0]?.url || this.currentTrack?.coverUrl || '';
+            const durSec =
+              activeTrack.duration_ms && activeTrack.duration_ms > 0
+                ? Math.max(1, Math.round(activeTrack.duration_ms / 1000))
+                : state.duration > 0
+                  ? Math.max(1, Math.round(state.duration / 1000))
+                  : this.currentTrack?.duration || 180;
+            this.callbacks?.onMetadataUpdate?.({
+              title: activeTrack.name,
+              artist: artistStr,
+              album: activeTrack.album?.name || this.currentTrack?.spotifyContextTitle || this.currentTrack?.album || 'Spotify',
+              coverUrl: coverStr,
+              duration: durSec,
+              spotifyUri: activeUri,
+            });
           }
 
           const prevPos = this.lastPositionMs;
           const prevPlaying = this.isPlaying;
           this.lastPositionMs = state.position;
-          this.lastDurationMs = state.duration || this.lastDurationMs;
+          this.lastDurationMs = state.duration || activeTrack?.duration_ms || this.lastDurationMs;
           this.lastStateTimestamp = performance.now();
           this.isPlaying = !state.paused;
 
@@ -415,6 +456,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
           this.callbacks?.onTimeUpdate(state.position / 1000);
 
           const endedNow =
+            !isContextPlayback &&
             !this.endedEmittedForTrack &&
             !this.userPaused &&
             state.paused &&
@@ -484,17 +526,18 @@ export class SpotifyAdapter implements PlaybackAdapter {
     this.lastStateTimestamp = performance.now();
 
     this.tickTimer = window.setInterval(() => {
-      if (!this.isPlaying || !this.currentTrack?.spotifyUri) return;
+      if (!this.isPlaying || !this.isSpotifyTarget(this.currentTrack)) return;
       const now = performance.now();
       const elapsed = now - this.lastStateTimestamp;
       this.lastStateTimestamp = now;
       this.lastPositionMs += elapsed;
 
-      const durMs = this.lastDurationMs || this.currentTrack.duration * 1000;
+      const durMs = this.lastDurationMs || (this.currentTrack?.duration || 0) * 1000;
+      const isContext = Boolean(this.currentTrack?.spotifyContextUri);
       if (durMs > 0 && this.lastPositionMs >= durMs) {
         this.lastPositionMs = durMs;
         this.callbacks?.onTimeUpdate(durMs / 1000);
-        if (!this.endedEmittedForTrack) {
+        if (!isContext && !this.endedEmittedForTrack) {
           this.endedEmittedForTrack = true;
           this.isPlaying = false;
           this.stopTimers();
@@ -508,16 +551,33 @@ export class SpotifyAdapter implements PlaybackAdapter {
 
     if (useConnectPolling) {
       this.pollTimer = window.setInterval(() => {
-        if (!this.isPlaying || !this.currentTrack?.spotifyUri) return;
-        const expectedUri = this.currentTrack.spotifyUri;
+        if (!this.isPlaying || !this.isSpotifyTarget(this.currentTrack)) return;
+        const expectedUri = this.currentTrack?.spotifyUri;
+        const isContext = Boolean(this.currentTrack?.spotifyContextUri);
         void spotifyService
           .getPlaybackState()
           .then((snap) => {
-            if (!snap.active || snap.trackUri !== expectedUri) return;
+            if (!snap.active) return;
+            if (!isContext && expectedUri && snap.trackUri !== expectedUri) return;
+
+            if (isContext && snap.currentTrack && snap.trackUri && snap.trackUri !== this.liveContextTrackUri) {
+              this.liveContextTrackUri = snap.trackUri;
+              this.callbacks?.onMetadataUpdate?.({
+                title: snap.currentTrack.title,
+                artist: snap.currentTrack.artist,
+                album: snap.currentTrack.album,
+                coverUrl: snap.currentTrack.coverUrl,
+                duration: snap.currentTrack.duration,
+                spotifyUri: snap.trackUri,
+                spotifyArtistId: snap.currentTrack.spotifyArtistId,
+              });
+            }
+
             this.lastPositionMs = snap.progressMs;
             this.lastStateTimestamp = performance.now();
             if (snap.durationMs > 0) {
               this.lastDurationMs = snap.durationMs;
+              this.callbacks?.onDurationChange(snap.durationMs / 1000);
             }
             if (snap.isPlaying !== this.isPlaying) {
               this.isPlaying = snap.isPlaying;
@@ -525,7 +585,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
             }
           })
           .catch(() => undefined);
-      }, 3000);
+      }, 2500);
     }
   }
 
@@ -570,16 +630,17 @@ export class SpotifyAdapter implements PlaybackAdapter {
     this.loadSequence += 1;
     this.stopTimers();
 
-    if (!track.spotifyUri) {
+    if (!this.isSpotifyTarget(track)) {
       this.currentTrack = track;
       this.callbacks = callbacks;
+      this.liveContextTrackUri = null;
       await this.sharedAudio.load(track, callbacks);
       this.onGraphChange?.();
       return;
     }
 
     // Pause any active remote/SDK stream before loading new track
-    if (this.currentTrack?.spotifyUri && this.isPlaying) {
+    if (this.isSpotifyTarget(this.currentTrack) && this.isPlaying) {
       try {
         if (this.sdkPlayer && this.sdkReady && (!this.preferredDeviceId || this.preferredDeviceId === this.sdkDeviceId)) {
           await this.sdkPlayer.pause();
@@ -593,6 +654,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
 
     this.currentTrack = track;
     this.callbacks = callbacks;
+    this.liveContextTrackUri = null;
     this.isPlaying = false;
     this.userPaused = false;
     this.hasStartedCurrentTrack = false;
@@ -611,7 +673,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
 
   async play(): Promise<void> {
     if (!this.currentTrack) return;
-    if (!this.currentTrack.spotifyUri) {
+    if (!this.isSpotifyTarget(this.currentTrack)) {
       await this.sharedAudio.play();
       return;
     }
@@ -633,6 +695,14 @@ export class SpotifyAdapter implements PlaybackAdapter {
 
     if (this.hasStartedCurrentTrack && isLocalSdk && this.sdkPlayer) {
       await this.sdkPlayer.resume();
+    } else if (track.spotifyContextUri) {
+      await spotifyService.playOnDevice({
+        deviceId,
+        contextUri: track.spotifyContextUri,
+        offsetUri: track.spotifyUri,
+        positionMs: Math.max(0, Math.floor(this.lastPositionMs)),
+      });
+      this.hasStartedCurrentTrack = true;
     } else {
       await spotifyService.playOnDevice({
         deviceId,
@@ -647,8 +717,36 @@ export class SpotifyAdapter implements PlaybackAdapter {
     this.startProgressTimers(!isLocalSdk);
   }
 
+  async nextTrack(): Promise<void> {
+    if (!this.isSpotifyTarget(this.currentTrack)) return;
+    if (
+      this.sdkPlayer &&
+      this.sdkReady &&
+      (!this.preferredDeviceId || this.preferredDeviceId === this.sdkDeviceId) &&
+      typeof this.sdkPlayer.nextTrack === 'function'
+    ) {
+      await this.sdkPlayer.nextTrack();
+    } else {
+      await spotifyService.skipNext(this.preferredDeviceId ?? this.sdkDeviceId ?? undefined);
+    }
+  }
+
+  async previousTrack(): Promise<void> {
+    if (!this.isSpotifyTarget(this.currentTrack)) return;
+    if (
+      this.sdkPlayer &&
+      this.sdkReady &&
+      (!this.preferredDeviceId || this.preferredDeviceId === this.sdkDeviceId) &&
+      typeof this.sdkPlayer.previousTrack === 'function'
+    ) {
+      await this.sdkPlayer.previousTrack();
+    } else {
+      await spotifyService.skipPrevious(this.preferredDeviceId ?? this.sdkDeviceId ?? undefined);
+    }
+  }
+
   pause(): void {
-    if (!this.currentTrack?.spotifyUri) {
+    if (!this.isSpotifyTarget(this.currentTrack)) {
       this.sharedAudio.pause();
       return;
     }
@@ -673,7 +771,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
   stop(): void {
     this.loadSequence += 1;
     this.stopTimers();
-    if (this.currentTrack?.spotifyUri && this.isPlaying) {
+    if (this.isSpotifyTarget(this.currentTrack) && this.isPlaying) {
       this.userPaused = true;
       this.isPlaying = false;
       if (
@@ -694,12 +792,13 @@ export class SpotifyAdapter implements PlaybackAdapter {
 
   seek(seconds: number): void {
     if (!this.currentTrack) return;
-    if (!this.currentTrack.spotifyUri) {
+    if (!this.isSpotifyTarget(this.currentTrack)) {
       this.sharedAudio.seek(seconds);
       return;
     }
 
-    const ms = Math.max(0, Math.min(this.currentTrack.duration * 1000, Math.floor(seconds * 1000)));
+    const durSec = this.getDuration() || this.currentTrack.duration;
+    const ms = Math.max(0, Math.min(durSec * 1000, Math.floor(seconds * 1000)));
     this.lastPositionMs = ms;
     this.lastStateTimestamp = performance.now();
     this.callbacks?.onTimeUpdate(ms / 1000);
@@ -723,7 +822,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
     this.volume = Math.max(0, Math.min(1, volume));
     this.muted = muted;
 
-    if (!this.currentTrack?.spotifyUri) {
+    if (!this.isSpotifyTarget(this.currentTrack)) {
       this.sharedAudio.setVolume(volume, muted);
       return;
     }
@@ -743,7 +842,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
   }
 
   getAnalyserNode(): AnalyserNode | null {
-    if (this.currentTrack?.spotifyUri) {
+    if (this.isSpotifyTarget(this.currentTrack)) {
       // Return live tab-captured FFT AnalyserNode when enabled; otherwise DRM blocks direct element tap
       return this.isTabCaptureActive() ? this.tabCaptureAnalyser : null;
     }
@@ -751,15 +850,15 @@ export class SpotifyAdapter implements PlaybackAdapter {
   }
 
   getCurrentTime(): number {
-    if (this.currentTrack?.spotifyUri) {
+    if (this.isSpotifyTarget(this.currentTrack)) {
       return this.lastPositionMs / 1000;
     }
     return this.sharedAudio.getCurrentTime();
   }
 
   getDuration(): number {
-    if (this.currentTrack?.spotifyUri) {
-      return this.lastDurationMs > 0 ? this.lastDurationMs / 1000 : this.currentTrack.duration;
+    if (this.isSpotifyTarget(this.currentTrack)) {
+      return this.lastDurationMs > 0 ? this.lastDurationMs / 1000 : this.currentTrack?.duration || 0;
     }
     return this.sharedAudio.getDuration();
   }

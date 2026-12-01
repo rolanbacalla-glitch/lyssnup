@@ -22,6 +22,7 @@ import {
   INITIAL_STREAMING_PROVIDERS,
   INITIAL_UPNP_SERVERS,
   OUTPUT_DEVICES,
+  PROVIDER_QUALITY_OPTIONS,
   pickQualityOption,
 } from './data/demoLibrary';
 import { detectPreferredCountryCode } from './services/localeService';
@@ -834,7 +835,7 @@ export default function App() {
       void enrichActiveRadioOrTrack(currentTrack);
     }
 
-    if (currentTrack.source === 'spotify' && !currentTrack.audioProfile) {
+    if (currentTrack.source === 'spotify' && (!currentTrack.audioProfile || currentTrack.spotifyContextUri)) {
       const targetTrackId = currentTrack.id;
       void fetchTrackAudioProfile(currentTrack).then((audioProfile) => {
         patchTrackInQueue(targetTrackId, { audioProfile });
@@ -842,7 +843,7 @@ export default function App() {
     }
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentTrack.id, currentTrack.radioStation?.bbcServiceId]);
+  }, [currentTrack.id, currentTrack.spotifyUri, currentTrack.radioStation?.bbcServiceId]);
 
   const handleNextRef = useRef<() => void>(() => {});
   const playbackRequestIdRef = useRef(0);
@@ -899,6 +900,14 @@ export default function App() {
         onPlayStateChange: (playing) => {
           if (playbackRequestIdRef.current === requestId && !isLeadInPendingRef.current) {
             setIsPlaying(playing);
+          }
+        },
+        onMetadataUpdate: (patch) => {
+          if (playbackRequestIdRef.current === requestId) {
+            patchTrackInQueue(track.id, patch);
+            if (typeof patch.duration === 'number' && patch.duration > 0) {
+              setDuration(patch.duration);
+            }
           }
         },
       });
@@ -986,7 +995,7 @@ export default function App() {
         setIsPlaying(false);
       }
     },
-    [muted, showToast, volume]
+    [muted, patchTrackInQueue, showToast, volume]
   );
 
   // Initialize Google Cast Web Sender SDK & sync remote Cast player events
@@ -1202,6 +1211,13 @@ export default function App() {
   const handleNext = useCallback(() => {
     if (queue.length === 0 || currentTrack.isLiveRadio) return;
 
+    if (currentTrack.source === 'spotify' && currentTrack.spotifyContextUri && queue.length === 1) {
+      void managerRef.current?.spotifyAdapter.nextTrack().catch((err) => {
+        showToast(err instanceof Error ? err.message : 'Unable to skip to next Spotify track');
+      });
+      return;
+    }
+
     if (repeat === 'one' && !currentTrack.isLiveRadio) {
       void loadAndPlayIndex(currentIndex, queue, true);
       return;
@@ -1223,7 +1239,7 @@ export default function App() {
     } else {
       setIsPlaying(false);
     }
-  }, [currentIndex, currentTrack.isLiveRadio, loadAndPlayIndex, queue, repeat, shuffle]);
+  }, [currentIndex, currentTrack.isLiveRadio, currentTrack.source, currentTrack.spotifyContextUri, loadAndPlayIndex, queue, repeat, showToast, shuffle]);
 
   useEffect(() => {
     handleNextRef.current = handleNext;
@@ -1236,15 +1252,24 @@ export default function App() {
       setCurrentTime(0);
       return;
     }
+    if (currentTrack.source === 'spotify' && currentTrack.spotifyContextUri && queue.length === 1) {
+      void managerRef.current?.spotifyAdapter.previousTrack().catch((err) => {
+        showToast(err instanceof Error ? err.message : 'Unable to return to previous Spotify track');
+      });
+      return;
+    }
     const prevIdx = currentIndex > 0 ? currentIndex - 1 : queue.length - 1;
     void loadAndPlayIndex(prevIdx, queue, isPlaying);
   }, [
     currentIndex,
     currentTime,
     currentTrack.isLiveRadio,
+    currentTrack.source,
+    currentTrack.spotifyContextUri,
     isPlaying,
     loadAndPlayIndex,
     queue,
+    showToast,
   ]);
 
   const handleTogglePlay = useCallback(async () => {
@@ -1447,8 +1472,57 @@ export default function App() {
       setQueue(preparedTracks);
       void loadAndPlayIndex(safeStart, preparedTracks, true, 0);
       showToast(
-        `Playing album "${preparedTracks[0].album}" (${preparedTracks.length} tracks)`
+        `Playing "${preparedTracks[0].album}" (${preparedTracks.length} tracks)`
       );
+    },
+    [loadAndPlayIndex, settings.preferredStreamingQuality, showToast]
+  );
+
+  const handlePlaySpotifyContext = useCallback(
+    (context: {
+      uri: string;
+      title: string;
+      subtitle: string;
+      coverUrl: string;
+      type: 'playlist' | 'album' | 'artist';
+      startOffsetUri?: string;
+    }) => {
+      const bestOption = PROVIDER_QUALITY_OPTIONS.spotify[0];
+      const contextTrack: Track = applyQualityToTrack(
+        {
+          id: `spotify-context-${context.uri}-${Date.now()}`,
+          title: context.title,
+          artist: context.subtitle || 'Spotify',
+          album: context.title,
+          duration: 210,
+          coverUrl: context.coverUrl,
+          coverResolution: context.coverUrl ? '640×640' : undefined,
+          coverSource: 'Spotify Catalog',
+          palette: {
+            primary: '#1DB954',
+            secondary: '#062c18',
+            tertiary: '#4ade80',
+            glow: 'rgba(29, 185, 84, 0.44)',
+          },
+          source: 'spotify',
+          qualityBadge: bestOption.badge,
+          sampleRate: bestOption.sampleRate,
+          bitDepth: bestOption.bitDepth,
+          format: bestOption.format,
+          bitrateKbps: bestOption.bitrateKbps,
+          selectedQualityId: 'best',
+          availableQualities: PROVIDER_QUALITY_OPTIONS.spotify,
+          lrcLyrics: '',
+          spotifyContextUri: context.uri,
+          spotifyContextTitle: context.title,
+          spotifyContextType: context.type,
+          spotifyUri: context.startOffsetUri,
+        },
+        settings.preferredStreamingQuality
+      );
+      setQueue([contextTrack]);
+      void loadAndPlayIndex(0, [contextTrack], true, 0);
+      showToast(`Streaming ${context.type} "${context.title}" on Spotify`);
     },
     [loadAndPlayIndex, settings.preferredStreamingQuality, showToast]
   );
@@ -2452,6 +2526,7 @@ export default function App() {
                     onSelectSpotifyDevice={handleSelectSpotifyDevice}
                     onPlayTrack={handlePlayTrack}
                     onPlayAlbum={handlePlayAlbum}
+                    onPlaySpotifyContext={handlePlaySpotifyContext}
                     onAddToQueue={handleAddToQueue}
                     onQueueAlbum={handleQueueAlbum}
                     onLoadPlaylist={handleLoadPlaylist}

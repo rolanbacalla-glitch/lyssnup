@@ -122,6 +122,10 @@ export interface Track {
   spotifyUri?: string;
   spotifyId?: string;
   spotifyAlbumId?: string;
+  spotifyArtistId?: string;
+  spotifyContextUri?: string;
+  spotifyContextTitle?: string;
+  spotifyContextType?: 'playlist' | 'album' | 'artist';
   isExplicit?: boolean;
   audioProfile?: TrackAudioProfile;
 }
@@ -302,4 +306,22 @@ export interface SpotifyPlaylistSummary {
   coverUrl: string;
   totalTracks: number;
 }
+
+export interface SpotifyArtistSummary {
+  id: string;
+  uri: string;
+  name: string;
+  coverUrl: string;
+  genres: string[];
+  followers?: number;
+}
+
+export interface SpotifyBrowseCategory {
+  id: string;
+  name: string;
+  iconUrl?: string;
+  accentColor: string;
+  query: string;
+}
+
 

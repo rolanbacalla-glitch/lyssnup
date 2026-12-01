@@ -696,6 +696,11 @@ export function createSpotifyRouter(): Router {
     const limit = Number.isFinite(rawLimit)
       ? Math.max(1, Math.min(50, Math.floor(rawLimit)))
       : 30;
+    const rawTimeRange = typeof req.query.timeRange === 'string' ? req.query.timeRange : 'medium_term';
+    const timeRange =
+      rawTimeRange === 'short_term' || rawTimeRange === 'long_term'
+        ? rawTimeRange
+        : 'medium_term';
 
     let endpoint: string;
     switch (section) {
@@ -712,7 +717,10 @@ export function createSpotifyRouter(): Router {
         endpoint = `/me/player/recently-played?limit=${limit}`;
         break;
       case 'top-tracks':
-        endpoint = `/me/top/tracks?limit=${limit}&offset=${offset}`;
+        endpoint = `/me/top/tracks?limit=${limit}&offset=${offset}&time_range=${timeRange}`;
+        break;
+      case 'top-artists':
+        endpoint = `/me/top/artists?limit=${limit}&offset=${offset}&time_range=${timeRange}`;
         break;
       default:
         res.status(400).json({ error: 'Unsupported Spotify library section' });
@@ -760,7 +768,7 @@ export function createSpotifyRouter(): Router {
     }
   });
 
-  // Playlist items (uses 2026 /items endpoint with fallback to /tracks for legacy tokens)
+  // Playlist items (handles 2026 /items, /tracks fallback, and non-owned Dev Mode 403 cleanly)
   router.get('/playlists/:id/tracks', async (req, res) => {
     const session = requireSession(req, res);
     if (!session) return;
@@ -783,12 +791,49 @@ export function createSpotifyRouter(): Router {
         session,
         `/playlists/${encodeURIComponent(playlistId)}/items?limit=${limit}&offset=${offset}`
       );
-      if (apiRes.status === 404) {
-        apiRes = await spotifyApiFetch(
+      if (apiRes.status === 404 || apiRes.status === 403) {
+        const legacyRes = await spotifyApiFetch(
           session,
           `/playlists/${encodeURIComponent(playlistId)}/tracks?limit=${limit}&offset=${offset}`
         );
+        if (legacyRes.ok || (apiRes.status === 404 && legacyRes.status !== 404)) {
+          apiRes = legacyRes;
+        }
       }
+
+      if (apiRes.status === 403 && offset === 0) {
+        const plRes = await spotifyApiFetch(
+          session,
+          `/playlists/${encodeURIComponent(playlistId)}`
+        );
+        if (plRes.ok) {
+          const plData = (await plRes.json().catch(() => ({}))) as {
+            tracks?: { items?: unknown[]; total?: number; next?: string | null };
+            items?: { items?: unknown[]; total?: number; next?: string | null };
+          };
+          const nested = plData.items?.items ? plData.items : plData.tracks;
+          if (nested && Array.isArray(nested.items)) {
+            res.status(200).json({
+              items: nested.items,
+              total: nested.total ?? nested.items.length,
+              next: nested.next ?? null,
+              restricted: false,
+            });
+            return;
+          }
+        }
+      }
+
+      if (apiRes.status === 403) {
+        res.status(200).json({
+          items: [],
+          total: 0,
+          next: null,
+          restricted: true,
+        });
+        return;
+      }
+
       const data = await apiRes.json().catch(() => ({}));
       if (!apiRes.ok) {
         res.status(apiRes.status).json(data);
@@ -798,6 +843,193 @@ export function createSpotifyRouter(): Router {
     } catch (err) {
       res.status(502).json({
         error: err instanceof Error ? err.message : 'Failed to load Spotify playlist tracks',
+      });
+    }
+  });
+
+  // Browse new releases (falls back cleanly to year search if restricted in Dev Mode)
+  router.get('/browse/new-releases', async (req, res) => {
+    const session = requireSession(req, res);
+    if (!session) return;
+
+    const rawLimit = Number(req.query.limit);
+    const limit = Number.isFinite(rawLimit)
+      ? Math.max(1, Math.min(20, Math.floor(rawLimit)))
+      : 10;
+
+    try {
+      const apiRes = await spotifyApiFetch(session, `/browse/new-releases?limit=${limit}`);
+      if (apiRes.ok) {
+        const data = await apiRes.json().catch(() => ({}));
+        res.status(200).json(data);
+        return;
+      }
+      if (apiRes.status === 403 || apiRes.status === 404 || apiRes.status === 400) {
+        const year = new Date().getFullYear();
+        const searchParams = new URLSearchParams({
+          q: `tag:new year:${year}`,
+          type: 'album',
+          limit: '10',
+        });
+        const fallbackRes = await spotifyApiFetch(session, `/search?${searchParams.toString()}`);
+        const fallbackData = await fallbackRes.json().catch(() => ({}));
+        if (fallbackRes.ok) {
+          res.status(200).json(fallbackData);
+          return;
+        }
+      }
+      const errData = await apiRes.json().catch(() => ({}));
+      res.status(apiRes.status).json(errData);
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to load Spotify new releases',
+      });
+    }
+  });
+
+  // Browse Spotify categories (gracefully signals fallback if restricted in Dev Mode)
+  router.get('/browse/categories', async (req, res) => {
+    const session = requireSession(req, res);
+    if (!session) return;
+
+    const rawLimit = Number(req.query.limit);
+    const limit = Number.isFinite(rawLimit)
+      ? Math.max(1, Math.min(24, Math.floor(rawLimit)))
+      : 16;
+
+    try {
+      const apiRes = await spotifyApiFetch(session, `/browse/categories?limit=${limit}`);
+      if (apiRes.ok) {
+        const data = await apiRes.json().catch(() => ({}));
+        res.status(200).json(data);
+        return;
+      }
+      res.status(200).json({ categories: { items: [] }, fallback: true });
+    } catch {
+      res.status(200).json({ categories: { items: [] }, fallback: true });
+    }
+  });
+
+  // Browse playlists/content for a category (with /search fallback for Dev Mode)
+  router.get('/browse/categories/:id/playlists', async (req, res) => {
+    const session = requireSession(req, res);
+    if (!session) return;
+
+    const categoryId = req.params.id;
+    if (!SPOTIFY_ID_RE.test(categoryId) && !/^[a-zA-Z0-9_-]{1,64}$/.test(categoryId)) {
+      res.status(400).json({ error: 'Invalid category ID' });
+      return;
+    }
+    const queryHint =
+      typeof req.query.q === 'string' && req.query.q.trim()
+        ? req.query.q.trim().slice(0, 80)
+        : categoryId.replace(/[-_]/g, ' ');
+
+    try {
+      const [catRes, searchRes] = await Promise.all([
+        spotifyApiFetch(session, `/browse/categories/${encodeURIComponent(categoryId)}/playlists?limit=10`),
+        spotifyApiFetch(
+          session,
+          `/search?${new URLSearchParams({
+            q: queryHint,
+            type: 'track,album,playlist',
+            limit: '10',
+          }).toString()}`
+        ),
+      ]);
+
+      const catData = catRes.ok
+        ? ((await catRes.json().catch(() => ({}))) as { playlists?: { items?: unknown[] } })
+        : {};
+      const searchData = searchRes.ok
+        ? ((await searchRes.json().catch(() => ({}))) as {
+            tracks?: { items?: unknown[] };
+            albums?: { items?: unknown[] };
+            playlists?: { items?: unknown[] };
+          })
+        : {};
+
+      const mergedPlaylists =
+        catData.playlists?.items && catData.playlists.items.length > 0
+          ? catData.playlists
+          : searchData.playlists;
+
+      res.status(200).json({
+        playlists: mergedPlaylists ?? { items: [] },
+        albums: searchData.albums ?? { items: [] },
+        tracks: searchData.tracks ?? { items: [] },
+      });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to load category content',
+      });
+    }
+  });
+
+  // Artist profile, top tracks, and discography (with /search fallback if Dev Mode limits /top-tracks)
+  router.get('/artists/:id', async (req, res) => {
+    const session = requireSession(req, res);
+    if (!session) return;
+
+    const artistId = req.params.id;
+    if (!SPOTIFY_ID_RE.test(artistId)) {
+      res.status(400).json({ error: 'Invalid Spotify artist ID' });
+      return;
+    }
+
+    const nameHint = typeof req.query.name === 'string' ? req.query.name.trim().slice(0, 100) : '';
+
+    try {
+      const [artistRes, albumsRes, topTracksRes] = await Promise.all([
+        spotifyApiFetch(session, `/artists/${encodeURIComponent(artistId)}`),
+        spotifyApiFetch(
+          session,
+          `/artists/${encodeURIComponent(artistId)}/albums?include_groups=album,single&limit=10`
+        ),
+        spotifyApiFetch(session, `/artists/${encodeURIComponent(artistId)}/top-tracks`),
+      ]);
+
+      const artistData = artistRes.ok
+        ? ((await artistRes.json().catch(() => null)) as { name?: string } | null)
+        : null;
+      const albumsData = albumsRes.ok
+        ? ((await albumsRes.json().catch(() => ({}))) as { items?: unknown[] })
+        : { items: [] };
+      let topTracksList: unknown[] = [];
+
+      if (topTracksRes.ok) {
+        const topJson = (await topTracksRes.json().catch(() => ({}))) as { tracks?: unknown[] };
+        topTracksList = topJson.tracks || [];
+      }
+
+      const resolvedArtistName = artistData?.name || nameHint;
+      if (topTracksList.length === 0 && resolvedArtistName) {
+        const searchParams = new URLSearchParams({
+          q: `artist:"${resolvedArtistName}"`,
+          type: 'track,album',
+          limit: '10',
+        });
+        const fallbackSearch = await spotifyApiFetch(session, `/search?${searchParams.toString()}`);
+        if (fallbackSearch.ok) {
+          const searchJson = (await fallbackSearch.json().catch(() => ({}))) as {
+            tracks?: { items?: unknown[] };
+            albums?: { items?: unknown[] };
+          };
+          topTracksList = searchJson.tracks?.items || [];
+          if ((!albumsData.items || albumsData.items.length === 0) && searchJson.albums?.items) {
+            albumsData.items = searchJson.albums.items;
+          }
+        }
+      }
+
+      res.status(200).json({
+        artist: artistData,
+        tracks: topTracksList,
+        albums: albumsData.items || [],
+      });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to load Spotify artist',
       });
     }
   });
@@ -1062,6 +1294,58 @@ export function createSpotifyRouter(): Router {
     } catch (err) {
       res.status(502).json({
         error: err instanceof Error ? err.message : 'Failed to transfer Spotify playback',
+      });
+    }
+  });
+
+  // Skip to next track in active Spotify context
+  router.post('/player/next', async (req, res) => {
+    const session = requireSession(req, res);
+    if (!session) return;
+
+    const deviceId =
+      typeof req.query.deviceId === 'string' && SPOTIFY_ID_RE.test(req.query.deviceId)
+        ? req.query.deviceId
+        : undefined;
+    const endpoint = `/me/player/next${deviceId ? `?device_id=${encodeURIComponent(deviceId)}` : ''}`;
+
+    try {
+      const apiRes = await spotifyApiFetch(session, endpoint, { method: 'POST' });
+      if (apiRes.status === 204 || apiRes.status === 200 || apiRes.status === 202) {
+        res.status(200).json({ ok: true });
+        return;
+      }
+      const data = await apiRes.json().catch(() => ({}));
+      res.status(apiRes.status).json(data);
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to skip to next Spotify track',
+      });
+    }
+  });
+
+  // Skip to previous track in active Spotify context
+  router.post('/player/previous', async (req, res) => {
+    const session = requireSession(req, res);
+    if (!session) return;
+
+    const deviceId =
+      typeof req.query.deviceId === 'string' && SPOTIFY_ID_RE.test(req.query.deviceId)
+        ? req.query.deviceId
+        : undefined;
+    const endpoint = `/me/player/previous${deviceId ? `?device_id=${encodeURIComponent(deviceId)}` : ''}`;
+
+    try {
+      const apiRes = await spotifyApiFetch(session, endpoint, { method: 'POST' });
+      if (apiRes.status === 204 || apiRes.status === 200 || apiRes.status === 202) {
+        res.status(200).json({ ok: true });
+        return;
+      }
+      const data = await apiRes.json().catch(() => ({}));
+      res.status(apiRes.status).json(data);
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to skip to previous Spotify track',
       });
     }
   });

@@ -61,6 +61,14 @@ interface LibraryViewProps {
   onSelectSpotifyDevice: (deviceId: string | null) => void;
   onPlayTrack: (track: Track) => void;
   onPlayAlbum: (albumTracks: Track[], startIndex?: number) => void;
+  onPlaySpotifyContext: (context: {
+    uri: string;
+    title: string;
+    subtitle: string;
+    coverUrl: string;
+    type: 'playlist' | 'album' | 'artist';
+    startOffsetUri?: string;
+  }) => void;
   onAddToQueue: (track: Track) => void;
   onQueueAlbum: (albumTracks: Track[]) => void;
   onLoadPlaylist: (playlist: SavedPlaylist) => void;
@@ -109,6 +117,7 @@ export function LibraryView({
   onSelectSpotifyDevice,
   onPlayTrack,
   onPlayAlbum,
+  onPlaySpotifyContext,
   onAddToQueue,
   onQueueAlbum,
   onLoadPlaylist,
@@ -477,6 +486,7 @@ export function LibraryView({
           onRefreshDevices={onRefreshSpotifyDevices}
           onSelectDevice={onSelectSpotifyDevice}
           onPlayCollection={onPlayAlbum}
+          onPlaySpotifyContext={onPlaySpotifyContext}
           onAddToQueue={onAddToQueue}
           onQueueCollection={onQueueAlbum}
         />
