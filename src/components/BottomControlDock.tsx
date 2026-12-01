@@ -448,36 +448,56 @@ export function BottomControlDock({
                 </motion.button>
               )}
 
-              {onTriggerGoogleCast && (
-                <motion.button
-                  type="button"
-                  animate={{
-                    scale: castStatus?.isConnected ? 1.1 : 1,
-                  }}
-                  whileHover={{ scale: 1.08 }}
-                  whileTap={{ scale: 0.9 }}
-                  transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                  onClick={onTriggerGoogleCast}
-                  aria-pressed={Boolean(castStatus?.isConnected)}
-                  aria-label={
-                    castStatus?.isConnected
-                      ? `Stop casting to ${castStatus.deviceName || 'Google Cast'}`
-                      : 'Cast audio to Google Cast device'
-                  }
-                  title={
-                    castStatus?.isConnected
-                      ? `Casting to ${castStatus.deviceName || 'Google Cast'} — Tap to stop casting`
-                      : 'Tap to cast to a Google Cast device'
-                  }
-                  className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-                    castStatus?.isConnected
-                      ? 'bg-emerald-400 text-[#070709] shadow-[0_4px_14px_rgba(52,211,153,0.45)]'
-                      : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
-                  }`}
-                >
-                  <Cast className="h-4 w-4" />
-                </motion.button>
-              )}
+              {onTriggerGoogleCast && (() => {
+                const isCastDisabled =
+                  currentTrack.source === 'spotify' && Boolean(currentTrack.spotifyUri);
+                const isCastActive = !isCastDisabled && Boolean(castStatus?.isConnected);
+                return (
+                  <motion.button
+                    type="button"
+                    disabled={isCastDisabled}
+                    aria-disabled={isCastDisabled}
+                    animate={{
+                      scale: isCastActive ? 1.1 : 1,
+                      opacity: isCastDisabled ? 0.32 : 1,
+                    }}
+                    whileHover={
+                      isCastDisabled
+                        ? undefined
+                        : { scale: isCastActive ? 1.12 : 1.08 }
+                    }
+                    whileTap={isCastDisabled ? undefined : { scale: 0.9 }}
+                    transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                    onClick={() => {
+                      if (!isCastDisabled) onTriggerGoogleCast();
+                    }}
+                    aria-pressed={isCastActive}
+                    aria-label={
+                      isCastDisabled
+                        ? 'Google Cast is unavailable for Spotify DRM streams'
+                        : isCastActive
+                          ? `Stop casting to ${castStatus?.deviceName || 'Google Cast'}`
+                          : 'Cast audio to Google Cast device'
+                    }
+                    title={
+                      isCastDisabled
+                        ? 'Google Cast is unavailable for Spotify DRM streams (use Spotify Connect)'
+                        : isCastActive
+                          ? `Casting to ${castStatus?.deviceName || 'Google Cast'} — Tap to stop casting`
+                          : 'Tap to cast to a Google Cast device'
+                    }
+                    className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                      isCastDisabled
+                        ? 'text-white/40 cursor-not-allowed'
+                        : isCastActive
+                          ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
+                          : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
+                    }`}
+                  >
+                    <Cast className="h-4 w-4" />
+                  </motion.button>
+                );
+              })()}
 
               <motion.button
                 type="button"
@@ -489,7 +509,14 @@ export function BottomControlDock({
                       ? 1.1
                       : 1,
                 }}
-                whileHover={{ scale: 1.08 }}
+                whileHover={{
+                  scale:
+                    showOutputMenu ||
+                    (activeOutputId !== 'browser-webaudio' &&
+                      activeOutputId !== 'google-cast-active-session')
+                      ? 1.12
+                      : 1.08,
+                }}
                 whileTap={{ scale: 0.9 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={() => {

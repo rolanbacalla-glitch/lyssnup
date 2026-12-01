@@ -284,17 +284,17 @@ export function RoonOutputSelectorPopover({
         <div
           className={`mt-3 rounded-2xl border p-3 transition-colors ${
             castStatus?.isConnected
-              ? 'border-emerald-400/45 bg-emerald-500/12'
+              ? 'border-white/35 bg-white/12 shadow-[0_8px_24px_rgba(0,0,0,0.45)]'
               : 'border-white/15 bg-white/[0.05]'
           }`}
         >
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 min-w-0">
               <span
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border transition-colors ${
                   castStatus?.isConnected
-                    ? 'border-emerald-300/60 bg-emerald-400 text-[#070709] shadow-[0_0_14px_rgba(52,211,153,0.45)]'
-                    : 'border-white/15 bg-white/10 text-white'
+                    ? 'border-white bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
+                    : 'border-white/15 bg-white/[0.06] text-[#D1D5DB]'
                 }`}
               >
                 <Cast className="h-4 w-4" />
@@ -309,14 +309,12 @@ export function RoonOutputSelectorPopover({
                   <span
                     className={`rounded-full px-1.5 py-0.5 font-mono-tabular text-[9px] font-semibold uppercase shrink-0 ${
                       castStatus?.isConnected
-                        ? 'bg-emerald-400/25 text-emerald-200 border border-emerald-400/40'
-                        : castStatus?.castState === 'NOT_CONNECTED'
-                          ? 'bg-sky-400/20 text-sky-200 border border-sky-400/30'
-                          : 'bg-white/10 text-white/70'
+                        ? 'bg-white text-[#070709]'
+                        : 'bg-white/10 text-white/70'
                     }`}
                   >
                     {castStatus?.isConnected
-                      ? 'Live Cast'
+                      ? 'Active'
                       : castStatus?.castState === 'NOT_CONNECTED'
                         ? 'Ready'
                         : 'Cast SDK'}
@@ -330,24 +328,27 @@ export function RoonOutputSelectorPopover({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              {castStatus?.isConnected && onDisconnectGoogleCast ? (
-                <button
-                  type="button"
-                  onClick={onDisconnectGoogleCast}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full bg-rose-500/20 border border-rose-400/40 px-3 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/30 transition-colors whitespace-nowrap"
-                >
-                  <span>Stop Cast</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onTriggerGoogleCast}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3 text-[11px] font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shadow-sm"
-                >
-                  <Cast className="h-3.5 w-3.5" />
-                  <span>Cast Audio</span>
-                </button>
-              )}
+              <motion.button
+                type="button"
+                animate={{ scale: castStatus?.isConnected ? 1.05 : 1 }}
+                whileHover={{ scale: castStatus?.isConnected ? 1.08 : 1.04 }}
+                whileTap={{ scale: 0.94 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                onClick={
+                  castStatus?.isConnected && onDisconnectGoogleCast
+                    ? onDisconnectGoogleCast
+                    : onTriggerGoogleCast
+                }
+                aria-pressed={Boolean(castStatus?.isConnected)}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                  castStatus?.isConnected
+                    ? 'bg-white text-[#070709] border-white shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
+                    : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                }`}
+              >
+                <Cast className="h-3.5 w-3.5" />
+                <span>{castStatus?.isConnected ? 'Stop Cast' : 'Cast Audio'}</span>
+              </motion.button>
             </div>
           </div>
         </div>

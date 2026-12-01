@@ -300,25 +300,27 @@ export function SettingsView({
 
             <div className="flex flex-wrap items-center gap-2">
               {onTriggerGoogleCast && (
-                castStatus?.isConnected && onDisconnectGoogleCast ? (
-                  <button
-                    type="button"
-                    onClick={onDisconnectGoogleCast}
-                    className="inline-flex items-center gap-2 rounded-full bg-emerald-400 text-[#070709] px-4 py-2 text-xs font-semibold hover:bg-emerald-300 transition-colors shadow-[0_0_16px_rgba(52,211,153,0.4)]"
-                  >
-                    <Cast className="h-3.5 w-3.5" />
-                    <span>Casting: {castStatus.deviceName || 'Google Cast'} (Stop)</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onTriggerGoogleCast}
-                    className="inline-flex items-center gap-2 rounded-full bg-white text-[#070709] px-4 py-2 text-xs font-semibold hover:bg-white/90 transition-colors"
-                  >
-                    <Cast className="h-3.5 w-3.5" />
-                    <span>Google Cast to Home Devices</span>
-                  </button>
-                )
+                <button
+                  type="button"
+                  onClick={
+                    castStatus?.isConnected && onDisconnectGoogleCast
+                      ? onDisconnectGoogleCast
+                      : onTriggerGoogleCast
+                  }
+                  aria-pressed={Boolean(castStatus?.isConnected)}
+                  className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                    castStatus?.isConnected
+                      ? 'bg-white border-white text-[#070709] shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
+                      : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                  }`}
+                >
+                  <Cast className="h-3.5 w-3.5" />
+                  <span>
+                    {castStatus?.isConnected
+                      ? `Casting: ${castStatus.deviceName || 'Google Cast'} (Tap to Stop)`
+                      : 'Google Cast to Home Devices'}
+                  </span>
+                </button>
               )}
 
               {onScanOutputs && (
