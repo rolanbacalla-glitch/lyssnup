@@ -96,7 +96,7 @@ function drawMeterFace(
 
   // 1. Warm vintage ivory / cream backlit paper dial background
   const cx = width * 0.5;
-  const pivotY = height * 1.07;
+  const pivotY = height * 1.19;
   const faceGrad = ctx.createRadialGradient(
     cx,
     height * 0.56,
@@ -118,9 +118,9 @@ function drawMeterFace(
   ctx.fillStyle = lampGrad;
   ctx.fillRect(0, 0, width, height);
 
-  // Geometry calibrated to fit both compact and wide bays without colliding with OL LED or CURRENT/MAX readouts
-  const radius = Math.min(height * 0.65, width * 0.36);
-  const scaleFactor = Math.max(0.72, Math.min(1.22, width / 300));
+  // Geometry calibrated for wide rectangular meter windows (~1.9:1 to 2.2:1 aspect)
+  const radius = Math.min(height * 0.78, width * 0.36);
+  const scaleFactor = Math.max(0.66, Math.min(1.12, Math.min(width / 290, height / 142)));
 
   const inkDark = '#242321';
   const inkMuted = '#3E3C38';
@@ -227,23 +227,23 @@ function drawMeterFace(
   }
 
   // 6. Center VU typography & subtle L/R stamp
-  const vuTitleSize = Math.max(17, Math.round(23 * scaleFactor));
+  const vuTitleSize = Math.max(15, Math.round(21 * scaleFactor));
   ctx.font = `600 ${vuTitleSize}px "Space Grotesk", "Inter", system-ui, sans-serif`;
   ctx.fillStyle = '#2A2926';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('VU', cx, pivotY - radius * 0.56);
+  ctx.fillText('VU', cx, Math.min(pivotY - radius * 0.66, height - 38));
 
   // Subtle channel stamp tucked neatly near top-left inside bezel
-  ctx.font = `700 ${Math.max(8, Math.round(9.5 * scaleFactor))}px "JetBrains Mono", monospace`;
+  ctx.font = `700 ${Math.max(7.5, Math.round(9 * scaleFactor))}px "JetBrains Mono", monospace`;
   ctx.fillStyle = 'rgba(36, 35, 33, 0.52)';
   ctx.textAlign = 'left';
-  ctx.fillText(`CH ${channelLabel}`, Math.max(10, width * 0.042), Math.max(14, height * 0.1));
+  ctx.fillText(`CH ${channelLabel}`, Math.max(8, width * 0.038), Math.max(12, height * 0.1));
 
   // 7. Overload (OL) LED indicator on right side, well clear of +3 VU label
-  const ledX = width * 0.895;
-  const ledY = height * 0.53;
-  const ledR = Math.max(4.0, 4.8 * scaleFactor);
+  const ledX = width * 0.905;
+  const ledY = height * 0.49;
+  const ledR = Math.max(3.6, 4.4 * scaleFactor);
 
   // Outer ambient crimson bloom when OL active
   if (olGlow > 0.02) {
@@ -415,7 +415,7 @@ function RotaryTrimKnob({ channel, trimDb, onChange }: RotaryTrimKnobProps) {
   return (
     <div className="relative flex flex-col items-center justify-end select-none">
       {/* Semicircular dark bezel shroud emerging from bottom center of meter bay */}
-      <div className="relative flex h-9 w-[66px] sm:h-10 sm:w-[72px] items-center justify-center rounded-t-full bg-[#101215] border-t border-x border-white/12 shadow-[0_-2px_8px_rgba(0,0,0,0.65)]">
+      <div className="relative flex h-7 w-[58px] sm:h-8 sm:w-[64px] items-center justify-center rounded-t-full bg-[#101215] border-t border-x border-white/12 shadow-[0_-2px_8px_rgba(0,0,0,0.65)]">
         {/* Top 0 dB center dot */}
         <span
           aria-hidden="true"
@@ -427,13 +427,13 @@ function RotaryTrimKnob({ channel, trimDb, onChange }: RotaryTrimKnobProps) {
         {/* - / + tactile markers */}
         <span
           aria-hidden="true"
-          className="absolute bottom-1 left-2 text-[9px] font-mono text-white/45 leading-none"
+          className="absolute bottom-0.5 left-1.5 text-[8.5px] font-mono text-white/45 leading-none"
         >
           &minus;
         </span>
         <span
           aria-hidden="true"
-          className="absolute bottom-1 right-2 text-[9px] font-mono text-white/45 leading-none"
+          className="absolute bottom-0.5 right-1.5 text-[8.5px] font-mono text-white/45 leading-none"
         >
           +
         </span>
@@ -453,13 +453,13 @@ function RotaryTrimKnob({ channel, trimDb, onChange }: RotaryTrimKnobProps) {
           onPointerCancel={handlePointerUp}
           onDoubleClick={() => onChange(0)}
           onKeyDown={handleKeyDown}
-          className="mt-1.5 relative h-6 w-6 sm:h-7 sm:w-7 rounded-full bg-gradient-to-b from-[#2E3138] to-[#16181C] border border-white/15 shadow-[0_2px_5px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.16)] cursor-ns-resize focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+          className="mt-1.5 relative h-5 w-5 sm:h-[22px] sm:w-[22px] rounded-full bg-gradient-to-b from-[#2E3138] to-[#16181C] border border-white/15 shadow-[0_2px_5px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.16)] cursor-ns-resize focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
         >
           <span
             className="block h-full w-full rounded-full transition-transform duration-75"
             style={{ transform: `rotate(${angleDeg}deg)` }}
           >
-            <span className="mx-auto mt-1 block h-2 w-[2px] rounded-full bg-white/85" />
+            <span className="mx-auto mt-0.5 block h-1.5 w-[2px] rounded-full bg-white/85" />
           </span>
         </button>
       </div>
@@ -820,12 +820,12 @@ export function AnalogVuMeter({
 
   return (
     <div
-      className="w-full rounded-xl bg-gradient-to-b from-[#17191E] via-[#101216] to-[#0B0C0F] p-2 sm:p-2.5 border border-white/12 shadow-[0_14px_34px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.08)] select-none"
+      className="w-full rounded-xl bg-gradient-to-b from-[#17191E] via-[#101216] to-[#0B0C0F] p-1.5 sm:p-2 border border-white/12 shadow-[0_14px_34px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.08)] select-none"
       role="region"
       aria-label="Dual stereo analog VU meter"
     >
       {/* Twin Recessed Meter Bays */}
-      <div className="grid grid-cols-1 min-[460px]:grid-cols-2 gap-2 sm:gap-2.5">
+      <div className="grid grid-cols-1 min-[460px]:grid-cols-2 gap-1.5 sm:gap-2">
         {[
           {
             channel: 'L' as const,
@@ -844,8 +844,8 @@ export function AnalogVuMeter({
             key={bay.channel}
             className="relative overflow-hidden rounded-lg bg-[#090A0D] p-[3px] shadow-[inset_0_2px_6px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.06)]"
           >
-            {/* Meter Window */}
-            <div className="relative h-[156px] sm:h-[172px] lg:h-[188px] w-full overflow-hidden rounded-[6px] border border-black/80">
+            {/* Meter Window (sleek rectangular ratio matching studio rack VU proportions) */}
+            <div className="relative h-[112px] sm:h-[122px] lg:h-[130px] w-full overflow-hidden rounded-[6px] border border-black/80">
               <canvas
                 ref={bay.canvasRef}
                 aria-label={`Channel ${bay.channel} analog VU dial`}
@@ -858,39 +858,39 @@ export function AnalogVuMeter({
                 onClick={handleToggleLink}
                 aria-pressed={isLinked}
                 title={isLinked ? 'Stereo trim linked — click to unlink L/R' : 'Stereo trim unlinked — click to link L/R'}
-                className={`absolute top-1.5 right-1.5 flex h-6 w-10 items-center justify-center rounded-[4px] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/60 ${
+                className={`absolute top-1.5 right-1.5 flex h-5 w-9 items-center justify-center rounded-[4px] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/60 ${
                   isLinked
                     ? 'bg-[#B9B5A8]/85 border-black/30 text-[#1F1F1D] shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)]'
                     : 'bg-[#CFCBC0]/65 border-black/20 text-[#4B4944] hover:bg-[#C3BFB2]/85'
                 }`}
               >
-                {isLinked ? <Link2 className="h-3.5 w-3.5" /> : <Unlink2 className="h-3.5 w-3.5" />}
+                {isLinked ? <Link2 className="h-3 w-3" /> : <Unlink2 className="h-3 w-3" />}
               </button>
 
               {/* Bottom-Left CURRENT Numeric Readout */}
-              <div className="pointer-events-none absolute bottom-1.5 left-2 flex flex-col items-start">
-                <span className="text-[9px] font-medium tracking-[0.08em] text-[#2F2E2B]/80 leading-none mb-0.5">
+              <div className="pointer-events-none absolute bottom-1 left-1.5 flex flex-col items-start">
+                <span className="text-[8px] font-medium tracking-[0.08em] text-[#2F2E2B]/80 leading-none mb-0.5">
                   CURRENT
                 </span>
-                <div className="min-w-[60px] sm:min-w-[66px] rounded-[3px] border border-black/25 bg-[#B7B3A6]/75 px-1.5 py-0.5 text-center shadow-[inset_0_1px_2px_rgba(0,0,0,0.2)]">
-                  <span className="font-mono tabular-nums text-[12px] sm:text-[13px] font-bold tracking-tight text-[#1E1E1C] leading-none">
+                <div className="min-w-[54px] sm:min-w-[58px] rounded-[3px] border border-black/25 bg-[#B7B3A6]/75 px-1.5 py-[1px] text-center shadow-[inset_0_1px_2px_rgba(0,0,0,0.2)]">
+                  <span className="font-mono tabular-nums text-[11px] sm:text-[12px] font-bold tracking-tight text-[#1E1E1C] leading-none">
                     {bay.readout.current}
                   </span>
                 </div>
               </div>
 
               {/* Bottom-Right MAX. Peak Hold Readout (click to reset) */}
-              <div className="absolute bottom-1.5 right-2 flex flex-col items-end">
-                <span className="pointer-events-none text-[9px] font-medium tracking-[0.08em] text-[#2F2E2B]/80 leading-none mb-0.5">
+              <div className="absolute bottom-1 right-1.5 flex flex-col items-end">
+                <span className="pointer-events-none text-[8px] font-medium tracking-[0.08em] text-[#2F2E2B]/80 leading-none mb-0.5">
                   MAX.
                 </span>
                 <button
                   type="button"
                   onClick={() => resetMaxPeak(bay.channel)}
                   title={`Click to reset Channel ${bay.channel} max peak hold`}
-                  className="min-w-[60px] sm:min-w-[66px] rounded-[3px] border border-black/25 bg-[#B7B3A6]/75 px-1.5 py-0.5 text-center shadow-[inset_0_1px_2px_rgba(0,0,0,0.2)] hover:bg-[#ACA89A]/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/60"
+                  className="min-w-[54px] sm:min-w-[58px] rounded-[3px] border border-black/25 bg-[#B7B3A6]/75 px-1.5 py-[1px] text-center shadow-[inset_0_1px_2px_rgba(0,0,0,0.2)] hover:bg-[#ACA89A]/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/60"
                 >
-                  <span className="font-mono tabular-nums text-[12px] sm:text-[13px] font-bold tracking-tight text-[#1E1E1C] leading-none">
+                  <span className="font-mono tabular-nums text-[11px] sm:text-[12px] font-bold tracking-tight text-[#1E1E1C] leading-none">
                     {bay.readout.max}
                   </span>
                 </button>
@@ -910,7 +910,7 @@ export function AnalogVuMeter({
       </div>
 
       {/* Bottom Matte Chassis Calibration & Reset Strip */}
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-white/60">
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-white/60">
         <div className="flex items-center gap-2">
           <span className="font-semibold tracking-[0.12em] text-amber-400/90 uppercase">
             Lyssnup
