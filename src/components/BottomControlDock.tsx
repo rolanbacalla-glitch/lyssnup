@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Airplay,
   Cast,
   Check,
   ListMusic,
@@ -12,6 +11,7 @@ import {
   SkipBack,
   SkipForward,
   Sliders,
+  Speaker,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -458,15 +458,16 @@ export function BottomControlDock({
                   whileTap={{ scale: 0.9 }}
                   transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                   onClick={onTriggerGoogleCast}
+                  aria-pressed={Boolean(castStatus?.isConnected)}
                   aria-label={
                     castStatus?.isConnected
-                      ? `Casting to ${castStatus.deviceName || 'Google Cast'}`
+                      ? `Stop casting to ${castStatus.deviceName || 'Google Cast'}`
                       : 'Cast audio to Google Cast device'
                   }
                   title={
                     castStatus?.isConnected
-                      ? `Casting to ${castStatus.deviceName || 'Google Cast'}`
-                      : 'Google Cast to Chromecast / Nest Audio'
+                      ? `Casting to ${castStatus.deviceName || 'Google Cast'} — Tap to stop casting`
+                      : 'Tap to cast to a Google Cast device'
                   }
                   className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                     castStatus?.isConnected
@@ -482,7 +483,11 @@ export function BottomControlDock({
                 type="button"
                 animate={{
                   scale:
-                    showOutputMenu || activeOutputId !== 'browser-webaudio' ? 1.1 : 1,
+                    showOutputMenu ||
+                    (activeOutputId !== 'browser-webaudio' &&
+                      activeOutputId !== 'google-cast-active-session')
+                      ? 1.1
+                      : 1,
                 }}
                 whileHover={{ scale: 1.08 }}
                 whileTap={{ scale: 0.9 }}
@@ -491,14 +496,17 @@ export function BottomControlDock({
                   setShowOutputMenu((prev) => !prev);
                   setShowQualityMenu(false);
                 }}
-                aria-label="Select audio output device"
+                aria-label="Audio output zones and DAC routing"
+                title="Audio Zones & DAC Routing"
                 className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-                  showOutputMenu || activeOutputId !== 'browser-webaudio'
+                  showOutputMenu ||
+                  (activeOutputId !== 'browser-webaudio' &&
+                    activeOutputId !== 'google-cast-active-session')
                     ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
                     : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
                 }`}
               >
-                <Airplay className="h-4 w-4" />
+                <Speaker className="h-4 w-4" />
               </motion.button>
 
               <motion.button

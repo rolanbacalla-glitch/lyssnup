@@ -588,6 +588,12 @@ export default function App() {
     const castMgr = castManagerRef.current;
     if (!castMgr) return;
 
+    // Tapping the Cast icon while already casting stops/disconnects the active Cast session
+    if (castMgr.getStatus().isConnected) {
+      handleDisconnectGoogleCast();
+      return;
+    }
+
     const mediaEl = managerRef.current?.getActiveMediaElement() ?? null;
     const res = await castMgr.requestSession(mediaEl);
     if (!res.connected) {
@@ -607,7 +613,7 @@ export default function App() {
       autoPlay: true,
     });
     setIsPlaying(true);
-  }, [currentTime, currentTrack, showToast]);
+  }, [currentTime, currentTrack, handleDisconnectGoogleCast, showToast]);
 
   const handleSelectOutput = useCallback(
     (id: string) => {
@@ -615,13 +621,13 @@ export default function App() {
       if (!device) return;
 
       // If user clicked a Google Cast / Chromecast zone and no Cast session is connected yet, launch the Google Cast picker
+      // (Do not switch activeOutputId prematurely before the user completes the Cast picker)
       const isCastZone =
         id === 'google-cast-active-session' ||
         device.category === 'chromecast' ||
         device.protocol === 'Chromecast Built-in';
 
       if (isCastZone && !castManagerRef.current?.getStatus().isConnected) {
-        setActiveOutputId(id);
         void handleTriggerGoogleCast();
         return;
       }
