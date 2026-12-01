@@ -282,7 +282,7 @@ export function SettingsView({
               <Speaker className="h-5 w-5 text-white" />
               <div>
                 <h2 className="font-display text-lg font-semibold text-white">
-                  Roon-Style Audio Zones &amp; Hardware DAC Routing ({outputDevices.length})
+                  Audio Zones &amp; Hardware DAC Routing ({outputDevices.length})
                 </h2>
                 <p className="text-xs text-[#9CA3AF]">
                   Enumerates attached USB DACs, CoreAudio/WASAPI sinks, Roon Ready RAAT bridges, AirPlay 2 speakers, Chromecast receivers, and UPnP renderers

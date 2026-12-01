@@ -241,7 +241,7 @@ export function RoonOutputSelectorPopover({
             </span>
           </div>
           <p className="mt-0.5 text-[11px] text-[#9CA3AF] truncate">
-            Roon-style RAAT, USB DACs, AirPlay 2, Chromecast &amp; UPnP Renderers
+            RAAT, USB DACs, AirPlay 2, Chromecast &amp; UPnP Renderers
           </p>
         </div>
 
