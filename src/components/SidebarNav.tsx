@@ -12,6 +12,7 @@ import {
   Waves,
   X,
 } from 'lucide-react';
+import { LyssnupLogo } from './LyssnupLogo';
 import type { NavTab } from '../types/media';
 
 interface SidebarNavProps {
@@ -161,11 +162,12 @@ export function SidebarNav({
           aria-expanded={isMobileOpen}
           aria-controls="lyssnup-mobile-sidebar"
           aria-label={isMobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          className="inline-flex items-center gap-2.5 rounded-xl px-1.5 py-1 font-display text-base font-bold tracking-[-0.02em] text-white hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+          className="inline-flex items-center gap-2 rounded-xl px-1.5 py-1 font-display text-base font-bold tracking-[-0.02em] text-white hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 whitespace-nowrap shrink-0"
         >
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-[#070709] shadow-[0_2px_10px_rgba(255,255,255,0.22)]">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] text-white/90">
             {isMobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </span>
+          <LyssnupLogo className="h-7 w-7" />
           <span>Lyssnup</span>
         </motion.button>
 
@@ -229,10 +231,8 @@ export function SidebarNav({
               isExpanded ? 'w-full justify-start' : 'justify-center'
             }`}
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.22)]">
-              <Disc3 className="h-4 w-4" />
-            </span>
-            {isExpanded && <span className="truncate">Lyssnup</span>}
+            <LyssnupLogo className="h-8 w-8" />
+            {isExpanded && <span className="truncate whitespace-nowrap">Lyssnup</span>}
             {!isExpanded && (
               <span
                 role="tooltip"
@@ -359,19 +359,20 @@ export function SidebarNav({
               transition={{ type: 'spring', stiffness: 340, damping: 32 }}
               className="relative z-10 flex h-full w-68 max-w-[82vw] flex-col border-r border-white/15 bg-[#070709]/98 backdrop-blur-2xl shadow-2xl"
             >
-              <div className="flex items-center border-b border-white/10 px-4 py-4">
+              <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
+                <div className="inline-flex items-center gap-2.5">
+                  <LyssnupLogo className="h-7 w-7" />
+                  <span className="font-display text-base font-bold text-white whitespace-nowrap">
+                    Lyssnup
+                  </span>
+                </div>
                 <button
                   type="button"
                   onClick={onCloseMobile}
                   aria-label="Close navigation menu"
-                  className="inline-flex items-center gap-2.5 rounded-xl px-1.5 py-1 hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+                  className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-white/85 hover:bg-white/15 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
                 >
-                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-[#070709] shadow-[0_2px_10px_rgba(255,255,255,0.22)]">
-                    <X className="h-4 w-4" />
-                  </span>
-                  <span className="font-display text-base font-bold text-white">
-                    Lyssnup
-                  </span>
+                  <X className="h-4 w-4" />
                 </button>
               </div>
 

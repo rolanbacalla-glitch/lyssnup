@@ -11,6 +11,7 @@ import {
   Settings,
   Waves,
 } from 'lucide-react';
+import { LyssnupLogo } from './LyssnupLogo';
 import type { NavTab } from '../types/media';
 
 interface TopNavPillProps {
@@ -105,9 +106,7 @@ export function TopNavPill({
             onClick={() => onSelectTab('listen-now')}
             className="inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-[-0.03em] text-white whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-lg px-1 py-0.5 hover:opacity-90"
           >
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-[#070709]">
-              <Disc3 className="h-4 w-4" />
-            </span>
+            <LyssnupLogo className="h-7 w-7" />
             <span>Lyssnup</span>
           </button>
         </div>
