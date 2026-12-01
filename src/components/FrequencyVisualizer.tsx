@@ -5,6 +5,7 @@ import { AnalogVuMeter } from './AnalogVuMeter';
 
 export type VisualizerMode =
   | 'analog-vu'
+  | 'analog-vu-lamp'
   | 'glass-bubbles'
   | 'spectrum-grid'
   | 'dot-wave'
@@ -17,6 +18,7 @@ export type VisualizerMode =
 
 const VISUALIZER_MODES: { id: VisualizerMode; label: string }[] = [
   { id: 'analog-vu', label: 'Analog VU' },
+  { id: 'analog-vu-lamp', label: 'Backlit VU' },
   { id: 'glass-bubbles', label: 'Glass Bubbles' },
   { id: 'spectrum-grid', label: 'Spectrum Grid' },
   { id: 'dot-wave', label: 'Dot Wave' },
@@ -529,7 +531,7 @@ export function FrequencyVisualizer({
   };
 
   useEffect(() => {
-    if (activeMode.id === 'analog-vu') return;
+    if (activeMode.id === 'analog-vu' || activeMode.id === 'analog-vu-lamp') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -1949,7 +1951,7 @@ export function FrequencyVisualizer({
 
   return (
     <div className="w-full pt-1 space-y-2.5">
-      {activeMode.id === 'analog-vu' ? (
+      {activeMode.id === 'analog-vu' || activeMode.id === 'analog-vu-lamp' ? (
         <AnalogVuMeter
           analyser={analyser}
           isPlaying={isPlaying}
@@ -1957,6 +1959,7 @@ export function FrequencyVisualizer({
           sensitivity={sensitivity}
           trackTime={trackTime}
           audioProfile={audioProfile}
+          variant={activeMode.id === 'analog-vu-lamp' ? 'lamp' : 'matte'}
         />
       ) : (
         <canvas

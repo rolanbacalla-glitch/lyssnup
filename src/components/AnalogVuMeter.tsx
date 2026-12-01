@@ -9,6 +9,7 @@ export interface AnalogVuMeterProps {
   sensitivity?: number;
   trackTime?: number;
   audioProfile?: TrackAudioProfile | null;
+  variant?: 'matte' | 'lamp';
 }
 
 type RefCalibration = -20 | -18 | -14;
@@ -90,41 +91,75 @@ function drawMeterFace(
   height: number,
   needleVoltageRatio: number,
   olGlow: number,
-  channelLabel: 'L' | 'R'
+  channelLabel: 'L' | 'R',
+  variant: 'matte' | 'lamp' = 'matte'
 ): void {
   ctx.clearRect(0, 0, width, height);
 
-  // 1. Warm vintage ivory / cream backlit paper dial background
+  const isLamp = variant === 'lamp';
   const cx = width * 0.5;
   const pivotY = height * 1.19;
-  const faceGrad = ctx.createRadialGradient(
-    cx,
-    height * 0.56,
-    width * 0.06,
-    cx,
-    height * 0.52,
-    Math.max(width, height) * 0.72
-  );
-  faceGrad.addColorStop(0, '#DFDCD3');
-  faceGrad.addColorStop(0.58, '#CECAC0');
-  faceGrad.addColorStop(1, '#B5B1A6');
-  ctx.fillStyle = faceGrad;
-  ctx.fillRect(0, 0, width, height);
+  const lampBoost = isLamp ? 1 + Math.min(0.08, needleVoltageRatio * 0.055) : 1;
 
-  // Subtle warm tungsten glow behind the center dial
-  const lampGrad = ctx.createRadialGradient(cx, height * 0.75, 4, cx, height * 0.72, width * 0.48);
-  lampGrad.addColorStop(0, 'rgba(255, 245, 214, 0.24)');
-  lampGrad.addColorStop(1, 'rgba(255, 245, 214, 0)');
-  ctx.fillStyle = lampGrad;
-  ctx.fillRect(0, 0, width, height);
+  // 1. Dial background: flat matte cream OR warm tungsten-lit paper with moody falloff
+  if (isLamp) {
+    const baseGrad = ctx.createRadialGradient(
+      cx,
+      height * 0.28,
+      width * 0.03,
+      cx,
+      height * 0.42,
+      Math.max(width, height) * 0.72
+    );
+    baseGrad.addColorStop(0, '#F6E2B7');
+    baseGrad.addColorStop(0.32, '#DEC089');
+    baseGrad.addColorStop(0.68, '#A98757');
+    baseGrad.addColorStop(1, '#473624');
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Conical incandescent wash spilled down from the top-center bulb
+    ctx.save();
+    ctx.translate(cx, height * 0.08);
+    ctx.scale(1.18, 0.92);
+    const coneGrad = ctx.createRadialGradient(0, 0, 2, 0, height * 0.14, width * 0.46);
+    coneGrad.addColorStop(0, `rgba(255, 248, 224, ${Math.min(0.95, 0.78 * lampBoost)})`);
+    coneGrad.addColorStop(0.28, `rgba(255, 224, 156, ${Math.min(0.75, 0.48 * lampBoost)})`);
+    coneGrad.addColorStop(0.65, 'rgba(218, 158, 78, 0.16)');
+    coneGrad.addColorStop(1, 'rgba(218, 158, 78, 0)');
+    ctx.fillStyle = coneGrad;
+    ctx.fillRect(-width, -height, width * 2, height * 2);
+    ctx.restore();
+  } else {
+    const faceGrad = ctx.createRadialGradient(
+      cx,
+      height * 0.56,
+      width * 0.06,
+      cx,
+      height * 0.52,
+      Math.max(width, height) * 0.72
+    );
+    faceGrad.addColorStop(0, '#DFDCD3');
+    faceGrad.addColorStop(0.58, '#CECAC0');
+    faceGrad.addColorStop(1, '#B5B1A6');
+    ctx.fillStyle = faceGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Subtle warm tungsten glow behind the center dial
+    const lampGrad = ctx.createRadialGradient(cx, height * 0.75, 4, cx, height * 0.72, width * 0.48);
+    lampGrad.addColorStop(0, 'rgba(255, 245, 214, 0.24)');
+    lampGrad.addColorStop(1, 'rgba(255, 245, 214, 0)');
+    ctx.fillStyle = lampGrad;
+    ctx.fillRect(0, 0, width, height);
+  }
 
   // Geometry calibrated for wide rectangular meter windows (~1.9:1 to 2.2:1 aspect)
   const radius = Math.min(height * 0.78, width * 0.36);
   const scaleFactor = Math.max(0.66, Math.min(1.12, Math.min(width / 290, height / 142)));
 
-  const inkDark = '#242321';
-  const inkMuted = '#3E3C38';
-  const inkRed = '#B32822';
+  const inkDark = isLamp ? '#1E1812' : '#242321';
+  const inkMuted = isLamp ? '#33291E' : '#3E3C38';
+  const inkRed = isLamp ? '#BC261D' : '#B32822';
 
   // Helper to convert meter angle (0 = straight up) to canvas coordinates
   const pointOnArc = (angleRad: number, r: number): [number, number] => [
@@ -229,14 +264,14 @@ function drawMeterFace(
   // 6. Center VU typography & subtle L/R stamp
   const vuTitleSize = Math.max(15, Math.round(21 * scaleFactor));
   ctx.font = `600 ${vuTitleSize}px "Space Grotesk", "Inter", system-ui, sans-serif`;
-  ctx.fillStyle = '#2A2926';
+  ctx.fillStyle = isLamp ? '#1D1711' : '#2A2926';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText('VU', cx, Math.min(pivotY - radius * 0.66, height - 38));
 
   // Subtle channel stamp tucked neatly near top-left inside bezel
   ctx.font = `700 ${Math.max(7.5, Math.round(9 * scaleFactor))}px "JetBrains Mono", monospace`;
-  ctx.fillStyle = 'rgba(36, 35, 33, 0.52)';
+  ctx.fillStyle = isLamp ? 'rgba(245, 224, 182, 0.52)' : 'rgba(36, 35, 33, 0.52)';
   ctx.textAlign = 'left';
   ctx.fillText(`CH ${channelLabel}`, Math.max(8, width * 0.038), Math.max(12, height * 0.1));
 
@@ -299,12 +334,15 @@ function drawMeterFace(
   const [tipX, tipY] = pointOnArc(needleAngle, needleLength);
   const [baseX, baseY] = pointOnArc(needleAngle, radius * 0.16);
 
-  // Soft cast shadow onto cream dial
+  // Directional cast shadow (away from overhead bulb in lamp mode)
+  const shadowDx = isLamp ? ((tipX + baseX) * 0.5 - cx) * 0.055 + 1.4 : 2.5;
+  const shadowDy = isLamp ? 3.2 : 3.5;
+
   ctx.save();
   ctx.beginPath();
-  ctx.moveTo(baseX + 2.5, baseY + 3.5);
-  ctx.lineTo(tipX + 2.5, tipY + 3.5);
-  ctx.strokeStyle = 'rgba(20, 18, 15, 0.22)';
+  ctx.moveTo(baseX + shadowDx, baseY + shadowDy);
+  ctx.lineTo(tipX + shadowDx, tipY + shadowDy);
+  ctx.strokeStyle = isLamp ? 'rgba(14, 9, 4, 0.36)' : 'rgba(20, 18, 15, 0.22)';
   ctx.lineWidth = Math.max(2.0, 2.6 * scaleFactor);
   ctx.lineCap = 'round';
   ctx.stroke();
@@ -323,43 +361,94 @@ function drawMeterFace(
   ctx.lineTo(tipX + perpX * tipHalfW, tipY + perpY * tipHalfW);
   ctx.lineTo(baseX + perpX * baseHalfW, baseY + perpY * baseHalfW);
   ctx.closePath();
-  ctx.fillStyle = '#171716';
+  ctx.fillStyle = isLamp ? '#26211B' : '#171716';
   ctx.fill();
+
+  // Specular metallic highlight along needle edge facing the top-center bulb
+  if (isLamp) {
+    ctx.beginPath();
+    ctx.moveTo(baseX - perpX * (baseHalfW * 0.5), baseY - perpY * (baseHalfW * 0.5));
+    ctx.lineTo(tipX - perpX * (tipHalfW * 0.5), tipY - perpY * (tipHalfW * 0.5));
+    ctx.strokeStyle = 'rgba(255, 240, 205, 0.62)';
+    ctx.lineWidth = Math.max(0.7, 0.9 * scaleFactor);
+    ctx.stroke();
+  }
   ctx.restore();
 
-  // 9. Recessed Glass Inner Shadow & Specular Sweep
-  const topShadow = ctx.createLinearGradient(0, 0, 0, Math.min(26, height * 0.18));
-  topShadow.addColorStop(0, 'rgba(10, 10, 12, 0.52)');
-  topShadow.addColorStop(0.5, 'rgba(10, 10, 12, 0.14)');
-  topShadow.addColorStop(1, 'rgba(10, 10, 12, 0)');
-  ctx.fillStyle = topShadow;
-  ctx.fillRect(0, 0, width, Math.min(26, height * 0.18));
+  // 9. Atmospheric Corner Vignette, Bulb Hotspot & Recessed Glass Depth
+  if (isLamp) {
+    // Deep unlit corner & peripheral falloff vignette preserving bright center lamp cone
+    const vignette = ctx.createRadialGradient(
+      cx,
+      height * 0.34,
+      width * 0.16,
+      cx,
+      height * 0.44,
+      Math.max(width, height) * 0.68
+    );
+    vignette.addColorStop(0, 'rgba(12, 8, 4, 0)');
+    vignette.addColorStop(0.55, 'rgba(16, 11, 6, 0.16)');
+    vignette.addColorStop(0.84, 'rgba(14, 9, 5, 0.54)');
+    vignette.addColorStop(1, 'rgba(10, 7, 4, 0.78)');
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, width, height);
 
-  const leftShadow = ctx.createLinearGradient(0, 0, Math.min(18, width * 0.08), 0);
-  leftShadow.addColorStop(0, 'rgba(10, 10, 12, 0.34)');
-  leftShadow.addColorStop(1, 'rgba(10, 10, 12, 0)');
-  ctx.fillStyle = leftShadow;
-  ctx.fillRect(0, 0, Math.min(18, width * 0.08), height);
+    // Top-center recessed incandescent filament hotspot & glass halo
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const bulbHalo = ctx.createRadialGradient(cx, 1, 1, cx, 6, width * 0.28);
+    bulbHalo.addColorStop(0, `rgba(255, 252, 238, ${Math.min(0.95, 0.85 * lampBoost)})`);
+    bulbHalo.addColorStop(0.18, `rgba(255, 232, 175, ${Math.min(0.75, 0.56 * lampBoost)})`);
+    bulbHalo.addColorStop(0.52, 'rgba(235, 175, 88, 0.18)');
+    bulbHalo.addColorStop(1, 'rgba(235, 175, 88, 0)');
+    ctx.fillStyle = bulbHalo;
+    ctx.fillRect(0, 0, width, height * 0.65);
+    ctx.restore();
 
-  const rightShadow = ctx.createLinearGradient(width - Math.min(18, width * 0.08), 0, width, 0);
-  rightShadow.addColorStop(0, 'rgba(10, 10, 12, 0)');
-  rightShadow.addColorStop(1, 'rgba(10, 10, 12, 0.34)');
-  ctx.fillStyle = rightShadow;
-  ctx.fillRect(width - Math.min(18, width * 0.08), 0, Math.min(18, width * 0.08), height);
+    // Brushed metallic inner bezel rim catching the overhead bulb light
+    const rimGrad = ctx.createLinearGradient(0, 0, width, 0);
+    rimGrad.addColorStop(0, 'rgba(120, 108, 92, 0.35)');
+    rimGrad.addColorStop(0.32, 'rgba(210, 190, 155, 0.55)');
+    rimGrad.addColorStop(0.5, 'rgba(255, 246, 224, 0.88)');
+    rimGrad.addColorStop(0.68, 'rgba(210, 190, 155, 0.55)');
+    rimGrad.addColorStop(1, 'rgba(120, 108, 92, 0.35)');
+    ctx.strokeStyle = rimGrad;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, width - 2, height - 2);
+  } else {
+    const topShadow = ctx.createLinearGradient(0, 0, 0, Math.min(26, height * 0.18));
+    topShadow.addColorStop(0, 'rgba(10, 10, 12, 0.52)');
+    topShadow.addColorStop(0.5, 'rgba(10, 10, 12, 0.14)');
+    topShadow.addColorStop(1, 'rgba(10, 10, 12, 0)');
+    ctx.fillStyle = topShadow;
+    ctx.fillRect(0, 0, width, Math.min(26, height * 0.18));
 
-  const bottomShadow = ctx.createLinearGradient(0, height - 14, 0, height);
-  bottomShadow.addColorStop(0, 'rgba(10, 10, 12, 0)');
-  bottomShadow.addColorStop(1, 'rgba(10, 10, 12, 0.28)');
-  ctx.fillStyle = bottomShadow;
-  ctx.fillRect(0, height - 14, width, 14);
+    const leftShadow = ctx.createLinearGradient(0, 0, Math.min(18, width * 0.08), 0);
+    leftShadow.addColorStop(0, 'rgba(10, 10, 12, 0.34)');
+    leftShadow.addColorStop(1, 'rgba(10, 10, 12, 0)');
+    ctx.fillStyle = leftShadow;
+    ctx.fillRect(0, 0, Math.min(18, width * 0.08), height);
 
-  // Subtle curved meter-glass highlight
-  const glassSheen = ctx.createLinearGradient(0, 0, width * 0.55, height * 0.55);
-  glassSheen.addColorStop(0, 'rgba(255, 255, 255, 0.12)');
-  glassSheen.addColorStop(0.45, 'rgba(255, 255, 255, 0.02)');
-  glassSheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  ctx.fillStyle = glassSheen;
-  ctx.fillRect(0, 0, width, height);
+    const rightShadow = ctx.createLinearGradient(width - Math.min(18, width * 0.08), 0, width, 0);
+    rightShadow.addColorStop(0, 'rgba(10, 10, 12, 0)');
+    rightShadow.addColorStop(1, 'rgba(10, 10, 12, 0.34)');
+    ctx.fillStyle = rightShadow;
+    ctx.fillRect(width - Math.min(18, width * 0.08), 0, Math.min(18, width * 0.08), height);
+
+    const bottomShadow = ctx.createLinearGradient(0, height - 14, 0, height);
+    bottomShadow.addColorStop(0, 'rgba(10, 10, 12, 0)');
+    bottomShadow.addColorStop(1, 'rgba(10, 10, 12, 0.28)');
+    ctx.fillStyle = bottomShadow;
+    ctx.fillRect(0, height - 14, width, 14);
+
+    // Subtle curved meter-glass highlight
+    const glassSheen = ctx.createLinearGradient(0, 0, width * 0.55, height * 0.55);
+    glassSheen.addColorStop(0, 'rgba(255, 255, 255, 0.12)');
+    glassSheen.addColorStop(0.45, 'rgba(255, 255, 255, 0.02)');
+    glassSheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = glassSheen;
+    ctx.fillRect(0, 0, width, height);
+  }
 
   ctx.restore();
 }
@@ -474,7 +563,9 @@ export function AnalogVuMeter({
   sensitivity = 1,
   trackTime = 0,
   audioProfile,
+  variant = 'matte',
 }: AnalogVuMeterProps) {
+  const isLamp = variant === 'lamp';
   const leftCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const rightCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const stereoAnalysersRef = useRef<{
@@ -786,7 +877,7 @@ export function AnalogVuMeter({
           canvas.height = h * dpr;
         }
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawMeterFace(ctx, w, h, state.needlePos, state.olGlow, label);
+        drawMeterFace(ctx, w, h, state.needlePos, state.olGlow, label, variant);
       };
 
       renderSide(leftCanvas, leftCtx, phys.left, 'L');
@@ -816,7 +907,7 @@ export function AnalogVuMeter({
 
     animId = window.requestAnimationFrame(drawFrame);
     return () => window.cancelAnimationFrame(animId);
-  }, [analyser, isPlaying, useOrganicFallback, sensitivity, audioProfile, trimLeftDb, trimRightDb, refCalibration]);
+  }, [analyser, isPlaying, useOrganicFallback, sensitivity, audioProfile, trimLeftDb, trimRightDb, refCalibration, variant]);
 
   return (
     <div
@@ -858,10 +949,14 @@ export function AnalogVuMeter({
                 onClick={handleToggleLink}
                 aria-pressed={isLinked}
                 title={isLinked ? 'Stereo trim linked — click to unlink L/R' : 'Stereo trim unlinked — click to link L/R'}
-                className={`absolute top-1.5 right-1.5 flex h-5 w-9 items-center justify-center rounded-[4px] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/60 ${
-                  isLinked
-                    ? 'bg-[#B9B5A8]/85 border-black/30 text-[#1F1F1D] shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)]'
-                    : 'bg-[#CFCBC0]/65 border-black/20 text-[#4B4944] hover:bg-[#C3BFB2]/85'
+                className={`absolute top-1.5 right-1.5 flex h-5 w-9 items-center justify-center rounded-[4px] border transition-colors focus-visible:outline-none focus-visible:ring-2 ${
+                  isLamp
+                    ? isLinked
+                      ? 'bg-[#1C140C]/80 border-[#E8C88E]/30 text-[#F4E0B5] shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)] focus-visible:ring-amber-200/70'
+                      : 'bg-[#17110B]/60 border-[#E8C88E]/15 text-[#BFA882] hover:bg-[#241B11]/80 focus-visible:ring-amber-200/70'
+                    : isLinked
+                      ? 'bg-[#B9B5A8]/85 border-black/30 text-[#1F1F1D] shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)] focus-visible:ring-black/60'
+                      : 'bg-[#CFCBC0]/65 border-black/20 text-[#4B4944] hover:bg-[#C3BFB2]/85 focus-visible:ring-black/60'
                 }`}
               >
                 {isLinked ? <Link2 className="h-3 w-3" /> : <Unlink2 className="h-3 w-3" />}
@@ -869,11 +964,25 @@ export function AnalogVuMeter({
 
               {/* Bottom-Left CURRENT Numeric Readout */}
               <div className="pointer-events-none absolute bottom-1 left-1.5 flex flex-col items-start">
-                <span className="text-[8px] font-medium tracking-[0.08em] text-[#2F2E2B]/80 leading-none mb-0.5">
+                <span
+                  className={`text-[8px] font-medium tracking-[0.08em] leading-none mb-0.5 ${
+                    isLamp ? 'text-[#DEC79E]/75' : 'text-[#2F2E2B]/80'
+                  }`}
+                >
                   CURRENT
                 </span>
-                <div className="min-w-[54px] sm:min-w-[58px] rounded-[3px] border border-black/25 bg-[#B7B3A6]/75 px-1.5 py-[1px] text-center shadow-[inset_0_1px_2px_rgba(0,0,0,0.2)]">
-                  <span className="font-mono tabular-nums text-[11px] sm:text-[12px] font-bold tracking-tight text-[#1E1E1C] leading-none">
+                <div
+                  className={`min-w-[54px] sm:min-w-[58px] rounded-[3px] border px-1.5 py-[1px] text-center shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)] ${
+                    isLamp
+                      ? 'border-[#E6C78E]/25 bg-[#18120B]/78'
+                      : 'border-black/25 bg-[#B7B3A6]/75'
+                  }`}
+                >
+                  <span
+                    className={`font-mono tabular-nums text-[11px] sm:text-[12px] font-bold tracking-tight leading-none ${
+                      isLamp ? 'text-[#F6E3BC]' : 'text-[#1E1E1C]'
+                    }`}
+                  >
                     {bay.readout.current}
                   </span>
                 </div>
@@ -881,16 +990,28 @@ export function AnalogVuMeter({
 
               {/* Bottom-Right MAX. Peak Hold Readout (click to reset) */}
               <div className="absolute bottom-1 right-1.5 flex flex-col items-end">
-                <span className="pointer-events-none text-[8px] font-medium tracking-[0.08em] text-[#2F2E2B]/80 leading-none mb-0.5">
+                <span
+                  className={`pointer-events-none text-[8px] font-medium tracking-[0.08em] leading-none mb-0.5 ${
+                    isLamp ? 'text-[#DEC79E]/75' : 'text-[#2F2E2B]/80'
+                  }`}
+                >
                   MAX.
                 </span>
                 <button
                   type="button"
                   onClick={() => resetMaxPeak(bay.channel)}
                   title={`Click to reset Channel ${bay.channel} max peak hold`}
-                  className="min-w-[54px] sm:min-w-[58px] rounded-[3px] border border-black/25 bg-[#B7B3A6]/75 px-1.5 py-[1px] text-center shadow-[inset_0_1px_2px_rgba(0,0,0,0.2)] hover:bg-[#ACA89A]/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/60"
+                  className={`min-w-[54px] sm:min-w-[58px] rounded-[3px] border px-1.5 py-[1px] text-center shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)] transition-colors focus-visible:outline-none focus-visible:ring-2 ${
+                    isLamp
+                      ? 'border-[#E6C78E]/25 bg-[#18120B]/78 hover:bg-[#241B11]/90 focus-visible:ring-amber-200/70'
+                      : 'border-black/25 bg-[#B7B3A6]/75 hover:bg-[#ACA89A]/90 focus-visible:ring-black/60'
+                  }`}
                 >
-                  <span className="font-mono tabular-nums text-[11px] sm:text-[12px] font-bold tracking-tight text-[#1E1E1C] leading-none">
+                  <span
+                    className={`font-mono tabular-nums text-[11px] sm:text-[12px] font-bold tracking-tight leading-none ${
+                      isLamp ? 'text-[#F6E3BC]' : 'text-[#1E1E1C]'
+                    }`}
+                  >
                     {bay.readout.max}
                   </span>
                 </button>
