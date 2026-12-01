@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { AudioWaveform, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ColorPalette, TrackAudioProfile } from '../types/media';
+import { AnalogVuMeter } from './AnalogVuMeter';
 
 export type VisualizerMode =
+  | 'analog-vu'
   | 'glass-bubbles'
   | 'spectrum-grid'
   | 'dot-wave'
@@ -14,6 +16,7 @@ export type VisualizerMode =
   | 'pulse-matrix';
 
 const VISUALIZER_MODES: { id: VisualizerMode; label: string }[] = [
+  { id: 'analog-vu', label: 'Analog VU' },
   { id: 'glass-bubbles', label: 'Glass Bubbles' },
   { id: 'spectrum-grid', label: 'Spectrum Grid' },
   { id: 'dot-wave', label: 'Dot Wave' },
@@ -526,6 +529,7 @@ export function FrequencyVisualizer({
   };
 
   useEffect(() => {
+    if (activeMode.id === 'analog-vu') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -1945,11 +1949,22 @@ export function FrequencyVisualizer({
 
   return (
     <div className="w-full pt-1 space-y-2.5">
-      <canvas
-        ref={canvasRef}
-        aria-label={`${activeMode.label} audio visualizer`}
-        className="h-20 w-full block"
-      />
+      {activeMode.id === 'analog-vu' ? (
+        <AnalogVuMeter
+          analyser={analyser}
+          isPlaying={isPlaying}
+          useOrganicFallback={useOrganicFallback}
+          sensitivity={sensitivity}
+          trackTime={trackTime}
+          audioProfile={audioProfile}
+        />
+      ) : (
+        <canvas
+          ref={canvasRef}
+          aria-label={`${activeMode.label} audio visualizer`}
+          className="h-20 w-full block"
+        />
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-1.5 text-xs text-[#9CA3AF]">

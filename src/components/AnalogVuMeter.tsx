@@ -1,0 +1,947 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link2, RotateCcw, Unlink2 } from 'lucide-react';
+import type { TrackAudioProfile } from '../types/media';
+
+export interface AnalogVuMeterProps {
+  analyser: AnalyserNode | null;
+  isPlaying: boolean;
+  useOrganicFallback: boolean;
+  sensitivity?: number;
+  trackTime?: number;
+  audioProfile?: TrackAudioProfile | null;
+}
+
+type RefCalibration = -20 | -18 | -14;
+
+const REF_OPTIONS: RefCalibration[] = [-20, -18, -14];
+const MAX_VU = 3;
+const MAX_VOLTAGE_RATIO = Math.pow(10, MAX_VU / 20); // ~1.4125375 (+3 VU)
+const ANGLE_MIN_RAD = (-45 * Math.PI) / 180; // Resting pin (0% voltage)
+const ANGLE_MAX_RAD = (45 * Math.PI) / 180; // +3 VU overload stop
+
+const VU_TICKS: { vu: number; label: string; isRed: boolean }[] = [
+  { vu: -20, label: '-20', isRed: false },
+  { vu: -10, label: '-10', isRed: false },
+  { vu: -7, label: '-7', isRed: false },
+  { vu: -5, label: '-5', isRed: false },
+  { vu: -3, label: '-3', isRed: false },
+  { vu: -2, label: '-2', isRed: false },
+  { vu: -1, label: '-1', isRed: false },
+  { vu: 0, label: '0', isRed: false },
+  { vu: 1, label: '+1', isRed: true },
+  { vu: 2, label: '+2', isRed: true },
+  { vu: 3, label: '+3', isRed: true },
+];
+
+const PCT_TICKS: { pct: number; label: string }[] = [
+  { pct: 0, label: '0' },
+  { pct: 20, label: '20' },
+  { pct: 40, label: '40' },
+  { pct: 60, label: '60' },
+  { pct: 80, label: '80' },
+  { pct: 100, label: '100' },
+];
+
+function voltageRatioToAngle(ratio: number): number {
+  const clamped = Math.max(0, Math.min(1.035, ratio / MAX_VOLTAGE_RATIO));
+  return ANGLE_MIN_RAD + clamped * (ANGLE_MAX_RAD - ANGLE_MIN_RAD);
+}
+
+function vuToAngle(vu: number): number {
+  return voltageRatioToAngle(Math.pow(10, vu / 20));
+}
+
+function formatVuReadout(db: number): string {
+  if (!Number.isFinite(db) || db <= -99.9) return '-144.0';
+  const clamped = Math.max(-99.9, Math.min(24.0, db));
+  const prefix = clamped > 0.05 ? '+' : '';
+  return `${prefix}${clamped.toFixed(1)}`;
+}
+
+interface ChannelPhysicsState {
+  /** Smoothed RMS voltage ratio relative to 0 VU reference */
+  rmsRatio: number;
+  /** Mechanical needle normalized position (0..MAX_VOLTAGE_RATIO) */
+  needlePos: number;
+  /** Mechanical needle angular velocity */
+  needleVel: number;
+  /** Peak VU recorded since last reset */
+  maxVu: number;
+  /** Latest displayed current VU */
+  currentVu: number;
+  /** Overload LED intensity (0..1) */
+  olGlow: number;
+}
+
+function createInitialChannelState(): ChannelPhysicsState {
+  return {
+    rmsRatio: 0,
+    needlePos: 0,
+    needleVel: 0,
+    maxVu: -144,
+    currentVu: -144,
+    olGlow: 0,
+  };
+}
+
+function drawMeterFace(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  needleVoltageRatio: number,
+  olGlow: number,
+  channelLabel: 'L' | 'R'
+): void {
+  ctx.clearRect(0, 0, width, height);
+
+  // 1. Warm vintage ivory / cream backlit paper dial background
+  const cx = width * 0.5;
+  const pivotY = height * 1.07;
+  const faceGrad = ctx.createRadialGradient(
+    cx,
+    height * 0.56,
+    width * 0.06,
+    cx,
+    height * 0.52,
+    Math.max(width, height) * 0.72
+  );
+  faceGrad.addColorStop(0, '#DFDCD3');
+  faceGrad.addColorStop(0.58, '#CECAC0');
+  faceGrad.addColorStop(1, '#B5B1A6');
+  ctx.fillStyle = faceGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Subtle warm tungsten glow behind the center dial
+  const lampGrad = ctx.createRadialGradient(cx, height * 0.75, 4, cx, height * 0.72, width * 0.48);
+  lampGrad.addColorStop(0, 'rgba(255, 245, 214, 0.24)');
+  lampGrad.addColorStop(1, 'rgba(255, 245, 214, 0)');
+  ctx.fillStyle = lampGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Geometry calibrated to fit both compact and wide bays without colliding with OL LED or CURRENT/MAX readouts
+  const radius = Math.min(height * 0.65, width * 0.36);
+  const scaleFactor = Math.max(0.72, Math.min(1.22, width / 300));
+
+  const inkDark = '#242321';
+  const inkMuted = '#3E3C38';
+  const inkRed = '#B32822';
+
+  // Helper to convert meter angle (0 = straight up) to canvas coordinates
+  const pointOnArc = (angleRad: number, r: number): [number, number] => [
+    cx + Math.sin(angleRad) * r,
+    pivotY - Math.cos(angleRad) * r,
+  ];
+
+  // 2. Main black scale arc (0% to 0 VU)
+  const angleZeroPct = voltageRatioToAngle(0);
+  const angleZeroVu = vuToAngle(0);
+  const anglePlusThreeVu = vuToAngle(3);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(
+    cx,
+    pivotY,
+    radius,
+    angleZeroPct - Math.PI / 2,
+    angleZeroVu - Math.PI / 2,
+    false
+  );
+  ctx.strokeStyle = inkDark;
+  ctx.lineWidth = Math.max(1.2, 1.5 * scaleFactor);
+  ctx.stroke();
+
+  // 3. Thick red overload band (0 VU to +3 VU) matching classic VU meters
+  const redBandThickness = Math.max(6.5, 8.5 * scaleFactor);
+  ctx.beginPath();
+  ctx.arc(
+    cx,
+    pivotY,
+    radius + redBandThickness * 0.5,
+    angleZeroVu - Math.PI / 2,
+    anglePlusThreeVu - Math.PI / 2,
+    false
+  );
+  ctx.strokeStyle = inkRed;
+  ctx.lineWidth = redBandThickness;
+  ctx.stroke();
+
+  // 4. Primary VU ticks & labels
+  const labelFontSize = Math.max(9.5, Math.round(11.5 * scaleFactor));
+  ctx.font = `600 ${labelFontSize}px "Space Grotesk", "Inter", system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  for (const tick of VU_TICKS) {
+    const a = vuToAngle(tick.vu);
+    const innerR = radius;
+    const outerR = tick.isRed
+      ? radius + redBandThickness + 7 * scaleFactor
+      : radius + (tick.vu === 0 || tick.vu === -3 || tick.vu === -10 || tick.vu === -20 ? 11 : 9) * scaleFactor;
+
+    const [x1, y1] = pointOnArc(a, innerR);
+    const [x2, y2] = pointOnArc(a, outerR);
+
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.strokeStyle = tick.isRed ? inkRed : inkDark;
+    ctx.lineWidth = tick.isRed ? Math.max(1.2, 1.5 * scaleFactor) : Math.max(1.0, 1.2 * scaleFactor);
+    ctx.stroke();
+
+    // Fine half-dB subdivision ticks between -3..0
+    if (tick.vu >= -3 && tick.vu < 0) {
+      const midA = vuToAngle(tick.vu + 0.5);
+      const [mx1, my1] = pointOnArc(midA, radius);
+      const [mx2, my2] = pointOnArc(midA, radius + 5 * scaleFactor);
+      ctx.beginPath();
+      ctx.moveTo(mx1, my1);
+      ctx.lineTo(mx2, my2);
+      ctx.strokeStyle = inkMuted;
+      ctx.lineWidth = 0.85 * scaleFactor;
+      ctx.stroke();
+    }
+
+    const labelR = outerR + 8 * scaleFactor;
+    const [lx, ly] = pointOnArc(a, labelR);
+    ctx.fillStyle = tick.isRed ? inkRed : inkDark;
+    ctx.fillText(tick.label, lx, ly);
+  }
+
+  // 5. Secondary Percentage Modulation Scale underneath arc (0, 20, 40, 60, 80, 100)
+  const pctFontSize = Math.max(7.5, Math.round(9 * scaleFactor));
+  ctx.font = `600 ${pctFontSize}px "JetBrains Mono", "Inter", monospace`;
+  ctx.fillStyle = inkMuted;
+
+  for (const pctTick of PCT_TICKS) {
+    const a = voltageRatioToAngle(pctTick.pct / 100);
+    const dotR = radius - 5 * scaleFactor;
+    const [dx, dy] = pointOnArc(a, dotR);
+    ctx.beginPath();
+    ctx.arc(dx, dy, Math.max(1.0, 1.2 * scaleFactor), 0, Math.PI * 2);
+    ctx.fill();
+
+    const lblR = radius - 13.5 * scaleFactor;
+    const [px, py] = pointOnArc(a, lblR);
+    ctx.fillText(pctTick.label, px, py);
+  }
+
+  // 6. Center VU typography & subtle L/R stamp
+  const vuTitleSize = Math.max(17, Math.round(23 * scaleFactor));
+  ctx.font = `600 ${vuTitleSize}px "Space Grotesk", "Inter", system-ui, sans-serif`;
+  ctx.fillStyle = '#2A2926';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('VU', cx, pivotY - radius * 0.56);
+
+  // Subtle channel stamp tucked neatly near top-left inside bezel
+  ctx.font = `700 ${Math.max(8, Math.round(9.5 * scaleFactor))}px "JetBrains Mono", monospace`;
+  ctx.fillStyle = 'rgba(36, 35, 33, 0.52)';
+  ctx.textAlign = 'left';
+  ctx.fillText(`CH ${channelLabel}`, Math.max(10, width * 0.042), Math.max(14, height * 0.1));
+
+  // 7. Overload (OL) LED indicator on right side, well clear of +3 VU label
+  const ledX = width * 0.895;
+  const ledY = height * 0.53;
+  const ledR = Math.max(4.0, 4.8 * scaleFactor);
+
+  // Outer ambient crimson bloom when OL active
+  if (olGlow > 0.02) {
+    const bloom = ctx.createRadialGradient(ledX, ledY, ledR * 0.4, ledX, ledY, ledR * 4.5);
+    bloom.addColorStop(0, `rgba(255, 42, 32, ${0.65 * olGlow})`);
+    bloom.addColorStop(0.5, `rgba(220, 28, 22, ${0.24 * olGlow})`);
+    bloom.addColorStop(1, 'rgba(220, 28, 22, 0)');
+    ctx.fillStyle = bloom;
+    ctx.beginPath();
+    ctx.arc(ledX, ledY, ledR * 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Metallic bezel ring around OL LED
+  ctx.beginPath();
+  ctx.arc(ledX, ledY, ledR + 1.2, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(25, 24, 22, 0.42)';
+  ctx.fill();
+
+  // LED jewel dome
+  const ledGrad = ctx.createRadialGradient(
+    ledX - ledR * 0.3,
+    ledY - ledR * 0.35,
+    ledR * 0.15,
+    ledX,
+    ledY,
+    ledR
+  );
+  if (olGlow > 0.05) {
+    const hot = Math.min(1, olGlow);
+    ledGrad.addColorStop(0, `rgba(255, 210, 200, ${0.5 + hot * 0.5})`);
+    ledGrad.addColorStop(0.45, `rgba(255, 48, 36, ${0.75 + hot * 0.25})`);
+    ledGrad.addColorStop(1, '#8C120E');
+  } else {
+    ledGrad.addColorStop(0, '#782825');
+    ledGrad.addColorStop(0.65, '#4F1815');
+    ledGrad.addColorStop(1, '#2D0D0B');
+  }
+  ctx.beginPath();
+  ctx.arc(ledX, ledY, ledR, 0, Math.PI * 2);
+  ctx.fillStyle = ledGrad;
+  ctx.fill();
+
+  // OL label
+  ctx.font = `600 ${Math.max(8, Math.round(9.5 * scaleFactor))}px "Space Grotesk", system-ui, sans-serif`;
+  ctx.fillStyle = olGlow > 0.25 ? inkRed : inkMuted;
+  ctx.textAlign = 'center';
+  ctx.fillText('OL', ledX + ledR * 1.4, ledY + ledR * 2.1);
+
+  // 8. Physical Moving-Coil Needle + Cast Shadow
+  const needleAngle = voltageRatioToAngle(needleVoltageRatio);
+  const needleLength = radius + 12 * scaleFactor;
+  const [tipX, tipY] = pointOnArc(needleAngle, needleLength);
+  const [baseX, baseY] = pointOnArc(needleAngle, radius * 0.16);
+
+  // Soft cast shadow onto cream dial
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(baseX + 2.5, baseY + 3.5);
+  ctx.lineTo(tipX + 2.5, tipY + 3.5);
+  ctx.strokeStyle = 'rgba(20, 18, 15, 0.22)';
+  ctx.lineWidth = Math.max(2.0, 2.6 * scaleFactor);
+  ctx.lineCap = 'round';
+  ctx.stroke();
+  ctx.restore();
+
+  // Tapered physical needle polygon
+  const perpX = Math.cos(needleAngle);
+  const perpY = Math.sin(needleAngle);
+  const baseHalfW = Math.max(1.25, 1.55 * scaleFactor);
+  const tipHalfW = Math.max(0.42, 0.55 * scaleFactor);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(baseX - perpX * baseHalfW, baseY - perpY * baseHalfW);
+  ctx.lineTo(tipX - perpX * tipHalfW, tipY - perpY * tipHalfW);
+  ctx.lineTo(tipX + perpX * tipHalfW, tipY + perpY * tipHalfW);
+  ctx.lineTo(baseX + perpX * baseHalfW, baseY + perpY * baseHalfW);
+  ctx.closePath();
+  ctx.fillStyle = '#171716';
+  ctx.fill();
+  ctx.restore();
+
+  // 9. Recessed Glass Inner Shadow & Specular Sweep
+  const topShadow = ctx.createLinearGradient(0, 0, 0, Math.min(26, height * 0.18));
+  topShadow.addColorStop(0, 'rgba(10, 10, 12, 0.52)');
+  topShadow.addColorStop(0.5, 'rgba(10, 10, 12, 0.14)');
+  topShadow.addColorStop(1, 'rgba(10, 10, 12, 0)');
+  ctx.fillStyle = topShadow;
+  ctx.fillRect(0, 0, width, Math.min(26, height * 0.18));
+
+  const leftShadow = ctx.createLinearGradient(0, 0, Math.min(18, width * 0.08), 0);
+  leftShadow.addColorStop(0, 'rgba(10, 10, 12, 0.34)');
+  leftShadow.addColorStop(1, 'rgba(10, 10, 12, 0)');
+  ctx.fillStyle = leftShadow;
+  ctx.fillRect(0, 0, Math.min(18, width * 0.08), height);
+
+  const rightShadow = ctx.createLinearGradient(width - Math.min(18, width * 0.08), 0, width, 0);
+  rightShadow.addColorStop(0, 'rgba(10, 10, 12, 0)');
+  rightShadow.addColorStop(1, 'rgba(10, 10, 12, 0.34)');
+  ctx.fillStyle = rightShadow;
+  ctx.fillRect(width - Math.min(18, width * 0.08), 0, Math.min(18, width * 0.08), height);
+
+  const bottomShadow = ctx.createLinearGradient(0, height - 14, 0, height);
+  bottomShadow.addColorStop(0, 'rgba(10, 10, 12, 0)');
+  bottomShadow.addColorStop(1, 'rgba(10, 10, 12, 0.28)');
+  ctx.fillStyle = bottomShadow;
+  ctx.fillRect(0, height - 14, width, 14);
+
+  // Subtle curved meter-glass highlight
+  const glassSheen = ctx.createLinearGradient(0, 0, width * 0.55, height * 0.55);
+  glassSheen.addColorStop(0, 'rgba(255, 255, 255, 0.12)');
+  glassSheen.addColorStop(0.45, 'rgba(255, 255, 255, 0.02)');
+  glassSheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = glassSheen;
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.restore();
+}
+
+interface RotaryTrimKnobProps {
+  channel: 'L' | 'R';
+  trimDb: number;
+  onChange: (nextDb: number) => void;
+}
+
+function RotaryTrimKnob({ channel, trimDb, onChange }: RotaryTrimKnobProps) {
+  const dragStartRef = useRef<{ y: number; startDb: number } | null>(null);
+  const angleDeg = (trimDb / 12) * 135;
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragStartRef.current = { y: e.clientY, startDb: trimDb };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!dragStartRef.current) return;
+    const deltaY = dragStartRef.current.y - e.clientY;
+    const raw = dragStartRef.current.startDb + deltaY * 0.14;
+    const snapped = Math.round(Math.max(-12, Math.min(12, raw)) * 2) / 2;
+    onChange(snapped);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (dragStartRef.current) {
+      dragStartRef.current = null;
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore if capture already lost
+      }
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      onChange(Math.min(12, Math.round((trimDb + 0.5) * 2) / 2));
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      onChange(Math.max(-12, Math.round((trimDb - 0.5) * 2) / 2));
+    } else if (e.key === 'Home' || e.key === '0') {
+      e.preventDefault();
+      onChange(0);
+    }
+  };
+
+  return (
+    <div className="relative flex flex-col items-center justify-end select-none">
+      {/* Semicircular dark bezel shroud emerging from bottom center of meter bay */}
+      <div className="relative flex h-9 w-[66px] sm:h-10 sm:w-[72px] items-center justify-center rounded-t-full bg-[#101215] border-t border-x border-white/12 shadow-[0_-2px_8px_rgba(0,0,0,0.65)]">
+        {/* Top 0 dB center dot */}
+        <span
+          aria-hidden="true"
+          className={`absolute top-1 h-1 w-1 rounded-full ${
+            Math.abs(trimDb) < 0.1 ? 'bg-white/75' : 'bg-amber-300/80'
+          }`}
+        />
+
+        {/* - / + tactile markers */}
+        <span
+          aria-hidden="true"
+          className="absolute bottom-1 left-2 text-[9px] font-mono text-white/45 leading-none"
+        >
+          &minus;
+        </span>
+        <span
+          aria-hidden="true"
+          className="absolute bottom-1 right-2 text-[9px] font-mono text-white/45 leading-none"
+        >
+          +
+        </span>
+
+        <button
+          type="button"
+          role="slider"
+          aria-label={`Channel ${channel} input trim`}
+          aria-valuemin={-12}
+          aria-valuemax={12}
+          aria-valuenow={trimDb}
+          aria-valuetext={`${trimDb > 0 ? '+' : ''}${trimDb.toFixed(1)} dB`}
+          title={`Ch ${channel} Trim: ${trimDb > 0 ? '+' : ''}${trimDb.toFixed(1)} dB (drag up/down or double-click to reset)`}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onDoubleClick={() => onChange(0)}
+          onKeyDown={handleKeyDown}
+          className="mt-1.5 relative h-6 w-6 sm:h-7 sm:w-7 rounded-full bg-gradient-to-b from-[#2E3138] to-[#16181C] border border-white/15 shadow-[0_2px_5px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.16)] cursor-ns-resize focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+        >
+          <span
+            className="block h-full w-full rounded-full transition-transform duration-75"
+            style={{ transform: `rotate(${angleDeg}deg)` }}
+          >
+            <span className="mx-auto mt-1 block h-2 w-[2px] rounded-full bg-white/85" />
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function AnalogVuMeter({
+  analyser,
+  isPlaying,
+  useOrganicFallback,
+  sensitivity = 1,
+  trackTime = 0,
+  audioProfile,
+}: AnalogVuMeterProps) {
+  const leftCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const rightCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stereoAnalysersRef = useRef<{
+    source: AnalyserNode;
+    splitter: ChannelSplitterNode;
+    left: AnalyserNode;
+    right: AnalyserNode;
+  } | null>(null);
+
+  const [isLinked, setIsLinked] = useState<boolean>(true);
+  const [trimLeftDb, setTrimLeftDb] = useState<number>(0);
+  const [trimRightDb, setTrimRightDb] = useState<number>(0);
+  const [refCalibration, setRefCalibration] = useState<RefCalibration>(-18);
+
+  const [readoutLeft, setReadoutLeft] = useState<{ current: string; max: string }>({
+    current: '-144.0',
+    max: '-144.0',
+  });
+  const [readoutRight, setReadoutRight] = useState<{ current: string; max: string }>({
+    current: '-144.0',
+    max: '-144.0',
+  });
+
+  const physicsRef = useRef<{
+    left: ChannelPhysicsState;
+    right: ChannelPhysicsState;
+    lastTimeMs: number;
+    lastReadoutMs: number;
+  }>({
+    left: createInitialChannelState(),
+    right: createInitialChannelState(),
+    lastTimeMs: 0,
+    lastReadoutMs: 0,
+  });
+
+  const clockAnchorRef = useRef<{ baseTime: number; basePerf: number }>({
+    baseTime: trackTime,
+    basePerf: typeof performance !== 'undefined' ? performance.now() : 0,
+  });
+
+  useEffect(() => {
+    clockAnchorRef.current = {
+      baseTime: trackTime,
+      basePerf: performance.now(),
+    };
+  }, [trackTime, isPlaying]);
+
+  // Tap true Left & Right channels from the active AnalyserNode without disturbing destination output
+  useEffect(() => {
+    if (!analyser || !analyser.context || analyser.context.state === 'closed') {
+      stereoAnalysersRef.current = null;
+      return;
+    }
+
+    const ctx = analyser.context;
+    let splitter: ChannelSplitterNode | null = null;
+    let left: AnalyserNode | null = null;
+    let right: AnalyserNode | null = null;
+
+    try {
+      splitter = ctx.createChannelSplitter(2);
+      left = ctx.createAnalyser();
+      right = ctx.createAnalyser();
+      left.fftSize = 2048;
+      right.fftSize = 2048;
+      left.smoothingTimeConstant = 0;
+      right.smoothingTimeConstant = 0;
+
+      analyser.connect(splitter);
+      splitter.connect(left, 0);
+      try {
+        splitter.connect(right, 1);
+      } catch {
+        splitter.connect(right, 0);
+      }
+
+      stereoAnalysersRef.current = { source: analyser, splitter, left, right };
+    } catch {
+      stereoAnalysersRef.current = null;
+    }
+
+    return () => {
+      if (splitter) {
+        try {
+          analyser.disconnect(splitter);
+        } catch {
+          // Context or node already torn down
+        }
+        try {
+          splitter.disconnect();
+        } catch {
+          // Ignore
+        }
+      }
+      stereoAnalysersRef.current = null;
+    };
+  }, [analyser]);
+
+  const handleTrimChange = useCallback(
+    (channel: 'L' | 'R', nextDb: number) => {
+      if (isLinked) {
+        setTrimLeftDb(nextDb);
+        setTrimRightDb(nextDb);
+      } else if (channel === 'L') {
+        setTrimLeftDb(nextDb);
+      } else {
+        setTrimRightDb(nextDb);
+      }
+    },
+    [isLinked]
+  );
+
+  const handleToggleLink = useCallback(() => {
+    setIsLinked((prev) => {
+      const next = !prev;
+      if (next) {
+        setTrimRightDb(trimLeftDb);
+      }
+      return next;
+    });
+  }, [trimLeftDb]);
+
+  const resetMaxPeak = useCallback((channel?: 'L' | 'R') => {
+    if (!channel || channel === 'L') {
+      physicsRef.current.left.maxVu = -144;
+      setReadoutLeft((prev) => ({ ...prev, max: '-144.0' }));
+    }
+    if (!channel || channel === 'R') {
+      physicsRef.current.right.maxVu = -144;
+      setReadoutRight((prev) => ({ ...prev, max: '-144.0' }));
+    }
+  }, []);
+
+  const cycleCalibration = useCallback(() => {
+    setRefCalibration((prev) => {
+      const idx = REF_OPTIONS.indexOf(prev);
+      return REF_OPTIONS[(idx + 1) % REF_OPTIONS.length];
+    });
+  }, []);
+
+  useEffect(() => {
+    const leftCanvas = leftCanvasRef.current;
+    const rightCanvas = rightCanvasRef.current;
+    if (!leftCanvas || !rightCanvas) return;
+
+    const leftCtx = leftCanvas.getContext('2d');
+    const rightCtx = rightCanvas.getContext('2d');
+    if (!leftCtx || !rightCtx) return;
+
+    let animId = 0;
+    const leftBuf = new Float32Array(2048);
+    const rightBuf = new Float32Array(2048);
+
+    const stepChannel = (
+      state: ChannelPhysicsState,
+      targetRatio: number,
+      samplePeakDbfs: number,
+      dt: number
+    ) => {
+      // Stage 1: ANSI C16.5 RMS integration smoothing across frames
+      const alphaRms = 1 - Math.exp(-dt / 0.048);
+      state.rmsRatio += (targetRatio - state.rmsRatio) * alphaRms;
+
+      // Stage 2: 2nd-order D'Arsonval galvanometer needle ODE
+      // omega_n = 14.5 rad/s, zeta = 0.80 -> ~300ms rise to 99% and ~1.5% authentic overshoot
+      const omegaN = 14.5;
+      const zeta = 0.80;
+      const subSteps = 4;
+      const subDt = dt / subSteps;
+      const targetPos = Math.min(MAX_VOLTAGE_RATIO * 1.035, Math.max(0, state.rmsRatio));
+
+      for (let s = 0; s < subSteps; s++) {
+        const accel =
+          omegaN * omegaN * (targetPos - state.needlePos) - 2 * zeta * omegaN * state.needleVel;
+        state.needleVel += accel * subDt;
+        state.needlePos += state.needleVel * subDt;
+
+        // Mechanical peg stops at 0% and slightly past +3 VU
+        if (state.needlePos < 0) {
+          state.needlePos = 0;
+          if (state.needleVel < 0) state.needleVel *= -0.15;
+        } else if (state.needlePos > MAX_VOLTAGE_RATIO * 1.035) {
+          state.needlePos = MAX_VOLTAGE_RATIO * 1.035;
+          if (state.needleVel > 0) state.needleVel *= -0.15;
+        }
+      }
+
+      // Convert instantaneous integrated level to VU scale
+      const vuDb = state.rmsRatio > 1e-6 ? 20 * Math.log10(state.rmsRatio) : -144;
+      state.currentVu = vuDb;
+
+      if (vuDb > state.maxVu && state.rmsRatio > 1e-4) {
+        state.maxVu = vuDb;
+      }
+
+      // Overload (OL) LED: lights on digital peak >= -0.5 dBFS or sustained > +3 VU
+      const isOverload = samplePeakDbfs >= -0.5 || vuDb > 3.0;
+      if (isOverload) {
+        state.olGlow = 1;
+      } else {
+        state.olGlow = Math.max(0, state.olGlow - dt / 0.55);
+      }
+    };
+
+    const drawFrame = (now: number) => {
+      const phys = physicsRef.current;
+      const dt =
+        phys.lastTimeMs > 0
+          ? Math.min(0.05, Math.max(1 / 144, (now - phys.lastTimeMs) * 0.001))
+          : 1 / 60;
+      phys.lastTimeMs = now;
+
+      const refLinear = Math.pow(10, refCalibration / 20);
+      const sensScale = Math.max(0.45, Math.min(2.2, sensitivity));
+      const leftGain = Math.pow(10, trimLeftDb / 20) * sensScale;
+      const rightGain = Math.pow(10, trimRightDb / 20) * sensScale;
+
+      let leftTargetRatio = 0;
+      let rightTargetRatio = 0;
+      let leftPeakDbfs = -144;
+      let rightPeakDbfs = -144;
+
+      const stereoPair = stereoAnalysersRef.current;
+      const canReadLivePcm =
+        isPlaying &&
+        !useOrganicFallback &&
+        Boolean(stereoPair && analyser && analyser.context?.state !== 'closed');
+
+      let gotLiveAudio = false;
+      if (canReadLivePcm && stereoPair) {
+        stereoPair.left.getFloatTimeDomainData(leftBuf);
+        stereoPair.right.getFloatTimeDomainData(rightBuf);
+
+        let sumSqL = 0;
+        let peakL = 0;
+        let sumSqR = 0;
+        let peakR = 0;
+
+        for (let i = 0; i < leftBuf.length; i++) {
+          const sl = leftBuf[i];
+          const sr = rightBuf[i];
+          sumSqL += sl * sl;
+          sumSqR += sr * sr;
+          const al = Math.abs(sl);
+          const ar = Math.abs(sr);
+          if (al > peakL) peakL = al;
+          if (ar > peakR) peakR = ar;
+        }
+
+        if (peakL > 1e-5 || peakR > 1e-5) {
+          gotLiveAudio = true;
+          const rmsL = Math.sqrt(sumSqL / leftBuf.length) * leftGain;
+          const rmsR = Math.sqrt(sumSqR / rightBuf.length) * rightGain;
+          leftTargetRatio = rmsL / refLinear;
+          rightTargetRatio = rmsR / refLinear;
+          leftPeakDbfs = peakL * leftGain > 1e-7 ? 20 * Math.log10(peakL * leftGain) : -144;
+          rightPeakDbfs = peakR * rightGain > 1e-7 ? 20 * Math.log10(peakR * rightGain) : -144;
+        }
+      }
+
+      if (!gotLiveAudio && isPlaying && useOrganicFallback) {
+        // Organic stereo RMS simulation synced to track BPM, energy & loudnessDb when DRM blocks PCM
+        const playbackSec = Math.max(
+          0,
+          clockAnchorRef.current.baseTime + (now - clockAnchorRef.current.basePerf) * 0.001
+        );
+        const bpm = audioProfile?.tempo ?? 116;
+        const energy = audioProfile?.energy ?? 0.68;
+        const loudnessDb = audioProfile?.loudnessDb ?? -11.5;
+        const baseDbfs = Math.max(-24, Math.min(-10, loudnessDb - 4.5));
+        const beatPhase = (playbackSec * bpm) / 60;
+        const beatFrac = beatPhase - Math.floor(beatPhase);
+        const kickPulse = Math.pow(Math.max(0, 1 - beatFrac * 2.8), 2.2) * (0.35 + energy * 0.4);
+        const phraseSwell =
+          0.72 +
+          0.18 * Math.sin(playbackSec * 0.85) +
+          0.1 * Math.cos(playbackSec * 2.15);
+
+        // Stereo width decorrelation between L and R channels
+        const stereoPanL = 0.94 + 0.14 * Math.sin(playbackSec * 3.1 + 0.4);
+        const stereoPanR = 0.94 + 0.14 * Math.sin(playbackSec * 2.75 + 1.9);
+
+        const simRmsBase = Math.pow(10, baseDbfs / 20) * phraseSwell * (0.72 + kickPulse);
+        const simRmsL = simRmsBase * stereoPanL * leftGain;
+        const simRmsR = simRmsBase * stereoPanR * rightGain;
+
+        leftTargetRatio = simRmsL / refLinear;
+        rightTargetRatio = simRmsR / refLinear;
+        leftPeakDbfs = simRmsL > 1e-6 ? 20 * Math.log10(simRmsL * 2.2) : -144;
+        rightPeakDbfs = simRmsR > 1e-6 ? 20 * Math.log10(simRmsR * 2.2) : -144;
+      }
+
+      stepChannel(phys.left, leftTargetRatio, leftPeakDbfs, dt);
+      stepChannel(phys.right, rightTargetRatio, rightPeakDbfs, dt);
+
+      // Resize & render both canvases cleanly at device pixel ratio
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const renderSide = (
+        canvas: HTMLCanvasElement,
+        ctx: CanvasRenderingContext2D,
+        state: ChannelPhysicsState,
+        label: 'L' | 'R'
+      ) => {
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(1, Math.floor(rect.width));
+        const h = Math.max(1, Math.floor(rect.height));
+        if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+          canvas.width = w * dpr;
+          canvas.height = h * dpr;
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawMeterFace(ctx, w, h, state.needlePos, state.olGlow, label);
+      };
+
+      renderSide(leftCanvas, leftCtx, phys.left, 'L');
+      renderSide(rightCanvas, rightCtx, phys.right, 'R');
+
+      // Update numeric LCD readouts at ~10 Hz so digits stay steady & readable
+      if (now - phys.lastReadoutMs >= 95) {
+        phys.lastReadoutMs = now;
+        const nextL = {
+          current: formatVuReadout(phys.left.currentVu),
+          max: formatVuReadout(phys.left.maxVu),
+        };
+        const nextR = {
+          current: formatVuReadout(phys.right.currentVu),
+          max: formatVuReadout(phys.right.maxVu),
+        };
+        setReadoutLeft((prev) =>
+          prev.current === nextL.current && prev.max === nextL.max ? prev : nextL
+        );
+        setReadoutRight((prev) =>
+          prev.current === nextR.current && prev.max === nextR.max ? prev : nextR
+        );
+      }
+
+      animId = window.requestAnimationFrame(drawFrame);
+    };
+
+    animId = window.requestAnimationFrame(drawFrame);
+    return () => window.cancelAnimationFrame(animId);
+  }, [analyser, isPlaying, useOrganicFallback, sensitivity, audioProfile, trimLeftDb, trimRightDb, refCalibration]);
+
+  return (
+    <div
+      className="w-full rounded-xl bg-gradient-to-b from-[#17191E] via-[#101216] to-[#0B0C0F] p-2 sm:p-2.5 border border-white/12 shadow-[0_14px_34px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.08)] select-none"
+      role="region"
+      aria-label="Dual stereo analog VU meter"
+    >
+      {/* Twin Recessed Meter Bays */}
+      <div className="grid grid-cols-1 min-[460px]:grid-cols-2 gap-2 sm:gap-2.5">
+        {[
+          {
+            channel: 'L' as const,
+            canvasRef: leftCanvasRef,
+            readout: readoutLeft,
+            trimDb: trimLeftDb,
+          },
+          {
+            channel: 'R' as const,
+            canvasRef: rightCanvasRef,
+            readout: readoutRight,
+            trimDb: trimRightDb,
+          },
+        ].map((bay) => (
+          <div
+            key={bay.channel}
+            className="relative overflow-hidden rounded-lg bg-[#090A0D] p-[3px] shadow-[inset_0_2px_6px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.06)]"
+          >
+            {/* Meter Window */}
+            <div className="relative h-[156px] sm:h-[172px] lg:h-[188px] w-full overflow-hidden rounded-[6px] border border-black/80">
+              <canvas
+                ref={bay.canvasRef}
+                aria-label={`Channel ${bay.channel} analog VU dial`}
+                className="h-full w-full block"
+              />
+
+              {/* Top-Right Recessed Stereo Link Switch (inspired by reference unit) */}
+              <button
+                type="button"
+                onClick={handleToggleLink}
+                aria-pressed={isLinked}
+                title={isLinked ? 'Stereo trim linked — click to unlink L/R' : 'Stereo trim unlinked — click to link L/R'}
+                className={`absolute top-1.5 right-1.5 flex h-6 w-10 items-center justify-center rounded-[4px] border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/60 ${
+                  isLinked
+                    ? 'bg-[#B9B5A8]/85 border-black/30 text-[#1F1F1D] shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)]'
+                    : 'bg-[#CFCBC0]/65 border-black/20 text-[#4B4944] hover:bg-[#C3BFB2]/85'
+                }`}
+              >
+                {isLinked ? <Link2 className="h-3.5 w-3.5" /> : <Unlink2 className="h-3.5 w-3.5" />}
+              </button>
+
+              {/* Bottom-Left CURRENT Numeric Readout */}
+              <div className="pointer-events-none absolute bottom-1.5 left-2 flex flex-col items-start">
+                <span className="text-[9px] font-medium tracking-[0.08em] text-[#2F2E2B]/80 leading-none mb-0.5">
+                  CURRENT
+                </span>
+                <div className="min-w-[60px] sm:min-w-[66px] rounded-[3px] border border-black/25 bg-[#B7B3A6]/75 px-1.5 py-0.5 text-center shadow-[inset_0_1px_2px_rgba(0,0,0,0.2)]">
+                  <span className="font-mono tabular-nums text-[12px] sm:text-[13px] font-bold tracking-tight text-[#1E1E1C] leading-none">
+                    {bay.readout.current}
+                  </span>
+                </div>
+              </div>
+
+              {/* Bottom-Right MAX. Peak Hold Readout (click to reset) */}
+              <div className="absolute bottom-1.5 right-2 flex flex-col items-end">
+                <span className="pointer-events-none text-[9px] font-medium tracking-[0.08em] text-[#2F2E2B]/80 leading-none mb-0.5">
+                  MAX.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => resetMaxPeak(bay.channel)}
+                  title={`Click to reset Channel ${bay.channel} max peak hold`}
+                  className="min-w-[60px] sm:min-w-[66px] rounded-[3px] border border-black/25 bg-[#B7B3A6]/75 px-1.5 py-0.5 text-center shadow-[inset_0_1px_2px_rgba(0,0,0,0.2)] hover:bg-[#ACA89A]/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/60"
+                >
+                  <span className="font-mono tabular-nums text-[12px] sm:text-[13px] font-bold tracking-tight text-[#1E1E1C] leading-none">
+                    {bay.readout.max}
+                  </span>
+                </button>
+              </div>
+
+              {/* Bottom-Center Semicircular Pivot Housing & Interactive Trim Knob */}
+              <div className="absolute bottom-0 left-1/2 -translate-x-1/2 z-10">
+                <RotaryTrimKnob
+                  channel={bay.channel}
+                  trimDb={bay.trimDb}
+                  onChange={(nextDb) => handleTrimChange(bay.channel, nextDb)}
+                />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Bottom Matte Chassis Calibration & Reset Strip */}
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-white/60">
+        <div className="flex items-center gap-2">
+          <span className="font-semibold tracking-[0.12em] text-amber-400/90 uppercase">
+            Lyssnup
+          </span>
+          <span className="text-white/30">·</span>
+          <span className="font-mono tracking-wider text-white/70">
+            ANSI C16.5 VU
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={cycleCalibration}
+            title="Cycle 0 VU digital reference level (-20 / -18 / -14 dBFS)"
+            className="rounded-md border border-white/12 bg-white/[0.04] px-2 py-0.5 font-mono tabular-nums text-[10px] text-white/80 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+          >
+            0 VU = {refCalibration} dBFS
+          </button>
+
+          <button
+            type="button"
+            onClick={() => resetMaxPeak()}
+            title="Reset L/R peak hold readouts"
+            className="inline-flex items-center gap-1 rounded-md border border-white/12 bg-white/[0.04] px-2 py-0.5 text-[10px] text-white/80 hover:bg-white/10 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+          >
+            <RotateCcw className="h-2.5 w-2.5" />
+            <span>Reset Peak</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
