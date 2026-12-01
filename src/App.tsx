@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { Analytics } from '@vercel/analytics/react';
 import cobaltHorizonCover from './assets/images/album_cobalt_horizon_1795936405558.jpg';
 import { PlaybackManager } from './audio/PlaybackManager';
 import type { SpotifyAdapterStatus } from './audio/SpotifyAdapter';
@@ -2526,6 +2527,7 @@ export default function App() {
         onClearUpcoming={handleClearUpcoming}
         onSaveQueueAsPlaylist={(name) => void handleSaveQueueAsPlaylist(name)}
       />
+      <Analytics />
     </div>
   );
 }
