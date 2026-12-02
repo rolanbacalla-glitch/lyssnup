@@ -326,8 +326,15 @@ export function HeroTransportControls({
           {!compact && (
             <div
               className={`${
-                castStatus?.isConnected ||
-                (activeOutputId !== 'local-default' && activeOutputId !== 'system-default')
+                (() => {
+                  const activeDevice = outputDevices.find((d) => d.id === activeOutputId);
+                  return (
+                    Boolean(castStatus?.isConnected) ||
+                    activeDevice?.type === 'upnp' ||
+                    activeDevice?.type === 'cast' ||
+                    activeDevice?.type === 'spotify-connect'
+                  );
+                })()
                   ? 'flex'
                   : 'hidden sm:flex'
               } flex-1 sm:flex-initial items-center gap-2 sm:w-28 pr-1`}
