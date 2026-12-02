@@ -247,6 +247,7 @@ export function NowPlayingStage({
   const [isVideoOpen, setIsVideoOpen] = useState(false);
   const [similarStations, setSimilarStations] = useState<RadioStationWithQualities[]>([]);
   const [primaryRadioTag, setPrimaryRadioTag] = useState<string>('');
+  const [isMobileOutputOpen, setIsMobileOutputOpen] = useState(false);
   const [artistContext, setArtistContext] = useState<ContextualArtistInfo | null>(null);
   const [isLoadingContext, setIsLoadingContext] = useState<boolean>(false);
 
@@ -953,19 +954,31 @@ export function NowPlayingStage({
           );
         })()}
 
-        <div className="flex sm:hidden">
-          <RoonOutputSelectorPopover
-            outputDevices={outputDevices}
-            activeOutputId={activeOutputId}
-            currentTrack={currentTrack}
-            isScanning={isScanningOutputs}
-            castStatus={castStatus}
-            onTriggerGoogleCast={onTriggerGoogleCast}
-            onDisconnectGoogleCast={onDisconnectGoogleCast}
-            onSelectOutput={onSelectOutput}
-            onScanOutputs={onScanOutputs}
-          />
-        </div>
+        <button
+          type="button"
+          onClick={() => setIsMobileOutputOpen(true)}
+          aria-label="Select audio output"
+          className="flex sm:hidden h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white/90 hover:bg-white/15 transition-colors"
+        >
+          <Speaker className="h-3.5 w-3.5" />
+        </button>
+
+        <AnimatePresence>
+          {isMobileOutputOpen && (
+            <RoonOutputSelectorPopover
+              outputDevices={outputDevices}
+              activeOutputId={activeOutputId}
+              currentTrack={currentTrack}
+              isScanning={isScanningOutputs}
+              castStatus={castStatus}
+              onTriggerGoogleCast={onTriggerGoogleCast}
+              onDisconnectGoogleCast={onDisconnectGoogleCast}
+              onSelectOutput={onSelectOutput}
+              onScanDevices={onScanOutputs}
+              onClose={() => setIsMobileOutputOpen(false)}
+            />
+          )}
+        </AnimatePresence>
       </div>
     </div>
   );
