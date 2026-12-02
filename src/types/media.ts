@@ -224,7 +224,15 @@ export interface OutputDevice {
   exclusiveMode?: boolean;
 }
 
+export type ThemePresetId =
+  | 'default'
+  | 'ambient-dark'
+  | 'iridescent-glass'
+  | 'daylight-editorial'
+  | 'studio-waveform';
+
 export interface AudioSettings {
+  theme?: ThemePresetId;
   crossfadeSeconds: number;
   loudnessNormalization: boolean;
   preferredStreamingQuality: StreamingQualityTier;

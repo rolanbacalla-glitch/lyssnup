@@ -10,7 +10,45 @@ import {
   Wifi,
 } from 'lucide-react';
 import type { GoogleCastStatus } from '../services/googleCastService';
-import type { AudioSettings, OutputDevice } from '../types/media';
+import type { AudioSettings, OutputDevice, ThemePresetId } from '../types/media';
+
+const THEME_PRESETS: Array<{
+  id: ThemePresetId;
+  name: string;
+  subtitle: string;
+  swatches: [string, string, string];
+}> = [
+  {
+    id: 'default',
+    name: 'LyssnUP Spatial (Default)',
+    subtitle: 'Original deep obsidian glass with breathing ambient mesh',
+    swatches: ['#070709', '#16161B', '#1DB954'],
+  },
+  {
+    id: 'ambient-dark',
+    name: 'Ambient Dark (TIDAL)',
+    subtitle: 'Obsidian tonal elevation with cyan & amber Hi-Fi accents',
+    swatches: ['#0A0A0C', '#18181C', '#2CE2CE'],
+  },
+  {
+    id: 'iridescent-glass',
+    name: 'Iridescent Frosted Glass',
+    subtitle: 'Multi-stop blurred glow, 20px frosted glass & editorial serif',
+    swatches: ['#0E0E10', '#A78BFA', '#22D3EE'],
+  },
+  {
+    id: 'daylight-editorial',
+    name: 'Daylight Editorial',
+    subtitle: 'Crisp white canvas, hairline dividers & rose-coral accents',
+    swatches: ['#FFFFFF', '#F9F9FA', '#FA243C'],
+  },
+  {
+    id: 'studio-waveform',
+    name: 'Studio Charcoal',
+    subtitle: 'Matte #111111 studio panels with high-contrast orange accents',
+    swatches: ['#111111', '#1A1A1E', '#FF5500'],
+  },
+];
 
 interface SettingsViewProps {
   settings: AudioSettings;
@@ -50,9 +88,52 @@ export function SettingsView({
           Audio, PocketBase &amp; Spatial Settings
         </h1>
         <p className="text-sm text-[#9CA3AF]">
-          Tune Web Audio DSP parameters, PocketBase database URL, UPnP bridge endpoint, and output routing.
+          Tune Web Audio DSP parameters, theme presets, PocketBase database URL, UPnP bridge endpoint, and output routing.
         </p>
       </div>
+
+      {/* Theme Switcher */}
+      <section className="tvos-glass rounded-3xl p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-lg font-semibold text-white">
+              Appearance &amp; Theme Switcher
+            </h2>
+            <p className="text-xs text-[#9CA3AF]">
+              Keep the default LyssnUP Spatial theme or switch between 4 curated audio player presets.
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          {THEME_PRESETS.map((preset) => {
+            const active = (settings.theme ?? 'default') === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => onUpdateSettings({ theme: preset.id })}
+                className={`rounded-2xl border p-3.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                  active
+                    ? 'border-white/50 bg-white/[0.12] shadow-lg'
+                    : 'border-white/10 bg-white/[0.04] hover:border-white/25 hover:bg-white/[0.08]'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 mb-2.5">
+                  {preset.swatches.map((hex, i) => (
+                    <span
+                      key={i}
+                      className="h-4 w-4 rounded-full border border-white/20"
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                </div>
+                <p className="font-display text-xs font-bold text-white">{preset.name}</p>
+                <p className="mt-0.5 text-[11px] text-[#9CA3AF] line-clamp-2">{preset.subtitle}</p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Audio Engine Card */}

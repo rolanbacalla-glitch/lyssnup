@@ -249,6 +249,7 @@ export default function App() {
   const sensitivityByTypeRef = useRef<{ vu: number; eq: number }>({ vu: 0.5, eq: 1.1 });
 
   const [settings, setSettings] = useState<AudioSettings>(() => ({
+    theme: 'default',
     crossfadeSeconds: 4,
     loudnessNormalization: true,
     preferredStreamingQuality: 'best',
@@ -258,6 +259,10 @@ export default function App() {
     upnpBridgeUrl: 'ws://localhost:8080/upnp',
     pocketbaseUrl: import.meta.env.VITE_POCKETBASE_URL || 'http://127.0.0.1:8090',
   }));
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', settings.theme ?? 'default');
+  }, [settings.theme]);
 
   const currentTrack = queue[currentIndex] ?? DEMO_TRACKS[0];
   const [ambientPalette, setAmbientPalette] = useState<ColorPalette>(currentTrack.palette);
