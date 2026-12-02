@@ -321,8 +321,22 @@ export function HeroTransportControls({
           </motion.button>
         </div>
 
-        {/* Secondary Audio Routing & Volume Bar (Accessible on Mobile & Desktop) */}
-        <div className="relative flex w-full sm:w-auto items-center justify-between sm:justify-end gap-3">
+        {/* Secondary Audio Routing & Volume Bar (Hidden on mobile when local so visualiser sits closer to transport) */}
+        <div
+          className={`relative ${
+            (() => {
+              const activeDevice = outputDevices.find((d) => d.id === activeOutputId);
+              return (
+                Boolean(castStatus?.isConnected) ||
+                activeDevice?.type === 'upnp' ||
+                activeDevice?.type === 'cast' ||
+                activeDevice?.type === 'spotify-connect'
+              );
+            })()
+              ? 'flex'
+              : 'hidden sm:flex'
+          } w-full sm:w-auto items-center justify-between sm:justify-end gap-3`}
+        >
           {!compact && (
             <div
               className={`${
