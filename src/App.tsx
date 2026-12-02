@@ -148,7 +148,7 @@ export default function App() {
   const [volume, setVolume] = useState<number>(initialPlayback?.volume ?? 0.8);
   const [muted, setMuted] = useState<boolean>(initialPlayback?.muted ?? false);
   const [shuffle, setShuffle] = useState<boolean>(false);
-  const [repeat, setRepeat] = useState<'off' | 'all' | 'one'>('all');
+  const [repeat, setRepeat] = useState<'off' | 'all' | 'one'>('off');
   const [isQueueOpen, setIsQueueOpen] = useState<boolean>(false);
   const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState<boolean>(() => {
