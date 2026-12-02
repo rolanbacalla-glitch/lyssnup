@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowUpRight,
   AudioLines,
+  Cast,
   Check,
   ChevronDown,
   Disc3,
@@ -14,6 +15,7 @@ import {
   Plus,
   Radio,
   RefreshCw,
+  Speaker,
   X,
 } from 'lucide-react';
 import {
