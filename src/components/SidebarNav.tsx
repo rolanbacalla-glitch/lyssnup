@@ -171,7 +171,7 @@ export function SidebarNav({
       {/* Mobile-Only Apple Music Liquid Glass Floating 5-Tab Bottom Pill */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-40 flex md:hidden items-center justify-around rounded-full border border-white/20 bg-white/[0.08] backdrop-blur-3xl shadow-[0_18px_48px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-1.5 py-1.5"
+        className="fixed inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-40 flex md:hidden items-center justify-around rounded-full border border-white/20 bg-white/[0.08] backdrop-blur-3xl shadow-[0_18px_48px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-1.5 py-1"
       >
         {SIDEBAR_ITEMS.filter((item) => item.id !== 'settings').map((item) => {
           const Icon = item.icon;
@@ -182,14 +182,14 @@ export function SidebarNav({
               type="button"
               onClick={() => onSelectTab(item.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 text-[10px] font-medium transition-all ${
+              className={`flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-[9px] font-medium tracking-tight transition-all ${
                 isActive
                   ? 'bg-white/[0.16] text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.25)]'
                   : 'text-[#9CA3AF] hover:text-white'
               }`}
             >
-              <Icon className={`h-6 w-6 ${isActive ? 'stroke-[2.2]' : 'stroke-[1.75]'}`} />
-              <span className="truncate leading-tight">{item.id === 'upnp' ? 'UPnP' : item.label}</span>
+              <Icon className={`h-5 w-5 ${isActive ? 'stroke-[1.9]' : 'stroke-[1.5]'}`} />
+              <span className="truncate leading-none">{item.id === 'upnp' ? 'UPnP' : item.label}</span>
             </button>
           );
         })}
