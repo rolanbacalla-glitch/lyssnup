@@ -251,16 +251,16 @@ html[data-theme='daylight-editorial'] div[class*='bg-[#070709]'] {
 html[data-theme='daylight-editorial'] aside[class*='bg-[#070709]'] {
   backdrop-filter: blur(20px);
 }
-html[data-theme='daylight-editorial'] [class*='bg-black/'] {
+html[data-theme='daylight-editorial'] [class*='bg-black/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
   background-color: #f3f4f6 !important;
 }
-html[data-theme='daylight-editorial'] [class*='bg-white/[0.'] {
+html[data-theme='daylight-editorial'] [class*='bg-white/[0.']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
   background-color: rgba(17, 24, 39, 0.05) !important;
 }
-html[data-theme='daylight-editorial'] [class*='border-white/'] {
+html[data-theme='daylight-editorial'] [class*='border-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
   border-color: #e5e7eb !important;
 }
-html[data-theme='daylight-editorial'] [class*='text-white'] {
+html[data-theme='daylight-editorial'] [class*='text-white']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
   color: #111827 !important;
 }
 html[data-theme='daylight-editorial'] [class*='bg-[#1DB954]'] [class*='text-white'],
@@ -283,7 +283,7 @@ html[data-theme='daylight-editorial'] .lyssn-ambient-vignette {
     rgba(255, 255, 255, 0.98) 100%
   ) !important;
 }
-html[data-theme='daylight-editorial'] [class*='bg-white/'] {
+html[data-theme='daylight-editorial'] [class*='bg-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
   background-color: rgba(17, 24, 39, 0.06) !important;
 }
 html[data-theme='daylight-editorial'] .text-\[\#D1D5DB\] {
