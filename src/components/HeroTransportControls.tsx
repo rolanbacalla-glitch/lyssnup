@@ -324,7 +324,14 @@ export function HeroTransportControls({
         {/* Secondary Audio Routing & Volume Bar (Accessible on Mobile & Desktop) */}
         <div className="relative flex w-full sm:w-auto items-center justify-between sm:justify-end gap-3">
           {!compact && (
-            <div className="flex flex-1 sm:flex-initial items-center gap-2 sm:w-28 pr-1">
+            <div
+              className={`${
+                castStatus?.isConnected ||
+                (activeOutputId !== 'local-default' && activeOutputId !== 'system-default')
+                  ? 'flex'
+                  : 'hidden sm:flex'
+              } flex-1 sm:flex-initial items-center gap-2 sm:w-28 pr-1`}
+            >
               <button
                 type="button"
                 onClick={onToggleMute}
