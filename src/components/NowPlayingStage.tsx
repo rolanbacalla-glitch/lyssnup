@@ -379,7 +379,11 @@ export function NowPlayingStage({
 
       {/* Shared Fixed-Dimension Frame: Exact Same Size (aspect-[1.12/1] w-full rounded-[22px]) for Both Vinyl Deck & Plain Artwork */}
       <div
-        className="relative aspect-[1.12/1] w-full overflow-hidden rounded-[22px] border border-white/15 bg-[#0C0D10]"
+        className={`relative aspect-[1.12/1] w-full overflow-hidden rounded-[22px] border ${
+          isVinylDeckEnabled && deckFinish === 'silver'
+            ? 'border-white/80 bg-[#D8DCE3]'
+            : 'border-white/15 bg-[#0C0D10]'
+        }`}
         style={{
           boxShadow:
             isVinylDeckEnabled && isPlaying
