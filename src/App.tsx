@@ -156,6 +156,9 @@ export default function App() {
 
   const [activeOutputId, setActiveOutputId] = useState<string>(OUTPUT_DEVICES[0].id);
   const [hardwareOutputs, setHardwareOutputs] = useState<OutputDevice[]>([]);
+  const [lanCastDevices, setLanCastDevices] = useState<
+    Array<{ id: string; name: string; model: string; host: string; port: number }>
+  >([]);
   const [customOutputs, setCustomOutputs] = useState<OutputDevice[]>(() =>
     loadSavedCustomOutputEndpoints()
   );
@@ -525,11 +528,17 @@ export default function App() {
     async (requestBrowserPrompt = false) => {
       setIsScanningOutputs(true);
       try {
-        const [discovered] = await Promise.all([
+        const [discovered, castRes] = await Promise.all([
           discoverAttachedHardwareOutputs(requestBrowserPrompt),
+          fetch('/api/cast/devices')
+            .then((r) => (r.ok ? r.json() : { devices: [] }))
+            .catch(() => ({ devices: [] })),
           spotifyUser ? handleRefreshSpotifyDevices() : Promise.resolve(),
         ]);
         setHardwareOutputs(discovered);
+        if (Array.isArray(castRes?.devices)) {
+          setLanCastDevices(castRes.devices);
+        }
         if (requestBrowserPrompt) {
           showToast(
             discovered.length > 0
@@ -645,6 +654,25 @@ export default function App() {
       });
     }
 
+    // 3c. Server-discovered LAN Chromecast / Google Cast Receivers (mDNS)
+    for (const dev of lanCastDevices) {
+      pushUnique({
+        id: `lan-cast-${dev.id}`,
+        name: dev.name,
+        category: 'chromecast',
+        protocol: 'Chromecast Built-in',
+        detail: `${dev.model} · ${dev.host}:${dev.port}`,
+        manufacturer: 'Google Cast',
+        model: dev.model,
+        ipAddress: dev.host,
+        port: dev.port,
+        maxResolution: '24-bit / 96 kHz Lossless Cast',
+        signalPathQuality: 'lossless',
+        signalPathSummary: `Source → Server CastV2 (${dev.host}:${dev.port}) → ${dev.name}`,
+        isNetworkDiscovered: true,
+      });
+    }
+
     // 4. Built-in Roon Ready RAAT, AirPlay 2, Chromecast, and Reference DAC Zones
     for (const preset of OUTPUT_DEVICES.slice(1)) {
       pushUnique(preset);
@@ -657,6 +685,7 @@ export default function App() {
     castStatus.receiverAppId,
     customOutputs,
     hardwareOutputs,
+    lanCastDevices,
     spotifyDevices,
     spotifySdkStatus.sdkDeviceId,
     upnpServers,
@@ -715,6 +744,48 @@ export default function App() {
     (id: string) => {
       const device = allOutputDevices.find((d) => d.id === id);
       if (!device) return;
+
+      // If user clicked a server-discovered LAN Chromecast, cast directly via CastV2 API
+      if (id.startsWith('lan-cast-') && device.ipAddress) {
+        const streamUrl = currentTrack.streamUrl;
+        if (streamUrl && (streamUrl.startsWith('http://') || streamUrl.startsWith('https://'))) {
+          setActiveOutputId(id);
+          managerRef.current?.setVolume(latestAudioVolRef.current.volume, true);
+          showToast(`Casting "${currentTrack.title}" to ${device.name}...`);
+          void fetch('/api/cast/play', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              host: device.ipAddress,
+              port: device.port || 8009,
+              contentUrl: streamUrl,
+              title: currentTrack.title,
+              artist: currentTrack.artist,
+              album: currentTrack.album,
+              coverUrl: currentTrack.coverUrl,
+              streamType: currentTrack.isLiveRadio ? 'LIVE' : 'BUFFERED',
+              currentTime: currentTrack.isLiveRadio ? 0 : currentTime,
+            }),
+          })
+            .then(async (r) => {
+              if (!r.ok) {
+                const errData = (await r.json().catch(() => ({}))) as { error?: string };
+                throw new Error(errData.error || 'CastV2 playback failed');
+              }
+              setIsPlaying(true);
+              showToast(`Casting to ${device.name} via LAN CastV2`);
+            })
+            .catch((err) => {
+              managerRef.current?.setVolume(
+                latestAudioVolRef.current.volume,
+                latestAudioVolRef.current.muted
+              );
+              setActiveOutputId(OUTPUT_DEVICES[0].id);
+              showToast(err instanceof Error ? err.message : 'Failed to cast to device');
+            });
+          return;
+        }
+      }
 
       // If user clicked a Google Cast / Chromecast zone and no Cast session is connected yet, launch the Google Cast picker
       // (Do not switch activeOutputId prematurely before the user completes the Cast picker)

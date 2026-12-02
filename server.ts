@@ -1608,6 +1608,206 @@ async function createAppServer() {
     res.end(entry.buffer);
   });
 
+  // Server-side LAN Chromecast discovery & CastV2 control (works in any browser when server runs on the LAN)
+  let activeCastV2Client: { close: () => void } | null = null;
+
+  app.get('/api/cast/devices', async (_req, res) => {
+    try {
+      const bonjourMod = (await import('bonjour-service')) as unknown as {
+        Bonjour?: new () => {
+          find: (
+            opts: { type: string },
+            onUp: (service: {
+              name?: string;
+              host?: string;
+              port?: number;
+              addresses?: string[];
+              txt?: Record<string, string>;
+            }) => void
+          ) => { stop: () => void };
+          destroy: () => void;
+        };
+        default?: new () => {
+          find: (
+            opts: { type: string },
+            onUp: (service: {
+              name?: string;
+              host?: string;
+              port?: number;
+              addresses?: string[];
+              txt?: Record<string, string>;
+            }) => void
+          ) => { stop: () => void };
+          destroy: () => void;
+        };
+      };
+      const BonjourCtor = bonjourMod.Bonjour ?? bonjourMod.default;
+      if (!BonjourCtor) {
+        res.status(500).json({ error: 'bonjour-service not available', devices: [] });
+        return;
+      }
+
+      const bonjour = new BonjourCtor();
+      const found = new Map<
+        string,
+        { id: string; name: string; model: string; host: string; port: number }
+      >();
+
+      const browser = bonjour.find({ type: 'googlecast' }, (service) => {
+        const ipv4 = service.addresses?.find((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a));
+        const host = ipv4 || service.addresses?.[0] || service.host;
+        if (!host) return;
+        const txt = service.txt || {};
+        const friendlyName = txt.fn || service.name || `Chromecast (${host})`;
+        const model = txt.md || 'Chromecast / Google Cast';
+        const id = txt.id || `${host}:${service.port || 8009}`;
+        found.set(id, {
+          id,
+          name: friendlyName,
+          model,
+          host,
+          port: service.port || 8009,
+        });
+      });
+
+      await new Promise<void>((resolve) => setTimeout(resolve, 1500));
+      try {
+        browser.stop();
+        bonjour.destroy();
+      } catch {
+        // Ignore cleanup error
+      }
+
+      res.json({ devices: Array.from(found.values()) });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Chromecast discovery failed',
+        devices: [],
+      });
+    }
+  });
+
+  app.post('/api/cast/play', express.json(), async (req, res) => {
+    const body = (req.body || {}) as {
+      host?: string;
+      port?: number;
+      contentUrl?: string;
+      contentType?: string;
+      title?: string;
+      artist?: string;
+      album?: string;
+      coverUrl?: string;
+      streamType?: 'BUFFERED' | 'LIVE';
+      currentTime?: number;
+    };
+
+    if (!body.host || !body.contentUrl) {
+      res.status(400).json({ error: 'host and contentUrl are required' });
+      return;
+    }
+
+    try {
+      const castMod = (await import('castv2-client')) as unknown as {
+        Client: new () => {
+          connect: (opts: { host: string; port?: number } | string, cb: () => void) => void;
+          launch: (
+            app: unknown,
+            cb: (
+              err: Error | null,
+              player: {
+                load: (
+                  media: Record<string, unknown>,
+                  opts: { autoplay?: boolean; currentTime?: number },
+                  cb: (loadErr: Error | null, status?: unknown) => void
+                ) => void;
+              }
+            ) => void
+          ) => void;
+          on: (ev: string, cb: (err: Error) => void) => void;
+          close: () => void;
+        };
+        DefaultMediaReceiver: unknown;
+      };
+
+      if (activeCastV2Client) {
+        try {
+          activeCastV2Client.close();
+        } catch {
+          // Ignore
+        }
+        activeCastV2Client = null;
+      }
+
+      const client = new castMod.Client();
+      activeCastV2Client = client;
+
+      await new Promise<void>((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          reject(new Error('Timed out connecting to Chromecast'));
+        }, 8000);
+
+        client.on('error', (err) => {
+          clearTimeout(timeout);
+          reject(err);
+        });
+
+        client.connect({ host: body.host!, port: body.port || 8009 }, () => {
+          client.launch(castMod.DefaultMediaReceiver, (launchErr, player) => {
+            if (launchErr) {
+              clearTimeout(timeout);
+              reject(launchErr);
+              return;
+            }
+            const media: Record<string, unknown> = {
+              contentId: body.contentUrl,
+              contentType: body.contentType || 'audio/mpeg',
+              streamType: body.streamType || 'BUFFERED',
+              metadata: {
+                type: 0,
+                metadataType: 3,
+                title: body.title || 'LyssnUP Audio',
+                artist: body.artist || '',
+                albumName: body.album || '',
+                images: body.coverUrl ? [{ url: body.coverUrl }] : [],
+              },
+            };
+            player.load(
+              media,
+              {
+                autoplay: true,
+                currentTime:
+                  body.streamType === 'LIVE' ? 0 : Math.max(0, body.currentTime || 0),
+              },
+              (loadErr) => {
+                clearTimeout(timeout);
+                if (loadErr) reject(loadErr);
+                else resolve();
+              }
+            );
+          });
+        });
+      });
+
+      res.json({ ok: true });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to cast to device',
+      });
+    }
+  });
+
+  app.post('/api/cast/stop', (_req, res) => {
+    if (activeCastV2Client) {
+      try {
+        activeCastV2Client.close();
+      } catch {
+        // Ignore
+      }
+      activeCastV2Client = null;
+    }
+    res.json({ ok: true });
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
