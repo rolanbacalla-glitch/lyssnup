@@ -165,13 +165,13 @@ export function AmbientMeshBackground({ coverUrl, palette }: AmbientMeshBackgrou
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#070709]"
+      className="lyssn-ambient-shell pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#070709]"
     >
-      <canvas ref={canvasRef} className="h-full w-full block" />
+      <canvas ref={canvasRef} className="lyssn-ambient-canvas h-full w-full block" />
 
       {/* Darkened radial vignette so white typography remains razor-sharp */}
       <div
-        className="absolute inset-0"
+        className="lyssn-ambient-vignette absolute inset-0"
         style={{
           background:
             'radial-gradient(circle at 50% 42%, rgba(7, 7, 9, 0.28) 0%, rgba(7, 7, 9, 0.72) 56%, rgba(7, 7, 9, 0.96) 100%)',

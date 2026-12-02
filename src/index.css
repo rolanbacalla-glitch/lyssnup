@@ -268,6 +268,24 @@ html[data-theme='daylight-editorial'] [class*='bg-[#1DB954]'].text-white,
 html[data-theme='daylight-editorial'] [class*='bg-rose-'] [class*='text-white'] {
   color: #ffffff !important;
 }
+html[data-theme='daylight-editorial'] .lyssn-ambient-shell {
+  background-color: #ffffff !important;
+}
+html[data-theme='daylight-editorial'] .lyssn-ambient-canvas {
+  opacity: 0.14;
+  filter: saturate(1.2) brightness(1.1);
+}
+html[data-theme='daylight-editorial'] .lyssn-ambient-vignette {
+  background: radial-gradient(
+    circle at 50% 42%,
+    rgba(255, 255, 255, 0.35) 0%,
+    rgba(255, 255, 255, 0.82) 60%,
+    rgba(255, 255, 255, 0.98) 100%
+  ) !important;
+}
+html[data-theme='daylight-editorial'] [class*='bg-white/'] {
+  background-color: rgba(17, 24, 39, 0.06) !important;
+}
 html[data-theme='daylight-editorial'] .text-\[\#D1D5DB\] {
   color: #374151 !important;
 }
