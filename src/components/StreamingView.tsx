@@ -199,8 +199,8 @@ export function StreamingView({
               key={provider.id}
               className="tvos-glass rounded-3xl p-6 flex flex-col justify-between gap-5"
             >
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex items-center gap-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3.5 min-w-0">
                   <div
                     className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/15 shadow-inner"
                     style={{ backgroundColor: `${provider.accentColor}22` }}

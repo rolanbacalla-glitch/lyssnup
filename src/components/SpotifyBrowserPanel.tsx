@@ -731,14 +731,14 @@ export function SpotifyBrowserPanel({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-1.5 rounded-full bg-black/45 border border-white/15 px-3 py-1.5">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-1.5 rounded-full bg-black/45 border border-white/15 px-3 py-1.5 max-w-full min-w-0">
               <MonitorSpeaker className="h-3.5 w-3.5 text-[#1DB954] shrink-0" />
               <select
                 aria-label="Spotify Playback Device"
                 value={activeDeviceId ?? (sdkStatus.sdkReady ? sdkStatus.sdkDeviceId ?? '' : '')}
                 onChange={(e) => onSelectDevice(e.target.value || null)}
-                className="bg-transparent text-xs font-medium text-white focus:outline-none max-w-[220px]"
+                className="bg-transparent text-xs font-medium text-white focus:outline-none min-w-0 w-full sm:w-auto max-w-[180px] sm:max-w-[220px] truncate"
               >
                 {sdkStatus.sdkReady && sdkStatus.sdkDeviceId && (
                   <option value={sdkStatus.sdkDeviceId} className="bg-[#111216] text-white">
