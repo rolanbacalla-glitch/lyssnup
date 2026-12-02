@@ -153,6 +153,50 @@ export function SidebarNav({
 
   return (
     <>
+      {/* Mobile-Only 5-Slot Bottom Navigation Bar (4 primary tabs + More) */}
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed bottom-0 inset-x-0 z-40 flex md:hidden items-center justify-around border-t border-white/15 bg-[#070709]/90 backdrop-blur-3xl px-2 py-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]"
+      >
+        {SIDEBAR_ITEMS.filter((item) =>
+          ['listen-now', 'live-radio', 'streaming', 'library'].includes(item.id)
+        ).map((item) => {
+          const Icon = item.icon;
+          const isActive = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                onSelectTab(item.id);
+                if (isMobileOpen) onCloseMobile();
+              }}
+              aria-current={isActive ? 'page' : undefined}
+              className={`flex min-w-[3.5rem] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 text-[10px] font-medium transition-colors ${
+                isActive ? 'text-white' : 'text-[#9CA3AF] hover:text-white'
+              }`}
+            >
+              <Icon className={`h-5 w-5 ${isActive ? 'stroke-[2.2]' : 'stroke-[1.75]'}`} />
+              <span className="truncate">{item.label}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={isMobileOpen ? onCloseMobile : onOpenMobile}
+          aria-expanded={isMobileOpen}
+          aria-controls="lyssnup-mobile-sidebar"
+          className={`flex min-w-[3.5rem] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 text-[10px] font-medium transition-colors ${
+            isMobileOpen || activeTab === 'upnp' || activeTab === 'settings'
+              ? 'text-white'
+              : 'text-[#9CA3AF] hover:text-white'
+          }`}
+        >
+          {isMobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          <span>More</span>
+        </button>
+      </nav>
+
       {/* Mobile-Only Slim Floating Trigger Bar (Burger Menu Icon & Lyssnup Text Opens/Closes Sidebar) */}
       <div className="sticky top-0 z-30 flex md:hidden items-center justify-between border-b border-white/10 bg-[#070709]/92 px-3.5 py-2.5 backdrop-blur-2xl">
         <motion.button
