@@ -200,21 +200,14 @@ input[type='range'].lyssnup-slider:hover::-webkit-slider-thumb {
 
 
 .lyssn-brushed-silver {
-  background-color: #d6dae2;
+  background-color: #d8dce3;
   background-image:
-    repeating-linear-gradient(
-      0deg,
-      rgba(255, 255, 255, 0.09) 0px,
-      rgba(255, 255, 255, 0.09) 1px,
-      rgba(15, 23, 42, 0.03) 1px,
-      rgba(15, 23, 42, 0.03) 2px
-    ),
     linear-gradient(
-      128deg,
-      rgba(255, 255, 255, 0.55) 0%,
-      rgba(255, 255, 255, 0.1) 34%,
-      rgba(15, 23, 42, 0.08) 58%,
-      rgba(255, 255, 255, 0.34) 100%
+      132deg,
+      #eaedf1 0%,
+      #d8dce3 36%,
+      #c8ced7 62%,
+      #e2e6ec 100%
     );
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.92),
@@ -222,10 +215,8 @@ input[type='range'].lyssnup-slider:hover::-webkit-slider-thumb {
     inset 1px 0 0 rgba(255, 255, 255, 0.55),
     inset -1px 0 0 rgba(15, 23, 42, 0.14);
 }
-.lyssn-brushed-silver .text-white\/40,
-.lyssn-brushed-silver .text-white\/35,
-.lyssn-brushed-silver .text-white\/30 {
-  color: #334155 !important;
+.lyssn-brushed-silver [class*='text-white'] {
+  color: #475569 !important;
 }
 
 /* ===================== LYSSNUP THEME PRESETS ===================== */

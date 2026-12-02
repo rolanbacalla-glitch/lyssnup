@@ -555,7 +555,13 @@ export function NowPlayingStage({
                     <span className="absolute right-[calc(100%+5px)] font-mono-tabular text-[5px] text-white/50">
                       33
                     </span>
-                    <div className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-white/25 bg-gradient-to-b from-[#2A2C32] to-[#101115] shadow-[0_2px_6px_rgba(0,0,0,0.85)]">
+                    <div
+                      className={`flex h-3.5 w-3.5 items-center justify-center rounded-full border ${
+                        deckFinish === 'silver'
+                          ? 'border-slate-400/70 bg-gradient-to-b from-[#ECEFF3] to-[#C8CED8] shadow-[0_2px_5px_rgba(15,23,42,0.22)]'
+                          : 'border-white/25 bg-gradient-to-b from-[#2A2C32] to-[#101115] shadow-[0_2px_6px_rgba(0,0,0,0.85)]'
+                      }`}
+                    >
                       <div
                         className={`h-1.5 w-1.5 rounded-full transition-colors ${
                           isPlaying
@@ -588,7 +594,11 @@ export function NowPlayingStage({
 
                     {/* Machined Conic Brushed Steel Knob */}
                     <div
-                      className="relative h-8 w-8 sm:h-9 sm:w-9 rounded-full border border-white/35 shadow-[0_8px_18px_rgba(0,0,0,0.9),0_0_0_2px_rgba(12,13,16,0.95)]"
+                      className={`relative h-8 w-8 sm:h-9 sm:w-9 rounded-full border ${
+                        deckFinish === 'silver'
+                          ? 'border-white/85 shadow-[0_6px_14px_rgba(15,23,42,0.25),0_0_0_2px_rgba(148,163,184,0.55)]'
+                          : 'border-white/35 shadow-[0_8px_18px_rgba(0,0,0,0.9),0_0_0_2px_rgba(12,13,16,0.95)]'
+                      }`}
                       style={{
                         background:
                           'conic-gradient(from 25deg, #d6d3cd 0deg, #6e6c68 45deg, #f3f1ed 92deg, #52514e 142deg, #dedbd5 185deg, #676561 232deg, #f5f3ef 275deg, #4b4a47 320deg, #d6d3cd 360deg)',
@@ -662,16 +672,16 @@ export function NowPlayingStage({
                     cx="336"
                     cy="64"
                     r="30"
-                    fill="#0D0E12"
-                    stroke="rgba(255,255,255,0.16)"
+                    fill={deckFinish === 'silver' ? '#C7CDD6' : '#0D0E12'}
+                    stroke={deckFinish === 'silver' ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.16)'}
                     strokeWidth="1.2"
                   />
                   <circle
                     cx="336"
                     cy="64"
                     r="22"
-                    fill="url(#lyssnupGimbalMetal)"
-                    stroke="rgba(255,255,255,0.12)"
+                    fill={deckFinish === 'silver' ? '#AEB5C0' : 'url(#lyssnupGimbalMetal)'}
+                    stroke={deckFinish === 'silver' ? 'rgba(15,23,42,0.2)' : 'rgba(255,255,255,0.12)'}
                     strokeWidth="1"
                   />
                   {/* Vertical Resting Cradle Post (Underneath Tonearm at 0 deg Rest Position) */}
