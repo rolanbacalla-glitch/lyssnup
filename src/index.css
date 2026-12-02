@@ -227,22 +227,49 @@ html[data-theme='iridescent-glass'] .tvos-glass {
 
 html[data-theme='daylight-editorial'] {
   color-scheme: light;
+  --lyssn-bg: #ffffff;
+  --lyssn-fg: #111827;
 }
 html[data-theme='daylight-editorial'],
 html[data-theme='daylight-editorial'] body {
-  background-color: #ffffff;
-  color: #111827;
+  background-color: #ffffff !important;
+  color: #111827 !important;
+  backdrop-filter: none !important;
 }
 html[data-theme='daylight-editorial'] .tvos-glass,
 html[data-theme='daylight-editorial'] .tvos-glass-elevated {
-  background: rgba(249, 249, 250, 0.85);
+  background: rgba(249, 249, 250, 0.88);
   backdrop-filter: blur(24px);
   border-color: #e5e7eb;
   color: #111827;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.07);
 }
-html[data-theme='daylight-editorial'] .text-white {
+html[data-theme='daylight-editorial'] aside[class*='bg-[#070709]'],
+html[data-theme='daylight-editorial'] div[class*='bg-[#070709]'] {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+}
+html[data-theme='daylight-editorial'] aside[class*='bg-[#070709]'] {
+  backdrop-filter: blur(20px);
+}
+html[data-theme='daylight-editorial'] [class*='bg-black/'] {
+  background-color: #f3f4f6 !important;
+}
+html[data-theme='daylight-editorial'] [class*='bg-white/[0.'] {
+  background-color: rgba(17, 24, 39, 0.05) !important;
+}
+html[data-theme='daylight-editorial'] [class*='border-white/'] {
+  border-color: #e5e7eb !important;
+}
+html[data-theme='daylight-editorial'] [class*='text-white'] {
   color: #111827 !important;
+}
+html[data-theme='daylight-editorial'] [class*='bg-[#1DB954]'] [class*='text-white'],
+html[data-theme='daylight-editorial'] [class*='bg-[#1DB954]'].text-white,
+html[data-theme='daylight-editorial'] [class*='bg-rose-'] [class*='text-white'] {
+  color: #ffffff !important;
+}
+html[data-theme='daylight-editorial'] .text-\[\#D1D5DB\] {
+  color: #374151 !important;
 }
 html[data-theme='daylight-editorial'] .text-\[\#9CA3AF\] {
   color: #6b7280 !important;

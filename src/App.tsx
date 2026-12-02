@@ -2443,7 +2443,7 @@ export default function App() {
   );
 
   return (
-    <div className="relative min-h-screen flex flex-col bg-[#070709] text-white selection:bg-white/25">
+    <div className="relative min-h-screen flex flex-col bg-[var(--lyssn-bg,#070709)] text-[var(--lyssn-fg,#ffffff)] selection:bg-white/25">
       <input
         ref={fileInputRef}
         type="file"
