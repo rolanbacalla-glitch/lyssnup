@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  Cast,
   Disc3,
   FolderPlus,
   Library,
@@ -9,6 +10,7 @@ import {
   Radio,
   Server,
   Settings,
+  Speaker,
   Waves,
   X,
 } from 'lucide-react';
