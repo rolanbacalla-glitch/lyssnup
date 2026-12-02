@@ -197,8 +197,8 @@ export function SidebarNav({
         </button>
       </nav>
 
-      {/* Mobile-Only Slim Floating Trigger Bar (Burger Menu Icon & Lyssnup Text Opens/Closes Sidebar) */}
-      <div className="sticky top-0 z-30 flex md:hidden items-center justify-between border-b border-white/10 bg-[#070709]/92 px-3.5 py-2.5 backdrop-blur-2xl">
+      {/* Mobile-Only Slim Floating Trigger Bar hidden now that bottom nav handles mobile navigation */}
+      <div className="hidden items-center justify-between border-b border-white/10 bg-[#070709]/92 px-3.5 py-2.5 backdrop-blur-2xl">
         <motion.button
           type="button"
           whileTap={{ scale: 0.94 }}
