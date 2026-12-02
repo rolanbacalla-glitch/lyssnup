@@ -937,14 +937,14 @@ export function LibraryView({
           whileHover={{ scale: 1.01 }}
           whileTap={{ scale: 0.99 }}
           onClick={onTriggerFolderPicker}
-          className="tvos-glass flex items-center justify-between gap-4 rounded-3xl border-dashed border-white/25 p-5 text-left hover:bg-white/[0.06] transition-colors"
+          className="tvos-glass flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-3xl border-dashed border-white/25 p-5 text-left hover:bg-white/[0.06] transition-colors"
         >
-          <div className="flex items-center gap-4 min-w-0">
+          <div className="flex items-start sm:items-center gap-4 min-w-0">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/[0.1] border border-white/20">
               <FolderPlus className="h-5 w-5 text-white" />
             </div>
-            <div className="min-w-0">
-              <p className="font-display text-base font-semibold text-white truncate">
+            <div className="min-w-0 space-y-1">
+              <p className="font-display text-base font-semibold text-white">
                 Mount Local Computer Music Folder
               </p>
               <p className="text-xs text-[#9CA3AF]">
@@ -952,7 +952,7 @@ export function LibraryView({
               </p>
             </div>
           </div>
-          <span className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070709] whitespace-nowrap shrink-0">
+          <span className="w-full sm:w-auto text-center rounded-full bg-white px-4 py-2.5 sm:py-2 text-xs font-semibold text-[#070709] whitespace-nowrap shrink-0">
             Select Folder
           </span>
         </motion.button>
@@ -962,14 +962,14 @@ export function LibraryView({
           whileHover={{ scale: 1.01 }}
           whileTap={{ scale: 0.99 }}
           onClick={onTriggerFilePicker}
-          className="tvos-glass flex items-center justify-between gap-4 rounded-3xl border-dashed border-white/20 p-5 text-left hover:bg-white/[0.06] transition-colors"
+          className="tvos-glass flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-3xl border-dashed border-white/20 p-5 text-left hover:bg-white/[0.06] transition-colors"
         >
-          <div className="flex items-center gap-4 min-w-0">
+          <div className="flex items-start sm:items-center gap-4 min-w-0">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/[0.08] border border-white/15">
               <UploadCloud className="h-5 w-5 text-white" />
             </div>
-            <div className="min-w-0">
-              <p className="font-display text-base font-semibold text-white truncate">
+            <div className="min-w-0 space-y-1">
+              <p className="font-display text-base font-semibold text-white">
                 Drop Folder or Audio Files Anywhere
               </p>
               <p className="text-xs text-[#9CA3AF]">
@@ -977,7 +977,7 @@ export function LibraryView({
               </p>
             </div>
           </div>
-          <span className="rounded-full bg-white/10 border border-white/15 px-4 py-2 text-xs font-medium text-white whitespace-nowrap shrink-0">
+          <span className="w-full sm:w-auto text-center rounded-full bg-white/10 border border-white/15 px-4 py-2.5 sm:py-2 text-xs font-medium text-white whitespace-nowrap shrink-0">
             Select Files
           </span>
         </motion.button>
