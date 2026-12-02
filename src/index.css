@@ -237,7 +237,6 @@ html[data-theme='iridescent-glass'] body {
     radial-gradient(circle at 15% 15%, rgba(251, 191, 36, 0.14), transparent 45%),
     radial-gradient(circle at 85% 20%, rgba(167, 139, 250, 0.16), transparent 45%),
     radial-gradient(circle at 50% 85%, rgba(34, 211, 238, 0.12), transparent 50%);
-  --font-display: Georgia, 'Times New Roman', serif;
 }
 html[data-theme='iridescent-glass'] .tvos-glass {
   background: rgba(20, 20, 24, 0.52);
