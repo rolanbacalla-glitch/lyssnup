@@ -10,10 +10,16 @@
   "theme_color": "#070709",
   "icons": [
     {
-      "src": "/assets/aistudio/Requesting_music_media_player_va__f34a9f24_a92e6ce2.jpg",
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
       "sizes": "512x512",
-      "type": "image/jpeg",
-      "purpose": "any"
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }
