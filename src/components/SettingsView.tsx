@@ -25,6 +25,12 @@ const THEME_PRESETS: Array<{
     swatches: ['#070709', '#16161B', '#1DB954'],
   },
   {
+    id: 'glassmorphism',
+    name: 'Liquid Glassmorphism',
+    subtitle: 'Translucent multi-layer frosted glass with specular catchlights',
+    swatches: ['#0B1020', '#60A5FA', '#F472B6'],
+  },
+  {
     id: 'ambient-dark',
     name: 'Ambient Dark (TIDAL)',
     subtitle: 'Obsidian tonal elevation with cyan & amber Hi-Fi accents',

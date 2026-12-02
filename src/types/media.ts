@@ -226,6 +226,7 @@ export interface OutputDevice {
 
 export type ThemePresetId =
   | 'default'
+  | 'glassmorphism'
   | 'ambient-dark'
   | 'iridescent-glass'
   | 'silver-hifi'
