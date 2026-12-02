@@ -469,7 +469,7 @@ export function HeroTransportControls({
               onClick={onToggleQueue}
               aria-label="Toggle Up Next queue"
               aria-expanded={isQueueOpen}
-              className={`inline-flex h-11 sm:h-10 items-center gap-1.5 rounded-full border px-4 sm:px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+              className={`hidden sm:inline-flex h-11 sm:h-10 items-center gap-1.5 rounded-full border px-4 sm:px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
                 isQueueOpen
                   ? 'bg-white border-white text-[#070709] font-semibold shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
                   : 'bg-white/[0.06] border-white/15 text-white/90 hover:bg-white/15'

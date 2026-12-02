@@ -161,20 +161,36 @@ export function SidebarNav({
 
   return (
     <>
-      {/* Mobile-Only Floating Top-Right Settings Gear Toggle Button */}
-      <button
-        type="button"
-        onClick={() => onSelectTab(activeTab === 'settings' ? prevTabRef.current : 'settings')}
-        aria-label={activeTab === 'settings' ? 'Close Settings' : 'Open Settings'}
-        aria-pressed={activeTab === 'settings'}
-        className={`fixed top-3 right-3 z-40 flex md:hidden h-10 w-10 items-center justify-center rounded-full border backdrop-blur-2xl transition-colors ${
-          activeTab === 'settings'
-            ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
-            : 'bg-white/[0.08] text-white/90 border-white/20 hover:bg-white/[0.14]'
-        }`}
-      >
-        <Settings className="h-4.5 w-4.5 stroke-[1.9]" />
-      </button>
+      {/* Mobile-Only Floating Top-Right Settings & Queue Stack */}
+      <div className="fixed top-3 right-3 z-40 flex md:hidden flex-col gap-2">
+        <button
+          type="button"
+          onClick={() => onSelectTab(activeTab === 'settings' ? prevTabRef.current : 'settings')}
+          aria-label={activeTab === 'settings' ? 'Close Settings' : 'Open Settings'}
+          aria-pressed={activeTab === 'settings'}
+          className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-2xl transition-colors ${
+            activeTab === 'settings'
+              ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
+              : 'bg-white/[0.08] text-white/90 border-white/20 hover:bg-white/[0.14]'
+          }`}
+        >
+          <Settings className="h-4.5 w-4.5 stroke-[1.9]" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onToggleQueue}
+          aria-label="Toggle Up Next queue"
+          aria-expanded={isQueueOpen}
+          className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-2xl transition-colors ${
+            isQueueOpen
+              ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
+              : 'bg-white/[0.08] text-white/90 border-white/20 hover:bg-white/[0.14]'
+          }`}
+        >
+          <ListMusic className="h-4.5 w-4.5 stroke-[1.9]" />
+        </button>
+      </div>
 
       {/* Mobile-Only Apple Music Liquid Glass Floating 5-Tab Bottom Pill */}
       <nav
