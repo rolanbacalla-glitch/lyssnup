@@ -1372,17 +1372,37 @@ export function NowPlayingStage({
               const progressPct = hasProgress
                 ? Math.min(100, Math.max(4, (progressSeconds / track.duration) * 100))
                 : 0;
-              const recentTitle = track.liveTrackTitle || track.title;
               const filteredRadioTags = cleanStationTags(
                 track.radioStation?.tags,
                 track.radioStation?.country,
                 track.radioStation?.countrycode
               );
+              const hasNamedAlbum =
+                Boolean(track.album) &&
+                track.album !== 'Unknown Album' &&
+                track.album !== 'Single';
+              const recentTitle = track.isLiveRadio
+                ? track.radioStation?.name || track.title
+                : track.spotifyContextTitle || (hasNamedAlbum ? track.album : track.title);
+              const contextKindLabel =
+                track.spotifyContextType === 'playlist'
+                  ? 'Playlist'
+                  : track.spotifyContextType === 'album'
+                    ? 'Album'
+                    : track.spotifyContextType === 'artist'
+                      ? 'Artist Mix'
+                      : null;
               const recentSubtitle = track.isLiveRadio
-                ? track.liveTrackArtist
-                  ? `${track.liveTrackArtist} · ${track.title}`
-                  : filteredRadioTags.slice(0, 3).join(' · ') || 'Live Broadcast'
-                : track.artist;
+                ? track.liveTrackTitle
+                  ? track.liveTrackArtist
+                    ? `Station · ${track.liveTrackArtist} — ${track.liveTrackTitle}`
+                    : `Station · ${track.liveTrackTitle}`
+                  : filteredRadioTags.slice(0, 3).join(' · ') || 'Live Radio Station'
+                : contextKindLabel
+                  ? `${contextKindLabel} · ${track.title}`
+                  : hasNamedAlbum
+                    ? `Album · ${track.artist} — ${track.title}`
+                    : track.artist;
 
               const isActivelyStreaming = isCurrent && isPlaying;
 

@@ -128,6 +128,25 @@ export class PocketBaseRepository {
     }
   }
 
+  private getPlaybackContextKey(track: Track): string {
+  if (track.isLiveRadio) {
+    return track.radioStation?.stationuuid ? `radio:${track.radioStation.stationuuid}` : track.id;
+  }
+  if (track.spotifyContextUri) {
+    return `spotify:${track.spotifyContextUri}`;
+  }
+  if (track.folderName) {
+    return `folder:${track.folderName}`;
+  }
+  if (track.upnpServerName && track.album && track.album !== 'Unknown Album') {
+    return `upnp:${track.upnpServerName}:${track.album}`;
+  }
+  if (track.album && track.album !== 'Unknown Album' && track.album !== 'Single') {
+    return `album:${track.artist || 'unknown'}::${track.album}`;
+  }
+  return track.id;
+}
+
   // --- recent_playback ("Listening to last") ---
   getCachedRecentPlayback(): RecentPlaybackItem[] {
     const items = readLocal<RecentPlaybackItem[]>(STORAGE_KEYS.recentPlayback, []);
@@ -153,7 +172,8 @@ export class PocketBaseRepository {
       playedAt: new Date().toISOString(),
       progressSeconds: cleanProgress,
     };
-    const deduped = current.filter((item) => item.track.id !== track.id);
+    const targetKey = this.getPlaybackContextKey(track);
+    const deduped = current.filter((item) => this.getPlaybackContextKey(item.track) !== targetKey);
     const updated = [nextItem, ...deduped].slice(0, 12);
     writeLocal(STORAGE_KEYS.recentPlayback, updated);
     return updated;
