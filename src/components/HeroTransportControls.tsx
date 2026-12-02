@@ -306,7 +306,7 @@ export function HeroTransportControls({
                 : `Repeat mode: ${repeat}`
             }
             aria-label={`Repeat mode: ${repeat}`}
-            className={`relative hidden sm:flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+            className={`relative flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
               isLiveRadio
                 ? 'border-transparent text-white/40 cursor-not-allowed'
                 : repeat !== 'off'
