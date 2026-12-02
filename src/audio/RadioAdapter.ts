@@ -166,6 +166,19 @@ export class RadioAdapter implements PlaybackAdapter {
         .catch(() => undefined);
     }
 
+    el.addEventListener('play', () => {
+      if (this.audioEl !== el || this.loadSequence !== expectedSeq) return;
+      if (this.audioCtx?.state === 'suspended') {
+        void this.audioCtx.resume().catch(() => undefined);
+      }
+      this.callbacks?.onPlayStateChange?.(true);
+    });
+
+    el.addEventListener('pause', () => {
+      if (this.audioEl !== el || this.loadSequence !== expectedSeq) return;
+      this.callbacks?.onPlayStateChange?.(false);
+    });
+
     el.addEventListener('playing', () => {
       if (this.audioEl !== el || this.loadSequence !== expectedSeq) return;
       this.callbacks?.onTimeUpdate(0);
