@@ -178,6 +178,20 @@ export class RadioAdapter implements PlaybackAdapter {
       void this.triggerFallback(expectedSeq, el);
     });
 
+    el.addEventListener('stalled', () => {
+      if (this.audioEl !== el || this.loadSequence !== expectedSeq) return;
+      window.setTimeout(() => {
+        if (
+          this.audioEl === el &&
+          this.loadSequence === expectedSeq &&
+          !el.paused &&
+          el.readyState < 3
+        ) {
+          void this.triggerFallback(expectedSeq, el);
+        }
+      }, 4000);
+    });
+
     this.audioEl = el;
     return el;
   }
