@@ -1,0 +1,19 @@
+{
+  "name": "Lyssnup — Spatial Web Media Player",
+  "short_name": "Lyssnup",
+  "description": "Cinematic spatial web media player with unified local Web Audio, UPnP/DLNA network bridge, and streaming integrations.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#070709",
+  "theme_color": "#070709",
+  "icons": [
+    {
+      "src": "/assets/aistudio/Requesting_music_media_player_va__f34a9f24_a92e6ce2.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}
