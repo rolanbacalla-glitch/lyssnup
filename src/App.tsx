@@ -262,20 +262,35 @@ export default function App() {
   const activeVisualizerModeRef = useRef<VisualizerMode>(getInitialVisualizerMode());
   const sensitivityByTypeRef = useRef<{ vu: number; eq: number }>({ vu: 0.5, eq: 1.1 });
 
-  const [settings, setSettings] = useState<AudioSettings>(() => ({
-    theme: 'default',
-    crossfadeSeconds: 4,
-    loudnessNormalization: true,
-    preferredStreamingQuality: 'best',
-    visualizerBars: 44,
-    visualizerSensitivity: activeVisualizerModeRef.current === 'analog-vu' ? 0.5 : 1.1,
-    targetSampleRate: '96 kHz',
-    upnpBridgeUrl: 'ws://localhost:8080/upnp',
-    pocketbaseUrl: import.meta.env.VITE_POCKETBASE_URL || 'http://127.0.0.1:8090',
-  }));
+  const [settings, setSettings] = useState<AudioSettings>(() => {
+    let savedTheme: AudioSettings['theme'] = 'default';
+    try {
+      const stored = window.localStorage.getItem('lyssnup_theme');
+      if (stored) savedTheme = stored as AudioSettings['theme'];
+    } catch {
+      // Ignore storage errors
+    }
+    return {
+      theme: savedTheme,
+      crossfadeSeconds: 4,
+      loudnessNormalization: true,
+      preferredStreamingQuality: 'best',
+      visualizerBars: 44,
+      visualizerSensitivity: activeVisualizerModeRef.current === 'analog-vu' ? 0.5 : 1.1,
+      targetSampleRate: '96 kHz',
+      upnpBridgeUrl: 'ws://localhost:8080/upnp',
+      pocketbaseUrl: import.meta.env.VITE_POCKETBASE_URL || 'http://127.0.0.1:8090',
+    };
+  });
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', settings.theme ?? 'default');
+    const theme = settings.theme ?? 'default';
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      window.localStorage.setItem('lyssnup_theme', theme);
+    } catch {
+      // Ignore storage errors
+    }
   }, [settings.theme]);
 
   const currentTrack = queue[currentIndex] ?? DEMO_TRACKS[0];
