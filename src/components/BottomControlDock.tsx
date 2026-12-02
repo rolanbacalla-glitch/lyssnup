@@ -122,7 +122,7 @@ export function BottomControlDock({
 
   return (
     <div
-      className={`pointer-events-none fixed inset-x-0 bottom-[4.75rem] md:bottom-6 z-40 px-3 sm:px-6 transition-[padding] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+      className={`pointer-events-none fixed inset-x-0 bottom-[5.25rem] md:bottom-6 z-40 px-3 sm:px-6 transition-[padding] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
         isSidebarExpanded ? 'md:pl-[264px]' : 'md:pl-[96px]'
       }`}
     >
