@@ -321,8 +321,8 @@ export function HeroTransportControls({
           </motion.button>
         </div>
 
-        {/* Secondary Audio Routing & Volume Bar (Cast/Speaker always visible; Volume only for remote outputs on mobile) */}
-        <div className="relative flex w-full sm:w-auto items-center justify-end gap-3">
+        {/* Secondary Audio Routing & Volume Bar (Hidden on mobile; Cast/Speaker moved next to Visualiser pill) */}
+        <div className="relative hidden sm:flex w-full sm:w-auto items-center justify-end gap-3">
           {!compact && (
             <div
               className={`${

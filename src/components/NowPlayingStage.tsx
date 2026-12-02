@@ -916,6 +916,24 @@ export function NowPlayingStage({
           <AudioLines className="h-3.5 w-3.5" />
           <span>Visualiser</span>
         </motion.button>
+
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('lyssnup:trigger-cast'))}
+          aria-label="Cast audio"
+          className="flex sm:hidden h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white/90 hover:bg-white/15 transition-colors"
+        >
+          <Cast className="h-3.5 w-3.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('lyssnup:open-output-selector'))}
+          aria-label="Select audio output"
+          className="flex sm:hidden h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white/90 hover:bg-white/15 transition-colors"
+        >
+          <Speaker className="h-3.5 w-3.5" />
+        </button>
       </div>
     </div>
   );
