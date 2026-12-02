@@ -28,6 +28,7 @@ import {
   type RadioStationWithQualities,
 } from '../services/radioBrowserService';
 import type { GoogleCastStatus } from '../services/googleCastService';
+import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
 import type {
   AudioSourceType,
   OutputDevice,
@@ -919,23 +920,52 @@ export function NowPlayingStage({
           <span>Visualiser</span>
         </motion.button>
 
-        <button
-          type="button"
-          onClick={() => window.dispatchEvent(new CustomEvent('lyssnup:trigger-cast'))}
-          aria-label="Cast audio"
-          className="flex sm:hidden h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white/90 hover:bg-white/15 transition-colors"
-        >
-          <Cast className="h-3.5 w-3.5" />
-        </button>
+        {onTriggerGoogleCast && (() => {
+          const isCastDisabled =
+            currentTrack.source === 'spotify' && Boolean(currentTrack.spotifyUri);
+          const isCastActive = !isCastDisabled && Boolean(castStatus?.isConnected);
+          return (
+            <button
+              type="button"
+              disabled={isCastDisabled}
+              aria-disabled={isCastDisabled}
+              onClick={() => {
+                if (!isCastDisabled) onTriggerGoogleCast();
+              }}
+              aria-pressed={isCastActive}
+              aria-label={
+                isCastDisabled
+                  ? 'Google Cast is unavailable for Spotify DRM streams'
+                  : isCastActive
+                    ? `Stop casting to ${castStatus?.deviceName || 'Google Cast'}`
+                    : 'Cast audio to Google Cast device'
+              }
+              className={`flex sm:hidden h-8 w-8 items-center justify-center rounded-full border transition-colors ${
+                isCastDisabled
+                  ? 'border-white/10 bg-white/[0.03] text-white/30 cursor-not-allowed'
+                  : isCastActive
+                    ? 'border-white bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
+                    : 'border-white/15 bg-white/[0.06] text-white/90 hover:bg-white/15'
+              }`}
+            >
+              <Cast className="h-3.5 w-3.5" />
+            </button>
+          );
+        })()}
 
-        <button
-          type="button"
-          onClick={() => window.dispatchEvent(new CustomEvent('lyssnup:open-output-selector'))}
-          aria-label="Select audio output"
-          className="flex sm:hidden h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white/90 hover:bg-white/15 transition-colors"
-        >
-          <Speaker className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex sm:hidden">
+          <RoonOutputSelectorPopover
+            outputDevices={outputDevices}
+            activeOutputId={activeOutputId}
+            currentTrack={currentTrack}
+            isScanning={isScanningOutputs}
+            castStatus={castStatus}
+            onTriggerGoogleCast={onTriggerGoogleCast}
+            onDisconnectGoogleCast={onDisconnectGoogleCast}
+            onSelectOutput={onSelectOutput}
+            onScanOutputs={onScanOutputs}
+          />
+        </div>
       </div>
     </div>
   );
