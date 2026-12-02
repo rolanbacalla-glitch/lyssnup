@@ -275,16 +275,16 @@ html[data-theme='silver-hifi'] aside[class*='bg-[#070709]'] {
   backdrop-filter: blur(20px);
 }
 html[data-theme='silver-hifi'] [class*='bg-black/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
-  background-color: rgba(15, 23, 42, 0.07) !important;
+  background-color: rgba(15, 23, 42, 0.03) !important;
 }
 html[data-theme='silver-hifi'] [class*='bg-white/[0.']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
-  background-color: rgba(15, 23, 42, 0.06) !important;
+  background-color: rgba(15, 23, 42, 0.03) !important;
 }
 html[data-theme='silver-hifi'] [class*='bg-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
-  background-color: rgba(15, 23, 42, 0.07) !important;
+  background-color: rgba(15, 23, 42, 0.035) !important;
 }
 html[data-theme='silver-hifi'] [class*='border-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
-  border-color: rgba(15, 23, 42, 0.14) !important;
+  border-color: rgba(15, 23, 42, 0.09) !important;
 }
 html[data-theme='silver-hifi'] [class*='text-white']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
   color: #111827 !important;
