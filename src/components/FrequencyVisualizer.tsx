@@ -1459,39 +1459,7 @@ export function FrequencyVisualizer({
         const topPad = 6;
         const cellHeight = (height - topPad - rowGap * (rows - 1)) / rows;
 
-        // 1. Prismatic spectrum ambient glow behind the lower equalizer deck
-        const bloomAlpha = isPlaying
-          ? Math.min(0.32, 0.12 + bassEnergy * 0.12 + midEnergy * 0.1)
-          : 0.06;
-        const bloomGrad = ctx.createLinearGradient(0, height * 0.72, width, height * 0.72);
-        for (const stop of SPECTRUM_GRID_STOPS) {
-          bloomGrad.addColorStop(
-            stop.pos,
-            `rgba(${stop.rgb[0]}, ${stop.rgb[1]}, ${stop.rgb[2]}, ${bloomAlpha})`
-          );
-        }
-        ctx.save();
-        ctx.fillStyle = bloomGrad;
-        ctx.globalAlpha = 0.55;
-        ctx.fillRect(0, height * 0.45, width, height * 0.55);
-        ctx.restore();
-
-        // 2. Spectrum lower-third horizon line
-
-        // Spectrum horizon datum line cutting across the lower third
-        const horizonY = Math.round(height * 0.72) + 0.5;
-        const horizonGrad = ctx.createLinearGradient(0, horizonY, width, horizonY);
-        for (const stop of SPECTRUM_GRID_STOPS) {
-          horizonGrad.addColorStop(stop.pos, stop.hex);
-        }
-        ctx.strokeStyle = horizonGrad;
-        ctx.globalAlpha = isPlaying ? 0.24 + midEnergy * 0.18 : 0.12;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(0, horizonY);
-        ctx.lineTo(width, horizonY);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
+        // 1. Segmented full-spectrum bars with ghost decay trail & upward peak flares
 
         // 3. Segmented full-spectrum bars with ghost decay trail & upward peak flares
         for (let c = 0; c < columns; c++) {
