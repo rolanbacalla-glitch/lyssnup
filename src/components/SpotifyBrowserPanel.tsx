@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import {
   AlertCircle,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Compass,
@@ -168,6 +169,7 @@ export function SpotifyBrowserPanel({
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFilter, setSearchFilter] = useState<SearchFilterType>('all');
   const [homeFilter, setHomeFilter] = useState<HomeFilterTab>('all');
+  const [showDevSettings, setShowDevSettings] = useState(false);
   const homeContainerRef = useRef<HTMLDivElement | null>(null);
   const [searchResults, setSearchResults] = useState<SpotifySearchResults | null>(null);
   const [isSearching, setIsSearching] = useState(false);
@@ -567,88 +569,103 @@ export function SpotifyBrowserPanel({
   };
 
   if (!user) {
+    const needsClientIdSetup = Boolean(config && !config.hasEnvClientId && !clientIdInput.trim());
+    const isDevSettingsOpen = showDevSettings || needsClientIdSetup;
+
     return (
-      <section className="tvos-glass rounded-3xl p-6 sm:p-8 border border-[#1DB954]/25 space-y-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="flex items-start gap-4">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#1DB954]/15 border border-[#1DB954]/30">
-              <StreamingBrandLogo brand="spotify" size="lg" />
-            </div>
-            <div className="space-y-1">
-              <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
-                Sign in with Spotify Premium
-              </h2>
-              <p className="text-xs font-medium text-[#4ade80]">
-                OAuth PKCE · Official Web Playback SDK
-              </p>
-              <p className="text-sm text-[#9CA3AF] max-w-2xl pt-0.5">
-                Connect your Spotify Premium account to browse Home recommendations, Genres, Artists, Liked Songs, Saved Albums, Playlists, and the full Spotify catalogue directly inside Lyssnup.
-              </p>
-            </div>
+      <section className="mx-auto max-w-md tvos-glass rounded-3xl p-8 sm:p-10 border border-white/10 space-y-6">
+        <div className="flex flex-col items-center text-center space-y-3">
+          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#1DB954]/15 border border-[#1DB954]/30">
+            <StreamingBrandLogo brand="spotify" size="lg" />
           </div>
-
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.96 }}
-            disabled={isLoggingIn}
-            onClick={() => void onLogin(clientIdInput)}
-            className="inline-flex items-center justify-center gap-2 rounded-full bg-[#1DB954] px-6 py-3 text-sm font-semibold text-[#04140A] hover:bg-[#1ed760] transition-colors whitespace-nowrap shrink-0 disabled:opacity-60 shadow-[0_8px_24px_rgba(29,185,84,0.3)]"
-          >
-            <LogIn className="h-4 w-4" />
-            <span>{isLoggingIn ? 'Waiting for Spotify Login...' : 'Sign in with Spotify'}</span>
-          </motion.button>
+          <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
+            Welcome back
+          </h2>
+          <p className="text-sm text-[#9CA3AF] leading-relaxed">
+            Connect your Spotify Premium account to browse and play directly in LyssnUP.
+          </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-4 border-t border-white/10">
-          {!config?.hasEnvClientId && (
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-[#D1D5DB]">
-                Spotify App Client ID
-              </label>
-              <input
-                type="text"
-                value={clientIdInput}
-                onChange={(e) => setClientIdInput(e.target.value)}
-                placeholder="Paste your 32-character Spotify Client ID"
-                className="w-full rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 font-mono-tabular text-xs sm:text-sm text-white placeholder-[#9CA3AF]/50 focus:border-[#1DB954]/60 focus:outline-none"
-              />
-              <p className="text-[11px] text-[#9CA3AF]">
-                From your Spotify Developer Dashboard app settings (or configure <code className="text-white/80">SPOTIFY_CLIENT_ID</code> in environment secrets).
-              </p>
-            </div>
-          )}
-
-          <div className="space-y-1.5">
-            <span className="block text-xs font-medium text-[#D1D5DB]">
-              Spotify Redirect URI (Exact Match Required in Developer Dashboard)
-            </span>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 truncate rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 font-mono-tabular text-[11px] text-emerald-300">
-                {redirectUri}
-              </code>
-              <button
-                type="button"
-                onClick={() => void handleCopyRedirectUri()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.08] border border-white/15 px-3.5 py-2.5 text-xs font-medium text-white hover:bg-white/15 shrink-0"
-              >
-                {copiedUri ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>{copiedUri ? 'Copied' : 'Copy'}</span>
-              </button>
-            </div>
-            <p className="text-[11px] text-[#9CA3AF]">
-              {config?.mode === 'browser-pkce'
-                ? 'Static site detected: add this exact root URL (including the trailing /) under Redirect URIs in your Spotify App settings, and list your Spotify email under User Management.'
-                : 'Add this exact Redirect URI in your Spotify Developer Dashboard, enable Web Playback SDK & Web API, and list your Spotify email under User Management.'}
-            </p>
-          </div>
-        </div>
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.97 }}
+          disabled={isLoggingIn}
+          onClick={() => void onLogin(clientIdInput)}
+          className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#1DB954] px-6 py-3.5 text-sm font-bold text-[#04140A] hover:bg-[#1ed760] transition-colors disabled:opacity-60 shadow-[0_8px_24px_rgba(29,185,84,0.3)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        >
+          <LogIn className="h-4 w-4" />
+          <span>{isLoggingIn ? 'Waiting for Spotify Login...' : 'Continue with Spotify'}</span>
+        </motion.button>
 
         {authError && (
-          <div className="flex items-start gap-2.5 rounded-2xl bg-rose-500/15 border border-rose-400/35 px-4 py-3 text-xs text-rose-100">
+          <div className="flex items-start gap-2.5 rounded-2xl bg-rose-500/15 border border-rose-400/35 px-4 py-3 text-xs text-rose-100 text-left">
             <AlertCircle className="h-4 w-4 shrink-0 text-rose-300 mt-0.5" />
             <span>{authError}</span>
           </div>
         )}
+
+        <div className="pt-2 border-t border-white/10">
+          <button
+            type="button"
+            aria-expanded={isDevSettingsOpen}
+            onClick={() => setShowDevSettings((prev) => !prev)}
+            className="mx-auto flex items-center justify-center gap-1.5 text-xs font-medium text-[#9CA3AF] hover:text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white rounded"
+          >
+            <span>App &amp; Redirect Settings</span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                isDevSettingsOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {isDevSettingsOpen && (
+            <div className="mt-4 space-y-4 rounded-2xl bg-black/35 border border-white/10 p-4 text-left">
+              {!config?.hasEnvClientId && (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-[#D1D5DB]">
+                    Spotify App Client ID
+                  </label>
+                  <input
+                    type="text"
+                    value={clientIdInput}
+                    onChange={(e) => setClientIdInput(e.target.value)}
+                    placeholder="Paste your 32-character Spotify Client ID"
+                    className="w-full rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 font-mono-tabular text-xs sm:text-sm text-white placeholder-[#9CA3AF]/50 focus:border-[#1DB954]/60 focus:outline-none"
+                  />
+                  <p className="text-[11px] text-[#9CA3AF]">
+                    From your Spotify Developer Dashboard app settings (or configure{' '}
+                    <code className="text-white/80">SPOTIFY_CLIENT_ID</code> in environment secrets).
+                  </p>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <span className="block text-xs font-medium text-[#D1D5DB]">
+                  Spotify Redirect URI
+                </span>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 truncate rounded-xl bg-black/45 border border-white/15 px-3 py-2 font-mono-tabular text-[11px] text-emerald-300">
+                    {redirectUri}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyRedirectUri()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.08] border border-white/15 px-3 py-2 text-xs font-medium text-white hover:bg-white/15 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  >
+                    {copiedUri ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                    <span>{copiedUri ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+                <p className="text-[11px] text-[#9CA3AF]">
+                  {config?.mode === 'browser-pkce'
+                    ? 'Static site detected: add this exact root URL (including the trailing /) under Redirect URIs in your Spotify App settings, and list your Spotify email under User Management.'
+                    : 'Add this exact Redirect URI in your Spotify Developer Dashboard, enable Web Playback SDK & Web API, and list your Spotify email under User Management.'}
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
       </section>
     );
   }
