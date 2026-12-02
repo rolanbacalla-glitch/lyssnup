@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Disc3,
@@ -55,6 +55,14 @@ export function SidebarNav({
   onToggleQueue,
   onTriggerFilePicker,
 }: SidebarNavProps) {
+  const prevTabRef = useRef<NavTab>('listen-now');
+
+  useEffect(() => {
+    if (activeTab !== 'settings') {
+      prevTabRef.current = activeTab;
+    }
+  }, [activeTab]);
+
   useEffect(() => {
     if (!isMobileOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -156,7 +164,7 @@ export function SidebarNav({
       {/* Mobile-Only Floating Top-Right Settings Gear Toggle Button */}
       <button
         type="button"
-        onClick={() => onSelectTab(activeTab === 'settings' ? 'listen-now' : 'settings')}
+        onClick={() => onSelectTab(activeTab === 'settings' ? prevTabRef.current : 'settings')}
         aria-label={activeTab === 'settings' ? 'Close Settings' : 'Open Settings'}
         aria-pressed={activeTab === 'settings'}
         className={`fixed top-3 right-3 z-40 flex md:hidden h-10 w-10 items-center justify-center rounded-full border backdrop-blur-2xl transition-colors ${
