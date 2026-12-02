@@ -1002,7 +1002,7 @@ export function NowPlayingStage({
           {/* Right Column on Desktop; Flat Ordered Blocks on Mobile (`contents lg:flex`) */}
           <div className="contents lg:flex lg:flex-1 lg:min-w-0 lg:flex-col lg:gap-5 text-left">
             {/* Mobile Order 1: Track Header (Broadcast / Format Status, Capability Icons & Title/Artist) */}
-            <div className="order-1 lg:order-1 space-y-2.5 sm:space-y-3">
+            <div className="hidden lg:block lg:order-1 space-y-2.5 sm:space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center justify-start gap-2 text-xs text-[#D1D5DB]">
                   {currentTrack.isLiveRadio ? (
