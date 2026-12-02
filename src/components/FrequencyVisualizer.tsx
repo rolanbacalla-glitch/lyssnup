@@ -1919,14 +1919,16 @@ export function FrequencyVisualizer({
   return (
     <div className="w-full pt-1 space-y-2.5">
       {activeMode.id === 'analog-vu' ? (
-        <AnalogVuMeter
-          analyser={analyser}
-          isPlaying={isPlaying}
-          useOrganicFallback={useOrganicFallback}
-          sensitivity={sensitivity}
-          trackTime={trackTime}
-          audioProfile={audioProfile}
-        />
+        <div className="hidden md:block">
+          <AnalogVuMeter
+            analyser={analyser}
+            isPlaying={isPlaying}
+            useOrganicFallback={useOrganicFallback}
+            sensitivity={sensitivity}
+            trackTime={trackTime}
+            audioProfile={audioProfile}
+          />
+        </div>
       ) : (
         <canvas
           ref={canvasRef}
