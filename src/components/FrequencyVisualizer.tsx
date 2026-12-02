@@ -1442,8 +1442,7 @@ export function FrequencyVisualizer({
               ctx.fillStyle = '#ffffff';
               ctx.globalAlpha = 0.92;
             } else {
-              ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
-              ctx.globalAlpha = 1;
+              continue;
             }
 
             ctx.beginPath();
@@ -1566,10 +1565,6 @@ export function FrequencyVisualizer({
             } else if (isPeakCap) {
               ctx.fillStyle = `rgb(${crownR}, ${crownG}, ${crownB})`;
               ctx.globalAlpha = 0.84;
-              ctx.fillRect(x, y, colWidth, cellHeight);
-            } else if (isGhostTrail) {
-              ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.22)`;
-              ctx.globalAlpha = 1;
               ctx.fillRect(x, y, colWidth, cellHeight);
             }
           }
