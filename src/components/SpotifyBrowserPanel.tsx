@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import {
   AlertCircle,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   Copy,
   Disc3,
@@ -47,7 +49,18 @@ import { StreamingBrandLogo } from './StreamingBrandLogo';
 type SpotifyTopSection = 'home' | 'browse' | 'library' | 'search';
 type SpotifyLibrarySubTab = 'playlists' | 'saved-tracks' | 'saved-albums' | 'recently-played';
 type SearchFilterType = 'all' | 'tracks' | 'artists' | 'albums' | 'playlists';
+type HomeFilterTab = 'all' | 'playlists' | 'albums' | 'artists' | 'top-tracks';
 type TopTimeRange = 'short_term' | 'medium_term' | 'long_term';
+
+const DEFAULT_AMBIENT_COLOUR = 'rgba(29, 185, 84, 0.16)';
+const AMBIENT_PALETTE = [
+  'rgba(29, 185, 84, 0.22)',
+  'rgba(0, 133, 133, 0.24)',
+  'rgba(32, 56, 160, 0.26)',
+  'rgba(139, 92, 246, 0.24)',
+  'rgba(236, 72, 153, 0.22)',
+  'rgba(217, 119, 6, 0.22)',
+];
 
 type SpotifyRoute =
   | { kind: 'home' }
@@ -154,6 +167,8 @@ export function SpotifyBrowserPanel({
   // Search State
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFilter, setSearchFilter] = useState<SearchFilterType>('all');
+  const [homeFilter, setHomeFilter] = useState<HomeFilterTab>('all');
+  const homeContainerRef = useRef<HTMLDivElement | null>(null);
   const [searchResults, setSearchResults] = useState<SpotifySearchResults | null>(null);
   const [isSearching, setIsSearching] = useState(false);
 
@@ -638,29 +653,31 @@ export function SpotifyBrowserPanel({
     );
   }
 
-  // Quick-Access Tiles (Playlists + Saved Albums combined, Spotify Home top 6 grid)
+  // Quick-Access Tiles (Playlists + Saved Albums combined, Spotify Home 4x2 grid)
   const quickAccessItems: Array<
-    | { kind: 'playlist'; id: string; title: string; coverUrl: string; data: SpotifyPlaylistSummary }
-    | { kind: 'album'; id: string; title: string; coverUrl: string; data: SpotifySavedAlbum }
+    | { kind: 'playlist'; id: string; title: string; coverUrl: string; accent: string; data: SpotifyPlaylistSummary }
+    | { kind: 'album'; id: string; title: string; coverUrl: string; accent: string; data: SpotifySavedAlbum }
   > = [
-    ...playlists.slice(0, 4).map((p) => ({
+    ...playlists.slice(0, 4).map((p, idx) => ({
       kind: 'playlist' as const,
       id: `pl-${p.id}`,
       title: p.name,
       coverUrl: p.coverUrl,
+      accent: AMBIENT_PALETTE[idx % AMBIENT_PALETTE.length],
       data: p,
     })),
-    ...savedAlbums.slice(0, 4).map((a) => ({
+    ...savedAlbums.slice(0, 4).map((a, idx) => ({
       kind: 'album' as const,
       id: `al-${a.id}`,
       title: a.name,
       coverUrl: a.coverUrl,
+      accent: AMBIENT_PALETTE[(idx + 2) % AMBIENT_PALETTE.length],
       data: a,
     })),
-  ].slice(0, 6);
+  ].slice(0, 8);
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       {/* Connected Account & Playback Device Header */}
       <section className="tvos-glass rounded-3xl p-5 sm:p-6 border border-[#1DB954]/25 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -1335,28 +1352,79 @@ export function SpotifyBrowserPanel({
 
       {/* ===================== TOP VIEW: SPOTIFY HOME ===================== */}
       {route.kind === 'home' && (
-        <div className="space-y-8">
-          {/* Quick-Access 6-Tile Grid (Spotify Desktop Home Header) */}
-          {quickAccessItems.length > 0 && (
-            <section className="space-y-3">
+        <div
+          ref={homeContainerRef}
+          style={{ '--ambient-colour': DEFAULT_AMBIENT_COLOUR } as React.CSSProperties}
+          className="min-w-0 space-y-8 rounded-3xl bg-[radial-gradient(ellipse_at_top,var(--ambient-colour),transparent_58%)] px-1 pb-2 transition-colors duration-500"
+        >
+          {/* Sticky Home Filter Bar */}
+          <div className="sticky top-0 z-20 -mx-1 px-1 py-2.5 backdrop-blur-md bg-[#070709]/85">
+            <div role="list" aria-label="Home filters" className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'playlists', label: 'Playlists' },
+                  { id: 'albums', label: 'Albums' },
+                  { id: 'artists', label: 'Artists' },
+                  { id: 'top-tracks', label: 'Top Tracks' },
+                ] as { id: HomeFilterTab; label: string }[]
+              ).map((chip) => {
+                const selected = homeFilter === chip.id;
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={selected}
+                    onClick={() => setHomeFilter(chip.id)}
+                    className={`h-8 shrink-0 rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                      selected
+                        ? 'bg-white text-[#04140A]'
+                        : 'bg-white/[0.08] text-white/90 hover:bg-white/[0.14]'
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Quick-Access 4x2 Grid */}
+          {homeFilter === 'all' && quickAccessItems.length > 0 && (
+            <section aria-labelledby="spotify-quick-picks-heading" className="space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="font-display text-xl font-bold text-white">Jump Back In</h3>
+                <div>
+                  <p className="text-[11px] font-medium uppercase tracking-wider text-[#9CA3AF]">
+                    Quick Picks
+                  </p>
+                  <h2 id="spotify-quick-picks-heading" className="font-display text-xl font-bold text-white">
+                    Jump Back In
+                  </h2>
+                </div>
                 <button
                   type="button"
                   onClick={() => navigateTo({ kind: 'library', subTab: 'playlists' })}
-                  className="text-xs font-medium text-[#9CA3AF] hover:text-white transition-colors"
+                  className="text-xs font-semibold text-[#9CA3AF] hover:text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white rounded"
                 >
                   Show all
                 </button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-2">
                 {quickAccessItems.map((item) => {
                   const isBusy =
                     startingContextId ===
                     (item.kind === 'playlist' ? item.data.id : item.data.id);
+                  const setAmbient = (val: string) => {
+                    homeContainerRef.current?.style.setProperty('--ambient-colour', val);
+                  };
                   return (
                     <div
                       key={item.id}
+                      onMouseEnter={() => setAmbient(item.accent)}
+                      onMouseLeave={() => setAmbient(DEFAULT_AMBIENT_COLOUR)}
+                      onFocus={() => setAmbient(item.accent)}
+                      onBlur={() => setAmbient(DEFAULT_AMBIENT_COLOUR)}
                       onClick={() =>
                         item.kind === 'playlist'
                           ? handleOpenPlaylist(item.data)
@@ -1371,45 +1439,42 @@ export function SpotifyBrowserPanel({
                           else handleOpenAlbum(item.data);
                         }
                       }}
-                      className="group relative flex items-center gap-3.5 overflow-hidden rounded-2xl bg-white/[0.06] border border-white/10 pr-3 hover:bg-white/[0.11] transition-colors cursor-pointer"
+                      className="group relative flex h-12 items-center gap-2.5 overflow-hidden rounded-lg bg-white/[0.07] pr-2 hover:bg-white/[0.14] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                     >
-                      <div className="h-16 w-16 shrink-0 bg-black/40 overflow-hidden">
+                      <div className="h-12 w-12 shrink-0 bg-black/40 overflow-hidden">
                         {item.coverUrl ? (
                           <img
                             src={item.coverUrl}
                             alt={item.title}
                             referrerPolicy="no-referrer"
+                            draggable={false}
                             className="h-full w-full object-cover"
                           />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center">
-                            <ListMusic className="h-6 w-6 text-white/30" />
+                            <ListMusic className="h-4 w-4 text-white/30" />
                           </div>
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="font-display text-sm font-bold text-white truncate">
+                        <p className="font-display text-xs sm:text-[13px] font-bold text-white truncate">
                           {item.title}
-                        </p>
-                        <p className="text-[11px] text-[#9CA3AF] truncate">
-                          {item.kind === 'playlist'
-                            ? `Playlist · ${item.data.ownerName}`
-                            : `Album · ${item.data.artist}`}
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={(e) => {
+                          e.stopPropagation();
                           if (item.kind === 'playlist') void handleQuickPlayPlaylist(item.data, e);
                           else void handleQuickPlayAlbum(item.data, e);
                         }}
                         aria-label={`Play ${item.title}`}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1DB954] text-[#04140A] opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity shadow-lg hover:scale-105"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1DB954] text-[#04140A] opacity-95 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity shadow-lg hover:scale-105 hover:bg-[#1ed760] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                       >
                         {isBusy ? (
-                          <RefreshCw className="h-4 w-4 animate-spin" />
+                          <RefreshCw className="h-3.5 w-3.5 animate-spin" />
                         ) : (
-                          <Play className="h-4 w-4 fill-current ml-0.5" />
+                          <Play className="h-3.5 w-3.5 fill-current ml-0.5" />
                         )}
                       </button>
                     </div>
@@ -1426,10 +1491,11 @@ export function SpotifyBrowserPanel({
           ) : (
             <>
               {/* Your Top Artists */}
-              {topArtists.length > 0 && (
-                <section className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-display text-xl font-bold text-white">Your Top Artists</h3>
+              {(homeFilter === 'all' || homeFilter === 'artists') && topArtists.length > 0 && (
+                <SpotifyShelfCarousel
+                  eyebrow="Based on your listening"
+                  title="Your Top Artists"
+                  headerRight={
                     <div className="flex items-center gap-1 rounded-lg bg-white/[0.04] border border-white/10 p-1">
                       {(
                         [
@@ -1442,7 +1508,7 @@ export function SpotifyBrowserPanel({
                           key={r.id}
                           type="button"
                           onClick={() => void handleChangeTopRange(r.id)}
-                          className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                             topTracksRange === r.id
                               ? 'bg-white text-[#070709]'
                               : 'text-[#9CA3AF] hover:text-white'
@@ -1452,25 +1518,28 @@ export function SpotifyBrowserPanel({
                         </button>
                       ))}
                     </div>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-                    {topArtists.slice(0, 5).map((artist) => (
-                      <ArtistCard
-                        key={artist.id}
-                        artist={artist}
-                        onOpen={() => handleOpenArtist(artist.id, artist.name, artist)}
-                      />
-                    ))}
-                  </div>
-                </section>
+                  }
+                >
+                  {topArtists.map((artist) => (
+                    <ArtistCard
+                      key={artist.id}
+                      artist={artist}
+                      variant="carousel"
+                      onOpen={() => handleOpenArtist(artist.id, artist.name, artist)}
+                    />
+                  ))}
+                </SpotifyShelfCarousel>
               )}
 
               {/* Your Top Tracks */}
-              {topTracks.length > 0 && (
+              {(homeFilter === 'all' || homeFilter === 'top-tracks') && topTracks.length > 0 && (
                 <section className="tvos-glass rounded-3xl p-5 sm:p-6 space-y-4">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <h3 className="font-display text-lg font-bold text-white">On Repeat · Your Top Tracks</h3>
+                      <p className="text-[11px] font-medium uppercase tracking-wider text-[#9CA3AF]">
+                        Heavy Rotation
+                      </p>
+                      <h2 className="font-display text-lg font-bold text-white">On Repeat · Your Top Tracks</h2>
                       <p className="text-xs text-[#9CA3AF]">
                         Your most-played Spotify tracks
                       </p>
@@ -1478,14 +1547,14 @@ export function SpotifyBrowserPanel({
                     <button
                       type="button"
                       onClick={() => onPlayCollection(topTracks, 0)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-4 py-2 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760]"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-4 py-2 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" />
                       <span>Play Mix</span>
                     </button>
                   </div>
                   <SpotifyTrackList
-                    tracks={topTracks.slice(0, 8)}
+                    tracks={topTracks.slice(0, homeFilter === 'top-tracks' ? 16 : 8)}
                     currentTrackId={currentTrackId}
                     onPlayTrack={(idx) => onPlayCollection(topTracks, idx)}
                     onAddToQueue={onAddToQueue}
@@ -1495,45 +1564,127 @@ export function SpotifyBrowserPanel({
               )}
 
               {/* New Releases */}
-              {newReleases.length > 0 && (
-                <section className="space-y-3">
-                  <h3 className="font-display text-xl font-bold text-white">New Releases</h3>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-                    {newReleases.slice(0, 10).map((alb) => (
-                      <AlbumCard
-                        key={alb.id}
-                        album={alb}
-                        isStarting={startingContextId === alb.id}
-                        onOpen={() => handleOpenAlbum(alb)}
-                        onPlay={(e) => void handleQuickPlayAlbum(alb, e)}
-                      />
-                    ))}
-                  </div>
-                </section>
+              {(homeFilter === 'all' || homeFilter === 'albums') && newReleases.length > 0 && (
+                <SpotifyShelfCarousel
+                  eyebrow="Fresh Picks"
+                  title="New Releases"
+                  onShowAll={() => navigateTo({ kind: 'browse' })}
+                >
+                  {newReleases.slice(0, 12).map((alb) => (
+                    <AlbumCard
+                      key={alb.id}
+                      album={alb}
+                      variant="carousel"
+                      isStarting={startingContextId === alb.id}
+                      onOpen={() => handleOpenAlbum(alb)}
+                      onPlay={(e) => void handleQuickPlayAlbum(alb, e)}
+                    />
+                  ))}
+                </SpotifyShelfCarousel>
               )}
 
               {/* Your Playlists Shelf */}
-              {playlists.length > 0 && (
-                <section className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-display text-xl font-bold text-white">Your Playlists</h3>
-                    <button
-                      type="button"
-                      onClick={() => navigateTo({ kind: 'library', subTab: 'playlists' })}
-                      className="text-xs font-medium text-[#9CA3AF] hover:text-white"
-                    >
-                      See all
-                    </button>
+              {(homeFilter === 'all' || homeFilter === 'playlists') && playlists.length > 0 && (
+                <SpotifyShelfCarousel
+                  eyebrow="Your Collection"
+                  title="Your Playlists"
+                  onShowAll={() => navigateTo({ kind: 'library', subTab: 'playlists' })}
+                >
+                  {playlists.slice(0, 12).map((pl) => (
+                    <PlaylistCard
+                      key={pl.id}
+                      playlist={pl}
+                      variant="carousel"
+                      isStarting={startingContextId === pl.id}
+                      onOpen={() => handleOpenPlaylist(pl)}
+                      onPlay={(e) => void handleQuickPlayPlaylist(pl, e)}
+                    />
+                  ))}
+                </SpotifyShelfCarousel>
+              )}
+
+              {/* 2-Column Editorial Discovery Feed */}
+              {homeFilter === 'all' && (savedAlbums.length > 0 || playlists.length > 0) && (
+                <section aria-labelledby="spotify-discovery-heading" className="space-y-3 pt-2">
+                  <div>
+                    <p className="text-[11px] font-medium uppercase tracking-wider text-[#9CA3AF]">
+                      Editorial Spotlight
+                    </p>
+                    <h2 id="spotify-discovery-heading" className="font-display text-xl font-bold text-white">
+                      Picked For Deeper Listening
+                    </h2>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-                    {playlists.slice(0, 5).map((pl) => (
-                      <PlaylistCard
-                        key={pl.id}
-                        playlist={pl}
-                        isStarting={startingContextId === pl.id}
-                        onOpen={() => handleOpenPlaylist(pl)}
-                        onPlay={(e) => void handleQuickPlayPlaylist(pl, e)}
-                      />
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {[
+                      ...savedAlbums.slice(0, 2).map((alb) => ({
+                        kind: 'album' as const,
+                        id: `disc-alb-${alb.id}`,
+                        title: alb.name,
+                        meta: `Album • ${alb.artist}`,
+                        blurb: alb.releaseDate
+                          ? `Released ${alb.releaseDate} — tap Play to queue full album playback.`
+                          : 'Saved in your library — tap Play to start listening right away.',
+                        coverUrl: alb.coverUrl,
+                        isBusy: startingContextId === alb.id,
+                        onOpen: () => handleOpenAlbum(alb),
+                        onPlay: (e: React.MouseEvent) => void handleQuickPlayAlbum(alb, e),
+                      })),
+                      ...playlists.slice(0, 2).map((pl) => ({
+                        kind: 'playlist' as const,
+                        id: `disc-pl-${pl.id}`,
+                        title: pl.name,
+                        meta: `Playlist • ${pl.ownerName}`,
+                        blurb:
+                          pl.description ||
+                          `${pl.totalTracks > 0 ? `${pl.totalTracks} tracks` : 'Curated playlist'} ready for instant playback.`,
+                        coverUrl: pl.coverUrl,
+                        isBusy: startingContextId === pl.id,
+                        onOpen: () => handleOpenPlaylist(pl),
+                        onPlay: (e: React.MouseEvent) => void handleQuickPlayPlaylist(pl, e),
+                      })),
+                    ].map((card) => (
+                      <div
+                        key={card.id}
+                        className="relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04] p-4 sm:p-5 flex flex-col justify-between gap-4 hover:bg-white/[0.07] transition-colors"
+                      >
+                        <div className="flex items-start gap-4">
+                          <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-black/40">
+                            <LazyShelfImage
+                              src={card.coverUrl}
+                              alt={card.title}
+                              fallback={<Disc3 className="h-8 w-8 text-white/30" />}
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <p className="text-xs font-medium text-[#9CA3AF] truncate">{card.meta}</p>
+                            <h3 className="font-display text-base sm:text-lg font-bold text-white line-clamp-2">
+                              {card.title}
+                            </h3>
+                            <p className="text-xs text-[#9CA3AF] line-clamp-2">{card.blurb}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between gap-3 pt-1">
+                          <button
+                            type="button"
+                            onClick={card.onOpen}
+                            className="h-8 rounded-full border border-white/15 bg-white/[0.06] px-3.5 text-xs font-semibold text-white hover:bg-white/[0.14] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                          >
+                            Open Details
+                          </button>
+                          <button
+                            type="button"
+                            onClick={card.onPlay}
+                            aria-label={`Play ${card.title}`}
+                            className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#04140A] shadow-lg hover:scale-105 transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                          >
+                            {card.isBusy ? (
+                              <RefreshCw className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Play className="h-4 w-4 fill-current ml-0.5" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
                     ))}
                   </div>
                 </section>
@@ -1980,14 +2131,138 @@ function CategoryGrid({
   );
 }
 
+function LazyShelfImage({
+  src,
+  alt,
+  fallback,
+  className = 'h-full w-full object-cover transition-transform duration-500 group-hover:scale-105',
+}: {
+  src?: string;
+  alt: string;
+  fallback: ReactNode;
+  className?: string;
+}) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [inView, setInView] = useState(typeof IntersectionObserver === 'undefined');
+
+  useEffect(() => {
+    if (inView || !containerRef.current || typeof IntersectionObserver === 'undefined') return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setInView(true);
+          obs.disconnect();
+        }
+      },
+      { rootMargin: '200px' }
+    );
+    obs.observe(containerRef.current);
+    return () => obs.disconnect();
+  }, [inView]);
+
+  return (
+    <div ref={containerRef} className="h-full w-full">
+      {src && inView ? (
+        <img
+          src={src}
+          alt={alt}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          draggable={false}
+          className={className}
+        />
+      ) : (
+        <div className="flex h-full w-full items-center justify-center">{fallback}</div>
+      )}
+    </div>
+  );
+}
+
+function SpotifyShelfCarousel({
+  eyebrow,
+  title,
+  onShowAll,
+  headerRight,
+  children,
+}: {
+  eyebrow?: string;
+  title: string;
+  onShowAll?: () => void;
+  headerRight?: ReactNode;
+  children: ReactNode;
+}) {
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollByAmount = (direction: -1 | 1) => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const step = Math.max(240, el.clientWidth * 0.75);
+    el.scrollBy({ left: direction * step, behavior: 'smooth' });
+  };
+
+  return (
+    <section className="group/shelf relative space-y-2.5 min-w-0">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          {eyebrow && (
+            <p className="text-[11px] font-medium uppercase tracking-wider text-[#9CA3AF]">
+              {eyebrow}
+            </p>
+          )}
+          <h2 className="font-display text-xl font-bold text-white">{title}</h2>
+        </div>
+        <div className="flex items-center gap-3">
+          {headerRight}
+          {onShowAll && (
+            <button
+              type="button"
+              onClick={onShowAll}
+              className="text-xs font-semibold text-[#9CA3AF] hover:text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white rounded"
+            >
+              Show all
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => scrollByAmount(-1)}
+          aria-label={`Scroll ${title} left`}
+          className="hidden sm:flex absolute left-1 top-1/2 -translate-y-1/2 z-10 h-9 w-9 items-center justify-center rounded-full bg-black/75 border border-white/15 text-white opacity-0 group-hover/shelf:opacity-100 focus-visible:opacity-100 transition-opacity hover:bg-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        <div
+          ref={scrollerRef}
+          className="flex -mx-3 overflow-x-auto no-scrollbar snap-x scroll-smooth"
+        >
+          {children}
+        </div>
+        <button
+          type="button"
+          onClick={() => scrollByAmount(1)}
+          aria-label={`Scroll ${title} right`}
+          className="hidden sm:flex absolute right-1 top-1/2 -translate-y-1/2 z-10 h-9 w-9 items-center justify-center rounded-full bg-black/75 border border-white/15 text-white opacity-0 group-hover/shelf:opacity-100 focus-visible:opacity-100 transition-opacity hover:bg-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function PlaylistCard({
   playlist,
   isStarting,
+  variant = 'grid',
   onOpen,
   onPlay,
 }: {
   playlist: SpotifyPlaylistSummary;
   isStarting: boolean;
+  variant?: 'grid' | 'carousel';
   onOpen: () => void;
   onPlay: (e: React.MouseEvent) => void;
 }) {
@@ -2002,26 +2277,23 @@ function PlaylistCard({
           onOpen();
         }
       }}
-      className="tvos-glass group rounded-3xl p-4 flex flex-col gap-3 text-left hover:border-white/25 transition-colors cursor-pointer"
+      className={
+        variant === 'carousel'
+          ? 'group w-[178px] shrink-0 snap-start rounded-2xl p-3 flex flex-col gap-2.5 text-left hover:bg-white/[0.08] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
+          : 'tvos-glass group rounded-3xl p-4 flex flex-col gap-3 text-left hover:border-white/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
+      }
     >
-      <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-white/10 bg-black/40">
-        {playlist.coverUrl ? (
-          <img
-            src={playlist.coverUrl}
-            alt={playlist.name}
-            referrerPolicy="no-referrer"
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-          />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center">
-            <ListMusic className="h-10 w-10 text-white/30" />
-          </div>
-        )}
+      <div className="relative aspect-square w-full overflow-hidden rounded-xl border border-white/10 bg-black/40">
+        <LazyShelfImage
+          src={playlist.coverUrl}
+          alt={playlist.name}
+          fallback={<ListMusic className="h-10 w-10 text-white/30" />}
+        />
         <button
           type="button"
           onClick={onPlay}
           aria-label={`Play playlist ${playlist.name}`}
-          className="absolute bottom-2.5 right-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-[#1DB954] text-[#04140A] shadow-[0_8px_20px_rgba(0,0,0,0.45)] opacity-95 sm:opacity-0 sm:translate-y-1 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 focus-visible:opacity-100 transition-all hover:scale-105 hover:bg-[#1ed760]"
+          className="absolute bottom-2.5 right-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-[#1DB954] text-[#04140A] shadow-[0_8px_20px_rgba(0,0,0,0.45)] opacity-95 sm:opacity-0 sm:translate-y-1 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:group-focus-within:opacity-100 focus-visible:opacity-100 transition-all hover:scale-105 hover:bg-[#1ed760] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
           {isStarting ? (
             <RefreshCw className="h-4 w-4 animate-spin" />
@@ -2031,11 +2303,11 @@ function PlaylistCard({
         </button>
       </div>
       <div className="min-w-0 space-y-0.5">
-        <p className="font-display text-sm sm:text-base font-bold text-white truncate">
+        <p className="font-display text-sm font-bold text-white line-clamp-1">
           {playlist.name}
         </p>
-        <p className="text-xs text-[#9CA3AF] truncate">
-          By {playlist.ownerName}
+        <p className="text-xs text-[#9CA3AF] line-clamp-2">
+          Playlist • {playlist.ownerName}
           {playlist.totalTracks > 0 ? ` · ${playlist.totalTracks} tracks` : ''}
         </p>
       </div>
@@ -2046,11 +2318,13 @@ function PlaylistCard({
 function AlbumCard({
   album,
   isStarting,
+  variant = 'grid',
   onOpen,
   onPlay,
 }: {
   album: SpotifySavedAlbum;
   isStarting: boolean;
+  variant?: 'grid' | 'carousel';
   onOpen: () => void;
   onPlay: (e: React.MouseEvent) => void;
 }) {
@@ -2065,26 +2339,23 @@ function AlbumCard({
           onOpen();
         }
       }}
-      className="tvos-glass group rounded-3xl p-4 flex flex-col gap-3 text-left hover:border-white/25 transition-colors cursor-pointer"
+      className={
+        variant === 'carousel'
+          ? 'group w-[178px] shrink-0 snap-start rounded-2xl p-3 flex flex-col gap-2.5 text-left hover:bg-white/[0.08] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
+          : 'tvos-glass group rounded-3xl p-4 flex flex-col gap-3 text-left hover:border-white/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
+      }
     >
-      <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-white/10 bg-black/40">
-        {album.coverUrl ? (
-          <img
-            src={album.coverUrl}
-            alt={album.name}
-            referrerPolicy="no-referrer"
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-          />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center">
-            <Disc3 className="h-10 w-10 text-white/30" />
-          </div>
-        )}
+      <div className="relative aspect-square w-full overflow-hidden rounded-xl border border-white/10 bg-black/40">
+        <LazyShelfImage
+          src={album.coverUrl}
+          alt={album.name}
+          fallback={<Disc3 className="h-10 w-10 text-white/30" />}
+        />
         <button
           type="button"
           onClick={onPlay}
           aria-label={`Play album ${album.name}`}
-          className="absolute bottom-2.5 right-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-[#1DB954] text-[#04140A] shadow-[0_8px_20px_rgba(0,0,0,0.45)] opacity-95 sm:opacity-0 sm:translate-y-1 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 focus-visible:opacity-100 transition-all hover:scale-105 hover:bg-[#1ed760]"
+          className="absolute bottom-2.5 right-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-[#1DB954] text-[#04140A] shadow-[0_8px_20px_rgba(0,0,0,0.45)] opacity-95 sm:opacity-0 sm:translate-y-1 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:group-focus-within:opacity-100 focus-visible:opacity-100 transition-all hover:scale-105 hover:bg-[#1ed760] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
           {isStarting ? (
             <RefreshCw className="h-4 w-4 animate-spin" />
@@ -2094,10 +2365,10 @@ function AlbumCard({
         </button>
       </div>
       <div className="min-w-0 space-y-0.5">
-        <p className="font-display text-sm sm:text-base font-bold text-white truncate">
+        <p className="font-display text-sm font-bold text-white line-clamp-1">
           {album.name}
         </p>
-        <p className="text-xs text-[#9CA3AF] truncate">{album.artist}</p>
+        <p className="text-xs text-[#9CA3AF] line-clamp-2">Album • {album.artist}</p>
       </div>
     </div>
   );
@@ -2105,30 +2376,29 @@ function AlbumCard({
 
 function ArtistCard({
   artist,
+  variant = 'grid',
   onOpen,
 }: {
   artist: SpotifyArtistSummary;
+  variant?: 'grid' | 'carousel';
   onOpen: () => void;
 }) {
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="tvos-glass group rounded-3xl p-4 flex flex-col items-center gap-3 text-center hover:border-white/25 transition-colors"
+      className={
+        variant === 'carousel'
+          ? 'group w-[178px] shrink-0 snap-start rounded-2xl p-3 flex flex-col items-center gap-2.5 text-center hover:bg-white/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
+          : 'tvos-glass group rounded-3xl p-4 flex flex-col items-center gap-3 text-center hover:border-white/25 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
+      }
     >
-      <div className="aspect-square w-full max-w-[160px] overflow-hidden rounded-full border border-white/15 bg-black/40">
-        {artist.coverUrl ? (
-          <img
-            src={artist.coverUrl}
-            alt={artist.name}
-            referrerPolicy="no-referrer"
-            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-          />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center">
-            <User className="h-10 w-10 text-white/30" />
-          </div>
-        )}
+      <div className="aspect-square w-full max-w-[154px] overflow-hidden rounded-full border border-white/15 bg-black/40">
+        <LazyShelfImage
+          src={artist.coverUrl}
+          alt={artist.name}
+          fallback={<User className="h-10 w-10 text-white/30" />}
+        />
       </div>
       <div className="w-full min-w-0 space-y-0.5">
         <p className="font-display text-sm font-bold text-white truncate">{artist.name}</p>

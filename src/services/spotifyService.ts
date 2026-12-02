@@ -627,7 +627,63 @@ function isTrustedCallbackOrigin(origin: string, expectedRedirectOrigin: string)
   return origin === window.location.origin || origin === expectedRedirectOrigin;
 }
 
+const SWR_TTL_MS = 120_000;
+
+interface SwrEntry<T> {
+  value?: T;
+  fetchedAt: number;
+  inFlight?: Promise<T>;
+}
+
 class SpotifyService {
+  private feedCache = new Map<string, SwrEntry<unknown>>();
+
+  clearFeedCache(): void {
+    this.feedCache.clear();
+  }
+
+  private async fetchWithSwr<T>(key: string, fetcher: () => Promise<T>, ttlMs = SWR_TTL_MS): Promise<T> {
+    const existing = this.feedCache.get(key) as SwrEntry<T> | undefined;
+    const now = Date.now();
+
+    if (existing?.value !== undefined) {
+      if (now - existing.fetchedAt < ttlMs) {
+        return existing.value;
+      }
+      // Stale: trigger background revalidation if not already in-flight
+      if (!existing.inFlight) {
+        const bg = fetcher()
+          .then((fresh) => {
+            this.feedCache.set(key, { value: fresh, fetchedAt: Date.now() });
+            return fresh;
+          })
+          .catch(() => existing.value as T)
+          .finally(() => {
+            const cur = this.feedCache.get(key) as SwrEntry<T> | undefined;
+            if (cur) delete cur.inFlight;
+          });
+        existing.inFlight = bg;
+      }
+      return existing.value;
+    }
+
+    if (existing?.inFlight) {
+      return existing.inFlight;
+    }
+
+    const req = fetcher()
+      .then((fresh) => {
+        this.feedCache.set(key, { value: fresh, fetchedAt: Date.now() });
+        return fresh;
+      })
+      .catch((err) => {
+        this.feedCache.delete(key);
+        throw err;
+      });
+    this.feedCache.set(key, { fetchedAt: 0, inFlight: req });
+    return req;
+  }
+
   async getConfig(): Promise<SpotifyConfigInfo> {
     if (cachedConfig) return cachedConfig;
     if (configPromise) return configPromise;
@@ -975,6 +1031,7 @@ class SpotifyService {
 
   async logout(): Promise<void> {
     browserSession = null;
+    this.clearFeedCache();
     clearPendingPkce();
     if (await this.isBrowserMode()) {
       inMemorySessionToken = null;
@@ -1030,24 +1087,26 @@ class SpotifyService {
 
   async getRecentlyPlayed(limit = 30): Promise<Track[]> {
     const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
-    const data = (await this.isBrowserMode())
-      ? await directSpotifyJson<{ items?: Array<{ track?: RawSpotifyTrack }> }>(
-          `/me/player/recently-played?limit=${safeLimit}`
-        )
-      : await serverApiRequest<{ items?: Array<{ track?: RawSpotifyTrack }> }>(
-          `/api/spotify/library?section=recently-played&limit=${safeLimit}`
-        );
+    return this.fetchWithSwr(`recently-played:${safeLimit}`, async () => {
+      const data = (await this.isBrowserMode())
+        ? await directSpotifyJson<{ items?: Array<{ track?: RawSpotifyTrack }> }>(
+            `/me/player/recently-played?limit=${safeLimit}`
+          )
+        : await serverApiRequest<{ items?: Array<{ track?: RawSpotifyTrack }> }>(
+            `/api/spotify/library?section=recently-played&limit=${safeLimit}`
+          );
 
-    const seen = new Set<string>();
-    const tracks: Track[] = [];
-    for (const entry of data.items || []) {
-      const mapped = entry.track ? mapSpotifyTrack(entry.track) : null;
-      if (mapped && !seen.has(mapped.id)) {
-        seen.add(mapped.id);
-        tracks.push(mapped);
+      const seen = new Set<string>();
+      const tracks: Track[] = [];
+      for (const entry of data.items || []) {
+        const mapped = entry.track ? mapSpotifyTrack(entry.track) : null;
+        if (mapped && !seen.has(mapped.id)) {
+          seen.add(mapped.id);
+          tracks.push(mapped);
+        }
       }
-    }
-    return tracks;
+      return tracks;
+    });
   }
 
   async getSavedAlbums(
@@ -1056,28 +1115,29 @@ class SpotifyService {
   ): Promise<{ albums: SpotifySavedAlbum[]; hasMore: boolean; total: number }> {
     const safeOffset = Math.max(0, Math.floor(offset));
     const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+    return this.fetchWithSwr(`saved-albums:${safeOffset}:${safeLimit}`, async () => {
+      const data = (await this.isBrowserMode())
+        ? await directSpotifyJson<{
+            items?: Array<{ album?: RawSpotifyAlbum }>;
+            total?: number;
+            next?: string | null;
+          }>(`/me/albums?limit=${safeLimit}&offset=${safeOffset}`)
+        : await serverApiRequest<{
+            items?: Array<{ album?: RawSpotifyAlbum }>;
+            total?: number;
+            next?: string | null;
+          }>(`/api/spotify/library?section=saved-albums&offset=${safeOffset}&limit=${safeLimit}`);
 
-    const data = (await this.isBrowserMode())
-      ? await directSpotifyJson<{
-          items?: Array<{ album?: RawSpotifyAlbum }>;
-          total?: number;
-          next?: string | null;
-        }>(`/me/albums?limit=${safeLimit}&offset=${safeOffset}`)
-      : await serverApiRequest<{
-          items?: Array<{ album?: RawSpotifyAlbum }>;
-          total?: number;
-          next?: string | null;
-        }>(`/api/spotify/library?section=saved-albums&offset=${safeOffset}&limit=${safeLimit}`);
+      const albums = (data.items || [])
+        .map((entry) => (entry.album ? mapSpotifyAlbum(entry.album) : null))
+        .filter((a): a is SpotifySavedAlbum => Boolean(a));
 
-    const albums = (data.items || [])
-      .map((entry) => (entry.album ? mapSpotifyAlbum(entry.album) : null))
-      .filter((a): a is SpotifySavedAlbum => Boolean(a));
-
-    return {
-      albums,
-      hasMore: Boolean(data.next),
-      total: data.total ?? albums.length,
-    };
+      return {
+        albums,
+        hasMore: Boolean(data.next),
+        total: data.total ?? albums.length,
+      };
+    });
   }
 
   async getAlbumTracks(albumId: string): Promise<SpotifySavedAlbum> {
@@ -1102,28 +1162,29 @@ class SpotifyService {
   ): Promise<{ playlists: SpotifyPlaylistSummary[]; hasMore: boolean; total: number }> {
     const safeOffset = Math.max(0, Math.floor(offset));
     const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+    return this.fetchWithSwr(`playlists:${safeOffset}:${safeLimit}`, async () => {
+      const data = (await this.isBrowserMode())
+        ? await directSpotifyJson<{
+            items?: RawSpotifyPlaylist[];
+            total?: number;
+            next?: string | null;
+          }>(`/me/playlists?limit=${safeLimit}&offset=${safeOffset}`)
+        : await serverApiRequest<{
+            items?: RawSpotifyPlaylist[];
+            total?: number;
+            next?: string | null;
+          }>(`/api/spotify/library?section=playlists&offset=${safeOffset}&limit=${safeLimit}`);
 
-    const data = (await this.isBrowserMode())
-      ? await directSpotifyJson<{
-          items?: RawSpotifyPlaylist[];
-          total?: number;
-          next?: string | null;
-        }>(`/me/playlists?limit=${safeLimit}&offset=${safeOffset}`)
-      : await serverApiRequest<{
-          items?: RawSpotifyPlaylist[];
-          total?: number;
-          next?: string | null;
-        }>(`/api/spotify/library?section=playlists&offset=${safeOffset}&limit=${safeLimit}`);
+      const playlists: SpotifyPlaylistSummary[] = (data.items || [])
+        .map((pl) => mapSpotifyPlaylist(pl))
+        .filter((pl): pl is SpotifyPlaylistSummary => Boolean(pl));
 
-    const playlists: SpotifyPlaylistSummary[] = (data.items || [])
-      .map((pl) => mapSpotifyPlaylist(pl))
-      .filter((pl): pl is SpotifyPlaylistSummary => Boolean(pl));
-
-    return {
-      playlists,
-      hasMore: Boolean(data.next),
-      total: data.total ?? playlists.length,
-    };
+      return {
+        playlists,
+        hasMore: Boolean(data.next),
+        total: data.total ?? playlists.length,
+      };
+    });
   }
 
   async getPlaylistTracks(
@@ -1230,20 +1291,22 @@ class SpotifyService {
     timeRange: 'short_term' | 'medium_term' | 'long_term' = 'medium_term'
   ): Promise<Track[]> {
     const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
-    try {
-      const data = (await this.isBrowserMode())
-        ? await directSpotifyJson<{ items?: RawSpotifyTrack[] }>(
-            `/me/top/tracks?limit=${safeLimit}&time_range=${timeRange}`
-          )
-        : await serverApiRequest<{ items?: RawSpotifyTrack[] }>(
-            `/api/spotify/library?section=top-tracks&limit=${safeLimit}&timeRange=${timeRange}`
-          );
-      return (data.items || [])
-        .map((t) => mapSpotifyTrack(t))
-        .filter((t): t is Track => Boolean(t));
-    } catch {
-      return [];
-    }
+    return this.fetchWithSwr(`top-tracks:${safeLimit}:${timeRange}`, async () => {
+      try {
+        const data = (await this.isBrowserMode())
+          ? await directSpotifyJson<{ items?: RawSpotifyTrack[] }>(
+              `/me/top/tracks?limit=${safeLimit}&time_range=${timeRange}`
+            )
+          : await serverApiRequest<{ items?: RawSpotifyTrack[] }>(
+              `/api/spotify/library?section=top-tracks&limit=${safeLimit}&timeRange=${timeRange}`
+            );
+        return (data.items || [])
+          .map((t) => mapSpotifyTrack(t))
+          .filter((t): t is Track => Boolean(t));
+      } catch {
+        return [];
+      }
+    });
   }
 
   async getTopArtists(
@@ -1251,53 +1314,57 @@ class SpotifyService {
     timeRange: 'short_term' | 'medium_term' | 'long_term' = 'medium_term'
   ): Promise<SpotifyArtistSummary[]> {
     const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
-    try {
-      const data = (await this.isBrowserMode())
-        ? await directSpotifyJson<{ items?: RawSpotifyArtist[] }>(
-            `/me/top/artists?limit=${safeLimit}&time_range=${timeRange}`
-          )
-        : await serverApiRequest<{ items?: RawSpotifyArtist[] }>(
-            `/api/spotify/library?section=top-artists&limit=${safeLimit}&timeRange=${timeRange}`
-          );
-      return (data.items || [])
-        .map((a) => mapSpotifyArtist(a))
-        .filter((a): a is SpotifyArtistSummary => Boolean(a));
-    } catch {
-      return [];
-    }
+    return this.fetchWithSwr(`top-artists:${safeLimit}:${timeRange}`, async () => {
+      try {
+        const data = (await this.isBrowserMode())
+          ? await directSpotifyJson<{ items?: RawSpotifyArtist[] }>(
+              `/me/top/artists?limit=${safeLimit}&time_range=${timeRange}`
+            )
+          : await serverApiRequest<{ items?: RawSpotifyArtist[] }>(
+              `/api/spotify/library?section=top-artists&limit=${safeLimit}&timeRange=${timeRange}`
+            );
+        return (data.items || [])
+          .map((a) => mapSpotifyArtist(a))
+          .filter((a): a is SpotifyArtistSummary => Boolean(a));
+      } catch {
+        return [];
+      }
+    });
   }
 
   async getNewReleases(limit = 10): Promise<SpotifySavedAlbum[]> {
     const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
     type AlbumResp = { albums?: { items?: RawSpotifyAlbum[] } };
-    try {
-      let data: AlbumResp;
-      if (await this.isBrowserMode()) {
-        const res = await directSpotifyFetch(`/browse/new-releases?limit=${safeLimit}`);
-        if (res.ok) {
-          data = (await res.json().catch(() => ({}))) as AlbumResp;
+    return this.fetchWithSwr(`new-releases:${safeLimit}`, async () => {
+      try {
+        let data: AlbumResp;
+        if (await this.isBrowserMode()) {
+          const res = await directSpotifyFetch(`/browse/new-releases?limit=${safeLimit}`);
+          if (res.ok) {
+            data = (await res.json().catch(() => ({}))) as AlbumResp;
+          } else {
+            const year = new Date().getFullYear();
+            data = await directSpotifyJson<AlbumResp>(
+              `/search?${new URLSearchParams({
+                q: `tag:new year:${year}`,
+                type: 'album',
+                limit: '10',
+              }).toString()}`
+            );
+          }
         } else {
-          const year = new Date().getFullYear();
-          data = await directSpotifyJson<AlbumResp>(
-            `/search?${new URLSearchParams({
-              q: `tag:new year:${year}`,
-              type: 'album',
-              limit: '10',
-            }).toString()}`
+          data = await serverApiRequest<AlbumResp>(
+            `/api/spotify/browse/new-releases?limit=${safeLimit}`
           );
         }
-      } else {
-        data = await serverApiRequest<AlbumResp>(
-          `/api/spotify/browse/new-releases?limit=${safeLimit}`
-        );
-      }
 
-      return (data.albums?.items || [])
-        .map((a) => mapSpotifyAlbum(a))
-        .filter((a): a is SpotifySavedAlbum => Boolean(a));
-    } catch {
-      return [];
-    }
+        return (data.albums?.items || [])
+          .map((a) => mapSpotifyAlbum(a))
+          .filter((a): a is SpotifySavedAlbum => Boolean(a));
+      } catch {
+        return [];
+      }
+    });
   }
 
   async getBrowseCategories(): Promise<SpotifyBrowseCategory[]> {
