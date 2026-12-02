@@ -581,7 +581,7 @@ export function SpotifyBrowserPanel({
           <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
             Welcome back
           </h2>
-          <p className="text-sm text-[#9CA3AF] leading-relaxed">
+          <p className="text-sm text-white/90 leading-relaxed">
             Connect your Spotify Premium account to browse and play directly in LyssnUP.
           </p>
         </div>
@@ -609,7 +609,7 @@ export function SpotifyBrowserPanel({
             type="button"
             aria-expanded={isDevSettingsOpen}
             onClick={() => setShowDevSettings((prev) => !prev)}
-            className="mx-auto flex items-center justify-center gap-1.5 text-xs font-medium text-[#9CA3AF] hover:text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white rounded"
+            className="mx-auto flex items-center justify-center gap-1.5 text-xs font-medium text-white/80 hover:text-white transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white rounded"
           >
             <span>App &amp; Redirect Settings</span>
             <ChevronDown
