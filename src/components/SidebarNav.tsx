@@ -190,6 +190,24 @@ export function SidebarNav({
         >
           <ListMusic className="h-4.5 w-4.5 stroke-[1.9]" />
         </button>
+
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('lyssnup:trigger-cast'))}
+          aria-label="Cast audio"
+          className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-white/[0.08] text-white/90 backdrop-blur-2xl transition-colors hover:bg-white/[0.14]"
+        >
+          <Cast className="h-4.5 w-4.5 stroke-[1.9]" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('lyssnup:open-output-selector'))}
+          aria-label="Select audio output"
+          className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-white/[0.08] text-white/90 backdrop-blur-2xl transition-colors hover:bg-white/[0.14]"
+        >
+          <Speaker className="h-4.5 w-4.5 stroke-[1.9]" />
+        </button>
       </div>
 
       {/* Mobile-Only Apple Music Liquid Glass Floating 5-Tab Bottom Pill */}
