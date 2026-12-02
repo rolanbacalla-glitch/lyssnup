@@ -196,11 +196,11 @@ export function BottomControlDock({
           )}
         </AnimatePresence>
 
-        {/* Solid-Dark Frosted Obsidian Playback Control Bar (Sleek 1-row mini-player on mobile, full dock on desktop) */}
-        <div className="relative overflow-hidden flex flex-col gap-2 sm:gap-2.5 rounded-2xl sm:rounded-[28px] bg-[#070709]/95 backdrop-blur-2xl border border-white/15 shadow-[0_18px_48px_rgba(0,0,0,0.88),inset_0_1px_0_0_rgba(255,255,255,0.12)] px-3.5 py-2 sm:px-6 sm:py-3.5">
-          {/* Sleek top edge progress indicator on mobile (<sm) to stay well within 15% sticky height cap */}
+        {/* Apple Music Liquid Glass Floating Pill on mobile (<sm), full dock on desktop */}
+        <div className="relative overflow-hidden flex flex-col gap-2 sm:gap-2.5 rounded-full sm:rounded-[28px] bg-white/[0.08] sm:bg-[#070709]/95 backdrop-blur-3xl sm:backdrop-blur-2xl border border-white/20 sm:border-white/15 shadow-[0_18px_48px_rgba(0,0,0,0.75),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-3.5 py-2 sm:px-6 sm:py-3.5">
+          {/* Sleek bottom edge progress hairline on mobile (<sm) */}
           {!isLiveRadio && (
-            <div aria-hidden="true" className="sm:hidden absolute inset-x-0 top-0 h-[2px] bg-white/10">
+            <div aria-hidden="true" className="sm:hidden absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-white/10 overflow-hidden">
               <div
                 className="h-full bg-white transition-[width] duration-150"
                 style={{ width: `${progressPct}%` }}

@@ -185,7 +185,7 @@ export function HeroTransportControls({
             }
             aria-label="Toggle shuffle"
             aria-pressed={!isLiveRadio && shuffle}
-            className={`flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+            className={`hidden sm:flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
               isLiveRadio
                 ? 'border-transparent text-white/40 cursor-not-allowed'
                 : shuffle
@@ -306,7 +306,7 @@ export function HeroTransportControls({
                 : `Repeat mode: ${repeat}`
             }
             aria-label={`Repeat mode: ${repeat}`}
-            className={`relative flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+            className={`relative hidden sm:flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
               isLiveRadio
                 ? 'border-transparent text-white/40 cursor-not-allowed'
                 : repeat !== 'off'
@@ -397,7 +397,7 @@ export function HeroTransportControls({
                         ? `Casting to ${castStatus?.deviceName || 'Google Cast'} — Tap to stop casting`
                         : 'Tap to cast to a Google Cast device'
                   }
-                  className={`flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                  className={`hidden sm:flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
                     isCastDisabled
                       ? 'border-transparent text-white/40 cursor-not-allowed'
                       : isCastActive
@@ -435,7 +435,7 @@ export function HeroTransportControls({
               aria-label="Audio output zones and DAC routing"
               title="Audio Zones & DAC Routing"
               aria-expanded={showOutputMenu}
-              className={`flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+              className={`hidden sm:flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
                 showOutputMenu ||
                 (activeOutputId !== 'browser-webaudio' &&
                   activeOutputId !== 'google-cast-active-session')
