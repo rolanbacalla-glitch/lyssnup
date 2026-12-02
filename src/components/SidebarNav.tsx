@@ -153,48 +153,44 @@ export function SidebarNav({
 
   return (
     <>
-      {/* Mobile-Only 5-Slot Bottom Navigation Bar (4 primary tabs + More) */}
+      {/* Mobile-Only Floating Top-Right Settings Gear Button */}
+      <button
+        type="button"
+        onClick={() => onSelectTab('settings')}
+        aria-label="Open Settings"
+        aria-current={activeTab === 'settings' ? 'page' : undefined}
+        className={`fixed top-3 right-3 z-40 flex md:hidden h-10 w-10 items-center justify-center rounded-full border backdrop-blur-2xl transition-colors ${
+          activeTab === 'settings'
+            ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
+            : 'bg-white/[0.08] text-white/90 border-white/20 hover:bg-white/[0.14]'
+        }`}
+      >
+        <Settings className="h-4.5 w-4.5 stroke-[1.9]" />
+      </button>
+
+      {/* Mobile-Only 5-Tab Bottom Navigation Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 inset-x-0 z-40 flex md:hidden items-center justify-around border-t border-white/15 bg-[#070709]/90 backdrop-blur-3xl px-2 py-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]"
+        className="fixed bottom-0 inset-x-0 z-40 flex md:hidden items-center justify-around border-t border-white/15 bg-[#070709]/90 backdrop-blur-3xl px-1.5 py-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]"
       >
-        {SIDEBAR_ITEMS.filter((item) =>
-          ['listen-now', 'live-radio', 'streaming', 'library'].includes(item.id)
-        ).map((item) => {
+        {SIDEBAR_ITEMS.filter((item) => item.id !== 'settings').map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (
             <button
               key={item.id}
               type="button"
-              onClick={() => {
-                onSelectTab(item.id);
-                if (isMobileOpen) onCloseMobile();
-              }}
+              onClick={() => onSelectTab(item.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex min-w-[3.5rem] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 text-[10px] font-medium transition-colors ${
+              className={`flex min-w-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-1.5 text-[10px] font-medium transition-colors ${
                 isActive ? 'text-white' : 'text-[#9CA3AF] hover:text-white'
               }`}
             >
               <Icon className={`h-5 w-5 ${isActive ? 'stroke-[2.2]' : 'stroke-[1.75]'}`} />
-              <span className="truncate">{item.label}</span>
+              <span className="truncate">{item.id === 'upnp' ? 'UPnP' : item.label}</span>
             </button>
           );
         })}
-        <button
-          type="button"
-          onClick={isMobileOpen ? onCloseMobile : onOpenMobile}
-          aria-expanded={isMobileOpen}
-          aria-controls="lyssnup-mobile-sidebar"
-          className={`flex min-w-[3.5rem] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 text-[10px] font-medium transition-colors ${
-            isMobileOpen || activeTab === 'upnp' || activeTab === 'settings'
-              ? 'text-white'
-              : 'text-[#9CA3AF] hover:text-white'
-          }`}
-        >
-          {isMobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          <span>More</span>
-        </button>
       </nav>
 
       {/* Mobile-Only Slim Floating Trigger Bar hidden now that bottom nav handles mobile navigation */}
