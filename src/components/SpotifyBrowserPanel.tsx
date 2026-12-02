@@ -3,8 +3,6 @@ import { motion } from 'framer-motion';
 import {
   AlertCircle,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Compass,
   Copy,
   Disc3,
@@ -175,23 +173,6 @@ export function SpotifyBrowserPanel({
     },
     [navIndex]
   );
-
-  const canGoBack = navIndex > 0;
-  const canGoForward = navIndex < navStack.length - 1;
-
-  const handleGoBack = () => {
-    if (canGoBack) {
-      setLoadError(null);
-      setNavIndex((i) => Math.max(0, i - 1));
-    }
-  };
-
-  const handleGoForward = () => {
-    if (canGoForward) {
-      setLoadError(null);
-      setNavIndex((i) => Math.min(navStack.length - 1, i + 1));
-    }
-  };
 
   const activeTopSection: SpotifyTopSection =
     route.kind === 'home'
@@ -796,33 +777,9 @@ export function SpotifyBrowserPanel({
         )}
       </section>
 
-      {/* Spotify Desktop App Navigation Chrome: History (< >) + Primary Tabs + Search */}
+      {/* Spotify Desktop App Navigation Chrome: Primary Tabs + Search */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* History Back / Forward */}
-          <div className="flex items-center gap-1 rounded-full bg-white/[0.04] border border-white/10 p-1">
-            <button
-              type="button"
-              onClick={handleGoBack}
-              disabled={!canGoBack}
-              aria-label="Go back"
-              title="Back"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={handleGoForward}
-              disabled={!canGoForward}
-              aria-label="Go forward"
-              title="Forward"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-
           {/* Primary Sections */}
           <nav
             aria-label="Spotify Navigation"
