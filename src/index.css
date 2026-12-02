@@ -315,6 +315,11 @@ html[data-theme='silver-hifi'] .text-\[\#D1D5DB\] {
 html[data-theme='silver-hifi'] .text-\[\#9CA3AF\] {
   color: #475569 !important;
 }
+html[data-theme='silver-hifi'] select,
+html[data-theme='silver-hifi'] select option {
+  background-color: #eef0f4 !important;
+  color: #111827 !important;
+}
 
 html[data-theme='studio-waveform'],
 html[data-theme='studio-waveform'] body {
