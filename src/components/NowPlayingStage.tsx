@@ -442,7 +442,7 @@ export function NowPlayingStage({
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
               className={`lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[22px] ${
                 deckFinish === 'silver'
-                  ? 'bg-gradient-to-br from-[#EAECEF] via-[#D3D7DF] to-[#B7BEC9] border border-white/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]'
+                  ? 'lyssn-brushed-silver border border-white/70'
                   : 'bg-gradient-to-br from-[#16171B] via-[#0E0F12] to-[#08080A]'
               }`}
             >
