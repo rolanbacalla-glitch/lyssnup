@@ -1062,7 +1062,7 @@ export function AnalogVuMeter({
       </div>
 
       {/* Bottom Matte Chassis Calibration & Reset Strip */}
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-white/60">
+      <div className="lyssn-vu-strip mt-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-white/60">
         <div className="flex items-center gap-2">
           <span className="font-semibold tracking-[0.12em] text-amber-400/90 uppercase">
             Lyssnup

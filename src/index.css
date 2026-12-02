@@ -276,16 +276,16 @@ html[data-theme='silver-hifi'] aside[class*='bg-[#070709]'] {
 html[data-theme='silver-hifi'] [class*='bg-black/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
   background-color: rgba(15, 23, 42, 0.03) !important;
 }
-html[data-theme='silver-hifi'] [class*='bg-white/[0.']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
+html[data-theme='silver-hifi'] [class*='bg-white/[0.']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *) {
   background-color: rgba(15, 23, 42, 0.03) !important;
 }
-html[data-theme='silver-hifi'] [class*='bg-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
+html[data-theme='silver-hifi'] [class*='bg-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *) {
   background-color: rgba(15, 23, 42, 0.035) !important;
 }
-html[data-theme='silver-hifi'] [class*='border-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
+html[data-theme='silver-hifi'] [class*='border-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *) {
   border-color: rgba(15, 23, 42, 0.09) !important;
 }
-html[data-theme='silver-hifi'] [class*='text-white']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
+html[data-theme='silver-hifi'] [class*='text-white']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *) {
   color: #111827 !important;
 }
 html[data-theme='silver-hifi'] [class*='bg-[#1DB954]'] [class*='text-white'],
