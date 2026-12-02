@@ -457,7 +457,7 @@ export function NowPlayingStage({
               />
 
               {/* Circular Platter & Vinyl Record Assembly (Balanced Left Zone leaving a 22% Right Control Bay) */}
-              <div className="absolute left-[3.5%] top-1/2 -translate-y-1/2 w-[74.5%] aspect-square rounded-full bg-[#040406] p-[1.8%] shadow-[0_18px_40px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,255,255,0.08)]">
+              <div className="absolute left-[3.5%] top-1/2 -translate-y-1/2 w-[74.5%] aspect-square rounded-full bg-[#040406] p-[1.8%] shadow-[0_8px_18px_rgba(0,0,0,0.45),0_0_0_1px_rgba(255,255,255,0.08)]">
                 {/* Machined Aluminum Platter Outer Lip */}
                 <div
                   aria-hidden="true"
