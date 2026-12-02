@@ -153,12 +153,12 @@ export function SidebarNav({
 
   return (
     <>
-      {/* Mobile-Only Floating Top-Right Settings Gear Button */}
+      {/* Mobile-Only Floating Top-Right Settings Gear Toggle Button */}
       <button
         type="button"
-        onClick={() => onSelectTab('settings')}
-        aria-label="Open Settings"
-        aria-current={activeTab === 'settings' ? 'page' : undefined}
+        onClick={() => onSelectTab(activeTab === 'settings' ? 'listen-now' : 'settings')}
+        aria-label={activeTab === 'settings' ? 'Close Settings' : 'Open Settings'}
+        aria-pressed={activeTab === 'settings'}
         className={`fixed top-3 right-3 z-40 flex md:hidden h-10 w-10 items-center justify-center rounded-full border backdrop-blur-2xl transition-colors ${
           activeTab === 'settings'
             ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
