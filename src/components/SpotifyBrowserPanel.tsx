@@ -1282,7 +1282,7 @@ export function SpotifyBrowserPanel({
       {route.kind === 'category' && (
         <section className="space-y-6">
           <div
-            className="rounded-3xl p-6 sm:p-8 border border-white/15 flex flex-col sm:flex-row sm:items-end justify-between gap-4"
+            className="lyssn-genre-banner rounded-3xl p-6 sm:p-8 border border-white/15 flex flex-col sm:flex-row sm:items-end justify-between gap-4"
             style={{
               background: `linear-gradient(135deg, ${route.category.accentColor}cc 0%, rgba(12,13,18,0.92) 78%)`,
             }}

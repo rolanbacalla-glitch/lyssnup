@@ -285,7 +285,7 @@ html[data-theme='silver-hifi'] [class*='bg-white/']:not(.lyssn-vinyl-deck):not(.
 html[data-theme='silver-hifi'] [class*='border-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *) {
   border-color: rgba(15, 23, 42, 0.09) !important;
 }
-html[data-theme='silver-hifi'] [class*='text-white']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *) {
+html[data-theme='silver-hifi'] [class*='text-white']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.lyssn-genre-banner):not(.lyssn-genre-banner *) {
   color: #111827 !important;
 }
 html[data-theme='silver-hifi'] [class*='bg-[#1DB954]'] [class*='text-white'],
