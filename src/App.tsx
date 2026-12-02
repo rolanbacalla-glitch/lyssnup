@@ -49,7 +49,12 @@ import {
   GoogleCastManager,
   type GoogleCastStatus,
 } from './services/googleCastService';
-import { spotifyService, type SpotifyConfigInfo } from './services/spotifyService';
+import {
+  getBrowserSpotifySessionTokens,
+  restoreBrowserSpotifySession,
+  spotifyService,
+  type SpotifyConfigInfo,
+} from './services/spotifyService';
 import { fetchTrackAudioProfile } from './services/trackAudioProfileService';
 import type {
   AudioSettings,
@@ -238,6 +243,14 @@ export default function App() {
 
   // PocketBase Persistence State
   const [pocketbaseOnline, setPocketbaseOnline] = useState<boolean>(false);
+  const [authUser, setAuthUser] = useState<{
+    id: string;
+    email: string;
+    name?: string;
+    avatarUrl?: string;
+  } | null>(() => pbRef.current?.getAuthenticatedUser() ?? null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
   const [favoriteStations, setFavoriteStations] = useState<RadioStation[]>([]);
   const [savedPlaylists, setSavedPlaylists] = useState<SavedPlaylist[]>([]);
   const [listeningHistory, setListeningHistory] = useState<ListeningHistoryEntry[]>([]);
@@ -2724,6 +2737,48 @@ export default function App() {
                     outputDevices={allOutputDevices}
                     activeOutputId={activeOutputId}
                     pocketbaseOnline={pocketbaseOnline}
+                    authUser={authUser}
+                    authError={authError}
+                    isSigningIn={isSigningIn}
+                    onGoogleSignIn={() => {
+                      if (!pbRef.current) return;
+                      setAuthError(null);
+                      setIsSigningIn(true);
+                      void pbRef.current
+                        .signInWithGoogle()
+                        .then(async (user) => {
+                          setAuthUser(user);
+                          showToast('Signed in with Google');
+                          const savedSpotify = await pbRef.current?.loadSpotifySession();
+                          if (savedSpotify) {
+                            const restored = await restoreBrowserSpotifySession(savedSpotify);
+                            if (restored) {
+                              await refreshSpotifyState();
+                            }
+                          } else {
+                            const currentTokens = getBrowserSpotifySessionTokens();
+                            if (currentTokens) {
+                              await pbRef.current?.saveSpotifySession(currentTokens);
+                            }
+                          }
+                        })
+                        .catch((err: unknown) => {
+                          setAuthError(
+                            err instanceof Error
+                              ? err.message
+                              : 'Unable to sign in with Google.'
+                          );
+                        })
+                        .finally(() => {
+                          setIsSigningIn(false);
+                        });
+                    }}
+                    onSignOut={() => {
+                      pbRef.current?.signOut();
+                      setAuthUser(null);
+                      setAuthError(null);
+                      showToast('Signed out');
+                    }}
                     isScanningOutputs={isScanningOutputs}
                     castStatus={castStatus}
                     onTriggerGoogleCast={() => void handleTriggerGoogleCast()}

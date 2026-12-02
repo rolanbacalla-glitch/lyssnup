@@ -1760,4 +1760,72 @@ class SpotifyService {
   }
 }
 
+export function getBrowserSpotifySessionTokens(): {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
+} | null {
+  if (!browserSession?.accessToken || !browserSession?.refreshToken) return null;
+  return {
+    accessToken: browserSession.accessToken,
+    refreshToken: browserSession.refreshToken,
+    expiresAt: browserSession.expiresAt,
+  };
+}
+
+export async function restoreBrowserSpotifySession(tokens: {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
+}): Promise<boolean> {
+  if (!tokens.accessToken || !tokens.refreshToken) return false;
+  try {
+    const cfg = await spotifyService.getConfig();
+    const clientId = cfg.clientId || '';
+    if (!clientId) return false;
+    browserSession = {
+      clientId,
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      expiresAt: tokens.expiresAt,
+      user: {
+        id: 'restored',
+        displayName: 'Spotify User',
+        product: 'free',
+        country: null,
+        avatarUrl: null,
+      },
+    };
+    const refreshed = await refreshBrowserSessionIfNeeded();
+    const meRes = await fetch('https://api.spotify.com/v1/me', {
+      headers: { Authorization: `Bearer ${refreshed.accessToken}` },
+    });
+    if (!meRes.ok) {
+      browserSession = null;
+      return false;
+    }
+    const me = (await meRes.json()) as {
+      id?: string;
+      display_name?: string;
+      product?: string;
+      country?: string;
+      images?: Array<{ url?: string }>;
+    };
+    browserSession = {
+      ...refreshed,
+      user: {
+        id: me.id || 'spotify-user',
+        displayName: me.display_name || 'Spotify User',
+        product: me.product || 'free',
+        country: me.country || null,
+        avatarUrl: me.images?.[0]?.url || null,
+      },
+    };
+    return true;
+  } catch {
+    browserSession = null;
+    return false;
+  }
+}
+
 export const spotifyService = new SpotifyService();

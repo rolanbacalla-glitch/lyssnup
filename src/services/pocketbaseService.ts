@@ -522,4 +522,134 @@ export class PocketBaseRepository {
 
     return updated;
   }
+
+  private getAllowedGoogleEmails(): string[] {
+    const raw = String(import.meta.env.VITE_ALLOWED_GOOGLE_EMAILS || '');
+    return raw
+      .split(',')
+      .map((item) => item.trim().toLowerCase())
+      .filter(Boolean);
+  }
+
+  private isEmailAllowed(email?: string | null): boolean {
+    if (!email) return false;
+    const allowed = this.getAllowedGoogleEmails();
+    if (allowed.length === 0) return false;
+    return allowed.includes(email.trim().toLowerCase());
+  }
+
+  getAuthenticatedUser(): { id: string; email: string; name?: string; avatarUrl?: string } | null {
+    if (!this.pb.authStore.isValid) return null;
+    const model = this.pb.authStore.record as Record<string, unknown> | null;
+    if (!model) return null;
+    const email = typeof model.email === 'string' ? model.email : '';
+    if (!this.isEmailAllowed(email)) {
+      this.pb.authStore.clear();
+      return null;
+    }
+    const avatar = typeof model.avatar === 'string' && model.avatar
+      ? this.pb.files.getURL(model as { id: string; collectionId: string; collectionName: string }, model.avatar)
+      : undefined;
+    return {
+      id: String(model.id || ''),
+      email,
+      name: typeof model.name === 'string' ? model.name : undefined,
+      avatarUrl: avatar,
+    };
+  }
+
+  async signInWithGoogle(): Promise<{ id: string; email: string; name?: string; avatarUrl?: string }> {
+    const authData = await this.pb.collection('users').authWithOAuth2({
+      provider: 'google',
+    });
+    const email = typeof authData.record?.email === 'string' ? authData.record.email : '';
+    if (!this.isEmailAllowed(email)) {
+      const recordId = authData.record?.id;
+      if (recordId) {
+        try {
+          await this.pb.collection('users').delete(recordId);
+        } catch {
+          // Ignore cleanup errors if delete rule is restricted
+        }
+      }
+      this.pb.authStore.clear();
+      throw new Error('Access is restricted to approved accounts.');
+    }
+    const user = this.getAuthenticatedUser();
+    if (!user) {
+      throw new Error('Access is restricted to approved accounts.');
+    }
+    return user;
+  }
+
+  signOut(): void {
+    this.pb.authStore.clear();
+  }
+
+  async saveSpotifySession(session: {
+    accessToken: string;
+    refreshToken: string;
+    expiresAt: number;
+  }): Promise<void> {
+    const user = this.getAuthenticatedUser();
+    if (!this.isOnline || !user) return;
+    try {
+      const existing = await this.pb.collection('spotify_connections').getList(1, 1, {
+        filter: `user = "${user.id}"`,
+      });
+      const payload = {
+        user: user.id,
+        access_token: session.accessToken,
+        refresh_token: session.refreshToken,
+        expires_at: session.expiresAt,
+        updated_at: new Date().toISOString(),
+      };
+      if (existing.items.length > 0) {
+        await this.pb.collection('spotify_connections').update(existing.items[0].id, payload);
+      } else {
+        await this.pb.collection('spotify_connections').create(payload);
+      }
+    } catch {
+      // Ignore if collection is not yet provisioned
+    }
+  }
+
+  async loadSpotifySession(): Promise<{
+    accessToken: string;
+    refreshToken: string;
+    expiresAt: number;
+  } | null> {
+    const user = this.getAuthenticatedUser();
+    if (!this.isOnline || !user) return null;
+    try {
+      const existing = await this.pb.collection('spotify_connections').getList(1, 1, {
+        filter: `user = "${user.id}"`,
+      });
+      if (existing.items.length === 0) return null;
+      const item = existing.items[0];
+      if (!item.access_token || !item.refresh_token) return null;
+      return {
+        accessToken: String(item.access_token),
+        refreshToken: String(item.refresh_token),
+        expiresAt: Number(item.expires_at) || 0,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async clearSpotifySession(): Promise<void> {
+    const user = this.getAuthenticatedUser();
+    if (!this.isOnline || !user) return;
+    try {
+      const existing = await this.pb.collection('spotify_connections').getList(1, 1, {
+        filter: `user = "${user.id}"`,
+      });
+      if (existing.items.length > 0) {
+        await this.pb.collection('spotify_connections').delete(existing.items[0].id);
+      }
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
 }
