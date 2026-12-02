@@ -995,8 +995,8 @@ export function NowPlayingStage({
         >
           {/* Focal Top-Down Hi-Fi Turntable Deck or Plain Static Album Cover + Vinyl Deck / EQ Pills */}
           {/* On mobile: order-2 sits directly above Playback Controls (order-3); on desktop: left column */}
-          <div className="order-2 lg:order-none w-full max-w-[300px] sm:max-w-[360px] lg:w-[428px] lg:max-w-[428px] shrink-0 mx-auto lg:mx-0 lg:pt-12">
-            {artworkNode('max-w-[300px] sm:max-w-[360px] lg:w-[428px] lg:max-w-[428px]')}
+          <div className="order-2 lg:order-none w-full max-w-[260px] sm:max-w-[360px] lg:w-[428px] lg:max-w-[428px] shrink-0 mx-auto lg:mx-0 lg:pt-12">
+            {artworkNode('max-w-[260px] sm:max-w-[360px] lg:w-[428px] lg:max-w-[428px]')}
           </div>
 
           {/* Right Column on Desktop; Flat Ordered Blocks on Mobile (`contents lg:flex`) */}
