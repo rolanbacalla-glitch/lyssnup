@@ -225,72 +225,75 @@ html[data-theme='iridescent-glass'] .tvos-glass {
   border-color: rgba(255, 255, 255, 0.14);
 }
 
-html[data-theme='daylight-editorial'] {
+html[data-theme='silver-hifi'] {
   color-scheme: light;
-  --lyssn-bg: #ffffff;
+  --lyssn-bg: #d6d9df;
   --lyssn-fg: #111827;
 }
-html[data-theme='daylight-editorial'],
-html[data-theme='daylight-editorial'] body {
-  background-color: #ffffff !important;
+html[data-theme='silver-hifi'],
+html[data-theme='silver-hifi'] body {
+  background-color: #d6d9df !important;
+  background-image: linear-gradient(180deg, #e2e5ea 0%, #d4d8df 48%, #c9ced6 100%);
   color: #111827 !important;
   backdrop-filter: none !important;
 }
-html[data-theme='daylight-editorial'] .tvos-glass,
-html[data-theme='daylight-editorial'] .tvos-glass-elevated {
-  background: rgba(249, 249, 250, 0.88);
-  backdrop-filter: blur(24px);
-  border-color: #e5e7eb;
+html[data-theme='silver-hifi'] .tvos-glass,
+html[data-theme='silver-hifi'] .tvos-glass-elevated {
+  background: linear-gradient(180deg, rgba(244, 246, 249, 0.92) 0%, rgba(226, 230, 237, 0.9) 100%);
+  backdrop-filter: blur(20px);
+  border-color: rgba(15, 23, 42, 0.14);
   color: #111827;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.07);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 12px 28px rgba(15, 23, 42, 0.1);
 }
-html[data-theme='daylight-editorial'] aside[class*='bg-[#070709]'],
-html[data-theme='daylight-editorial'] div[class*='bg-[#070709]'] {
-  background-color: rgba(255, 255, 255, 0.92) !important;
+html[data-theme='silver-hifi'] aside[class*='bg-[#070709]'],
+html[data-theme='silver-hifi'] div[class*='bg-[#070709]'] {
+  background-color: rgba(228, 231, 237, 0.92) !important;
 }
-html[data-theme='daylight-editorial'] aside[class*='bg-[#070709]'] {
+html[data-theme='silver-hifi'] aside[class*='bg-[#070709]'] {
   backdrop-filter: blur(20px);
 }
-html[data-theme='daylight-editorial'] [class*='bg-black/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
-  background-color: #f3f4f6 !important;
+html[data-theme='silver-hifi'] [class*='bg-black/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
+  background-color: rgba(15, 23, 42, 0.07) !important;
 }
-html[data-theme='daylight-editorial'] [class*='bg-white/[0.']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
-  background-color: rgba(17, 24, 39, 0.05) !important;
+html[data-theme='silver-hifi'] [class*='bg-white/[0.']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
+  background-color: rgba(15, 23, 42, 0.06) !important;
 }
-html[data-theme='daylight-editorial'] [class*='border-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
-  border-color: #e5e7eb !important;
+html[data-theme='silver-hifi'] [class*='bg-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
+  background-color: rgba(15, 23, 42, 0.07) !important;
 }
-html[data-theme='daylight-editorial'] [class*='text-white']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
+html[data-theme='silver-hifi'] [class*='border-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
+  border-color: rgba(15, 23, 42, 0.14) !important;
+}
+html[data-theme='silver-hifi'] [class*='text-white']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
   color: #111827 !important;
 }
-html[data-theme='daylight-editorial'] [class*='bg-[#1DB954]'] [class*='text-white'],
-html[data-theme='daylight-editorial'] [class*='bg-[#1DB954]'].text-white,
-html[data-theme='daylight-editorial'] [class*='bg-rose-'] [class*='text-white'] {
+html[data-theme='silver-hifi'] [class*='bg-[#1DB954]'] [class*='text-white'],
+html[data-theme='silver-hifi'] [class*='bg-[#1DB954]'].text-white,
+html[data-theme='silver-hifi'] [class*='bg-rose-'] [class*='text-white'] {
   color: #ffffff !important;
 }
-html[data-theme='daylight-editorial'] .lyssn-ambient-shell {
-  background-color: #ffffff !important;
+html[data-theme='silver-hifi'] .lyssn-ambient-shell {
+  background-color: #d6d9df !important;
 }
-html[data-theme='daylight-editorial'] .lyssn-ambient-canvas {
-  opacity: 0.14;
-  filter: saturate(1.2) brightness(1.1);
+html[data-theme='silver-hifi'] .lyssn-ambient-canvas {
+  opacity: 0.12;
+  filter: saturate(1.1) brightness(1.08);
 }
-html[data-theme='daylight-editorial'] .lyssn-ambient-vignette {
+html[data-theme='silver-hifi'] .lyssn-ambient-vignette {
   background: radial-gradient(
     circle at 50% 42%,
-    rgba(255, 255, 255, 0.35) 0%,
-    rgba(255, 255, 255, 0.82) 60%,
-    rgba(255, 255, 255, 0.98) 100%
+    rgba(226, 229, 234, 0.35) 0%,
+    rgba(214, 217, 223, 0.85) 60%,
+    rgba(201, 206, 214, 0.98) 100%
   ) !important;
 }
-html[data-theme='daylight-editorial'] [class*='bg-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
-  background-color: rgba(17, 24, 39, 0.06) !important;
+html[data-theme='silver-hifi'] .text-\[\#D1D5DB\] {
+  color: #334155 !important;
 }
-html[data-theme='daylight-editorial'] .text-\[\#D1D5DB\] {
-  color: #374151 !important;
-}
-html[data-theme='daylight-editorial'] .text-\[\#9CA3AF\] {
-  color: #6b7280 !important;
+html[data-theme='silver-hifi'] .text-\[\#9CA3AF\] {
+  color: #475569 !important;
 }
 
 html[data-theme='studio-waveform'],

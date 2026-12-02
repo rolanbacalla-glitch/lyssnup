@@ -37,10 +37,10 @@ const THEME_PRESETS: Array<{
     swatches: ['#0E0E10', '#A78BFA', '#22D3EE'],
   },
   {
-    id: 'daylight-editorial',
-    name: 'Daylight Editorial',
-    subtitle: 'Crisp white canvas, hairline dividers & rose-coral accents',
-    swatches: ['#FFFFFF', '#F9F9FA', '#FA243C'],
+    id: 'silver-hifi',
+    name: 'Brushed Silver Hi-Fi',
+    subtitle: 'Anodised brushed-aluminium chassis with dark-ink legibility',
+    swatches: ['#D6D9DF', '#E5E7EB', '#111827'],
   },
   {
     id: 'studio-waveform',
@@ -102,6 +102,26 @@ export function SettingsView({
             <p className="text-xs text-[#9CA3AF]">
               Keep the default LyssnUP Spatial theme or switch between 4 curated audio player presets.
             </p>
+          </div>
+          <div className="flex items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 p-1">
+            <span className="px-2.5 text-[11px] font-medium text-[#9CA3AF]">Vinyl Deck:</span>
+            {(['black', 'silver'] as const).map((finish) => {
+              const active = (settings.deckFinish ?? 'black') === finish;
+              return (
+                <button
+                  key={finish}
+                  type="button"
+                  onClick={() => onUpdateSettings({ deckFinish: finish })}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold capitalize transition-colors ${
+                    active
+                      ? 'bg-white text-[#070709]'
+                      : 'text-[#9CA3AF] hover:text-white'
+                  }`}
+                >
+                  {finish}
+                </button>
+              );
+            })}
           </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">

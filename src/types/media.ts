@@ -228,11 +228,14 @@ export type ThemePresetId =
   | 'default'
   | 'ambient-dark'
   | 'iridescent-glass'
-  | 'daylight-editorial'
+  | 'silver-hifi'
   | 'studio-waveform';
+
+export type VinylDeckFinish = 'black' | 'silver';
 
 export interface AudioSettings {
   theme?: ThemePresetId;
+  deckFinish?: VinylDeckFinish;
   crossfadeSeconds: number;
   loudnessNormalization: boolean;
   preferredStreamingQuality: StreamingQualityTier;

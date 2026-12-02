@@ -33,6 +33,7 @@ import type {
   RecentPlaybackItem,
   StreamingQualityTier,
   Track,
+  VinylDeckFinish,
 } from '../types/media';
 import { formatTime, parseLRC } from '../utils/lrcParser';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
@@ -73,6 +74,7 @@ interface NowPlayingStageProps {
   isFavoriteStation: boolean;
   isEnrichingMetadata: boolean;
   preferredStreamingQuality: StreamingQualityTier;
+  deckFinish?: VinylDeckFinish;
   onTogglePlay: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -196,6 +198,7 @@ export function NowPlayingStage({
   isFavoriteStation,
   isEnrichingMetadata,
   preferredStreamingQuality,
+  deckFinish = 'black',
   onTogglePlay,
   onPrev,
   onNext,
@@ -437,7 +440,11 @@ export function NowPlayingStage({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.985 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[22px] bg-gradient-to-br from-[#16171B] via-[#0E0F12] to-[#08080A]"
+              className={`lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[22px] ${
+                deckFinish === 'silver'
+                  ? 'bg-gradient-to-br from-[#EAECEF] via-[#D3D7DF] to-[#B7BEC9] border border-white/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]'
+                  : 'bg-gradient-to-br from-[#16171B] via-[#0E0F12] to-[#08080A]'
+              }`}
             >
               {/* Subtle Brushed Anodized Plinth Surface Highlight */}
               <div

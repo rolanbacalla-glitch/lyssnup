@@ -2557,6 +2557,7 @@ export default function App() {
                     isFavoriteStation={isCurrentRadioSaved}
                     isEnrichingMetadata={isEnrichingMetadata}
                     preferredStreamingQuality={settings.preferredStreamingQuality}
+                    deckFinish={settings.deckFinish ?? 'black'}
                     onTogglePlay={() => void handleTogglePlay()}
                     onPrev={handlePrev}
                     onNext={handleNext}
