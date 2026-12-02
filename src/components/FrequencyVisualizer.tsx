@@ -1476,24 +1476,7 @@ export function FrequencyVisualizer({
         ctx.fillRect(0, height * 0.45, width, height * 0.55);
         ctx.restore();
 
-        // 2. Crisp neutral digital backdrop grid lines + spectrum lower-third horizon line
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.065)';
-        ctx.lineWidth = 0.75;
-        ctx.beginPath();
-        for (let c = 0; c <= columns; c++) {
-          const gx = Math.min(width - 0.5, c * (colWidth + colGap) - colGap * 0.5);
-          if (gx >= 0) {
-            ctx.moveTo(gx, 0);
-            ctx.lineTo(gx, height);
-          }
-        }
-        const hLines = 6;
-        for (let h = 1; h <= hLines; h++) {
-          const gy = (h / (hLines + 1)) * height;
-          ctx.moveTo(0, gy);
-          ctx.lineTo(width, gy);
-        }
-        ctx.stroke();
+        // 2. Spectrum lower-third horizon line
 
         // Spectrum horizon datum line cutting across the lower third
         const horizonY = Math.round(height * 0.72) + 0.5;
