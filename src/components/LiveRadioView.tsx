@@ -257,7 +257,7 @@ export function LiveRadioView({
         whileHover={{ scale: isPlayingNow ? 1.045 : 1.02, y: -2 }}
         whileTap={{ scale: 0.98 }}
         transition={{ type: 'spring', stiffness: 380, damping: 28, mass: 0.85 }}
-        className={`tvos-glass group relative flex items-center gap-4 overflow-hidden rounded-3xl p-4 transition-colors duration-300 ${
+        className={`tvos-glass group relative flex items-center gap-3 sm:gap-4 overflow-hidden rounded-2xl sm:rounded-3xl p-3 sm:p-4 transition-colors duration-300 ${
           isPlayingNow
             ? 'border-rose-400/50 bg-white/[0.11] z-10'
             : 'hover:border-white/25'
@@ -277,7 +277,7 @@ export function LiveRadioView({
           type="button"
           onClick={() => onPlayStation(track)}
           aria-label={`Play ${station.name}`}
-          className="relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-white/15 bg-black/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+          className="relative h-12 w-12 sm:h-16 sm:w-16 shrink-0 overflow-hidden rounded-xl sm:rounded-2xl border border-white/15 bg-black/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
         >
           <img
             src={station.favicon || getStationFallbackCover(station)}
@@ -310,7 +310,7 @@ export function LiveRadioView({
               onClick={() => onPlayStation(track)}
               className="min-w-0 flex-1 text-left focus-visible:outline-none"
             >
-              <p className="font-display text-base font-bold text-white truncate">
+              <p className="font-display text-sm sm:text-base font-bold text-white line-clamp-2 sm:truncate">
                 {station.name}
               </p>
             </button>
