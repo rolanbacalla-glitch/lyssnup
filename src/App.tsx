@@ -1627,7 +1627,7 @@ export default function App() {
 
   const handleResumeRecentItem = useCallback(
     (item: RecentPlaybackItem) => {
-      const seekAt = item.track.isLiveRadio ? 0 : item.progressSeconds;
+      const seekAt = 0;
       if (item.track.id === currentTrack.id && !isPlaying) {
         if (!item.track.isLiveRadio && seekAt > 0 && currentTime < 2) {
           managerRef.current?.seek(seekAt);
