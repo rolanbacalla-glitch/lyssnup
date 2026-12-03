@@ -538,11 +538,10 @@ export class SpotifyAdapter implements PlaybackAdapter {
       this.lastPositionMs += elapsed;
 
       const durMs = this.lastDurationMs || (this.currentTrack?.duration || 0) * 1000;
-      const isContext = Boolean(this.currentTrack?.spotifyContextUri);
       if (durMs > 0 && this.lastPositionMs >= durMs) {
         this.lastPositionMs = durMs;
         this.callbacks?.onTimeUpdate(durMs / 1000);
-        if (!isContext && !this.endedEmittedForTrack) {
+        if (!this.endedEmittedForTrack) {
           this.endedEmittedForTrack = true;
           this.isPlaying = false;
           this.stopTimers();
