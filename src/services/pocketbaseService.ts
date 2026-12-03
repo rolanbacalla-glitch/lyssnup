@@ -313,9 +313,38 @@ export class PocketBaseRepository {
           bbcServiceId: r.bbc_service_id ? String(r.bbc_service_id) : undefined,
         })
       );
-      writeLocal(STORAGE_KEYS.favorites, mapped);
-      return mapped;
-    } catch {
+
+      // Push any locally saved favourites that aren't in PocketBase yet
+      const remoteIds = new Set(mapped.map((s) => s.stationuuid));
+      const missingRemote = local.filter((s) => !remoteIds.has(s.stationuuid));
+      if (missingRemote.length > 0) {
+        await Promise.allSettled(
+          missingRemote.map((station) =>
+            this.pb.collection('favorite_stations').create({
+              user: user.id,
+              stationuuid: station.stationuuid,
+              name: station.name,
+              url: station.url,
+              url_resolved: station.urlResolved,
+              homepage: station.homepage,
+              favicon: station.favicon,
+              countrycode: station.countrycode,
+              country: station.country,
+              tags: station.tags,
+              codec: station.codec,
+              bitrate: station.bitrate,
+              votes: station.votes,
+              bbc_service_id: station.bbcServiceId ?? '',
+            })
+          )
+        );
+      }
+
+      const merged = [...missingRemote, ...mapped];
+      writeLocal(STORAGE_KEYS.favorites, merged);
+      return merged;
+    } catch (err) {
+      console.warn('[PocketBase] getFavoriteStations failed:', err);
       return local;
     }
   }
