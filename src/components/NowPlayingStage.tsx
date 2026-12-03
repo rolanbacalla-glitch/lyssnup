@@ -1740,7 +1740,7 @@ export function NowPlayingStage({
                       <p className="font-display text-sm font-semibold text-white truncate">
                         {recentTitle}
                       </p>
-                      <p className="mt-0.5 text-xs text-[#9CA3AF] truncate capitalize">
+                      <p className="mt-0.5 text-xs text-white truncate capitalize">
                         {recentSubtitle}
                       </p>
                       <p className="mt-1.5 font-mono-tabular text-[11px] text-white/55 truncate">
