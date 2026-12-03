@@ -7,6 +7,7 @@ interface ErrorBoundaryProps {
 
 interface ErrorBoundaryState {
   hasError: boolean;
+  detail?: string;
 }
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
@@ -17,6 +18,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error('[ErrorBoundary]', error, info.componentStack);
+    this.setState({ detail: `${error.name}: ${error.message}\n${(error.stack ?? '').split('\n').slice(1, 5).join('\n')}` });
     Sentry.captureException(error, {
       contexts: { react: { componentStack: info.componentStack } },
     });
@@ -36,6 +39,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           <p className="text-sm text-[#9CA3AF]">
             An unexpected error occurred and has been reported. Reload the page to continue listening.
           </p>
+          {import.meta.env.DEV && this.state.detail && (
+            <pre className="max-h-48 overflow-auto rounded-xl bg-black/50 p-3 text-left text-[10px] leading-snug text-white/80 whitespace-pre-wrap break-words">
+              {this.state.detail}
+            </pre>
+          )}
           <button
             type="button"
             onClick={() => window.location.reload()}

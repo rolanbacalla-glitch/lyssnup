@@ -254,7 +254,7 @@ export function BottomControlDock({
                 aria-disabled={isLiveRadio}
                 animate={{
                   scale: !isLiveRadio && shuffle ? 1.12 : 1,
-                  opacity: isLiveRadio ? 0.32 : 1,
+                  opacity: 1,
                 }}
                 whileHover={
                   isLiveRadio ? undefined : { scale: shuffle ? 1.15 : 1.06 }
@@ -273,7 +273,7 @@ export function BottomControlDock({
                 aria-pressed={!isLiveRadio && shuffle}
                 className={`hidden sm:flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isLiveRadio
-                    ? 'text-white/40 cursor-not-allowed'
+                    ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
                     : shuffle
                       ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
                       : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
@@ -288,7 +288,7 @@ export function BottomControlDock({
                 aria-disabled={isLiveRadio}
                 animate={{
                   scale: 1,
-                  opacity: isLiveRadio ? 0.32 : 1,
+                  opacity: 1,
                 }}
                 whileHover={isLiveRadio ? undefined : { scale: 1.06 }}
                 whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
@@ -304,7 +304,7 @@ export function BottomControlDock({
                 aria-label="Previous track"
                 className={`hidden sm:flex h-10 w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isLiveRadio
-                    ? 'text-white/40 cursor-not-allowed'
+                    ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
                     : 'text-white/85 hover:bg-white/[0.08] hover:text-white'
                 }`}
               >
@@ -339,7 +339,7 @@ export function BottomControlDock({
                 aria-disabled={isLiveRadio}
                 animate={{
                   scale: 1,
-                  opacity: isLiveRadio ? 0.32 : 1,
+                  opacity: 1,
                 }}
                 whileHover={isLiveRadio ? undefined : { scale: 1.06 }}
                 whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
@@ -355,7 +355,7 @@ export function BottomControlDock({
                 aria-label="Next track"
                 className={`${isLiveRadio ? 'hidden sm:flex' : 'flex'} h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isLiveRadio
-                    ? 'text-white/40 cursor-not-allowed'
+                    ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
                     : 'text-white/85 hover:bg-white/[0.08] hover:text-white'
                 }`}
               >
@@ -372,7 +372,7 @@ export function BottomControlDock({
                 aria-disabled={isLiveRadio}
                 animate={{
                   scale: !isLiveRadio && repeat !== 'off' ? 1.12 : 1,
-                  opacity: isLiveRadio ? 0.32 : 1,
+                  opacity: 1,
                 }}
                 whileHover={
                   isLiveRadio ? undefined : { scale: repeat !== 'off' ? 1.15 : 1.06 }
@@ -390,7 +390,7 @@ export function BottomControlDock({
                 aria-label={`Repeat mode: ${repeat}`}
                 className={`hidden sm:flex relative h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isLiveRadio
-                    ? 'text-white/40 cursor-not-allowed'
+                    ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
                     : repeat !== 'off'
                       ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
                       : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
@@ -472,7 +472,7 @@ export function BottomControlDock({
                     aria-disabled={isCastDisabled}
                     animate={{
                       scale: isCastActive ? 1.1 : 1,
-                      opacity: isCastDisabled ? 0.32 : 1,
+                      opacity: 1,
                     }}
                     whileHover={
                       isCastDisabled
@@ -501,7 +501,7 @@ export function BottomControlDock({
                     }
                     className={`hidden sm:flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                       isCastDisabled
-                        ? 'text-white/40 cursor-not-allowed'
+                        ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
                         : isCastActive
                           ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
                           : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
