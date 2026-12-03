@@ -164,7 +164,7 @@ export function SidebarNav({
   return (
     <>
       {/* Mobile-Only Floating Top-Right Settings & Queue Stack */}
-      <div className="fixed top-3 right-3 z-40 flex md:hidden flex-col gap-2">
+      <div className="fixed top-[max(0.75rem,calc(env(safe-area-inset-top)+0.5rem))] right-[max(0.75rem,env(safe-area-inset-right))] z-40 flex md:hidden flex-col gap-2">
         <button
           type="button"
           onClick={() => onSelectTab(activeTab === 'settings' ? prevTabRef.current : 'settings')}
