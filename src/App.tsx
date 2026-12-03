@@ -777,9 +777,9 @@ export default function App() {
 
     const casted = await castMgr.loadAndCastTrack(currentTrack, {
       startTime: currentTrack.isLiveRadio ? 0 : currentTime,
-      autoPlay: true,
+      autoPlay: isPlaying,
     });
-    if (casted) {
+    if (casted && isPlaying) {
       setIsPlaying(true);
     } else if (!castMgr.getStatus().isConnected) {
       managerRef.current?.setVolume(
@@ -788,18 +788,22 @@ export default function App() {
       );
       setActiveOutputId(OUTPUT_DEVICES[0].id);
     }
-  }, [currentTime, currentTrack, handleDisconnectGoogleCast, showToast]);
+  }, [currentTime, currentTrack, handleDisconnectGoogleCast, isPlaying, showToast]);
 
   const handleSelectOutput = useCallback(
     (id: string) => {
       const device = allOutputDevices.find((d) => d.id === id);
       if (!device) return;
 
-      // If user clicked a server-discovered LAN Chromecast, cast directly via CastV2 API
+      // If user clicked a server-discovered LAN Chromecast, route to it and only start casting if already playing
       if (id.startsWith('lan-cast-') && device.ipAddress) {
         const streamUrl = currentTrack.streamUrl;
         if (streamUrl && (streamUrl.startsWith('http://') || streamUrl.startsWith('https://'))) {
           setActiveOutputId(id);
+          if (!isPlaying) {
+            showToast(`Output routed to ${device.name}`);
+            return;
+          }
           managerRef.current?.setVolume(latestAudioVolRef.current.volume, true);
           showToast(`Casting "${currentTrack.title}" to ${device.name}...`);
           void fetch('/api/cast/play', {
