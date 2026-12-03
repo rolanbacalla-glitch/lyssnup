@@ -256,11 +256,11 @@ export function LiveRadioView({
         }}
         whileHover={{ scale: isPlayingNow ? 1.045 : 1.02, y: -2 }}
         whileTap={{ scale: 0.98 }}
-        transition={{ type: 'spring', stiffness: 380, damping: 28, mass: 0.85 }}
-        className={`tvos-glass group relative flex items-center gap-3 sm:gap-4 overflow-hidden rounded-2xl sm:rounded-3xl p-2.5 sm:p-4 transition-colors duration-300 ${
+        transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+        className={`tvos-glass group relative flex items-center gap-3 sm:gap-4 overflow-hidden rounded-2xl p-2.5 sm:p-3.5 transition-colors duration-300 ${
           isPlayingNow
             ? 'border-rose-400/50 bg-white/[0.11] z-10'
-            : 'hover:border-white/25'
+            : 'hover:border-white/20'
         }`}
         style={{
           boxShadow: isPlayingNow
@@ -277,7 +277,7 @@ export function LiveRadioView({
           type="button"
           onClick={() => onPlayStation(track)}
           aria-label={`Play ${station.name}`}
-          className="relative h-12 w-12 sm:h-16 sm:w-16 shrink-0 overflow-hidden rounded-xl sm:rounded-2xl border border-white/15 bg-black/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+          className="relative h-12 w-12 sm:h-16 sm:w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
         >
           <img
             src={station.favicon || getStationFallbackCover(station)}
@@ -310,7 +310,7 @@ export function LiveRadioView({
               onClick={() => onPlayStation(track)}
               className="min-w-0 flex-1 text-left focus-visible:outline-none"
             >
-              <p className="font-display text-sm sm:text-base font-bold text-white line-clamp-2 sm:truncate">
+              <p className="font-display text-sm font-semibold text-white truncate">
                 {station.name}
               </p>
             </button>
@@ -650,7 +650,7 @@ export function LiveRadioView({
               )}
             </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
             {(showAllFavorites ? favoriteStations : favoriteStations.slice(0, 6)).map(
               (st, idx) => renderStationCard(st, idx)
             )}
@@ -689,7 +689,7 @@ export function LiveRadioView({
               </button>
             )}
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
             {visibleUkFlagships.map((st, idx) => renderStationCard(st, idx))}
           </div>
         </section>
@@ -724,7 +724,7 @@ export function LiveRadioView({
         </div>
 
         {isSearchSettling ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
             {Array.from({ length: 6 }).map((_, idx) => (
               <div
                 key={idx}
@@ -753,7 +753,7 @@ export function LiveRadioView({
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
               {directoryStations.map((st, idx) => renderStationCard(st, idx))}
             </div>
 
