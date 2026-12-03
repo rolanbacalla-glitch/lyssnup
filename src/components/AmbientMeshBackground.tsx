@@ -69,6 +69,25 @@ export function AmbientMeshBackground({ coverUrl, palette }: AmbientMeshBackgrou
     if (!ctx) return;
 
     let animId = 0;
+    // iOS/WebKit ignores ctx.filter, which left the artwork sharp. Detect it and fall back to a tiny, upscaled copy (inherently blurred).
+    const supportsCanvasFilter = 'filter' in ctx && (ctx.filter = 'blur(1px)', ctx.filter === 'blur(1px)');
+    ctx.filter = 'none';
+    const softCache = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+    const getSoftSource = (img: HTMLImageElement): HTMLCanvasElement => {
+      let soft = softCache.get(img);
+      if (!soft) {
+        soft = document.createElement('canvas');
+        soft.width = 16;
+        soft.height = 16;
+        const sctx = soft.getContext('2d');
+        if (sctx) {
+          sctx.imageSmoothingQuality = 'high';
+          sctx.drawImage(img, 0, 0, 16, 16);
+        }
+        softCache.set(img, soft);
+      }
+      return soft;
+    };
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const drawArtworkOrOrbs = (
@@ -83,7 +102,9 @@ export function AmbientMeshBackground({ coverUrl, palette }: AmbientMeshBackgrou
       const baseSize = Math.max(w, h) * 0.72;
 
       ctx.save();
-      ctx.filter = 'blur(88px) saturate(1.45)';
+      if (supportsCanvasFilter) ctx.filter = 'blur(88px) saturate(1.45)';
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
 
       LAYERS.forEach((layer, idx) => {
         const cx = w * 0.5 + Math.sin(t * layer.speedX + idx * 1.7) * (w * layer.orbitX);
@@ -97,7 +118,8 @@ export function AmbientMeshBackground({ coverUrl, palette }: AmbientMeshBackgrou
         ctx.globalAlpha = layer.alpha * masterAlpha;
 
         if (img && img.complete && img.naturalWidth > 0) {
-          ctx.drawImage(img, -size / 2, -size / 2, size, size);
+          const source = supportsCanvasFilter ? img : getSoftSource(img);
+          ctx.drawImage(source, -size / 2, -size / 2, size, size);
         } else {
           const colors = [pal.primary, pal.secondary, pal.tertiary, pal.primary];
           const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, size * 0.55);
