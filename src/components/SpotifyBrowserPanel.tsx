@@ -948,39 +948,29 @@ export function SpotifyBrowserPanel({
                   </div>
                 )}
               </div>
-              <div className="flex-1 min-w-0 space-y-2 text-center sm:text-left">
-                <p className="text-xs font-medium text-[#9CA3AF]">Album</p>
-                <h3 className="font-display text-2xl sm:text-3xl font-bold text-white truncate">
+              <div className="w-full flex-1 min-w-0 space-y-1.5 text-center sm:text-left">
+                <h3 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-white line-clamp-2 break-words">
                   {album.name}
                 </h3>
-                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-sm text-[#D1D5DB]">
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 text-sm text-[#D1D5DB]">
                   {album.tracks[0]?.spotifyArtistId ? (
                     <button
                       type="button"
                       onClick={() =>
                         handleOpenArtist(album.tracks[0].spotifyArtistId!, album.artist)
                       }
-                      className="font-semibold text-white hover:underline"
+                      className="font-semibold text-[#1DB954] hover:underline"
                     >
                       {album.artist}
                     </button>
                   ) : (
-                    <span className="font-semibold text-white">{album.artist}</span>
+                    <span className="font-semibold text-[#1DB954]">{album.artist}</span>
                   )}
-                  {album.releaseDate && (
-                    <>
-                      <span aria-hidden="true" className="text-white/35">·</span>
-                      <span className="font-mono-tabular text-[#9CA3AF]">
-                        {album.releaseDate.slice(0, 4)}
-                      </span>
-                    </>
-                  )}
-                  <span aria-hidden="true" className="text-white/35">·</span>
-                  <span className="font-mono-tabular text-[#9CA3AF]">
-                    {album.tracks.length || album.totalTracks} songs
-                  </span>
                 </div>
-                <div className="pt-2 flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
+                <p className="text-xs font-mono-tabular text-[#9CA3AF]">
+                  Album{album.releaseDate ? ` · ${album.releaseDate.slice(0, 4)}` : ''} · {album.tracks.length || album.totalTracks} songs
+                </p>
+                <div className="pt-3 grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-center sm:justify-start gap-2.5 w-full sm:w-auto">
                   <button
                     type="button"
                     onClick={() =>
@@ -994,19 +984,19 @@ export function SpotifyBrowserPanel({
                             type: 'album',
                           })
                     }
-                    className="inline-flex items-center gap-2 rounded-full bg-[#1DB954] px-5 py-2.5 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760]"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl sm:rounded-full bg-[#1DB954] px-5 py-2.5 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] transition-colors"
                   >
                     <Play className="h-4 w-4 fill-current" />
-                    <span>Play Album</span>
+                    <span>Play</span>
                   </button>
                   {album.tracks.length > 0 && (
                     <button
                       type="button"
                       onClick={() => onQueueCollection(album.tracks)}
-                      className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 px-4 py-2.5 text-xs font-medium text-white hover:bg-white/15"
+                      className="inline-flex items-center justify-center gap-2 rounded-xl sm:rounded-full bg-white/[0.08] border border-white/15 px-4 py-2.5 text-xs font-medium text-white hover:bg-white/15 transition-colors"
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      <span>Add to Queue</span>
+                      <span>Queue</span>
                     </button>
                   )}
                 </div>
