@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Cast,
   Disc3,
@@ -73,6 +73,8 @@ export function SidebarNav({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [isMobileOpen, onCloseMobile]);
+
+  const reduceMotion = useReducedMotion();
 
   const renderLinks = (expanded: boolean, isMobile = false) => {
     const pillLayoutId = isMobile ? 'lyssnup-mobile-nav-pill' : 'lyssnup-desktop-nav-pill';
@@ -203,21 +205,33 @@ export function SidebarNav({
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (
-            <button
+            <motion.button
               key={item.id}
               type="button"
               onClick={() => onSelectTab(item.id)}
+              whileTap={{ scale: 0.94 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 28, mass: 0.8 }}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-[9px] font-medium tracking-tight transition-all ${
-                isActive
-                  ? 'bg-white/[0.16] text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.25)]'
-                  : 'text-[#9CA3AF] hover:text-white'
+              className={`relative flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-[9px] font-medium tracking-tight transition-colors duration-200 ${
+                isActive ? 'text-white' : 'text-[#9CA3AF] hover:text-white'
               }`}
             >
-              <Icon className={`h-5 w-5 ${isActive ? 'stroke-[1.9]' : 'stroke-[1.5]'}`} />
-              <span className="truncate leading-none">{item.id === 'upnp' ? 'UPnP' : item.label}</span>
-            </button>
-          );
+              {/* Shared-layout sliding active pill (same spring as desktop/top nav) */}
+              {isActive && (
+                <motion.span
+                  layoutId="lyssnup-mobile-bottom-nav-pill"
+                  aria-hidden="true"
+                  transition={
+                    reduceMotion
+                      ? { duration: 0 }
+                      : { type: 'spring', stiffness: 440, damping: 32, mass: 0.85 }
+                  }
+                  className="absolute inset-0 rounded-full bg-white/[0.16] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.25)]"
+                />
+              )}
+              <Icon className={`relative h-5 w-5 ${isActive ? 'stroke-[1.9]' : 'stroke-[1.5]'}`} />
+              <span className="relative truncate leading-none">{item.id === 'upnp' ? 'UPnP' : item.label}</span>
+            </motion.button>          );
         })}
       </nav>
 
