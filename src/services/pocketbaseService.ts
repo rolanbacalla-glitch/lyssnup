@@ -289,9 +289,11 @@ export class PocketBaseRepository {
     const local = readLocal<RadioStation[]>(STORAGE_KEYS.favorites, []).map(
       normalizePersistedRadioStation
     );
-    if (!this.isOnline) return local;
+    const user = this.getAuthenticatedUser();
+    if (!this.isOnline || !user) return local;
     try {
       const records = await this.pb.collection('favorite_stations').getFullList({
+        filter: `user="${user.id}"`,
         sort: '-created',
       });
       const mapped = records.map((r) =>
@@ -352,8 +354,8 @@ export class PocketBaseRepository {
             bbc_service_id: station.bbcServiceId ?? '',
           });
         }
-      } catch {
-        // localStorage already updated
+      } catch (err) {
+        console.warn('[PocketBase] toggleFavoriteStation sync failed:', err);
       }
     }
 

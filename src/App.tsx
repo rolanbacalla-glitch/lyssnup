@@ -1324,6 +1324,13 @@ export default function App() {
     void syncPocketBase();
   }, [syncPocketBase]);
 
+  // Re-sync favourites, playlists & history whenever the user logs in
+  useEffect(() => {
+    if (authUser?.id) {
+      void syncPocketBase();
+    }
+  }, [authUser?.id, syncPocketBase]);
+
   useEffect(() => {
     const startQueue = initialPlayback?.queue ?? DEMO_TRACKS;
     const startIndex = initialPlayback?.currentIndex ?? 0;
