@@ -1047,35 +1047,74 @@ export function LibraryView({
             </h2>
           </div>
           <div className="tvos-glass rounded-3xl p-4 divide-y divide-white/[0.07]">
-            {history.slice(0, 8).map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-4 py-2.5 first:pt-1 last:pb-1"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <img
-                    src={item.coverUrl}
-                    alt={item.title}
-                    referrerPolicy="no-referrer"
-                    className="h-10 w-10 shrink-0 rounded-xl object-cover border border-white/10"
-                  />
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-white truncate">
-                      {item.title}
-                    </p>
-                    <p className="text-xs text-[#9CA3AF] truncate">
-                      {item.artist} · {item.source.toUpperCase()}
-                    </p>
+            {history.slice(0, 8).map((item) => {
+              const handlePlayHistoryItem = () => {
+                const matched = tracks.find(
+                  (t) =>
+                    t.id === item.trackId ||
+                    (t.title === item.title && t.artist === item.artist)
+                );
+                if (matched) {
+                  onPlayTrack(matched);
+                  return;
+                }
+                const fallbackTrack: Track = {
+                  id: item.trackId || item.id,
+                  title: item.title,
+                  artist: item.artist,
+                  album: item.source === 'radio' ? 'Live Radio' : item.title,
+                  coverUrl: item.coverUrl,
+                  duration: 0,
+                  source: item.source,
+                  qualityBadge: item.source === 'radio' ? 'LIVE' : 'STREAM',
+                  sampleRate: '44.1 kHz',
+                  bitDepth: '16-bit',
+                  format: item.source === 'radio' ? 'RADIO' : 'STREAM',
+                  ...(item.source === 'spotify' && item.trackId?.startsWith('spotify:')
+                    ? { spotifyUri: item.trackId }
+                    : {}),
+                };
+                onPlayTrack(fallbackTrack);
+              };
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={handlePlayHistoryItem}
+                  aria-label={`Play ${item.title} by ${item.artist}`}
+                  className="group flex w-full items-center justify-between gap-4 rounded-2xl px-2.5 py-2.5 text-left transition-colors hover:bg-white/[0.06] active:bg-white/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-white/10">
+                      <img
+                        src={item.coverUrl}
+                        alt={item.title}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                      <div className="absolute inset-0 flex items-center justify-center bg-black/45 opacity-0 transition-opacity group-hover:opacity-100">
+                        <Play className="h-4 w-4 fill-white text-white" />
+                      </div>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-white truncate">
+                        {item.title}
+                      </p>
+                      <p className="text-xs text-[#9CA3AF] truncate">
+                        {item.artist} · {item.source.toUpperCase()}
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <span className="font-mono-tabular text-xs text-[#9CA3AF] shrink-0">
-                  {new Date(item.playedAt).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </span>
-              </div>
-            ))}
+                  <span className="font-mono-tabular text-xs text-[#9CA3AF] shrink-0">
+                    {new Date(item.playedAt).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </section>
       )}
