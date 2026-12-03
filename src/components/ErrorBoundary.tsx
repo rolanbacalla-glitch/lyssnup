@@ -39,7 +39,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           <p className="text-sm text-[#9CA3AF]">
             An unexpected error occurred and has been reported. Reload the page to continue listening.
           </p>
-          {import.meta.env.DEV && this.state.detail && (
+          {this.state.detail && (
             <pre className="max-h-48 overflow-auto rounded-xl bg-black/50 p-3 text-left text-[10px] leading-snug text-white/80 whitespace-pre-wrap break-words">
               {this.state.detail}
             </pre>
