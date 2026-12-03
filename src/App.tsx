@@ -1621,9 +1621,6 @@ export default function App() {
         setQueue(nextQueue);
         void loadAndPlayIndex(insertAt, nextQueue, true, seekStart);
       }
-      if (prepared.isLiveRadio) {
-        setActiveTab('listen-now');
-      }
     },
     [currentIndex, loadAndPlayIndex, queue, settings.preferredStreamingQuality]
   );
@@ -1916,7 +1913,6 @@ export default function App() {
       if (playlist.tracks.length === 0) return;
       setQueue(playlist.tracks);
       void loadAndPlayIndex(0, playlist.tracks, true);
-      setActiveTab('listen-now');
       showToast(`Loaded "${playlist.name}"`);
     },
     [loadAndPlayIndex, showToast]
