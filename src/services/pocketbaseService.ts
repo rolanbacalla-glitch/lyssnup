@@ -256,8 +256,11 @@ export class PocketBaseRepository {
   async savePlaybackState(state: PersistedPlaybackState): Promise<void> {
     const sanitized = this.savePlaybackStateLocal(state);
     if (!sanitized || !this.isOnline) return;
+    const user = this.getAuthenticatedUser();
+    if (!user) return;
     try {
       const payload = {
+        user: user.id,
         state_key: 'default',
         queue: sanitized.queue,
         current_index: sanitized.currentIndex,
@@ -270,7 +273,7 @@ export class PocketBaseRepository {
       };
       const existing = await this.pb
         .collection('playback_state')
-        .getList(1, 1, { filter: 'state_key="default"' });
+        .getList(1, 1, { filter: `state_key="default" && user="${user.id}"` });
       if (existing.items.length > 0) {
         await this.pb.collection('playback_state').update(existing.items[0].id, payload);
       } else {
@@ -323,15 +326,17 @@ export class PocketBaseRepository {
       : [station, ...current];
     writeLocal(STORAGE_KEYS.favorites, updated);
 
-    if (this.isOnline) {
+    const user = this.getAuthenticatedUser();
+    if (this.isOnline && user) {
       try {
         if (exists) {
           const existing = await this.pb
             .collection('favorite_stations')
-            .getFirstListItem(`stationuuid="${station.stationuuid}"`);
+            .getFirstListItem(`stationuuid="${station.stationuuid}" && user="${user.id}"`);
           await this.pb.collection('favorite_stations').delete(existing.id);
         } else {
           await this.pb.collection('favorite_stations').create({
+            user: user.id,
             stationuuid: station.stationuuid,
             name: station.name,
             url: station.url,
@@ -387,9 +392,11 @@ export class PocketBaseRepository {
     const updated = [newItem, ...current];
     writeLocal(STORAGE_KEYS.playlists, updated);
 
-    if (this.isOnline) {
+    const user = this.getAuthenticatedUser();
+    if (this.isOnline && user) {
       try {
         await this.pb.collection('playlists').create({
+          user: user.id,
           name: newItem.name,
           tracks: newItem.tracks,
         });
@@ -420,14 +427,16 @@ export class PocketBaseRepository {
   // --- upnp_devices ---
   async syncUpnpDevices(servers: UPnPServer[]): Promise<void> {
     writeLocal(STORAGE_KEYS.upnpDevices, servers);
-    if (!this.isOnline) return;
+    const user = this.getAuthenticatedUser();
+    if (!this.isOnline || !user) return;
     try {
       for (const s of servers) {
         const existing = await this.pb
           .collection('upnp_devices')
-          .getList(1, 1, { filter: `device_id="${s.id}"` });
+          .getList(1, 1, { filter: `device_id="${s.id}" && user="${user.id}"` });
         if (existing.items.length === 0) {
           await this.pb.collection('upnp_devices').create({
+            user: user.id,
             device_id: s.id,
             name: s.name,
             model: s.model,
@@ -504,9 +513,11 @@ export class PocketBaseRepository {
     const updated = [entry, ...deduped].slice(0, 30);
     writeLocal(STORAGE_KEYS.history, updated);
 
-    if (this.isOnline) {
+    const user = this.getAuthenticatedUser();
+    if (this.isOnline && user) {
       try {
         await this.pb.collection('listening_history').create({
+          user: user.id,
           track_id: entry.trackId,
           title: entry.title,
           artist: entry.artist,

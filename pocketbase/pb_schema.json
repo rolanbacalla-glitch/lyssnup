@@ -1,0 +1,186 @@
+[
+  {
+    "name": "playback_state",
+    "type": "base",
+    "system": false,
+    "schema": [
+      {
+        "name": "user",
+        "type": "relation",
+        "required": false,
+        "options": {
+          "collectionId": "_pb_users_auth_",
+          "cascadeDelete": true,
+          "minSelect": null,
+          "maxSelect": 1,
+          "displayFields": ["email"]
+        }
+      },
+      { "name": "state_key", "type": "text", "required": true },
+      { "name": "queue", "type": "json", "required": false },
+      { "name": "current_index", "type": "number", "required": false },
+      { "name": "current_time", "type": "number", "required": false },
+      { "name": "volume", "type": "number", "required": false },
+      { "name": "muted", "type": "bool", "required": false },
+      { "name": "was_playing", "type": "bool", "required": false },
+      { "name": "country_code", "type": "text", "required": false },
+      { "name": "updated_at", "type": "text", "required": false }
+    ],
+    "listRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "viewRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "createRule": "@request.auth.id != \"\" && @request.data.user = @request.auth.id",
+    "updateRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "deleteRule": "@request.auth.id != \"\" && user = @request.auth.id"
+  },
+  {
+    "name": "favorite_stations",
+    "type": "base",
+    "system": false,
+    "schema": [
+      {
+        "name": "user",
+        "type": "relation",
+        "required": false,
+        "options": {
+          "collectionId": "_pb_users_auth_",
+          "cascadeDelete": true,
+          "minSelect": null,
+          "maxSelect": 1,
+          "displayFields": ["email"]
+        }
+      },
+      { "name": "stationuuid", "type": "text", "required": true },
+      { "name": "name", "type": "text", "required": true },
+      { "name": "url", "type": "text", "required": true },
+      { "name": "url_resolved", "type": "text", "required": false },
+      { "name": "homepage", "type": "text", "required": false },
+      { "name": "favicon", "type": "text", "required": false },
+      { "name": "countrycode", "type": "text", "required": false },
+      { "name": "country", "type": "text", "required": false },
+      { "name": "tags", "type": "json", "required": false },
+      { "name": "codec", "type": "text", "required": false },
+      { "name": "bitrate", "type": "number", "required": false },
+      { "name": "votes", "type": "number", "required": false },
+      { "name": "bbc_service_id", "type": "text", "required": false }
+    ],
+    "listRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "viewRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "createRule": "@request.auth.id != \"\" && @request.data.user = @request.auth.id",
+    "updateRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "deleteRule": "@request.auth.id != \"\" && user = @request.auth.id"
+  },
+  {
+    "name": "playlists",
+    "type": "base",
+    "system": false,
+    "schema": [
+      {
+        "name": "user",
+        "type": "relation",
+        "required": false,
+        "options": {
+          "collectionId": "_pb_users_auth_",
+          "cascadeDelete": true,
+          "minSelect": null,
+          "maxSelect": 1,
+          "displayFields": ["email"]
+        }
+      },
+      { "name": "name", "type": "text", "required": true },
+      { "name": "tracks", "type": "json", "required": false }
+    ],
+    "listRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "viewRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "createRule": "@request.auth.id != \"\" && @request.data.user = @request.auth.id",
+    "updateRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "deleteRule": "@request.auth.id != \"\" && user = @request.auth.id"
+  },
+  {
+    "name": "upnp_devices",
+    "type": "base",
+    "system": false,
+    "schema": [
+      {
+        "name": "user",
+        "type": "relation",
+        "required": false,
+        "options": {
+          "collectionId": "_pb_users_auth_",
+          "cascadeDelete": true,
+          "minSelect": null,
+          "maxSelect": 1,
+          "displayFields": ["email"]
+        }
+      },
+      { "name": "device_id", "type": "text", "required": true },
+      { "name": "name", "type": "text", "required": true },
+      { "name": "model", "type": "text", "required": false },
+      { "name": "ip_address", "type": "text", "required": false },
+      { "name": "status", "type": "text", "required": false }
+    ],
+    "listRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "viewRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "createRule": "@request.auth.id != \"\" && @request.data.user = @request.auth.id",
+    "updateRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "deleteRule": "@request.auth.id != \"\" && user = @request.auth.id"
+  },
+  {
+    "name": "listening_history",
+    "type": "base",
+    "system": false,
+    "schema": [
+      {
+        "name": "user",
+        "type": "relation",
+        "required": false,
+        "options": {
+          "collectionId": "_pb_users_auth_",
+          "cascadeDelete": true,
+          "minSelect": null,
+          "maxSelect": 1,
+          "displayFields": ["email"]
+        }
+      },
+      { "name": "track_id", "type": "text", "required": false },
+      { "name": "title", "type": "text", "required": false },
+      { "name": "artist", "type": "text", "required": false },
+      { "name": "album", "type": "text", "required": false },
+      { "name": "source", "type": "text", "required": false },
+      { "name": "cover_url", "type": "text", "required": false },
+      { "name": "played_at", "type": "text", "required": false }
+    ],
+    "listRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "viewRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "createRule": "@request.auth.id != \"\" && @request.data.user = @request.auth.id",
+    "updateRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "deleteRule": "@request.auth.id != \"\" && user = @request.auth.id"
+  },
+  {
+    "name": "spotify_connections",
+    "type": "base",
+    "system": false,
+    "schema": [
+      {
+        "name": "user",
+        "type": "relation",
+        "required": true,
+        "options": {
+          "collectionId": "_pb_users_auth_",
+          "cascadeDelete": true,
+          "minSelect": null,
+          "maxSelect": 1,
+          "displayFields": ["email"]
+        }
+      },
+      { "name": "access_token", "type": "text", "required": true },
+      { "name": "refresh_token", "type": "text", "required": true },
+      { "name": "expires_at", "type": "number", "required": true },
+      { "name": "updated_at", "type": "text", "required": false }
+    ],
+    "listRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "viewRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "createRule": "@request.auth.id != \"\" && @request.data.user = @request.auth.id",
+    "updateRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "deleteRule": "@request.auth.id != \"\" && user = @request.auth.id"
+  }
+]
