@@ -527,6 +527,15 @@ export class RadioAdapter implements PlaybackAdapter {
         this.gainNode.gain.cancelScheduledValues(this.audioCtx.currentTime);
         this.gainNode.gain.value = this.muted ? 0 : this.volume;
       }
+      const isMobile =
+        typeof navigator !== 'undefined' &&
+        /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      if (isMobile) {
+        // Keep native <audio> pipeline on mobile so OS screen-lock/standby does not suspend AudioContext
+        this.corsRestricted = true;
+        return;
+      }
+
       // Avoid double attenuation when Web Audio drives output gain
       el.volume = 1;
 

@@ -461,7 +461,6 @@ export class SpotifyAdapter implements PlaybackAdapter {
           this.callbacks?.onTimeUpdate(state.position / 1000);
 
           const endedNow =
-            !isContextPlayback &&
             !this.endedEmittedForTrack &&
             !this.userPaused &&
             state.paused &&

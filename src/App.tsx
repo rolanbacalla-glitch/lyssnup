@@ -286,6 +286,22 @@ export default function App() {
   useEffect(() => {
     const theme = settings.theme ?? 'default';
     document.documentElement.setAttribute('data-theme', theme);
+    const themeColorMap: Record<string, string> = {
+      default: '#070709',
+      glassmorphism: '#070709',
+      'ambient-dark': '#070709',
+      'iridescent-glass': '#090b10',
+      'silver-hifi': '#eef0f4',
+      'studio-waveform': '#080a0f',
+    };
+    const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+    if (metaThemeColor) {
+      metaThemeColor.setAttribute('content', themeColorMap[theme] ?? '#070709');
+    }
+    const metaAppleStatus = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+    if (metaAppleStatus) {
+      metaAppleStatus.setAttribute('content', theme === 'silver-hifi' ? 'default' : 'black-translucent');
+    }
     try {
       window.localStorage.setItem('lyssnup_theme', theme);
     } catch {
