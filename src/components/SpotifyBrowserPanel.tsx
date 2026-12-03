@@ -1365,7 +1365,7 @@ export function SpotifyBrowserPanel({
           className="min-w-0 space-y-8 rounded-3xl bg-[radial-gradient(ellipse_at_top,var(--ambient-colour),transparent_58%)] px-1 pb-2 transition-colors duration-500"
         >
           {/* Sticky Home Filter Bar */}
-          <div className="sticky top-0 z-20 -mx-1 px-1 py-2.5 backdrop-blur-md bg-[#070709]/85">
+          <div className="sticky top-0 z-20 -mx-1 px-1 py-2.5">
             <div role="list" aria-label="Home filters" className="flex items-center gap-2 overflow-x-auto no-scrollbar">
               {(
                 [
