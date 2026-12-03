@@ -67,30 +67,30 @@ export function QueueDrawer({
             transition={{ type: 'spring', stiffness: 320, damping: 32 }}
             className="tvos-glass-elevated relative z-10 flex h-full w-full max-w-md flex-col border-l border-white/15 p-6 shadow-2xl"
           >
-            <div className="flex items-center justify-between pb-4 border-b border-white/10">
-              <div>
+            <div className="flex items-center justify-between gap-3 pb-4 border-b border-white/10">
+              <div className="min-w-0">
                 <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-white">
                   Up Next
                 </h2>
                 <p className="text-xs text-[#9CA3AF]">
-                  Unified multi-source playback queue
+                  Multi-source playback queue
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowSaveInput((prev) => !prev)}
                   title="Save queue as playlist"
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full bg-white/[0.08] border border-white/15 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors"
                 >
-                  <BookmarkPlus className="h-3.5 w-3.5" />
+                  <BookmarkPlus className="h-3.5 w-3.5 shrink-0" />
                   <span>Save Mix</span>
                 </button>
                 <button
                   type="button"
                   onClick={onClose}
                   aria-label="Close queue"
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.08] text-white/80 hover:bg-white/15 hover:text-white transition-colors"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.08] text-white/80 hover:bg-white/15 hover:text-white transition-colors"
                 >
                   <X className="h-4 w-4" />
                 </button>
