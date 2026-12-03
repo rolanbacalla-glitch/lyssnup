@@ -257,7 +257,7 @@ export function LiveRadioView({
         whileHover={{ scale: isPlayingNow ? 1.045 : 1.02, y: -2 }}
         whileTap={{ scale: 0.98 }}
         transition={{ type: 'spring', stiffness: 380, damping: 28, mass: 0.85 }}
-        className={`tvos-glass group relative flex items-center gap-3 sm:gap-4 overflow-hidden rounded-2xl sm:rounded-3xl p-3 sm:p-4 transition-colors duration-300 ${
+        className={`tvos-glass group relative flex items-center gap-3 sm:gap-4 overflow-hidden rounded-2xl sm:rounded-3xl p-2.5 sm:p-4 transition-colors duration-300 ${
           isPlayingNow
             ? 'border-rose-400/50 bg-white/[0.11] z-10'
             : 'hover:border-white/25'
@@ -386,7 +386,7 @@ export function LiveRadioView({
   return (
     <div className="mx-auto max-w-[1320px] px-6 pt-6 pb-36 space-y-8">
       {/* Header & Primary Discovery Controls */}
-      <div className="tvos-glass flex flex-col gap-5 rounded-3xl p-6">
+      <div className="tvos-glass flex flex-col gap-3.5 sm:gap-5 rounded-2xl sm:rounded-3xl p-4 sm:p-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-3">
@@ -487,7 +487,7 @@ export function LiveRadioView({
         {/* Collapsible Faceted Filter Browser (Sort, Minimum Bitrate, Codec, Saved Only) */}
         {showFilterBrowser && (
           <div className="border-t border-white/10 pt-5 space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 sm:gap-5">
               {/* Sort Order */}
               <div className="space-y-2">
                 <p className="text-xs font-medium text-[#9CA3AF]">Sort Directory By</p>
@@ -650,7 +650,7 @@ export function LiveRadioView({
               )}
             </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
             {(showAllFavorites ? favoriteStations : favoriteStations.slice(0, 6)).map(
               (st, idx) => renderStationCard(st, idx)
             )}
@@ -689,7 +689,7 @@ export function LiveRadioView({
               </button>
             )}
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
             {visibleUkFlagships.map((st, idx) => renderStationCard(st, idx))}
           </div>
         </section>
@@ -724,11 +724,11 @@ export function LiveRadioView({
         </div>
 
         {isSearchSettling ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
             {Array.from({ length: 6 }).map((_, idx) => (
               <div
                 key={idx}
-                className="tvos-glass h-24 rounded-3xl animate-pulse bg-white/[0.04]"
+                className="tvos-glass h-20 sm:h-24 rounded-2xl sm:rounded-3xl animate-pulse bg-white/[0.04]"
               />
             ))}
           </div>
@@ -753,7 +753,7 @@ export function LiveRadioView({
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
               {directoryStations.map((st, idx) => renderStationCard(st, idx))}
             </div>
 
