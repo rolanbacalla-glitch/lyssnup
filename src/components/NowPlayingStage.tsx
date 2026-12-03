@@ -379,7 +379,7 @@ export function NowPlayingStage({
         }}
         transition={{ type: 'spring', stiffness: 240, damping: 28 }}
         className="pointer-events-none absolute -inset-6 rounded-3xl blur-3xl"
-        style={{ backgroundColor: currentTrack.palette.glow }}
+        style={{ backgroundColor: (currentTrack.palette?.glow ?? 'rgba(255,255,255,0.25)') }}
       />
 
       {/* Shared Fixed-Dimension Frame: Exact Same Size (aspect-[1.12/1] w-full rounded-[22px]) for Both Vinyl Deck & Plain Artwork */}
@@ -392,7 +392,7 @@ export function NowPlayingStage({
         style={{
           boxShadow:
             isVinylDeckEnabled && isPlaying
-              ? `0 36px 84px -16px ${currentTrack.palette.glow}, 0 28px 64px -12px rgba(0,0,0,0.95), inset 0 1px 0 0 rgba(255,255,255,0.18), inset 0 -2px 12px rgba(0,0,0,0.85)`
+              ? `0 36px 84px -16px ${(currentTrack.palette?.glow ?? 'rgba(255,255,255,0.25)')}, 0 28px 64px -12px rgba(0,0,0,0.95), inset 0 1px 0 0 rgba(255,255,255,0.18), inset 0 -2px 12px rgba(0,0,0,0.85)`
               : '0 26px 64px -14px rgba(0,0,0,0.92), inset 0 1px 0 0 rgba(255,255,255,0.14)',
         }}
       >
@@ -428,7 +428,7 @@ export function NowPlayingStage({
                 <div
                   className="flex h-full w-full items-center justify-center"
                   style={{
-                    background: `linear-gradient(135deg, ${currentTrack.palette.primary}, ${currentTrack.palette.secondary})`,
+                    background: `linear-gradient(135deg, ${currentTrack.palette?.primary ?? '#6366f1'}, ${currentTrack.palette?.secondary ?? '#a855f7'})`,
                   }}
                 >
                   <Disc3 className="h-20 w-20 text-white/40" />
@@ -527,7 +527,7 @@ export function NowPlayingStage({
                         <div
                           className="flex h-full w-full items-center justify-center"
                           style={{
-                            background: `linear-gradient(135deg, ${currentTrack.palette.primary}, ${currentTrack.palette.secondary})`,
+                            background: `linear-gradient(135deg, ${currentTrack.palette?.primary ?? '#6366f1'}, ${currentTrack.palette?.secondary ?? '#a855f7'})`,
                           }}
                         >
                           <Disc3 className="h-16 w-16 text-white/40" />
@@ -1619,7 +1619,7 @@ export function NowPlayingStage({
                   }`}
                   style={{
                     boxShadow: isActivelyStreaming
-                      ? `0 24px 52px -12px ${track.palette.glow}`
+                      ? `0 24px 52px -12px ${(track.palette?.glow ?? 'rgba(255,255,255,0.25)')}`
                       : undefined,
                   }}
                 >
@@ -1652,7 +1652,7 @@ export function NowPlayingStage({
                         <div
                           className="flex h-full w-full items-center justify-center"
                           style={{
-                            background: `linear-gradient(135deg, ${track.palette.primary}, ${track.palette.secondary})`,
+                            background: `linear-gradient(135deg, ${track.palette?.primary ?? '#6366f1'}, ${track.palette?.secondary ?? '#a855f7'})`,
                           }}
                         >
                           <Disc3 className="h-10 w-10 text-white/40" />

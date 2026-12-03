@@ -734,7 +734,7 @@ export function LibraryView({
                   }`}
                   style={{
                     boxShadow: hasActiveTrack
-                      ? `0 24px 52px -14px ${album.palette.glow}`
+                      ? `0 24px 52px -14px ${(album.palette?.glow ?? 'rgba(255,255,255,0.25)')}`
                       : undefined,
                   }}
                 >
@@ -858,7 +858,7 @@ export function LibraryView({
                 }`}
                 style={{
                   boxShadow: isActive
-                    ? `0 24px 52px -14px ${track.palette.glow}`
+                    ? `0 24px 52px -14px ${(track.palette?.glow ?? 'rgba(255,255,255,0.25)')}`
                     : undefined,
                 }}
               >
