@@ -248,6 +248,7 @@ export function NowPlayingStage({
   const [similarStations, setSimilarStations] = useState<RadioStationWithQualities[]>([]);
   const [primaryRadioTag, setPrimaryRadioTag] = useState<string>('');
   const [isMobileOutputOpen, setIsMobileOutputOpen] = useState(false);
+  const [isMobileQualityOpen, setIsMobileQualityOpen] = useState(false);
   const [artistContext, setArtistContext] = useState<ContextualArtistInfo | null>(null);
   const [isLoadingContext, setIsLoadingContext] = useState<boolean>(false);
 
@@ -921,6 +922,34 @@ export function NowPlayingStage({
           <span>Visualiser</span>
         </motion.button>
 
+        {(() => {
+          const canChangeQuality = qualities.length > 1;
+          const codecLabel = currentTrack.bitrateKbps
+            ? `${currentTrack.format} · ${currentTrack.bitrateKbps}k`
+            : currentTrack.format;
+          return (
+            <button
+              type="button"
+              disabled={!canChangeQuality}
+              onClick={() => {
+                if (canChangeQuality) setIsMobileQualityOpen(true);
+              }}
+              aria-label={
+                canChangeQuality
+                  ? `Change audio quality (${codecLabel})`
+                  : `Audio format: ${codecLabel}`
+              }
+              className={`flex sm:hidden h-11 items-center gap-1.5 rounded-full border px-3.5 text-xs font-mono-tabular font-medium transition-colors whitespace-nowrap shrink-0 ${
+                canChangeQuality
+                  ? 'border-white/20 bg-white/[0.08] text-white hover:bg-white/15 active:scale-95'
+                  : 'border-white/10 bg-white/[0.04] text-white/65 cursor-default'
+              }`}
+            >
+              <span>{codecLabel}</span>
+            </button>
+          );
+        })()}
+
         {onTriggerGoogleCast && (() => {
           const isCastDisabled =
             currentTrack.source === 'spotify' && Boolean(currentTrack.spotifyUri);
@@ -967,6 +996,79 @@ export function NowPlayingStage({
         >
           <Speaker className="h-4 w-4" />
         </button>
+
+        <AnimatePresence>
+          {isMobileQualityOpen && qualities.length > 1 && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsMobileQualityOpen(false)}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-md p-4"
+            >
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Streaming Quality"
+                initial={{ opacity: 0, scale: 0.95, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 10 }}
+                transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                onClick={(e) => e.stopPropagation()}
+                className="tvos-glass-elevated w-full max-w-sm rounded-3xl border border-white/15 p-5 shadow-2xl"
+              >
+                <div className="flex items-center justify-between pb-3 border-b border-white/10">
+                  <div>
+                    <h3 className="font-display text-base font-bold text-white">
+                      Streaming Quality
+                    </h3>
+                    <p className="text-xs text-[#9CA3AF]">
+                      Select codec &amp; bitrate
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsMobileQualityOpen(false)}
+                    aria-label="Close quality selector"
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/20 hover:text-white transition-colors"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="mt-3 space-y-2 max-h-[60vh] overflow-y-auto">
+                  {qualities.map((q) => {
+                    const selected = q.id === (currentTrack.selectedQualityId ?? 'best');
+                    return (
+                      <button
+                        key={q.id}
+                        type="button"
+                        onClick={() => {
+                          onSelectTrackQuality(currentTrack.id, q.id);
+                          setIsMobileQualityOpen(false);
+                        }}
+                        className={`flex w-full items-center justify-between rounded-2xl px-4 py-3 text-left transition-colors ${
+                          selected
+                            ? 'bg-white/15 text-white border border-white/20'
+                            : 'bg-white/[0.04] text-[#9CA3AF] border border-transparent hover:bg-white/[0.08] hover:text-white'
+                        }`}
+                      >
+                        <div className="min-w-0 pr-3">
+                          <p className="text-sm font-semibold text-white truncate">
+                            {q.label}
+                          </p>
+                          <p className="font-mono-tabular text-xs text-[#9CA3AF] truncate">
+                            {q.format} · {q.sampleRate} · {q.bitDepth}
+                          </p>
+                        </div>
+                        {selected && <Check className="h-4 w-4 shrink-0 text-white" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <AnimatePresence>
           {isMobileOutputOpen && (
