@@ -931,7 +931,12 @@ export function NowPlayingStage({
               disabled={isCastDisabled}
               aria-disabled={isCastDisabled}
               onClick={() => {
-                if (!isCastDisabled) onTriggerGoogleCast();
+                if (isCastDisabled) return;
+                if (isCastActive && onDisconnectGoogleCast) {
+                  onDisconnectGoogleCast();
+                } else {
+                  onTriggerGoogleCast();
+                }
               }}
               aria-pressed={isCastActive}
               aria-label={
@@ -941,7 +946,7 @@ export function NowPlayingStage({
                     ? `Stop casting to ${castStatus?.deviceName || 'Google Cast'}`
                     : 'Cast audio to Google Cast device'
               }
-              className={`flex sm:hidden h-8 w-8 items-center justify-center rounded-full border transition-colors ${
+              className={`flex sm:hidden h-11 w-11 items-center justify-center rounded-full border transition-colors ${
                 isCastDisabled
                   ? 'border-white/10 bg-white/[0.03] text-white/30 cursor-not-allowed'
                   : isCastActive
@@ -958,9 +963,9 @@ export function NowPlayingStage({
           type="button"
           onClick={() => setIsMobileOutputOpen(true)}
           aria-label="Select audio output"
-          className="flex sm:hidden h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white/90 hover:bg-white/15 transition-colors"
+          className="flex sm:hidden h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white/90 hover:bg-white/15 transition-colors"
         >
-          <Speaker className="h-3.5 w-3.5" />
+          <Speaker className="h-4 w-4" />
         </button>
 
         <AnimatePresence>
@@ -975,6 +980,8 @@ export function NowPlayingStage({
               onDisconnectGoogleCast={onDisconnectGoogleCast}
               onSelectOutput={onSelectOutput}
               onScanDevices={onScanOutputs}
+              onAddCustomEndpoint={onAddCustomOutput}
+              onRemoveCustomEndpoint={onRemoveCustomOutput}
               onClose={() => setIsMobileOutputOpen(false)}
             />
           )}
