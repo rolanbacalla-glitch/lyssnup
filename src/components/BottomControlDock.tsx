@@ -353,7 +353,7 @@ export function BottomControlDock({
                     : 'Next track'
                 }
                 aria-label="Next track"
-                className={`flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                className={`${isLiveRadio ? 'hidden sm:flex' : 'flex'} h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isLiveRadio
                     ? 'text-white/40 cursor-not-allowed'
                     : 'text-white/85 hover:bg-white/[0.08] hover:text-white'
@@ -499,7 +499,7 @@ export function BottomControlDock({
                           ? `Casting to ${castStatus?.deviceName || 'Google Cast'} — Tap to stop casting`
                           : 'Tap to cast to a Google Cast device'
                     }
-                    className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                    className={`hidden sm:flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                       isCastDisabled
                         ? 'text-white/40 cursor-not-allowed'
                         : isCastActive
@@ -539,7 +539,7 @@ export function BottomControlDock({
                 }}
                 aria-label="Audio output zones and DAC routing"
                 title="Audio Zones & DAC Routing"
-                className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                className={`hidden sm:flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   showOutputMenu ||
                   (activeOutputId !== 'browser-webaudio' &&
                     activeOutputId !== 'google-cast-active-session')
