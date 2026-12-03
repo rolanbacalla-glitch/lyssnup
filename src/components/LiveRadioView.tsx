@@ -322,7 +322,7 @@ export function LiveRadioView({
           </div>
 
           {/* Interactive Tag Quick-Filter Links */}
-          <div className="mt-1 flex items-center gap-1.5 overflow-hidden text-xs text-[#9CA3AF]">
+          <div className="mt-1 flex items-center gap-1.5 overflow-hidden text-xs text-white">
             {station.tags.length > 0 ? (
               station.tags.slice(0, 3).map((tag, tIdx) => (
                 <span key={`${station.stationuuid}-${tag}-${tIdx}`} className="inline-flex items-center gap-1.5 truncate">
@@ -591,7 +591,7 @@ export function LiveRadioView({
               className={`whitespace-nowrap shrink-0 rounded-full px-4 py-1.5 text-xs font-medium transition-colors border ${
                 active
                   ? 'bg-white text-[#070709] border-white'
-                  : 'bg-white/[0.04] text-[#9CA3AF] border-white/10 hover:text-white hover:bg-white/[0.08]'
+                  : 'bg-white/[0.04] text-white border-white/20 hover:bg-white/[0.12]'
               }`}
             >
               {genre}
