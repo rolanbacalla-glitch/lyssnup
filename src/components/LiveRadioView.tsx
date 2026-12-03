@@ -6,7 +6,6 @@ import {
   Globe,
   Heart,
   Play,
-  Plus,
   Radio,
   RefreshCw,
   RotateCcw,
@@ -365,18 +364,6 @@ export function LiveRadioView({
             }`}
           >
             <Heart className={`h-4 w-4 ${isFav ? 'fill-rose-400 text-rose-400' : ''}`} />
-          </motion.button>
-
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.08 }}
-            whileTap={{ scale: 0.86 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-            onClick={() => onAddToQueue(track)}
-            aria-label={`Add ${station.name} to queue`}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#9CA3AF] hover:bg-white/15 hover:text-white transition-colors"
-          >
-            <Plus className="h-4 w-4" />
           </motion.button>
         </div>
       </motion.div>
