@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { airPlayController, type AirPlayStatus } from '../services/airPlayService';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Airplay,
@@ -183,6 +184,10 @@ export function RoonOutputSelectorPopover({
   const [showSignalPath, setShowSignalPath] = useState(true);
 
   // Close on Escape key & lock background page scroll while dialog window is open
+  const [airPlay, setAirPlay] = useState<AirPlayStatus>(airPlayController.getStatus());
+  useEffect(() => airPlayController.subscribe(setAirPlay), []);
+  const airPlayDisabled = currentTrack.source === 'spotify' && Boolean(currentTrack.spotifyUri);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -338,6 +343,49 @@ export function RoonOutputSelectorPopover({
 
         {/* Scrollable Modal Body */}
         <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 py-4 sm:px-6 sm:py-5 space-y-5">
+          {/* AirPlay (Safari / iOS / macOS) */}
+          {airPlay.isSupported && (
+            <div
+              className={`flex items-center justify-between gap-3 rounded-2xl border p-4 transition-colors ${
+                airPlay.isActive ? 'border-white/35 bg-white/[0.1]' : 'border-white/12 bg-white/[0.04]'
+              }`}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                    airPlay.isActive
+                      ? 'border-white bg-white text-[#070709]'
+                      : 'border-white/15 bg-white/[0.06] text-white'
+                  }`}
+                >
+                  <Airplay className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="font-display text-sm font-semibold text-white truncate">
+                    {airPlay.isActive ? 'Playing via AirPlay' : 'AirPlay'}
+                  </p>
+                  <p className="mt-0.5 text-xs text-white/75">
+                    {airPlayDisabled
+                      ? 'Unavailable for Spotify DRM streams'
+                      : 'HomePod, Apple TV, AirPlay speakers & more'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={airPlayDisabled}
+                onClick={() =>
+                  airPlay.isActive
+                    ? airPlayController.stop()
+                    : airPlayController.showPicker(currentTrack)
+                }
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/25 bg-white/[0.08] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap shrink-0"
+              >
+                <Airplay className="h-3.5 w-3.5" />
+                <span>{airPlay.isActive ? 'Stop AirPlay' : 'Choose Device'}</span>
+              </button>
+            </div>
+          )}
           {/* Top Overview Grid: Google Cast Hub + Signal Path Inspector side-by-side on desktop */}
           <div className={`grid grid-cols-1 ${onTriggerGoogleCast ? 'md:grid-cols-2' : ''} gap-3.5`}>
             {onTriggerGoogleCast && (

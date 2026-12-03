@@ -50,6 +50,7 @@ import {
   GoogleCastManager,
   type GoogleCastStatus,
 } from './services/googleCastService';
+import { airPlayController } from './services/airPlayService';
 import {
   getBrowserSpotifySessionTokens,
   restoreBrowserSpotifySession,
@@ -1086,6 +1087,44 @@ export default function App() {
   useEffect(() => {
     latestAudioVolRef.current = { volume, muted };
   }, [volume, muted]);
+
+  // --- AirPlay (Safari / iOS): hand playback to a dedicated native <audio> element ---
+  const airPlayLiveRef = useRef({ currentTime, isPlaying, track: currentTrack });
+  useEffect(() => {
+    airPlayLiveRef.current = { currentTime, isPlaying, track: currentTrack };
+  }, [currentTime, isPlaying, currentTrack]);
+
+  useEffect(() => {
+    airPlayController.setHandoff({
+      getLocalPosition: () => airPlayLiveRef.current.currentTime,
+      onActivated: () => {
+        // Keep local playback running (silently) so UI/progress stay in sync
+        managerRef.current?.setVolume(latestAudioVolRef.current.volume, true);
+        setActiveOutputId('airplay-active-session');
+        showToast('Playing via AirPlay');
+        airPlayController.loadTrack(airPlayLiveRef.current.track, airPlayLiveRef.current.isPlaying);
+      },
+      onDeactivated: () => {
+        managerRef.current?.setVolume(
+          latestAudioVolRef.current.volume,
+          latestAudioVolRef.current.muted
+        );
+        setActiveOutputId((prev) =>
+          prev === 'airplay-active-session' ? OUTPUT_DEVICES[0].id : prev
+        );
+        showToast('AirPlay disconnected');
+      },
+    });
+    return () => airPlayController.setHandoff(null);
+  }, [showToast]);
+
+  // Mirror transport + track changes onto the AirPlay element while it is active
+  useEffect(() => {
+    if (!airPlayController.getStatus().isActive) return;
+    airPlayController.loadTrack(currentTrack, isPlaying);
+    if (isPlaying) airPlayController.play();
+    else airPlayController.pause();
+  }, [currentTrack, isPlaying]);
 
   const loadAndPlayIndex = useCallback(
     async (
