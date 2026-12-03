@@ -24,6 +24,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Shuffle,
   User,
 } from 'lucide-react';
 import type { SpotifyAdapterStatus } from '../audio/SpotifyAdapter';
