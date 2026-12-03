@@ -883,7 +883,7 @@ export function NowPlayingStage({
           className={`inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
             isVinylDeckEnabled
               ? 'bg-white text-[#070709] border-white font-semibold shadow-[0_6px_20px_rgba(255,255,255,0.3)]'
-              : 'bg-white/[0.06] border-white/15 text-[#9CA3AF] hover:bg-white/15 hover:text-white'
+              : 'bg-white/[0.08] border-white/25 text-white hover:bg-white/15'
           }`}
         >
           <Disc3
@@ -915,7 +915,7 @@ export function NowPlayingStage({
           className={`inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
             isEqEnabled
               ? 'bg-white text-[#070709] border-white font-semibold shadow-[0_6px_20px_rgba(255,255,255,0.3)]'
-              : 'bg-white/[0.06] border-white/15 text-[#9CA3AF] hover:bg-white/15 hover:text-white'
+              : 'bg-white/[0.08] border-white/25 text-white hover:bg-white/15'
           }`}
         >
           <AudioLines className="h-3.5 w-3.5" />
