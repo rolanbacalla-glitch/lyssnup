@@ -1860,7 +1860,7 @@ export function NowPlayingStage({
                     )}
                   </div>
                 ) : (
-                  <div className="tvos-glass rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+                  <div className="tvos-glass rounded-2xl p-3.5 sm:p-5 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
                     <div className="min-w-0 space-y-1">
                       <p className="text-xs font-medium text-[#9CA3AF]">
                         Broadcast Profile
@@ -1900,7 +1900,7 @@ export function NowPlayingStage({
                     </button>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
                     {similarStations.map((sim) => {
                       const simTrack = stationToTrack(sim, preferredStreamingQuality);
                       return (
@@ -1909,13 +1909,13 @@ export function NowPlayingStage({
                           whileHover={{ scale: 1.02 }}
                           whileTap={{ scale: 0.98 }}
                           transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-                          className="tvos-glass group relative flex items-center gap-4 overflow-hidden rounded-2xl p-3.5 hover:border-white/20 transition-colors"
+                          className="tvos-glass group relative flex items-center gap-3 sm:gap-4 overflow-hidden rounded-2xl p-2.5 sm:p-3.5 hover:border-white/20 transition-colors"
                         >
                           <button
                             type="button"
                             onClick={() => onPlayTrack(simTrack)}
                             aria-label={`Play ${sim.name}`}
-                            className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                            className="relative h-12 w-12 sm:h-16 sm:w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                           >
                             {simTrack.coverUrl ? (
                               <img
