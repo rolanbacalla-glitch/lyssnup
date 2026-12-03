@@ -279,7 +279,7 @@ export default function App() {
       visualizerSensitivity: activeVisualizerModeRef.current === 'analog-vu' ? 0.5 : 1.1,
       targetSampleRate: '96 kHz',
       upnpBridgeUrl: 'ws://localhost:8080/upnp',
-      pocketbaseUrl: import.meta.env.VITE_POCKETBASE_URL || 'http://127.0.0.1:8090',
+      pocketbaseUrl: import.meta.env.VITE_POCKETBASE_URL || 'https://pb.rolanbacalla.online',
     };
   });
 

@@ -92,7 +92,7 @@ export class PocketBaseRepository {
     this.url =
       initialUrl ||
       import.meta.env.VITE_POCKETBASE_URL ||
-      'http://127.0.0.1:8090';
+      'https://pb.rolanbacalla.online';
     this.pb = new PocketBase(this.url);
     this.pb.autoCancellation(false);
   }
@@ -106,7 +106,7 @@ export class PocketBaseRepository {
   }
 
   setUrl(nextUrl: string): void {
-    const clean = nextUrl.trim() || 'http://127.0.0.1:8090';
+    const clean = nextUrl.trim() || 'https://pb.rolanbacalla.online';
     if (clean === this.url) return;
     this.url = clean;
     this.pb = new PocketBase(clean);
