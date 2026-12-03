@@ -392,7 +392,7 @@ export function LibraryView({
 
       {/* Source Filter & Albums vs Tracks View Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-full bg-white/[0.04] border border-white/10 p-1 w-fit max-w-full">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar max-w-full py-0.5">
           {(
             [
               { id: 'local', label: 'Local Drive Collection', icon: HardDrive },
@@ -418,10 +418,10 @@ export function LibraryView({
                   setFilter(item.id);
                   setSelectedAlbumKey(null);
                 }}
-                className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 rounded-full px-4 py-1.5 text-xs font-medium transition-colors ${
+                className={`inline-flex items-center gap-2 whitespace-nowrap shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
                   filter === item.id
-                    ? 'bg-white text-[#070709]'
-                    : 'text-[#9CA3AF] hover:text-white'
+                    ? 'bg-white border-white text-[#070709] font-semibold'
+                    : 'bg-white/[0.06] border-white/15 text-[#9CA3AF] hover:bg-white/[0.12] hover:text-white'
                 }`}
               >
                 {item.brand ? (
