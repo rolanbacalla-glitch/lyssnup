@@ -416,7 +416,7 @@ export function HeroTransportControls({
                       ? 'border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
                       : isCastActive
                         ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
-                        : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                        : 'bg-white/[0.08] border-white/20 text-white hover:bg-white/15'
                   }`}
                 >
                   <Cast className="h-4 w-4" />
@@ -454,7 +454,7 @@ export function HeroTransportControls({
                 (activeOutputId !== 'browser-webaudio' &&
                   activeOutputId !== 'google-cast-active-session')
                   ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
-                  : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                  : 'bg-white/[0.08] border-white/20 text-white hover:bg-white/15'
               }`}
             >
               <Speaker className="h-4 w-4" />

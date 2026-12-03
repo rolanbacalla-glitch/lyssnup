@@ -942,7 +942,7 @@ export function NowPlayingStage({
               className={`flex sm:hidden h-11 items-center gap-1.5 rounded-full border px-3.5 text-xs font-mono-tabular font-medium transition-colors whitespace-nowrap shrink-0 ${
                 canChangeQuality
                   ? 'border-white/20 bg-white/[0.08] text-white hover:bg-white/15 active:scale-95'
-                  : 'border-white/10 bg-white/[0.04] text-white/65 cursor-default'
+                  : 'border-white/20 bg-white/[0.08] text-white cursor-default'
               }`}
             >
               <span>{codecLabel}</span>
@@ -980,7 +980,7 @@ export function NowPlayingStage({
                   ? 'border-white/10 bg-white/[0.03] text-white/30 cursor-not-allowed'
                   : isCastActive
                     ? 'border-white bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
-                    : 'border-white/15 bg-white/[0.06] text-white/90 hover:bg-white/15'
+                    : 'border-white/20 bg-white/[0.08] text-white hover:bg-white/15'
               }`}
             >
               <Cast className="h-3.5 w-3.5" />
@@ -992,7 +992,7 @@ export function NowPlayingStage({
           type="button"
           onClick={() => setIsMobileOutputOpen(true)}
           aria-label="Select audio output"
-          className="flex sm:hidden h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white/90 hover:bg-white/15 transition-colors"
+          className="flex sm:hidden h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-white/[0.08] text-white hover:bg-white/15 transition-colors"
         >
           <Speaker className="h-4 w-4" />
         </button>
