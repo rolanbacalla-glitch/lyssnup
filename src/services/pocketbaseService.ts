@@ -216,7 +216,7 @@ export class PocketBaseRepository {
     try {
       const list = await this.pb.collection('playback_state').getList(1, 1, {
         sort: '-updated',
-      });
+      }).catch(() => this.pb.collection('playback_state').getList(1, 1));
       if (list.items.length === 0) return local;
       const r = list.items[0];
       const remote = sanitizePlaybackState({
@@ -292,10 +292,9 @@ export class PocketBaseRepository {
     const user = this.getAuthenticatedUser();
     if (!this.isOnline || !user) return local;
     try {
-      const records = await this.pb.collection('favorite_stations').getFullList({
-        filter: `user="${user.id}"`,
-        sort: '-created',
-      });
+      const records = await this.pb.collection('favorite_stations').getFullList({ filter: `user="${user.id}"`, sort: '-created' }).catch(() =>
+        this.pb.collection('favorite_stations').getFullList({ filter: `user="${user.id}"` })
+      );
       const mapped = records.map((r) =>
         normalizePersistedRadioStation({
           stationuuid: String(r.stationuuid || r.id),
@@ -396,9 +395,9 @@ export class PocketBaseRepository {
     const local = readLocal<SavedPlaylist[]>(STORAGE_KEYS.playlists, []);
     if (!this.isOnline) return local;
     try {
-      const records = await this.pb.collection('playlists').getFullList({
-        sort: '-created',
-      });
+      const records = await this.pb.collection('playlists').getFullList({ sort: '-created' }).catch(() =>
+        this.pb.collection('playlists').getFullList()
+      );
       const mapped: SavedPlaylist[] = records.map((r) => ({
         id: r.id,
         name: String(r.name || 'Untitled Mix'),
@@ -505,7 +504,7 @@ export class PocketBaseRepository {
     try {
       const records = await this.pb.collection('listening_history').getList(1, 30, {
         sort: '-created',
-      });
+      }).catch(() => this.pb.collection('listening_history').getList(1, 30));
       const mapped: ListeningHistoryEntry[] = records.items.map((r) =>
         normalizeHist({
           id: r.id,
