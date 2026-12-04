@@ -339,21 +339,47 @@ export class PocketBaseRepository {
         );
       }
 
-      const merged = [...missingRemote, ...mapped];
+function dedupeFavoriteStations(stations: RadioStation[]): RadioStation[] {
+  const seenUuids = new Set<string>();
+  const seenUrls = new Set<string>();
+  const result: RadioStation[] = [];
+  for (const s of stations) {
+    const uuid = s.stationuuid?.trim();
+    const urlKey = (s.urlResolved || s.url || '').trim().toLowerCase();
+    if ((uuid && seenUuids.has(uuid)) || (urlKey && seenUrls.has(urlKey))) {
+      continue;
+    }
+    if (uuid) seenUuids.add(uuid);
+    if (urlKey) seenUrls.add(urlKey);
+    result.push(s);
+  }
+  return result;
+}
+
+      const merged = dedupeFavoriteStations([...missingRemote, ...mapped]);
       writeLocal(STORAGE_KEYS.favorites, merged);
       return merged;
     } catch (err) {
       console.warn('[PocketBase] getFavoriteStations failed:', err);
-      return local;
+      return dedupeFavoriteStations(local);
     }
   }
 
   async toggleFavoriteStation(station: RadioStation): Promise<RadioStation[]> {
-    const current = readLocal<RadioStation[]>(STORAGE_KEYS.favorites, []);
-    const exists = current.some((s) => s.stationuuid === station.stationuuid);
+    const current = dedupeFavoriteStations(readLocal<RadioStation[]>(STORAGE_KEYS.favorites, []));
+    const targetUrl = (station.urlResolved || station.url || '').trim().toLowerCase();
+    const exists = current.some(
+      (s) =>
+        s.stationuuid === station.stationuuid ||
+        (targetUrl && (s.urlResolved || s.url || '').trim().toLowerCase() === targetUrl)
+    );
     const updated = exists
-      ? current.filter((s) => s.stationuuid !== station.stationuuid)
-      : [station, ...current];
+      ? current.filter(
+          (s) =>
+            s.stationuuid !== station.stationuuid &&
+            (!targetUrl || (s.urlResolved || s.url || '').trim().toLowerCase() !== targetUrl)
+        )
+      : dedupeFavoriteStations([station, ...current]);
     writeLocal(STORAGE_KEYS.favorites, updated);
 
     const user = this.getAuthenticatedUser();
