@@ -663,15 +663,16 @@ export function FrequencyVisualizer({
     }
   });
 
-  const availableModes =
-    surfaceMode === 'deck-frame'
-      ? VISUALIZER_MODES.filter((m) => m.id !== 'analog-vu')
-      : VISUALIZER_MODES;
+  const isVuDisabled =
+    surfaceMode === 'deck-frame' || surfaceMode === 'strip-compact';
+  const availableModes = isVuDisabled
+    ? VISUALIZER_MODES.filter((m) => m.id !== 'analog-vu')
+    : VISUALIZER_MODES;
   const controlledIndex = mode ? VISUALIZER_MODES.findIndex((m) => m.id === mode) : -1;
   const modeIndex = controlledIndex >= 0 ? controlledIndex : localModeIndex;
   const rawMode = VISUALIZER_MODES[modeIndex] ?? VISUALIZER_MODES[0];
   const activeMode =
-    surfaceMode === 'deck-frame' && rawMode.id === 'analog-vu'
+    isVuDisabled && rawMode.id === 'analog-vu'
       ? (availableModes[0] ?? VISUALIZER_MODES[1])
       : rawMode;
   const isStudioMode = isStudioVisualizerMode(activeMode.id);
@@ -2327,7 +2328,7 @@ export function FrequencyVisualizer({
           ? 'h-[200px] w-full'
           : 'h-[156px] sm:h-[168px] lg:h-[178px] w-full';
 
-    if (activeMode.id === 'analog-vu' && surfaceMode !== 'deck-frame') {
+    if (activeMode.id === 'analog-vu' && !isVuDisabled) {
       return (
         <div className={`hidden md:block ${stripHeightClass}`}>
           <AnalogVuMeter
