@@ -21,6 +21,8 @@ const SWEEP_ANGLE = END_ANGLE - START_ANGLE; // 270 deg
 
 function getThemeStyles(): {
   accent: string;
+  accentCore: string;
+  accentGlow: string;
   isLight: boolean;
   popoutBg: string;
   knobBg: string;
@@ -28,6 +30,8 @@ function getThemeStyles(): {
   if (typeof document === 'undefined') {
     return {
       accent: '#ffffff',
+      accentCore: '#ffffff',
+      accentGlow: 'rgba(255, 255, 255, 0.5)',
       isLight: false,
       popoutBg: 'bg-[#1d1d20] border-white/10 text-white',
       knobBg: 'linear-gradient(180deg, #2b2b2f 0%, #222226 55%, #1b1b1e 100%)',
@@ -38,6 +42,8 @@ function getThemeStyles(): {
     case 'ambient-dark':
       return {
         accent: '#2CE2CE',
+        accentCore: '#A7F3D0',
+        accentGlow: 'rgba(44, 226, 206, 0.55)',
         isLight: false,
         popoutBg: 'bg-[#121215] border-white/10 text-white',
         knobBg: 'linear-gradient(180deg, #252529 0%, #1c1c20 55%, #151518 100%)',
@@ -45,6 +51,8 @@ function getThemeStyles(): {
     case 'iridescent-glass':
       return {
         accent: '#A78BFA',
+        accentCore: '#DDD6FE',
+        accentGlow: 'rgba(167, 139, 250, 0.55)',
         isLight: false,
         popoutBg: 'bg-[#16151d] border-white/12 text-white',
         knobBg: 'linear-gradient(180deg, #282634 0%, #1f1d29 55%, #181620 100%)',
@@ -52,6 +60,8 @@ function getThemeStyles(): {
     case 'glassmorphism':
       return {
         accent: '#60A5FA',
+        accentCore: '#BFDBFE',
+        accentGlow: 'rgba(96, 165, 250, 0.55)',
         isLight: false,
         popoutBg: 'bg-[#141720] border-white/12 text-white',
         knobBg: 'linear-gradient(180deg, #242936 0%, #1b1f29 55%, #141720 100%)',
@@ -59,13 +69,17 @@ function getThemeStyles(): {
     case 'studio-waveform':
       return {
         accent: '#f97316',
+        accentCore: '#FED7AA',
+        accentGlow: 'rgba(249, 115, 22, 0.55)',
         isLight: false,
         popoutBg: 'bg-[#141414] border-white/10 text-white',
         knobBg: 'linear-gradient(180deg, #282828 0%, #1e1e1e 55%, #161616 100%)',
       };
     case 'silver-hifi':
       return {
-        accent: '#111827',
+        accent: '#2563EB',
+        accentCore: '#93C5FD',
+        accentGlow: 'rgba(37, 99, 235, 0.45)',
         isLight: true,
         popoutBg: 'bg-[#e4e7ec] border-black/15 text-[#111827]',
         knobBg: 'linear-gradient(180deg, #f3f4f6 0%, #d1d5db 55%, #b8bec7 100%)',
@@ -73,6 +87,8 @@ function getThemeStyles(): {
     default:
       return {
         accent: '#ffffff',
+        accentCore: '#ffffff',
+        accentGlow: 'rgba(255, 255, 255, 0.5)',
         isLight: false,
         popoutBg: 'bg-[#1d1d20] border-white/10 text-white',
         knobBg: 'linear-gradient(180deg, #2b2b2f 0%, #222226 55%, #1b1b1e 100%)',
@@ -111,7 +127,6 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
   const effectiveVolume = muted
     ? 0
     : Math.max(0, Math.min(1, draftVolume !== null ? draftVolume : volume));
-  const litDots = Math.round(effectiveVolume * TOTAL_DOTS);
   const knobRotation = START_ANGLE + effectiveVolume * SWEEP_ANGLE;
 
   const scheduleVolumeCommit = useCallback(
@@ -362,13 +377,25 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                 className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
               >
                 <defs>
-                  <filter id="lyssn-led-glow" x="-80%" y="-80%" width="260%" height="260%">
-                    <feGaussianBlur stdDeviation="3.2" result="blur" />
+                  <filter
+                    id="lyssn-led-glow"
+                    filterUnits="userSpaceOnUse"
+                    x="-40"
+                    y="-40"
+                    width="280"
+                    height="280"
+                  >
+                    <feGaussianBlur stdDeviation="2.4" result="blur" />
                     <feMerge>
                       <feMergeNode in="blur" />
                       <feMergeNode in="SourceGraphic" />
                     </feMerge>
                   </filter>
+                  <radialGradient id="lyssn-led-halo" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor={themeStyles.accent} stopOpacity="0.6" />
+                    <stop offset="45%" stopColor={themeStyles.accent} stopOpacity="0.22" />
+                    <stop offset="100%" stopColor={themeStyles.accent} stopOpacity="0" />
+                  </radialGradient>
                 </defs>
                 {Array.from({ length: TOTAL_DOTS }).map((_, idx) => {
                   const angleDeg = START_ANGLE + (idx / (TOTAL_DOTS - 1)) * SWEEP_ANGLE;
@@ -376,23 +403,40 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                   const radius = 88;
                   const cx = 100 + radius * Math.cos(angleRad);
                   const cy = 100 + radius * Math.sin(angleRad);
-                  const isLit = idx < litDots;
+                  const isLit = !isMutedOrZero && angleDeg <= knobRotation + 0.5;
+
+                  if (!isLit) {
+                    return (
+                      <circle
+                        key={idx}
+                        cx={cx}
+                        cy={cy}
+                        r={1.35}
+                        fill={themeStyles.isLight ? 'rgba(15, 23, 42, 0.2)' : '#0a0a0c'}
+                        stroke={themeStyles.isLight ? 'rgba(255, 255, 255, 0.55)' : 'rgba(255, 255, 255, 0.06)'}
+                        strokeWidth={0.4}
+                      />
+                    );
+                  }
 
                   return (
-                    <circle
-                      key={idx}
-                      cx={cx}
-                      cy={cy}
-                      r={isLit ? 2.2 : 1.3}
-                      filter={isLit ? 'url(#lyssn-led-glow)' : undefined}
-                      fill={
-                        isLit
-                          ? themeStyles.accent
-                          : themeStyles.isLight
-                            ? 'rgba(17,24,39,0.22)'
-                            : '#0a0a0c'
-                      }
-                    />
+                    <g key={idx}>
+                      <circle cx={cx} cy={cy} r={6.2} fill="url(#lyssn-led-halo)" />
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={2.25}
+                        filter="url(#lyssn-led-glow)"
+                        fill={themeStyles.accent}
+                      />
+                      <circle
+                        cx={cx - 0.35}
+                        cy={cy - 0.35}
+                        r={0.9}
+                        fill={themeStyles.accentCore}
+                        opacity={themeStyles.isLight ? 0.85 : 0.9}
+                      />
+                    </g>
                   );
                 })}
               </svg>
@@ -420,9 +464,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                     className="mt-4 h-4 w-1.5 rounded-full"
                     style={{
                       backgroundColor: themeStyles.accent,
-                      boxShadow: themeStyles.isLight
-                        ? 'none'
-                        : `0 0 8px ${themeStyles.accent}`,
+                      boxShadow: `0 0 8px ${themeStyles.accentGlow}`,
                     }}
                   />
                 </div>
