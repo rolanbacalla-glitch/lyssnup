@@ -117,31 +117,36 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
         ? 'left-1/2 -translate-x-1/2'
         : 'right-0';
 
-  const VolumeIcon =
-    muted || effectiveVolume === 0
-      ? VolumeX
-      : effectiveVolume < 0.45
-        ? Volume1
-        : Volume2;
+  const isMutedOrZero = muted || effectiveVolume === 0;
+  const VolumeIcon = isMutedOrZero
+    ? VolumeX
+    : effectiveVolume < 0.45
+      ? Volume1
+      : Volume2;
+  const volumeLabel = isMutedOrZero ? 'Muted' : `${Math.round(effectiveVolume * 100)}%`;
 
   return (
     <div ref={containerRef} className="relative inline-flex items-center">
       <motion.button
         type="button"
-        animate={{ scale: isOpen ? 1.08 : 1 }}
-        whileHover={{ scale: isOpen ? 1.1 : 1.04 }}
-        whileTap={{ scale: 0.92 }}
+        animate={{ scale: isOpen ? 1.05 : 1 }}
+        whileHover={{ scale: isOpen ? 1.07 : 1.03 }}
+        whileTap={{ scale: 0.94 }}
         transition={{ type: 'spring', stiffness: 420, damping: 24 }}
         onClick={() => setIsOpen((prev) => !prev)}
-        aria-label="Volume control"
+        aria-label={`Volume control (${volumeLabel})`}
         aria-expanded={isOpen}
-        className={`inline-flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+        aria-pressed={!isMutedOrZero}
+        className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 font-mono-tabular text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
           isOpen
             ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
-            : 'text-[#D1D5DB] hover:bg-white/10 hover:text-white'
+            : isMutedOrZero
+              ? 'bg-white/5 text-[#6B7280] border border-white/10 hover:bg-white/10 hover:text-[#9CA3AF]'
+              : 'bg-white/10 text-[#E5E7EB] border border-white/12 hover:bg-white/15 hover:text-white'
         } ${buttonClassName}`}
       >
-        <VolumeIcon className="h-4 w-4" />
+        <VolumeIcon className="h-3.5 w-3.5 shrink-0" />
+        <span>{volumeLabel}</span>
       </motion.button>
 
       <AnimatePresence>
