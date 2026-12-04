@@ -366,17 +366,6 @@ export function SettingsView({
                     </p>
                   </div>
                 </div>
-
-                {onOpenVisualizerLab && (
-                  <button
-                    type="button"
-                    onClick={onOpenVisualizerLab}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 whitespace-nowrap shrink-0"
-                  >
-                    <Activity className="h-3.5 w-3.5" />
-                    <span>Open Evaluation Lab</span>
-                  </button>
-                )}
               </div>
 
               {/* 5 New Spatial & Hardware Studio Engines */}
