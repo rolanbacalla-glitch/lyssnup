@@ -325,21 +325,7 @@ export function HeroTransportControls({
         {/* Secondary Audio Routing & Volume Bar (Hidden on mobile; Cast/Speaker moved next to Visualiser pill) */}
         <div className="relative hidden sm:flex w-full sm:w-auto items-center justify-end gap-3">
           {!compact && (
-            <div
-              className={`${
-                (() => {
-                  const activeDevice = outputDevices.find((d) => d.id === activeOutputId);
-                  return (
-                    Boolean(castStatus?.isConnected) ||
-                    activeDevice?.type === 'upnp' ||
-                    activeDevice?.type === 'cast' ||
-                    activeDevice?.type === 'spotify-connect'
-                  );
-                })()
-                  ? 'flex'
-                  : 'hidden sm:flex'
-              } flex-1 sm:flex-initial items-center gap-2 sm:w-28 pr-1`}
-            >
+            <div className="flex items-center shrink-0">
               <VolumeKnobPopover
                 volume={volume}
                 muted={muted}
