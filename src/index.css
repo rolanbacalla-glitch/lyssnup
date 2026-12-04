@@ -92,16 +92,18 @@
   animation: mesh-drift-3 25s ease-in-out infinite;
 }
 
-.lyssn-ambient-canvas {
-  opacity: 0.28 !important;
+html[data-theme='default'] .lyssn-ambient-canvas,
+html:not([data-theme]) .lyssn-ambient-canvas {
+  opacity: 0.62;
 }
 
-.lyssn-ambient-vignette {
+html[data-theme='default'] .lyssn-ambient-vignette,
+html:not([data-theme]) .lyssn-ambient-vignette {
   background: radial-gradient(
     circle at 50% 35%,
-    rgba(9, 9, 11, 0.55) 0%,
-    rgba(9, 9, 11, 0.88) 70%,
-    rgba(9, 9, 11, 0.96) 100%
+    rgba(9, 9, 11, 0.30) 0%,
+    rgba(9, 9, 11, 0.62) 68%,
+    rgba(9, 9, 11, 0.84) 100%
   ) !important;
 }
 
