@@ -18,11 +18,9 @@ const START_ANGLE = -135; // degrees (0 = top/12 o'clock)
 const END_ANGLE = 135;
 const SWEEP_ANGLE = END_ANGLE - START_ANGLE; // 270 deg
 
-function volumeToDb(vol: number, muted: boolean): string {
-  if (muted || vol <= 0.001) return '-∞ dB';
-  const db = 20 * Math.log10(vol);
-  if (db > -0.05) return '0.0 dB';
-  return `${db.toFixed(1)} dB`;
+function formatVolumeLevel(vol: number, muted: boolean): string {
+  if (muted || vol <= 0.001) return '0';
+  return `${Math.max(1, Math.round(vol * 100))}`;
 }
 
 export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
@@ -294,8 +292,8 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
               <span className="text-[11px] font-semibold tracking-[0.28em] text-[#9CA3AF] uppercase">
                 Volume
               </span>
-              <span className="font-mono-tabular text-sm font-medium text-white">
-                {volumeToDb(effectiveVolume, muted)}
+              <span className="font-mono-tabular text-base font-semibold text-white">
+                {formatVolumeLevel(effectiveVolume, muted)}
               </span>
               <div className="mt-2 flex items-center justify-center gap-2.5">
                 <button
