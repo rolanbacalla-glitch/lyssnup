@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Volume1, Volume2, VolumeX } from 'lucide-react';
+import { Minus, Plus, Volume1, Volume2, VolumeX } from 'lucide-react';
 
 interface VolumeKnobPopoverProps {
   volume: number;
@@ -152,6 +152,15 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
         ? 'left-1/2 -translate-x-1/2'
         : 'right-0';
 
+  const stepVolume = useCallback(
+    (delta: number) => {
+      const nextVol = Math.max(0, Math.min(1, Math.round((effectiveVolume + delta) * 100) / 100));
+      setDraftVolume(null);
+      scheduleVolumeCommit(nextVol, true);
+    },
+    [effectiveVolume, scheduleVolumeCommit]
+  );
+
   const isMutedOrZero = muted || effectiveVolume === 0;
   const VolumeIcon = isMutedOrZero
     ? VolumeX
@@ -266,23 +275,43 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
               <span className="font-mono-tabular text-sm font-medium text-white">
                 {volumeToDb(effectiveVolume, muted)}
               </span>
-              <button
-                type="button"
-                onClick={onToggleMute}
-                className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] font-medium text-[#D1D5DB] hover:bg-white/10 hover:text-white transition-colors"
-              >
-                {muted || effectiveVolume === 0 ? (
-                  <>
-                    <VolumeX className="h-3.5 w-3.5" />
-                    <span>Unmute</span>
-                  </>
-                ) : (
-                  <>
-                    <Volume2 className="h-3.5 w-3.5" />
-                    <span>Mute</span>
-                  </>
-                )}
-              </button>
+              <div className="mt-2 flex items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => stepVolume(-0.05)}
+                  disabled={effectiveVolume <= 0}
+                  aria-label="Decrease volume"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#D1D5DB] hover:bg-white/15 hover:text-white active:scale-95 disabled:opacity-35 disabled:pointer-events-none transition-all"
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleMute}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3.5 text-[11px] font-medium text-[#D1D5DB] hover:bg-white/15 hover:text-white active:scale-95 transition-all"
+                >
+                  {muted || effectiveVolume === 0 ? (
+                    <>
+                      <VolumeX className="h-3.5 w-3.5" />
+                      <span>Unmute</span>
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="h-3.5 w-3.5" />
+                      <span>Mute</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepVolume(0.05)}
+                  disabled={effectiveVolume >= 1}
+                  aria-label="Increase volume"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#D1D5DB] hover:bg-white/15 hover:text-white active:scale-95 disabled:opacity-35 disabled:pointer-events-none transition-all"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
           </motion.div>
         )}
