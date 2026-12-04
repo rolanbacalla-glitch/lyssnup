@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { VolumeKnobPopover } from './VolumeKnobPopover';
 import {
   Cast,
   Check,
@@ -405,38 +406,13 @@ export function BottomControlDock({
 
             {/* Right Controls: Volume, Quality, AirPlay/Cast, Unified Queue */}
             <div className="flex sm:flex-1 items-center justify-end gap-1.5 sm:gap-2.5 shrink-0">
-              <div className="hidden lg:flex items-center gap-2 w-24">
-                <button
-                  type="button"
-                  onClick={onToggleMute}
-                  aria-label={muted ? 'Unmute' : 'Mute'}
-                  className="text-[#9CA3AF] hover:text-white transition-colors"
-                >
-                  {muted || volume === 0 ? (
-                    <VolumeX className="h-4 w-4" />
-                  ) : (
-                    <Volume2 className="h-4 w-4" />
-                  )}
-                </button>
-                <div className="relative flex-1 flex items-center">
-                  <div className="h-1 w-full rounded-full bg-white/15 overflow-hidden">
-                    <div
-                      className="h-full bg-white/85 rounded-full"
-                      style={{ width: `${(muted ? 0 : volume) * 100}%` }}
-                    />
-                  </div>
-                  <input
-                    type="range"
-                    aria-label="Volume"
-                    min={0}
-                    max={1}
-                    step={0.01}
-                    value={muted ? 0 : volume}
-                    onChange={(e) => onVolumeChange(Number.parseFloat(e.target.value))}
-                    className="lyssnup-slider absolute inset-0 w-full opacity-0 hover:opacity-100"
-                  />
-                </div>
-              </div>
+              <VolumeKnobPopover
+                volume={volume}
+                muted={muted}
+                onVolumeChange={onVolumeChange}
+                onToggleMute={onToggleMute}
+                align="right"
+              />
 
               {hasMultipleQualities && (
                 <motion.button

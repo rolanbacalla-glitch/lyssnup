@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { VolumeKnobPopover } from './VolumeKnobPopover';
 import {
   Cast,
   ListMusic,
@@ -339,36 +340,13 @@ export function HeroTransportControls({
                   : 'hidden sm:flex'
               } flex-1 sm:flex-initial items-center gap-2 sm:w-28 pr-1`}
             >
-              <button
-                type="button"
-                onClick={onToggleMute}
-                aria-label={muted ? 'Unmute' : 'Mute'}
-                className="flex h-10 w-10 sm:w-8 items-center justify-center text-[#9CA3AF] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 rounded-full shrink-0"
-              >
-                {muted || volume === 0 ? (
-                  <VolumeX className="h-4 w-4" />
-                ) : (
-                  <Volume2 className="h-4 w-4" />
-                )}
-              </button>
-              <div className="relative flex-1 flex items-center h-7 sm:h-5">
-                <div className="h-1.5 sm:h-1 w-full rounded-full bg-white/15 overflow-hidden">
-                  <div
-                    className="h-full bg-white/85 rounded-full"
-                    style={{ width: `${(muted ? 0 : volume) * 100}%` }}
-                  />
-                </div>
-                <input
-                  type="range"
-                  aria-label="Volume"
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  value={muted ? 0 : volume}
-                  onChange={(e) => onVolumeChange(Number.parseFloat(e.target.value))}
-                  className="lyssnup-slider absolute inset-0 w-full h-full opacity-90 sm:opacity-0 sm:hover:opacity-100"
-                />
-              </div>
+              <VolumeKnobPopover
+                volume={volume}
+                muted={muted}
+                onVolumeChange={onVolumeChange}
+                onToggleMute={onToggleMute}
+                align="center"
+              />
             </div>
           )}
 
