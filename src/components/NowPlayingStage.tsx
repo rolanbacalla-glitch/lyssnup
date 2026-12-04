@@ -390,18 +390,6 @@ export function NowPlayingStage({
 
   const artworkNode = (sizeClass: string) => (
     <div className={`relative w-full ${sizeClass} select-none space-y-3`}>
-      {/* Dynamic Radial Ambient Halo (Active when Vinyl Deck or Deck Visualiser is enabled) */}
-      <motion.div
-        aria-hidden="true"
-        animate={{
-          opacity: isVinylDeckEnabled || isDeckVisualizerActive ? (isPlaying ? 0.78 : 0.32) : 0,
-          scale: (isVinylDeckEnabled || isDeckVisualizerActive) && isPlaying ? 1.04 : 0.96,
-        }}
-        transition={{ type: 'spring', stiffness: 240, damping: 28 }}
-        className="pointer-events-none absolute -inset-6 rounded-3xl blur-3xl"
-        style={{ backgroundColor: (currentTrack.palette?.glow ?? 'rgba(255,255,255,0.25)') }}
-      />
-
       {/* Shared Fixed-Dimension Frame: Exact Same Size (aspect-[1.12/1] w-full rounded-[22px]) for Vinyl Deck, Plain Artwork & Deck Visualiser */}
       <div
         className={`relative aspect-[1.12/1] w-full overflow-hidden rounded-[22px] border ${
@@ -412,7 +400,7 @@ export function NowPlayingStage({
         style={{
           boxShadow:
             (isVinylDeckEnabled || isDeckVisualizerActive) && isPlaying
-              ? `0 36px 84px -16px ${(currentTrack.palette?.glow ?? 'rgba(255,255,255,0.25)')}, 0 28px 64px -12px rgba(0,0,0,0.95), inset 0 1px 0 0 rgba(255,255,255,0.18), inset 0 -2px 12px rgba(0,0,0,0.85)`
+              ? '0 28px 64px -12px rgba(0,0,0,0.95), inset 0 1px 0 0 rgba(255,255,255,0.18), inset 0 -2px 12px rgba(0,0,0,0.85)'
               : '0 26px 64px -14px rgba(0,0,0,0.92), inset 0 1px 0 0 rgba(255,255,255,0.14)',
         }}
       >
