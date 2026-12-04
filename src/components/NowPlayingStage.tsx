@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { VolumeKnobPopover } from './VolumeKnobPopover';
 import {
   ArrowUpRight,
   AudioLines,
@@ -988,6 +989,18 @@ export function NowPlayingStage({
             </button>
           );
         })()}
+
+        {/* Mobile Volume Pill */}
+        <div className="flex sm:hidden items-center shrink-0">
+          <VolumeKnobPopover
+            volume={volume}
+            muted={muted}
+            onVolumeChange={onVolumeChange}
+            onToggleMute={onToggleMute}
+            align="center"
+            buttonClassName="h-11 px-3.5"
+          />
+        </div>
 
         {onTriggerGoogleCast && (() => {
           const isCastDisabled =
