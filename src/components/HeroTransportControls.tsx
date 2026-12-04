@@ -337,57 +337,6 @@ export function HeroTransportControls({
           )}
 
           <div className="flex items-center gap-2 shrink-0 ml-auto sm:ml-0">
-            {onTriggerGoogleCast && (() => {
-              const isCastDisabled =
-                currentTrack.source === 'spotify' && Boolean(currentTrack.spotifyUri);
-              const isCastActive = !isCastDisabled && Boolean(castStatus?.isConnected);
-              return (
-                <motion.button
-                  type="button"
-                  disabled={isCastDisabled}
-                  aria-disabled={isCastDisabled}
-                  animate={{
-                    scale: isCastActive ? 1.1 : 1,
-                    opacity: 1,
-                  }}
-                  whileHover={
-                    isCastDisabled
-                      ? undefined
-                      : { scale: isCastActive ? 1.12 : 1.08 }
-                  }
-                  whileTap={isCastDisabled ? undefined : { scale: 0.92 }}
-                  transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                  onClick={() => {
-                    if (!isCastDisabled) onTriggerGoogleCast();
-                  }}
-                  aria-pressed={isCastActive}
-                  aria-label={
-                    isCastDisabled
-                      ? 'Google Cast is unavailable for Spotify DRM streams'
-                      : isCastActive
-                        ? `Stop casting to ${castStatus?.deviceName || 'Google Cast'}`
-                        : 'Cast audio to Google Cast device'
-                  }
-                  title={
-                    isCastDisabled
-                      ? 'Google Cast is unavailable for Spotify DRM streams (use Spotify Connect)'
-                      : isCastActive
-                        ? `Casting to ${castStatus?.deviceName || 'Google Cast'} — Tap to stop casting`
-                        : 'Tap to cast to a Google Cast device'
-                  }
-                  className={`flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-                    isCastDisabled
-                      ? 'border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
-                      : isCastActive
-                        ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
-                        : 'bg-white/[0.08] border-white/20 text-white hover:bg-white/15'
-                  }`}
-                >
-                  <Cast className="h-4 w-4" />
-                </motion.button>
-              );
-            })()}
-
             <motion.button
               ref={outputButtonRef}
               type="button"

@@ -962,34 +962,6 @@ export function NowPlayingStage({
           <span>Visualiser</span>
         </motion.button>
 
-        {(() => {
-          const canChangeQuality = qualities.length > 1;
-          const codecLabel = currentTrack.bitrateKbps
-            ? `${currentTrack.format} · ${currentTrack.bitrateKbps}k`
-            : currentTrack.format;
-          return (
-            <button
-              type="button"
-              disabled={!canChangeQuality}
-              onClick={() => {
-                if (canChangeQuality) setIsMobileQualityOpen(true);
-              }}
-              aria-label={
-                canChangeQuality
-                  ? `Change audio quality (${codecLabel})`
-                  : `Audio format: ${codecLabel}`
-              }
-              className={`flex sm:hidden h-11 items-center gap-1.5 rounded-full border px-3.5 text-xs font-mono-tabular font-medium transition-colors whitespace-nowrap shrink-0 ${
-                canChangeQuality
-                  ? 'border-white/20 bg-white/[0.08] text-white hover:bg-white/15 active:scale-95'
-                  : 'border-white/20 bg-white/[0.08] text-white cursor-default'
-              }`}
-            >
-              <span>{codecLabel}</span>
-            </button>
-          );
-        })()}
-
         {/* Mobile Volume Pill */}
         <div className="flex sm:hidden items-center shrink-0">
           <VolumeKnobPopover
@@ -1001,44 +973,6 @@ export function NowPlayingStage({
             buttonClassName="h-11 px-3.5"
           />
         </div>
-
-        {onTriggerGoogleCast && (() => {
-          const isCastDisabled =
-            currentTrack.source === 'spotify' && Boolean(currentTrack.spotifyUri);
-          const isCastActive = !isCastDisabled && Boolean(castStatus?.isConnected);
-          return (
-            <button
-              type="button"
-              disabled={isCastDisabled}
-              aria-disabled={isCastDisabled}
-              onClick={() => {
-                if (isCastDisabled) return;
-                if (isCastActive && onDisconnectGoogleCast) {
-                  onDisconnectGoogleCast();
-                } else {
-                  onTriggerGoogleCast();
-                }
-              }}
-              aria-pressed={isCastActive}
-              aria-label={
-                isCastDisabled
-                  ? 'Google Cast is unavailable for Spotify DRM streams'
-                  : isCastActive
-                    ? `Stop casting to ${castStatus?.deviceName || 'Google Cast'}`
-                    : 'Cast audio to Google Cast device'
-              }
-              className={`flex sm:hidden h-11 w-11 items-center justify-center rounded-full border transition-colors ${
-                isCastDisabled
-                  ? 'border-white/10 bg-white/[0.03] text-white/30 cursor-not-allowed'
-                  : isCastActive
-                    ? 'border-white bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
-                    : 'border-white/20 bg-white/[0.08] text-white hover:bg-white/15'
-              }`}
-            >
-              <Cast className="h-3.5 w-3.5" />
-            </button>
-          );
-        })()}
 
         <button
           type="button"
