@@ -1,32 +1,148 @@
 import { useEffect, useRef, useState } from 'react';
 import { AudioWaveform, ChevronLeft, ChevronRight } from 'lucide-react';
-import type { ColorPalette, TrackAudioProfile } from '../types/media';
+import type {
+  ColorPalette,
+  TrackAudioProfile,
+  VisualizerColorMode,
+  VisualizerMode,
+  VisualizerSurfaceMode,
+} from '../types/media';
 import { AnalogVuMeter } from './AnalogVuMeter';
+import { CymaticParticlesVisualizer } from './visualizer-lab/CymaticParticlesVisualizer';
+import { FerrofluidVisualizer } from './visualizer-lab/FerrofluidVisualizer';
+import { usePlayerAudioFrameGetter } from './visualizer-lab/playerAudioBridge';
+import { RidgeTerrainVisualizer } from './visualizer-lab/RidgeTerrainVisualizer';
+import { VectorscopeVisualizer } from './visualizer-lab/VectorscopeVisualizer';
+import { VfdSpectrumVisualizer } from './visualizer-lab/VfdSpectrumVisualizer';
 
-export type VisualizerMode =
-  | 'analog-vu'
-  | 'glass-bubbles'
-  | 'spectrum-grid'
-  | 'dot-wave'
-  | 'melody-spectrum'
-  | 'pill-spectrum'
-  | 'harmonic-ribbon'
-  | 'oscilloscope'
-  | 'aurora-mirrors'
-  | 'pulse-matrix';
+export type { VisualizerMode };
 
-const VISUALIZER_MODES: { id: VisualizerMode; label: string }[] = [
-  { id: 'analog-vu', label: 'Analog VU' },
-  { id: 'glass-bubbles', label: 'Glass Bubbles' },
-  { id: 'spectrum-grid', label: 'Spectrum Grid' },
-  { id: 'dot-wave', label: 'Dot Wave' },
-  { id: 'melody-spectrum', label: 'Melody Spectrum' },
-  { id: 'pill-spectrum', label: 'Pill Spectrum' },
-  { id: 'harmonic-ribbon', label: 'Harmonic Ribbon' },
-  { id: 'oscilloscope', label: 'Oscilloscope' },
-  { id: 'aurora-mirrors', label: 'Aurora Mirrors' },
-  { id: 'pulse-matrix', label: 'Pulse Matrix' },
+export interface VisualizerModeMeta {
+  id: VisualizerMode;
+  label: string;
+  category: 'studio' | 'classic';
+  description: string;
+  usesBarDensity?: boolean;
+}
+
+export const VISUALIZER_MODES: VisualizerModeMeta[] = [
+  {
+    id: 'analog-vu',
+    label: 'Analog VU',
+    category: 'classic',
+    description: 'Dual calibrated L/R mechanical needle VU meters with tungsten lamp option',
+  },
+  {
+    id: 'ferrofluid',
+    label: 'Liquid Ferrofluid',
+    category: 'studio',
+    description: 'WebGL2 raymarched magnetic fluid surface reacting to sub-bass and Fresnel rim light',
+  },
+  {
+    id: 'ridge-terrain',
+    label: '3D Ridge Terrain',
+    category: 'studio',
+    description: 'Scrolling perspective FFT mountain ridges with depth occlusion and crest bloom',
+  },
+  {
+    id: 'vfd-spectrum',
+    label: 'VFD Peak-Hold',
+    category: 'studio',
+    description: '1980s Fluoroscan 28-band smoked-glass phosphor matrix with gravity peak caps',
+  },
+  {
+    id: 'crt-vectorscope',
+    label: 'CRT Vectorscope',
+    category: 'studio',
+    description: 'P31 phosphor Mid/Side stereo XY goniometer with exponential trail & phase meter',
+  },
+  {
+    id: 'cymatic-vortex',
+    label: 'Cymatic Vortex',
+    category: 'studio',
+    description: '560-particle Chladni standing-wave nodal field with beat dispersion impulses',
+  },
+  {
+    id: 'glass-bubbles',
+    label: 'Glass Bubbles',
+    category: 'classic',
+    description: 'Refractive rolling spheres & rising air bubbles over chromatic ribbons',
+    usesBarDensity: true,
+  },
+  {
+    id: 'spectrum-grid',
+    label: 'Spectrum Grid',
+    category: 'classic',
+    description: 'Segmented rainbow LED spectrum blocks with falling peak indicators',
+    usesBarDensity: true,
+  },
+  {
+    id: 'dot-wave',
+    label: 'Dot Wave',
+    category: 'classic',
+    description: 'Multi-harmonic LED dot matrix wave across stereo frequency bands',
+  },
+  {
+    id: 'melody-spectrum',
+    label: 'Melody Spectrum',
+    category: 'classic',
+    description: 'Musical notation stems & flowing harmonic contour',
+    usesBarDensity: true,
+  },
+  {
+    id: 'pill-spectrum',
+    label: 'Pill Spectrum',
+    category: 'classic',
+    description: 'Rounded studio equalizer pills with floating peak caps',
+    usesBarDensity: true,
+  },
+  {
+    id: 'harmonic-ribbon',
+    label: 'Harmonic Ribbon',
+    category: 'classic',
+    description: 'Smoothly layered translucent spline ribbons synced to album colors',
+    usesBarDensity: true,
+  },
+  {
+    id: 'oscilloscope',
+    label: 'Oscilloscope',
+    category: 'classic',
+    description: 'Real-time luminous waveform trace across center axis',
+  },
+  {
+    id: 'aurora-mirrors',
+    label: 'Aurora Mirrors',
+    category: 'classic',
+    description: 'Symmetrical mirrored vertical bars with atmospheric glow',
+    usesBarDensity: true,
+  },
+  {
+    id: 'pulse-matrix',
+    label: 'Pulse Matrix',
+    category: 'classic',
+    description: 'Crisp high-contrast dot lattice triggered by beat energy',
+    usesBarDensity: true,
+  },
 ];
+
+const STUDIO_MODE_SET = new Set<VisualizerMode>([
+  'ferrofluid',
+  'ridge-terrain',
+  'vfd-spectrum',
+  'crt-vectorscope',
+  'cymatic-vortex',
+]);
+
+export function isStudioVisualizerMode(mode: VisualizerMode): boolean {
+  return STUDIO_MODE_SET.has(mode);
+}
+
+const HARDWARE_STUDIO_PALETTE: ColorPalette = {
+  primary: '#38BDF8',
+  secondary: '#1E1B4B',
+  tertiary: '#A78BFA',
+  glow: 'rgba(56, 189, 248, 0.45)',
+};
 
 const STORAGE_KEY = 'lyssnup_visualizer_mode';
 
@@ -408,6 +524,11 @@ interface FrequencyVisualizerProps {
   isPlaying: boolean;
   useOrganicFallback: boolean;
   palette: ColorPalette;
+  mode?: VisualizerMode;
+  surfaceMode?: VisualizerSurfaceMode;
+  colorMode?: VisualizerColorMode;
+  isLightSurface?: boolean;
+  renderPart?: 'all' | 'canvas-only' | 'controls-only';
   barCount?: number;
   sensitivity?: number;
   trackTime?: number;
@@ -424,6 +545,11 @@ export function FrequencyVisualizer({
   isPlaying,
   useOrganicFallback,
   palette,
+  mode,
+  surfaceMode = 'strip-compact',
+  colorMode = 'album',
+  isLightSurface = false,
+  renderPart = 'all',
   barCount = 44,
   sensitivity = 1,
   trackTime = 0,
@@ -521,7 +647,7 @@ export function FrequencyVisualizer({
     };
   }, [trackTime, isPlaying]);
 
-  const [modeIndex, setModeIndex] = useState<number>(() => {
+  const [localModeIndex, setLocalModeIndex] = useState<number>(() => {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY);
       const normalized =
@@ -537,12 +663,31 @@ export function FrequencyVisualizer({
     }
   });
 
+  const controlledIndex = mode ? VISUALIZER_MODES.findIndex((m) => m.id === mode) : -1;
+  const modeIndex = controlledIndex >= 0 ? controlledIndex : localModeIndex;
   const activeMode = VISUALIZER_MODES[modeIndex] ?? VISUALIZER_MODES[0];
+  const isStudioMode = isStudioVisualizerMode(activeMode.id);
+  const effectivePalette = colorMode === 'hardware' ? HARDWARE_STUDIO_PALETTE : palette;
+  const effectiveHeightMode =
+    surfaceMode === 'deck-frame'
+      ? 'showcase'
+      : surfaceMode === 'strip-cinema'
+        ? 'cinema'
+        : 'compact';
 
-  const stepMode = (delta: number) => {
-    const next = (modeIndex + delta + VISUALIZER_MODES.length) % VISUALIZER_MODES.length;
-    const nextMode = VISUALIZER_MODES[next];
-    setModeIndex(next);
+  const getPlayerAudioFrame = usePlayerAudioFrameGetter({
+    analyser,
+    isPlaying,
+    useOrganicFallback,
+    sensitivity,
+    trackTime,
+    trackDuration,
+    audioProfile,
+  });
+
+  const selectModeByIndex = (idx: number) => {
+    const nextMode = VISUALIZER_MODES[idx] ?? VISUALIZER_MODES[0];
+    setLocalModeIndex(idx);
     try {
       window.localStorage.setItem(STORAGE_KEY, nextMode.id);
     } catch {
@@ -551,8 +696,13 @@ export function FrequencyVisualizer({
     onModeChange?.(nextMode.id);
   };
 
+  const stepMode = (delta: number) => {
+    const next = (modeIndex + delta + VISUALIZER_MODES.length) % VISUALIZER_MODES.length;
+    selectModeByIndex(next);
+  };
+
   useEffect(() => {
-    if (activeMode.id === 'analog-vu') return;
+    if (activeMode.id === 'analog-vu' || isStudioMode || renderPart === 'controls-only') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -1909,16 +2059,19 @@ export function FrequencyVisualizer({
     isPlaying,
     useOrganicFallback,
     palette,
+    colorMode,
     barCount,
     sensitivity,
     activeMode.id,
+    isStudioMode,
+    renderPart,
     audioProfile,
     trackDuration,
   ]);
 
-  return (
-    <div className="w-full pt-1 space-y-2.5">
-      {activeMode.id === 'analog-vu' ? (
+  const renderCanvasContent = () => {
+    if (activeMode.id === 'analog-vu') {
+      return (
         <div className="hidden md:block">
           <AnalogVuMeter
             analyser={analyser}
@@ -1929,13 +2082,54 @@ export function FrequencyVisualizer({
             audioProfile={audioProfile}
           />
         </div>
-      ) : (
-        <canvas
-          ref={canvasRef}
-          aria-label={`${activeMode.label} audio visualizer`}
-          className="h-20 w-full block"
-        />
-      )}
+      );
+    }
+
+    const sizeClass =
+      renderPart === 'canvas-only'
+        ? 'h-full w-full block'
+        : surfaceMode === 'strip-cinema'
+          ? 'h-[200px] w-full block rounded-xl overflow-hidden border border-white/10'
+          : isStudioMode
+            ? 'h-20 w-full block rounded-xl overflow-hidden border border-white/10'
+            : 'h-20 w-full block';
+
+    if (isStudioMode) {
+      const studioProps = {
+        getFrame: getPlayerAudioFrame,
+        isPlaying,
+        palette: effectivePalette,
+        isLightSurface,
+        heightMode: effectiveHeightMode,
+      } as const;
+
+      return (
+        <div className={sizeClass}>
+          {activeMode.id === 'ferrofluid' && <FerrofluidVisualizer {...studioProps} />}
+          {activeMode.id === 'ridge-terrain' && <RidgeTerrainVisualizer {...studioProps} />}
+          {activeMode.id === 'vfd-spectrum' && <VfdSpectrumVisualizer {...studioProps} />}
+          {activeMode.id === 'crt-vectorscope' && <VectorscopeVisualizer {...studioProps} />}
+          {activeMode.id === 'cymatic-vortex' && <CymaticParticlesVisualizer {...studioProps} />}
+        </div>
+      );
+    }
+
+    return (
+      <canvas
+        ref={canvasRef}
+        aria-label={`${activeMode.label} audio visualizer`}
+        className={sizeClass}
+      />
+    );
+  };
+
+  if (renderPart === 'canvas-only') {
+    return renderCanvasContent();
+  }
+
+  return (
+    <div className="w-full pt-1 space-y-2.5">
+      {renderPart !== 'controls-only' && renderCanvasContent()}
 
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-1.5 text-xs text-[#9CA3AF]">
@@ -1949,7 +2143,7 @@ export function FrequencyVisualizer({
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
 
-          <span className="min-w-[126px] text-center font-medium text-white/90 select-none whitespace-nowrap">
+          <span className="min-w-[132px] text-center font-medium text-white/90 select-none whitespace-nowrap">
             {activeMode.label}
           </span>
 
@@ -1994,15 +2188,8 @@ export function FrequencyVisualizer({
                 role="tab"
                 aria-selected={idx === modeIndex}
                 aria-label={`Select ${m.label}`}
-                onClick={() => {
-                  setModeIndex(idx);
-                  try {
-                    window.localStorage.setItem(STORAGE_KEY, m.id);
-                  } catch {
-                    // Ignore
-                  }
-                  onModeChange?.(m.id);
-                }}
+                title={m.label}
+                onClick={() => selectModeByIndex(idx)}
                 className="flex h-7 items-center px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-full"
               >
                 <span

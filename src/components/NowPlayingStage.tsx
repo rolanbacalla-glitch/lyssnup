@@ -37,6 +37,8 @@ import type {
   StreamingQualityTier,
   Track,
   VinylDeckFinish,
+  VisualizerColorMode,
+  VisualizerSurfaceMode,
 } from '../types/media';
 import { formatTime, parseLRC } from '../utils/lrcParser';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
@@ -71,6 +73,10 @@ interface NowPlayingStageProps {
   onToggleLiveAudioSync?: () => void;
   visualizerBars: number;
   visualizerSensitivity: number;
+  visualizerMode?: VisualizerMode;
+  visualizerSurface?: VisualizerSurfaceMode;
+  visualizerColorMode?: VisualizerColorMode;
+  isLightSurface?: boolean;
   onVisualizerModeChange?: (mode: VisualizerMode) => void;
   catalogTracks: Track[];
   recentItems: RecentPlaybackItem[];
@@ -195,6 +201,10 @@ export function NowPlayingStage({
   onToggleLiveAudioSync,
   visualizerBars,
   visualizerSensitivity,
+  visualizerMode,
+  visualizerSurface = 'strip-compact',
+  visualizerColorMode = 'album',
+  isLightSurface = false,
   onVisualizerModeChange,
   catalogTracks,
   recentItems,
@@ -368,36 +378,65 @@ export function NowPlayingStage({
       : 0.35;
   const tonearmRotationDeg = isPlaying ? 22.5 + playbackProgressRatio * 4.5 : 0;
 
+  const isDeckVisualizerActive =
+    isEqEnabled && visualizerSurface === 'deck-frame' && visualizerMode !== 'analog-vu';
+
   const artworkNode = (sizeClass: string) => (
     <div className={`relative w-full ${sizeClass} select-none space-y-3`}>
-      {/* Dynamic Radial Ambient Halo (Active only when Vinyl Deck is enabled) */}
+      {/* Dynamic Radial Ambient Halo (Active when Vinyl Deck or Deck Visualiser is enabled) */}
       <motion.div
         aria-hidden="true"
         animate={{
-          opacity: isVinylDeckEnabled ? (isPlaying ? 0.78 : 0.32) : 0,
-          scale: isVinylDeckEnabled && isPlaying ? 1.04 : 0.96,
+          opacity: isVinylDeckEnabled || isDeckVisualizerActive ? (isPlaying ? 0.78 : 0.32) : 0,
+          scale: (isVinylDeckEnabled || isDeckVisualizerActive) && isPlaying ? 1.04 : 0.96,
         }}
         transition={{ type: 'spring', stiffness: 240, damping: 28 }}
         className="pointer-events-none absolute -inset-6 rounded-3xl blur-3xl"
         style={{ backgroundColor: (currentTrack.palette?.glow ?? 'rgba(255,255,255,0.25)') }}
       />
 
-      {/* Shared Fixed-Dimension Frame: Exact Same Size (aspect-[1.12/1] w-full rounded-[22px]) for Both Vinyl Deck & Plain Artwork */}
+      {/* Shared Fixed-Dimension Frame: Exact Same Size (aspect-[1.12/1] w-full rounded-[22px]) for Vinyl Deck, Plain Artwork & Deck Visualiser */}
       <div
         className={`relative aspect-[1.12/1] w-full overflow-hidden rounded-[22px] border ${
-          isVinylDeckEnabled && deckFinish === 'silver'
+          !isDeckVisualizerActive && isVinylDeckEnabled && deckFinish === 'silver'
             ? 'border-white/80 bg-[#D8DCE3]'
             : 'border-white/15 bg-[#0C0D10]'
         }`}
         style={{
           boxShadow:
-            isVinylDeckEnabled && isPlaying
+            (isVinylDeckEnabled || isDeckVisualizerActive) && isPlaying
               ? `0 36px 84px -16px ${(currentTrack.palette?.glow ?? 'rgba(255,255,255,0.25)')}, 0 28px 64px -12px rgba(0,0,0,0.95), inset 0 1px 0 0 rgba(255,255,255,0.18), inset 0 -2px 12px rgba(0,0,0,0.85)`
               : '0 26px 64px -14px rgba(0,0,0,0.92), inset 0 1px 0 0 rgba(255,255,255,0.14)',
         }}
       >
         <AnimatePresence initial={false} mode="sync">
-          {!isVinylDeckEnabled ? (
+          {isDeckVisualizerActive ? (
+            <motion.div
+              key="deck-visualizer"
+              initial={{ opacity: 0, scale: 0.985 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.985 }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              className="lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[22px] bg-[#070709]"
+            >
+              <FrequencyVisualizer
+                analyser={analyser}
+                isPlaying={isAudioActive}
+                useOrganicFallback={useOrganicWaveFallback}
+                palette={currentTrack.palette}
+                mode={visualizerMode}
+                surfaceMode="deck-frame"
+                colorMode={visualizerColorMode}
+                isLightSurface={isLightSurface}
+                renderPart="canvas-only"
+                barCount={visualizerBars}
+                sensitivity={visualizerSensitivity}
+                trackTime={currentTime}
+                trackDuration={duration}
+                audioProfile={currentTrack.audioProfile}
+              />
+            </motion.div>
+          ) : !isVinylDeckEnabled ? (
             /* Disabled Vinyl Deck -> Normal Plain Artwork Fitted to the Exact Deck Dimensions */
             <motion.div
               key="plain-artwork"
@@ -1402,6 +1441,11 @@ export function NowPlayingStage({
                     isPlaying={isAudioActive}
                     useOrganicFallback={useOrganicWaveFallback}
                     palette={currentTrack.palette}
+                    mode={visualizerMode}
+                    surfaceMode={visualizerSurface}
+                    colorMode={visualizerColorMode}
+                    isLightSurface={isLightSurface}
+                    renderPart={isDeckVisualizerActive ? 'controls-only' : 'all'}
                     barCount={visualizerBars}
                     sensitivity={visualizerSensitivity}
                     trackTime={currentTime}

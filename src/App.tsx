@@ -265,14 +265,31 @@ export default function App() {
 
   const [settings, setSettings] = useState<AudioSettings>(() => {
     let savedTheme: AudioSettings['theme'] = 'default';
+    let savedSurface: AudioSettings['visualizerSurface'] = 'strip-compact';
+    let savedColorMode: AudioSettings['visualizerColorMode'] = 'album';
     try {
       const stored = window.localStorage.getItem('lyssnup_theme');
       if (stored) savedTheme = stored as AudioSettings['theme'];
+      const storedSurface = window.localStorage.getItem('lyssnup_visualizer_surface');
+      if (
+        storedSurface === 'strip-compact' ||
+        storedSurface === 'strip-cinema' ||
+        storedSurface === 'deck-frame'
+      ) {
+        savedSurface = storedSurface;
+      }
+      const storedColor = window.localStorage.getItem('lyssnup_visualizer_color_mode');
+      if (storedColor === 'album' || storedColor === 'hardware') {
+        savedColorMode = storedColor;
+      }
     } catch {
       // Ignore storage errors
     }
     return {
       theme: savedTheme,
+      visualizerMode: activeVisualizerModeRef.current,
+      visualizerSurface: savedSurface,
+      visualizerColorMode: savedColorMode,
       crossfadeSeconds: 4,
       loudnessNormalization: true,
       preferredStreamingQuality: 'best',
@@ -1869,10 +1886,51 @@ export default function App() {
   const handleUpdateSettings = useCallback(
     (patch: Partial<AudioSettings>) => {
       if (patch.visualizerSensitivity !== undefined) {
-        const key = activeVisualizerModeRef.current === 'analog-vu' ? 'vu' : 'eq';
+        const key =
+          (patch.visualizerMode ?? activeVisualizerModeRef.current) === 'analog-vu'
+            ? 'vu'
+            : 'eq';
         sensitivityByTypeRef.current[key] = patch.visualizerSensitivity;
       }
-      setSettings((prev) => ({ ...prev, ...patch }));
+
+      let nextSensitivityPatch: Partial<AudioSettings> = {};
+      if (patch.visualizerMode !== undefined) {
+        activeVisualizerModeRef.current = patch.visualizerMode;
+        try {
+          window.localStorage.setItem('lyssnup_visualizer_mode', patch.visualizerMode);
+        } catch {
+          // Ignore storage errors
+        }
+        if (patch.visualizerSensitivity === undefined) {
+          nextSensitivityPatch = {
+            visualizerSensitivity:
+              patch.visualizerMode === 'analog-vu'
+                ? sensitivityByTypeRef.current.vu
+                : sensitivityByTypeRef.current.eq,
+          };
+        }
+      }
+
+      if (patch.visualizerSurface !== undefined) {
+        try {
+          window.localStorage.setItem('lyssnup_visualizer_surface', patch.visualizerSurface);
+        } catch {
+          // Ignore storage errors
+        }
+      }
+
+      if (patch.visualizerColorMode !== undefined) {
+        try {
+          window.localStorage.setItem(
+            'lyssnup_visualizer_color_mode',
+            patch.visualizerColorMode
+          );
+        } catch {
+          // Ignore storage errors
+        }
+      }
+
+      setSettings((prev) => ({ ...prev, ...patch, ...nextSensitivityPatch }));
       if (patch.preferredStreamingQuality) {
         const nextTier = patch.preferredStreamingQuality;
         setStreamingProviders((prev) =>
@@ -1901,9 +1959,9 @@ export default function App() {
         ? sensitivityByTypeRef.current.vu
         : sensitivityByTypeRef.current.eq;
     setSettings((prev) =>
-      prev.visualizerSensitivity === nextSensitivity
+      prev.visualizerMode === mode && prev.visualizerSensitivity === nextSensitivity
         ? prev
-        : { ...prev, visualizerSensitivity: nextSensitivity }
+        : { ...prev, visualizerMode: mode, visualizerSensitivity: nextSensitivity }
     );
   }, []);
 
@@ -2642,6 +2700,10 @@ export default function App() {
                     onToggleLiveAudioSync={() => void handleToggleSpotifyLiveEq()}
                     visualizerBars={settings.visualizerBars}
                     visualizerSensitivity={settings.visualizerSensitivity}
+                    visualizerMode={settings.visualizerMode}
+                    visualizerSurface={settings.visualizerSurface}
+                    visualizerColorMode={settings.visualizerColorMode}
+                    isLightSurface={(settings.theme ?? 'default') === 'silver-hifi'}
                     onVisualizerModeChange={handleVisualizerModeChange}
                     catalogTracks={catalogTracks}
                     recentItems={recentItems}
@@ -2869,6 +2931,19 @@ export default function App() {
                       void syncPocketBase(settings.pocketbaseUrl).then(() => {
                         showToast('PocketBase sync check completed');
                       });
+                    }}
+                    onOpenVisualizerLab={() => {
+                      if (isPlaying) {
+                        playbackRequestIdRef.current += 1;
+                        managerRef.current?.pause();
+                        if (castManagerRef.current?.getStatus().isConnected) {
+                          castManagerRef.current.pauseRemote();
+                        }
+                        setIsLeadInPending(false);
+                        setIsPlaying(false);
+                      }
+                      window.history.pushState(null, '', '/visualizer-lab');
+                      window.dispatchEvent(new Event('lyssnup:navigate'));
                     }}
                   />
                 )}
