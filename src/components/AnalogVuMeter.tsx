@@ -473,35 +473,58 @@ function drawLinearMeterFace(
     Math.min(1, (needlePos - ANGLE_MIN_RAD) / (ANGLE_MAX_RAD - ANGLE_MIN_RAD))
   );
 
-  // 1. Warm Tungsten Backlit or Matte Ivory Face
+  // 1. Creamy Warm Tungsten Backlight or Matte Unlit Face (1:1 reference)
   if (isLamp) {
     const faceGrad = ctx.createRadialGradient(
       cx,
-      height * 0.42,
-      width * 0.04,
+      height * 0.5,
+      width * 0.06,
       cx,
-      height * 0.48,
-      width * 0.68
+      height * 0.5,
+      width * 0.62
     );
-    faceGrad.addColorStop(0, '#FFE4A3');
-    faceGrad.addColorStop(0.32, '#F7BC62');
-    faceGrad.addColorStop(0.68, '#C87826');
-    faceGrad.addColorStop(1, '#583010');
+    faceGrad.addColorStop(0, '#F7E4B8');
+    faceGrad.addColorStop(0.55, '#EED29A');
+    faceGrad.addColorStop(0.88, '#D7B982');
+    faceGrad.addColorStop(1, '#B99C6B');
     ctx.fillStyle = faceGrad;
   } else {
     const faceGrad = ctx.createLinearGradient(0, 0, 0, height);
-    faceGrad.addColorStop(0, '#D4D0C4');
-    faceGrad.addColorStop(0.55, '#C6C2B4');
-    faceGrad.addColorStop(1, '#B3AFA1');
+    faceGrad.addColorStop(0, '#D2CEC2');
+    faceGrad.addColorStop(0.55, '#C4C0B3');
+    faceGrad.addColorStop(1, '#B0ACA0');
     ctx.fillStyle = faceGrad;
   }
   ctx.fillRect(0, 0, width, height);
 
-  // 2. Straight Horizontal Ruler Scale (-20 to +3 VU) — zero arc
-  const padLeft = Math.max(22, width * 0.045);
-  const padRight = Math.max(36, width * 0.075);
-  const trackLeft = padLeft;
-  const trackRight = width - padRight;
+  // Sunken 4-sided inner bezel shadow
+  const shadowTop = ctx.createLinearGradient(0, 0, 0, 12);
+  shadowTop.addColorStop(0, isLamp ? 'rgba(42, 30, 14, 0.48)' : 'rgba(18, 18, 20, 0.42)');
+  shadowTop.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = shadowTop;
+  ctx.fillRect(0, 0, width, 12);
+
+  const shadowBot = ctx.createLinearGradient(0, height - 10, 0, height);
+  shadowBot.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  shadowBot.addColorStop(1, isLamp ? 'rgba(42, 30, 14, 0.34)' : 'rgba(18, 18, 20, 0.3)');
+  ctx.fillStyle = shadowBot;
+  ctx.fillRect(0, height - 10, width, 10);
+
+  const shadowLeft = ctx.createLinearGradient(0, 0, 14, 0);
+  shadowLeft.addColorStop(0, isLamp ? 'rgba(42, 30, 14, 0.42)' : 'rgba(18, 18, 20, 0.36)');
+  shadowLeft.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = shadowLeft;
+  ctx.fillRect(0, 0, 14, height);
+
+  const shadowRight = ctx.createLinearGradient(width - 14, 0, width, 0);
+  shadowRight.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  shadowRight.addColorStop(1, isLamp ? 'rgba(42, 30, 14, 0.42)' : 'rgba(18, 18, 20, 0.36)');
+  ctx.fillStyle = shadowRight;
+  ctx.fillRect(width - 14, 0, 14, height);
+
+  // 2. Straight Horizontal Precision Ruler Scale (ticks rise UPWARD, labels sit BELOW)
+  const trackLeft = Math.max(24, width * 0.055);
+  const trackRight = width * 0.862;
   const trackW = Math.max(40, trackRight - trackLeft);
   const railY = height * 0.56;
 
@@ -514,146 +537,133 @@ function drawLinearMeterFace(
   const xZero = vuToX(0);
   const xPlusThree = vuToX(3);
 
-  // Base scale rail (dark -20..0, crimson 0..+3)
+  // Horizontal baseline (dark -20..0, crimson 0..+3)
   ctx.lineCap = 'butt';
   ctx.beginPath();
   ctx.moveTo(trackLeft, railY);
   ctx.lineTo(xZero, railY);
-  ctx.strokeStyle = isLamp ? '#2A1808' : '#22211E';
-  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = isLamp ? '#231D16' : '#1E1D1A';
+  ctx.lineWidth = 1.1;
   ctx.stroke();
 
   ctx.beginPath();
   ctx.moveTo(xZero, railY);
   ctx.lineTo(xPlusThree, railY);
-  ctx.strokeStyle = isLamp ? '#B91C1C' : '#BE1E2D';
-  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = '#8C1D18';
+  ctx.lineWidth = 1.3;
   ctx.stroke();
 
-  // Minor sub-ticks along the horizontal rail
-  ctx.lineWidth = 0.9;
-  for (let i = 0; i <= 46; i++) {
-    const frac = i / 46;
+  // Minor & medium upward ticks evenly spaced between major VU marks
+  const majorTickH = Math.min(16, height * 0.21);
+  const medTickH = Math.min(10, height * 0.13);
+  const minorTickH = Math.min(6, height * 0.08);
+  const subCount = 50;
+  for (let i = 0; i <= subCount; i++) {
+    const frac = i / subCount;
     const tx = trackLeft + frac * trackW;
     const isRedZone = tx > xZero + 0.5;
+    const isMed = i % 5 === 0;
     ctx.beginPath();
-    ctx.moveTo(tx, railY - 4);
-    ctx.lineTo(tx, railY + 0.5);
+    ctx.moveTo(tx, railY);
+    ctx.lineTo(tx, railY - (isMed ? medTickH : minorTickH));
     ctx.strokeStyle = isRedZone
-      ? isLamp
-        ? 'rgba(185, 28, 28, 0.72)'
-        : 'rgba(190, 30, 45, 0.78)'
+      ? 'rgba(140, 29, 24, 0.72)'
       : isLamp
-        ? 'rgba(42, 24, 8, 0.55)'
-        : 'rgba(34, 33, 30, 0.58)';
+        ? 'rgba(35, 29, 22, 0.52)'
+        : 'rgba(30, 29, 26, 0.55)';
+    ctx.lineWidth = isMed ? 0.95 : 0.75;
     ctx.stroke();
   }
 
-  // Major labelled VU ticks
-  const fontSize = Math.max(9, Math.min(11, width * 0.019));
-  ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+  // Major labelled VU ticks rising upward, labels cleanly below the rail
+  const fontSize = Math.max(9.5, Math.min(12, width * 0.019));
+  ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'bottom';
+  ctx.textBaseline = 'top';
+  const isNarrow = width < 360;
 
   for (const tick of VU_TICKS) {
     const tx = vuToX(tick.vu);
     ctx.beginPath();
-    ctx.moveTo(tx, railY - 9);
-    ctx.lineTo(tx, railY + 2);
-    ctx.strokeStyle = tick.isRed
-      ? isLamp
-        ? '#B91C1C'
-        : '#BE1E2D'
-      : isLamp
-        ? '#261506'
-        : '#1E1D1A';
-    ctx.lineWidth = tick.vu === 0 ? 1.8 : 1.3;
+    ctx.moveTo(tx, railY);
+    ctx.lineTo(tx, railY - majorTickH);
+    ctx.strokeStyle = tick.isRed ? '#8C1D18' : '#1E1914';
+    ctx.lineWidth = 1.35;
     ctx.stroke();
 
-    ctx.fillStyle = tick.isRed
-      ? isLamp
-        ? '#B91C1C'
-        : '#BE1E2D'
-      : isLamp
-        ? '#261506'
-        : '#1E1D1A';
-    ctx.fillText(tick.label, tx, railY - 11);
+    if (isNarrow && (tick.vu === -7 || tick.vu === -1)) {
+      continue;
+    }
+
+    ctx.fillStyle = tick.isRed ? '#8C1D18' : '#1E1914';
+    ctx.fillText(tick.label, tx, railY + 7);
   }
 
-  // Subtle "VU" badge on bottom-left
-  ctx.font = `800 ${Math.max(8, fontSize - 1)}px sans-serif`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillStyle = isLamp ? 'rgba(42, 24, 8, 0.7)' : 'rgba(34, 33, 30, 0.68)';
-  ctx.fillText('VU', trackLeft, railY + 6);
+  // "VU" label positioned cleanly right of +3 in crimson (matching reference)
+  const vuLabelX = Math.min(width * 0.905, xPlusThree + Math.max(14, width * 0.032));
+  ctx.font = `600 ${Math.max(9, fontSize - 0.5)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#8C1D18';
+  ctx.fillText('VU', vuLabelX, railY);
 
-  // Tiny recessed PEAK LED on far right
-  const ledX = width - Math.max(16, padRight * 0.45);
-  const ledY = railY - 2;
-  const ledR = 3.2;
+  // "PEAK" label directly above recessed red PEAK LED on far right
+  const ledX = width * 0.952;
+  const ledY = railY - 1;
+  const ledR = 4.0;
+  ctx.font = `600 ${Math.max(8, fontSize - 2)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillStyle = isLamp ? '#2A2219' : '#262420';
+  ctx.fillText('PEAK', ledX, ledY - ledR - 4);
+
   if (olGlow > 0.02) {
-    const glow = ctx.createRadialGradient(ledX, ledY, 0.5, ledX, ledY, ledR * 4);
+    const glow = ctx.createRadialGradient(ledX, ledY, 0.5, ledX, ledY, ledR * 3.5);
     glow.addColorStop(0, `rgba(255, 72, 72, ${0.9 * olGlow})`);
     glow.addColorStop(1, 'rgba(255, 40, 40, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(ledX, ledY, ledR * 4, 0, Math.PI * 2);
+    ctx.arc(ledX, ledY, ledR * 3.5, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.beginPath();
   ctx.arc(ledX, ledY, ledR, 0, Math.PI * 2);
   ctx.fillStyle =
     olGlow > 0.05
-      ? `rgba(239, 68, 68, ${0.45 + 0.55 * olGlow})`
-      : isLamp
-        ? '#451510'
-        : '#4B2525';
+      ? `rgba(220, 38, 38, ${0.55 + 0.45 * olGlow})`
+      : '#6B1414';
   ctx.fill();
-
-  // 3. Vertical Sliding Needle (glides horizontally left-to-right)
-  const needleX = trackLeft + normPos * trackW;
-  const needleTop = 7;
-  const needleBot = height - 7;
-
-  // Soft cast shadow on scale behind needle
-  ctx.beginPath();
-  ctx.moveTo(needleX + 2.2, needleTop + 1);
-  ctx.lineTo(needleX + 2.2, needleBot);
-  ctx.strokeStyle = isLamp ? 'rgba(32, 16, 4, 0.35)' : 'rgba(0, 0, 0, 0.28)';
-  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.lineWidth = 0.8;
   ctx.stroke();
 
-  // Crisp vertical needle
+  // 3. 1:1 Vertical Sliding Needle with soft drop shadow
+  const needleX = trackLeft + normPos * trackW;
+  const needleTop = Math.max(9, height * 0.14);
+  const needleBot = Math.min(height - 9, height * 0.85);
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.42)';
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetX = 2.2;
+  ctx.shadowOffsetY = 1;
   ctx.beginPath();
   ctx.moveTo(needleX, needleTop);
   ctx.lineTo(needleX, needleBot);
-  ctx.strokeStyle = isLamp ? '#1C1006' : '#141412';
-  ctx.lineWidth = 2.1;
+  ctx.strokeStyle = '#241C14';
+  ctx.lineWidth = 2.8;
   ctx.lineCap = 'round';
   ctx.stroke();
+  ctx.restore();
 
-  // 4. Recessed glass vignette / top tungsten filament hotspot
-  if (isLamp) {
-    const vignette = ctx.createRadialGradient(
-      cx,
-      height * 0.4,
-      width * 0.2,
-      cx,
-      height * 0.5,
-      width * 0.65
-    );
-    vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    vignette.addColorStop(0.75, 'rgba(18, 10, 4, 0.22)');
-    vignette.addColorStop(1, 'rgba(10, 6, 2, 0.56)');
-    ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, width, height);
-  } else {
-    const topShadow = ctx.createLinearGradient(0, 0, 0, 14);
-    topShadow.addColorStop(0, 'rgba(10, 10, 12, 0.36)');
-    topShadow.addColorStop(1, 'rgba(10, 10, 12, 0)');
-    ctx.fillStyle = topShadow;
-    ctx.fillRect(0, 0, width, 14);
-  }
+  // Subtle center metallic highlight down the needle spine
+  ctx.beginPath();
+  ctx.moveTo(needleX - 0.5, needleTop + 1.5);
+  ctx.lineTo(needleX - 0.5, needleBot - 1.5);
+  ctx.strokeStyle = 'rgba(255, 240, 210, 0.25)';
+  ctx.lineWidth = 0.7;
+  ctx.lineCap = 'round';
+  ctx.stroke();
 
   ctx.restore();
 }
@@ -1173,24 +1183,24 @@ export function AnalogVuMeter({
   if (compact) {
     return (
       <div
-        className="relative h-full w-full rounded-[10px] bg-[#0B0C0F] p-[2px] border border-white/10 shadow-[0_10px_28px_rgba(0,0,0,0.55)] select-none"
+        className="relative h-full w-full rounded-[8px] bg-[#16171A] p-[2px] border border-white/12 shadow-[0_8px_24px_rgba(0,0,0,0.55)] select-none"
         role="region"
         aria-label="Compact linear analog VU meter"
       >
         <canvas
           ref={leftCanvasRef}
           aria-label="Linear analog VU meter"
-          className="h-full w-full block rounded-[8px]"
+          className="h-full w-full block rounded-[6px]"
         />
         <button
           type="button"
           onClick={toggleLamp}
           aria-pressed={isLamp}
           title={isLamp ? 'Turn VU warm tungsten lamp off' : 'Turn VU warm tungsten lamp on'}
-          className={`absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 ${
+          className={`absolute top-1.5 left-1.5 flex h-5 w-5 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 ${
             isLamp
-              ? 'border-amber-300/60 bg-[#1C140C]/80 text-amber-200 hover:bg-[#2A1E11]/90 focus-visible:ring-amber-200/70'
-              : 'border-black/25 bg-[#CFCBC0]/75 text-[#2F2E2B] hover:bg-[#C3BFB2]/90 focus-visible:ring-black/60'
+              ? 'border-[#3A2812]/35 bg-[#2A1D0E]/75 text-amber-200 hover:bg-[#3A2812]/90 focus-visible:ring-amber-200/70'
+              : 'border-black/25 bg-[#CFCBC0]/80 text-[#2F2E2B] hover:bg-[#C3BFB2]/95 focus-visible:ring-black/60'
           }`}
         >
           <Lightbulb className={`h-3 w-3 ${isLamp ? 'fill-amber-300/45' : ''}`} />
