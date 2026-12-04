@@ -259,9 +259,9 @@ input[type='range'].lyssnup-slider:hover::-webkit-slider-thumb {
 /* ===================== LYSSNUP THEME PRESETS ===================== */
 html[data-theme='glassmorphism'],
 html[data-theme='glassmorphism'] body {
-  background: radial-gradient(circle at 18% 15%, rgba(148, 163, 184, 0.08) 0%, transparent 45%),
-    radial-gradient(circle at 82% 80%, rgba(100, 116, 139, 0.06) 0%, transparent 48%),
-    #111114;
+  background: radial-gradient(circle at 18% 15%, rgba(148, 163, 184, 0.03) 0%, transparent 45%),
+    radial-gradient(circle at 82% 80%, rgba(100, 116, 139, 0.02) 0%, transparent 48%),
+    #08080a;
 }
 
 html[data-theme='glassmorphism'] .tvos-glass {
