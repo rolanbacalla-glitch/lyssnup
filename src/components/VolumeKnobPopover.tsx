@@ -319,21 +319,27 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
       {typeof document !== 'undefined' &&
         createPortal(
           <AnimatePresence>
-            {isOpen && popoverPos && (
+            {isOpen && (
               <motion.div
-                ref={popoverRef}
-                initial={{ opacity: 0, y: 10, scale: 0.94 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 8, scale: 0.94 }}
-                transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-                style={{
-                  position: 'fixed',
-                  top: popoverPos.top,
-                  left: popoverPos.left,
-                  transform: popoverPos.placement === 'top' ? 'translateY(-100%)' : 'none',
-                }}
-                className={`z-[9999] w-64 rounded-3xl p-5 border shadow-[0_28px_72px_-12px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.08)] select-none ${themeStyles.popoutBg}`}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                onClick={() => setIsOpen(false)}
+                className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-md p-4"
               >
+                <motion.div
+                  ref={popoverRef}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Volume control"
+                  initial={{ opacity: 0, scale: 0.92, y: 12 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.94, y: 8 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className={`w-72 rounded-3xl p-6 border shadow-[0_28px_72px_-12px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.08)] select-none ${themeStyles.popoutBg}`}
+                >
             {/* Rotary Knob + LED Arc */}
             <div
               ref={knobRef}
@@ -463,6 +469,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                 </button>
               </div>
             </div>
+                </motion.div>
               </motion.div>
             )}
           </AnimatePresence>,
