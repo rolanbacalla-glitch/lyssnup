@@ -343,6 +343,8 @@ export function SettingsView({
         {/* Visualiser Studio & Controller */}
         {(() => {
           const activeModeId = settings.visualizerMode ?? getInitialVisualizerMode();
+          const activeModeMeta =
+            VISUALIZER_MODES.find((m) => m.id === activeModeId) ?? VISUALIZER_MODES[0];
           const activeSurface: VisualizerSurfaceMode =
             settings.visualizerSurface ?? 'strip-compact';
           const activeColorMode: VisualizerColorMode =

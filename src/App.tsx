@@ -1360,10 +1360,7 @@ export default function App() {
       if (online && repo.getAuthenticatedUser() && !getBrowserSpotifySessionTokens()) {
         const savedSpotify = await repo.loadSpotifySession();
         if (savedSpotify) {
-          const restored = await restoreBrowserSpotifySession(savedSpotify);
-          if (restored) {
-            await refreshSpotifyState();
-          }
+          await restoreBrowserSpotifySession(savedSpotify);
         }
       }
 
@@ -2914,10 +2911,7 @@ export default function App() {
                           showToast('Signed in with Google');
                           const savedSpotify = await pbRef.current?.loadSpotifySession();
                           if (savedSpotify) {
-                            const restored = await restoreBrowserSpotifySession(savedSpotify);
-                            if (restored) {
-                              await refreshSpotifyState();
-                            }
+                            await restoreBrowserSpotifySession(savedSpotify);
                           } else {
                             const currentTokens = getBrowserSpotifySessionTokens();
                             if (currentTokens) {

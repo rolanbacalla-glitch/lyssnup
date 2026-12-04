@@ -83,6 +83,23 @@ function writeLocal<T>(key: string, value: T): void {
   }
 }
 
+function dedupeFavoriteStations(stations: RadioStation[]): RadioStation[] {
+  const seenUuids = new Set<string>();
+  const seenUrls = new Set<string>();
+  const result: RadioStation[] = [];
+  for (const s of stations) {
+    const uuid = s.stationuuid?.trim();
+    const urlKey = (s.urlResolved || s.url || '').trim().toLowerCase();
+    if ((uuid && seenUuids.has(uuid)) || (urlKey && seenUrls.has(urlKey))) {
+      continue;
+    }
+    if (uuid) seenUuids.add(uuid);
+    if (urlKey) seenUrls.add(urlKey);
+    result.push(s);
+  }
+  return result;
+}
+
 export class PocketBaseRepository {
   private pb: PocketBase;
   private url: string;
@@ -338,23 +355,6 @@ export class PocketBaseRepository {
           )
         );
       }
-
-function dedupeFavoriteStations(stations: RadioStation[]): RadioStation[] {
-  const seenUuids = new Set<string>();
-  const seenUrls = new Set<string>();
-  const result: RadioStation[] = [];
-  for (const s of stations) {
-    const uuid = s.stationuuid?.trim();
-    const urlKey = (s.urlResolved || s.url || '').trim().toLowerCase();
-    if ((uuid && seenUuids.has(uuid)) || (urlKey && seenUrls.has(urlKey))) {
-      continue;
-    }
-    if (uuid) seenUuids.add(uuid);
-    if (urlKey) seenUrls.add(urlKey);
-    result.push(s);
-  }
-  return result;
-}
 
       const merged = dedupeFavoriteStations([...missingRemote, ...mapped]);
       writeLocal(STORAGE_KEYS.favorites, merged);
