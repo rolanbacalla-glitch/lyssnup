@@ -35,13 +35,43 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [draftVolume, setDraftVolume] = useState<number | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
   const dragStartRef = useRef<{ y: number; startVol: number } | null>(null);
+  const commitTimerRef = useRef<number | null>(null);
 
-  const effectiveVolume = muted ? 0 : Math.max(0, Math.min(1, volume));
+  const effectiveVolume = muted
+    ? 0
+    : Math.max(0, Math.min(1, draftVolume !== null ? draftVolume : volume));
   const litDots = Math.round(effectiveVolume * TOTAL_DOTS);
   const knobRotation = START_ANGLE + effectiveVolume * SWEEP_ANGLE;
+
+  const scheduleVolumeCommit = useCallback(
+    (nextVol: number, immediate = false) => {
+      if (commitTimerRef.current !== null) {
+        window.clearTimeout(commitTimerRef.current);
+        commitTimerRef.current = null;
+      }
+      if (immediate) {
+        onVolumeChange(nextVol);
+        return;
+      }
+      commitTimerRef.current = window.setTimeout(() => {
+        commitTimerRef.current = null;
+        onVolumeChange(nextVol);
+      }, 120);
+    },
+    [onVolumeChange]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (commitTimerRef.current !== null) {
+        window.clearTimeout(commitTimerRef.current);
+      }
+    };
+  }, []);
 
   // Close on outside click or Escape
   useEffect(() => {
@@ -84,21 +114,26 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     setIsDragging(true);
+    setDraftVolume(effectiveVolume);
     dragStartRef.current = { y: e.clientY, startVol: effectiveVolume };
   };
 
   const handleKnobPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isDragging || !dragStartRef.current) return;
-    // Smooth vertical drag: 160px full sweep, no jerky mode-switching or coarse rounding
     const deltaY = dragStartRef.current.y - e.clientY;
     const nextVol = Math.max(0, Math.min(1, dragStartRef.current.startVol + deltaY / 160));
-    onVolumeChange(nextVol);
+    setDraftVolume(nextVol);
+    scheduleVolumeCommit(nextVol, false);
   };
 
   const handleKnobPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (isDragging) {
       e.currentTarget.releasePointerCapture(e.pointerId);
       setIsDragging(false);
+      if (draftVolume !== null) {
+        scheduleVolumeCommit(draftVolume, true);
+      }
+      setDraftVolume(null);
       dragStartRef.current = null;
     }
   };
@@ -203,11 +238,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                       cy={cy}
                       r={isLit ? 2.6 : 1.7}
                       filter={isLit ? 'url(#lyssn-led-glow)' : undefined}
-                      className={
-                        isLit
-                          ? 'fill-white transition-all duration-75'
-                          : 'fill-white/15 transition-all duration-75'
-                      }
+                      className={isLit ? 'fill-white' : 'fill-white/15'}
                     />
                   );
                 })}
