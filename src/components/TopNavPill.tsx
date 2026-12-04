@@ -33,7 +33,7 @@ const TOP_NAV_ITEMS: {
   icon: typeof Disc3;
 }[] = [
   { id: 'listen-now', label: 'Listen Now', icon: Disc3 },
-  { id: 'live-radio', label: 'Live Radio', icon: Radio },
+  { id: 'live-radio', label: 'Radio', icon: Radio },
   { id: 'upnp', label: 'UPnP', icon: Server },
   { id: 'streaming', label: 'Streaming', icon: Waves },
   { id: 'library', label: 'Library', icon: Library },
