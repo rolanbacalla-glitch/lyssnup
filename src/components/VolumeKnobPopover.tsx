@@ -85,31 +85,14 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
     e.currentTarget.setPointerCapture(e.pointerId);
     setIsDragging(true);
     dragStartRef.current = { y: e.clientY, startVol: effectiveVolume };
-    // Also allow clicking directly on the arc/knob to jump if near the outer ring
-    const rect = e.currentTarget.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const dist = Math.hypot(e.clientX - cx, e.clientY - cy);
-    if (dist > rect.width * 0.34) {
-      updateVolumeFromPointer(e.clientX, e.clientY);
-    }
   };
 
   const handleKnobPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isDragging || !dragStartRef.current) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const dist = Math.hypot(e.clientX - cx, e.clientY - cy);
-
-    if (dist > rect.width * 0.28) {
-      updateVolumeFromPointer(e.clientX, e.clientY);
-    } else {
-      // Smooth vertical drag when finger is on the centre of the knob
-      const deltaY = dragStartRef.current.y - e.clientY;
-      const nextVol = Math.max(0, Math.min(1, dragStartRef.current.startVol + deltaY / 140));
-      onVolumeChange(Math.round(nextVol * 100) / 100);
-    }
+    // Smooth vertical drag: 160px full sweep, no jerky mode-switching or coarse rounding
+    const deltaY = dragStartRef.current.y - e.clientY;
+    const nextVol = Math.max(0, Math.min(1, dragStartRef.current.startVol + deltaY / 160));
+    onVolumeChange(nextVol);
   };
 
   const handleKnobPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -168,7 +151,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.94 }}
             transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-            className={`absolute bottom-full mb-3 ${alignClass} z-50 w-64 rounded-3xl p-5 tvos-glass-elevated select-none`}
+            className={`absolute bottom-full mb-3 ${alignClass} z-50 w-64 rounded-3xl p-5 bg-[#141417] border border-white/12 shadow-[0_28px_72px_-12px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.1)] select-none`}
           >
             {/* Rotary Knob + LED Arc */}
             <div
