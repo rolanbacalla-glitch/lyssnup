@@ -35,7 +35,11 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [draftVolume, setDraftVolume] = useState<number | null>(null);
-  const [popoverPos, setPopoverPos] = useState<{ top: number; left: number } | null>(null);
+  const [popoverPos, setPopoverPos] = useState<{
+    top: number;
+    left: number;
+    placement: 'top' | 'bottom';
+  } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -82,6 +86,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
       if (!buttonRef.current) return;
       const rect = buttonRef.current.getBoundingClientRect();
       const popWidth = 256; // w-64
+      const popHeight = 336;
       const margin = 12;
       let left =
         align === 'left'
@@ -90,8 +95,10 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
             ? rect.right - popWidth
             : rect.left + rect.width / 2 - popWidth / 2;
       left = Math.max(margin, Math.min(window.innerWidth - popWidth - margin, left));
-      const top = Math.max(margin, rect.top - 12);
-      setPopoverPos({ top, left });
+
+      const openBelow = rect.top - popHeight - margin < 0;
+      const top = openBelow ? rect.bottom + margin : rect.top - margin;
+      setPopoverPos({ top, left, placement: openBelow ? 'bottom' : 'top' });
     };
     updatePosition();
     window.addEventListener('resize', updatePosition);
@@ -261,7 +268,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                   position: 'fixed',
                   top: popoverPos.top,
                   left: popoverPos.left,
-                  transform: 'translateY(-100%)',
+                  transform: popoverPos.placement === 'top' ? 'translateY(-100%)' : 'none',
                 }}
                 className="z-[9999] w-64 rounded-3xl p-5 bg-[#141417] border border-white/12 shadow-[0_28px_72px_-12px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.1)] select-none"
               >
