@@ -43,7 +43,7 @@ const THEME_PRESETS: Array<{
   },
   {
     id: 'ambient-dark',
-    name: 'Ambient Dark (TIDAL)',
+    name: 'Ambient Dark',
     subtitle: 'Obsidian tonal elevation with cyan & amber Hi-Fi accents',
     swatches: ['#0A0A0C', '#18181C', '#2CE2CE'],
   },
