@@ -38,7 +38,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
   const [draftVolume, setDraftVolume] = useState<number | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
-  const dragStartRef = useRef<{ y: number; startVol: number } | null>(null);
+  const dragStartRef = useRef<{ lastAngle: number; currentVol: number } | null>(null);
   const commitTimerRef = useRef<number | null>(null);
 
   const effectiveVolume = muted
@@ -110,18 +110,37 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
     [onVolumeChange]
   );
 
+  const getPointerAngle = (clientX: number, clientY: number, el: HTMLDivElement) => {
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    return (Math.atan2(clientX - cx, -(clientY - cy)) * 180) / Math.PI;
+  };
+
   const handleKnobPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     setIsDragging(true);
     setDraftVolume(effectiveVolume);
-    dragStartRef.current = { y: e.clientY, startVol: effectiveVolume };
+    dragStartRef.current = {
+      lastAngle: getPointerAngle(e.clientX, e.clientY, e.currentTarget),
+      currentVol: effectiveVolume,
+    };
   };
 
   const handleKnobPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!isDragging || !dragStartRef.current) return;
-    const deltaY = dragStartRef.current.y - e.clientY;
-    const nextVol = Math.max(0, Math.min(1, dragStartRef.current.startVol + deltaY / 160));
+    const angle = getPointerAngle(e.clientX, e.clientY, e.currentTarget);
+    let deltaAngle = angle - dragStartRef.current.lastAngle;
+    if (deltaAngle > 180) deltaAngle -= 360;
+    if (deltaAngle < -180) deltaAngle += 360;
+
+    const nextVol = Math.max(
+      0,
+      Math.min(1, dragStartRef.current.currentVol + deltaAngle / SWEEP_ANGLE)
+    );
+    dragStartRef.current.lastAngle = angle;
+    dragStartRef.current.currentVol = nextVol;
     setDraftVolume(nextVol);
     scheduleVolumeCommit(nextVol, false);
   };
