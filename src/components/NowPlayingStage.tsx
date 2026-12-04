@@ -1188,14 +1188,24 @@ export function NowPlayingStage({
                           ? 'BBC Live Track Polling'
                           : 'Live Internet Radio'}
                       </span>
-                      {hasMultipleQualities && (
+                      {hasMultipleQualities ? (
                         <>
                           <span aria-hidden="true" className="text-white/25">
                             ·
                           </span>
                           {qualitySelectorNode}
                         </>
-                      )}
+                      ) : currentTrack.format ? (
+                        <>
+                          <span aria-hidden="true" className="text-white/25">
+                            ·
+                          </span>
+                          <span className="font-mono-tabular text-[#9CA3AF]">
+                            {currentTrack.format}
+                            {currentTrack.bitrateKbps ? ` · ${currentTrack.bitrateKbps} kbps` : ''}
+                          </span>
+                        </>
+                      ) : null}
                     </>
                   ) : (
                     <>
