@@ -322,6 +322,19 @@ export function HeroTransportControls({
           </motion.button>
         </div>
 
+        {/* Mobile Volume Pill */}
+        {!compact && (
+          <div className="flex sm:hidden w-full items-center justify-center pt-1">
+            <VolumeKnobPopover
+              volume={volume}
+              muted={muted}
+              onVolumeChange={onVolumeChange}
+              onToggleMute={onToggleMute}
+              align="center"
+            />
+          </div>
+        )}
+
         {/* Secondary Audio Routing & Volume Bar (Hidden on mobile; Cast/Speaker moved next to Visualiser pill) */}
         <div className="relative hidden sm:flex w-full sm:w-auto items-center justify-end gap-3">
           {!compact && (
