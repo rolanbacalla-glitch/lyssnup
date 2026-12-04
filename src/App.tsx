@@ -1349,6 +1349,16 @@ export default function App() {
       setSavedPlaylists(pls);
       setListeningHistory(hist);
 
+      if (online && repo.getAuthenticatedUser() && !getBrowserSpotifySessionTokens()) {
+        const savedSpotify = await repo.loadSpotifySession();
+        if (savedSpotify) {
+          const restored = await restoreBrowserSpotifySession(savedSpotify);
+          if (restored) {
+            await refreshSpotifyState();
+          }
+        }
+      }
+
       if (
         online &&
         playbackRequestIdRef.current === startReqId &&
