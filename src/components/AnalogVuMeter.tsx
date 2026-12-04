@@ -627,7 +627,7 @@ function drawLinearMeterFace(
   ctx.beginPath();
   ctx.moveTo(needleX, needleTop);
   ctx.lineTo(needleX, needleBot);
-  ctx.strokeStyle = normPos > 0.78 ? '#B91C1C' : isLamp ? '#1C1006' : '#141412';
+  ctx.strokeStyle = isLamp ? '#1C1006' : '#141412';
   ctx.lineWidth = 2.1;
   ctx.lineCap = 'round';
   ctx.stroke();
@@ -1087,7 +1087,8 @@ export function AnalogVuMeter({
       }
 
       if (compact) {
-        const monoRatio = 0.5 * (leftTargetRatio + rightTargetRatio);
+        // Attenuate hot modern streams by 0.58 and cap below 0 VU (1.0) so the needle stays out of the +1..+3 red zone
+        const monoRatio = Math.min(0.96, 0.5 * (leftTargetRatio + rightTargetRatio) * 0.58);
         const monoPeakDbfs = Math.max(leftPeakDbfs, rightPeakDbfs);
         stepChannel(phys.left, monoRatio, monoPeakDbfs, dt);
 
