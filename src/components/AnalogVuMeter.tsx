@@ -942,12 +942,12 @@ export function AnalogVuMeter({
 
   return (
     <div
-      className="w-full rounded-xl bg-gradient-to-b from-[#17191E] via-[#101216] to-[#0B0C0F] p-1.5 sm:p-2 border border-white/12 shadow-[0_14px_34px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.08)] select-none"
+      className="h-full flex flex-col w-full rounded-xl bg-gradient-to-b from-[#17191E] via-[#101216] to-[#0B0C0F] p-1.5 sm:p-2 border border-white/12 shadow-[0_14px_34px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.08)] select-none"
       role="region"
       aria-label="Dual stereo analog VU meter"
     >
       {/* Twin Recessed Meter Bays */}
-      <div className="grid grid-cols-1 min-[460px]:grid-cols-2 gap-1.5 sm:gap-2">
+      <div className="flex-1 min-h-0 grid grid-cols-1 min-[460px]:grid-cols-2 gap-1.5 sm:gap-2">
         {[
           {
             channel: 'L' as const,
@@ -964,10 +964,10 @@ export function AnalogVuMeter({
         ].map((bay) => (
           <div
             key={bay.channel}
-            className="relative overflow-hidden rounded-lg bg-[#090A0D] p-[3px] shadow-[inset_0_2px_6px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.06)]"
+            className="relative h-full flex flex-col overflow-hidden rounded-lg bg-[#090A0D] p-[3px] shadow-[inset_0_2px_6px_rgba(0,0,0,0.9),0_1px_0_rgba(255,255,255,0.06)]"
           >
             {/* Meter Window (sleek rectangular ratio matching studio rack VU proportions) */}
-            <div className="relative h-[112px] sm:h-[122px] lg:h-[130px] w-full overflow-hidden rounded-[6px] border border-black/80">
+            <div className="relative flex-1 min-h-0 w-full overflow-hidden rounded-[6px] border border-black/80">
               <canvas
                 ref={bay.canvasRef}
                 aria-label={`Channel ${bay.channel} analog VU dial`}
@@ -1062,7 +1062,7 @@ export function AnalogVuMeter({
       </div>
 
       {/* Bottom Matte Chassis Calibration & Reset Strip */}
-      <div className="lyssn-vu-strip mt-2 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-white/60">
+      <div className="lyssn-vu-strip shrink-0 mt-1.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-white/60">
         <div className="flex items-center gap-2">
           <span className="font-semibold tracking-[0.12em] text-amber-400/90 uppercase">
             Lyssnup

@@ -2316,9 +2316,16 @@ export function FrequencyVisualizer({
   ]);
 
   const renderCanvasContent = () => {
+    const stripHeightClass =
+      renderPart === 'canvas-only'
+        ? 'h-full w-full'
+        : surfaceMode === 'strip-cinema'
+          ? 'h-[200px] w-full'
+          : 'h-[156px] sm:h-[168px] lg:h-[178px] w-full';
+
     if (activeMode.id === 'analog-vu' && surfaceMode !== 'deck-frame') {
       return (
-        <div className="hidden md:block">
+        <div className={`hidden md:block ${stripHeightClass}`}>
           <AnalogVuMeter
             analyser={analyser}
             isPlaying={isPlaying}
