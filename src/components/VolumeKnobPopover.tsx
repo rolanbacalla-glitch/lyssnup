@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Minus, Plus, Volume1, Volume2, VolumeX } from 'lucide-react';
 
@@ -34,7 +35,10 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [draftVolume, setDraftVolume] = useState<number | null>(null);
+  const [popoverPos, setPopoverPos] = useState<{ top: number; left: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
   const dragStartRef = useRef<{ lastAngle: number; currentVol: number } | null>(null);
   const commitTimerRef = useRef<number | null>(null);
@@ -71,11 +75,43 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
     };
   }, []);
 
+  // Position fixed portal popover above the trigger button
+  useEffect(() => {
+    if (!isOpen) return;
+    const updatePosition = () => {
+      if (!buttonRef.current) return;
+      const rect = buttonRef.current.getBoundingClientRect();
+      const popWidth = 256; // w-64
+      const margin = 12;
+      let left =
+        align === 'left'
+          ? rect.left
+          : align === 'right'
+            ? rect.right - popWidth
+            : rect.left + rect.width / 2 - popWidth / 2;
+      left = Math.max(margin, Math.min(window.innerWidth - popWidth - margin, left));
+      const top = Math.max(margin, rect.top - 12);
+      setPopoverPos({ top, left });
+    };
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [isOpen, align]);
+
   // Close on outside click or Escape
   useEffect(() => {
     if (!isOpen) return;
     const handlePointerDown = (e: PointerEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(target) &&
+        (!popoverRef.current || !popoverRef.current.contains(target))
+      ) {
         setIsOpen(false);
       }
     };
@@ -189,6 +225,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
   return (
     <div ref={containerRef} className="relative inline-flex items-center">
       <motion.button
+        ref={buttonRef}
         type="button"
         animate={{ scale: isOpen ? 1.05 : 1 }}
         whileHover={{ scale: isOpen ? 1.07 : 1.03 }}
@@ -210,15 +247,24 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
         <span>{volumeLabel}</span>
       </motion.button>
 
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: 10, scale: 0.94 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.94 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-            className={`absolute bottom-full mb-3 ${alignClass} z-50 w-64 rounded-3xl p-5 bg-[#141417] border border-white/12 shadow-[0_28px_72px_-12px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.1)] select-none`}
-          >
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {isOpen && popoverPos && (
+              <motion.div
+                ref={popoverRef}
+                initial={{ opacity: 0, y: 10, scale: 0.94 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 8, scale: 0.94 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                style={{
+                  position: 'fixed',
+                  top: popoverPos.top,
+                  left: popoverPos.left,
+                  transform: 'translateY(-100%)',
+                }}
+                className="z-[9999] w-64 rounded-3xl p-5 bg-[#141417] border border-white/12 shadow-[0_28px_72px_-12px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.1)] select-none"
+              >
             {/* Rotary Knob + LED Arc */}
             <div
               ref={knobRef}
@@ -333,9 +379,11 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                 </button>
               </div>
             </div>
-          </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
     </div>
   );
 };
