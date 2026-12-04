@@ -386,7 +386,10 @@ export function NowPlayingStage({
   const tonearmRotationDeg = isPlaying ? 22.5 + playbackProgressRatio * 4.5 : 0;
 
   const isDeckVisualizerActive =
-    isEqEnabled && visualizerSurface === 'deck-frame' && visualizerMode !== 'analog-vu';
+    isEqEnabled &&
+    visualizerSurface === 'deck-frame' &&
+    visualizerMode !== 'analog-vu' &&
+    visualizerMode !== 'linear-vu-optical';
 
   const artworkNode = (sizeClass: string) => (
     <div className={`relative w-full ${sizeClass} select-none space-y-3`}>

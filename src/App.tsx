@@ -304,7 +304,11 @@ export default function App() {
       loudnessNormalization: true,
       preferredStreamingQuality: 'best',
       visualizerBars: 44,
-      visualizerSensitivity: activeVisualizerModeRef.current === 'analog-vu' ? 0.5 : 1.1,
+      visualizerSensitivity:
+        activeVisualizerModeRef.current === 'analog-vu' ||
+        activeVisualizerModeRef.current === 'linear-vu-optical'
+          ? 0.5
+          : 1.1,
       targetSampleRate: '96 kHz',
       upnpBridgeUrl: 'ws://localhost:8080/upnp',
       pocketbaseUrl: import.meta.env.VITE_POCKETBASE_URL || 'https://pb.rolanbacalla.online',
@@ -1903,8 +1907,9 @@ export default function App() {
   const handleUpdateSettings = useCallback(
     (patch: Partial<AudioSettings>) => {
       if (patch.visualizerSensitivity !== undefined) {
+        const targetMode = patch.visualizerMode ?? activeVisualizerModeRef.current;
         const key =
-          (patch.visualizerMode ?? activeVisualizerModeRef.current) === 'analog-vu'
+          targetMode === 'analog-vu' || targetMode === 'linear-vu-optical'
             ? 'vu'
             : 'eq';
         sensitivityByTypeRef.current[key] = patch.visualizerSensitivity;
@@ -1921,7 +1926,8 @@ export default function App() {
         if (patch.visualizerSensitivity === undefined) {
           nextSensitivityPatch = {
             visualizerSensitivity:
-              patch.visualizerMode === 'analog-vu'
+              patch.visualizerMode === 'analog-vu' ||
+              patch.visualizerMode === 'linear-vu-optical'
                 ? sensitivityByTypeRef.current.vu
                 : sensitivityByTypeRef.current.eq,
           };
@@ -1972,7 +1978,7 @@ export default function App() {
   const handleVisualizerModeChange = useCallback((mode: VisualizerMode) => {
     activeVisualizerModeRef.current = mode;
     const nextSensitivity =
-      mode === 'analog-vu'
+      mode === 'analog-vu' || mode === 'linear-vu-optical'
         ? sensitivityByTypeRef.current.vu
         : sensitivityByTypeRef.current.eq;
     setSettings((prev) =>

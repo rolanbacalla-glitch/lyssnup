@@ -236,6 +236,7 @@ export type VinylDeckFinish = 'black' | 'silver';
 
 export type VisualizerMode =
   | 'analog-vu'
+  | 'linear-vu-optical'
   | 'ferrofluid'
   | 'ridge-terrain'
   | 'vfd-spectrum'

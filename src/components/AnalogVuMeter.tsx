@@ -10,6 +10,7 @@ export interface AnalogVuMeterProps {
   trackTime?: number;
   audioProfile?: TrackAudioProfile | null;
   compact?: boolean;
+  linearStyle?: 'classic' | 'optical';
 }
 
 const LAMP_STORAGE_KEY = 'lyssnup_vu_lamp_on';
@@ -66,12 +67,18 @@ interface ChannelPhysicsState {
   rmsRatio: number;
   /** Mechanical needle normalized position (0..MAX_VOLTAGE_RATIO) */
   needlePos: number;
-  /** Mechanical needle angular velocity */
+  /** Mechanical needle velocity (voltage-ratio units / sec) */
   needleVel: number;
+  /** Smooth optical phosphor trail position (voltage-ratio units) */
+  trailPos: number;
+  /** Slowly decaying peak wake for optical afterglow */
+  peakWakePos: number;
   /** Peak VU recorded since last reset */
   maxVu: number;
   /** Latest displayed current VU */
   currentVu: number;
+  /** Steadily filtered dB readout for optical digital display */
+  displayDb: number;
   /** Overload LED intensity (0..1) */
   olGlow: number;
 }
@@ -81,10 +88,97 @@ function createInitialChannelState(): ChannelPhysicsState {
     rmsRatio: 0,
     needlePos: 0,
     needleVel: 0,
+    trailPos: 0,
+    peakWakePos: 0,
     maxVu: -144,
     currentVu: -144,
+    displayDb: -60,
     olGlow: 0,
   };
+}
+
+let cachedGrainCanvas: HTMLCanvasElement | null = null;
+
+function getCardstockGrainCanvas(): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  if (cachedGrainCanvas) return cachedGrainCanvas;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+  let seed = 1337;
+  for (let i = 0; i < data.length; i += 4) {
+    seed = (seed * 16807) % 2147483647;
+    const v = (seed & 0xff) > 128 ? 225 : 42;
+    const a = ((seed >> 8) & 0x1f) + 6;
+    data[i] = v;
+    data[i + 1] = v - 6;
+    data[i + 2] = v - 14;
+    data[i + 3] = a;
+  }
+  ctx.putImageData(img, 0, 0);
+  cachedGrainCanvas = canvas;
+  return canvas;
+}
+
+function voltageRatioToLinearNorm(ratio: number): number {
+  return Math.max(0, Math.min(1.022, ratio / MAX_VOLTAGE_RATIO));
+}
+
+function vuToLinearNorm(vu: number): number {
+  return voltageRatioToLinearNorm(Math.pow(10, vu / 20));
+}
+
+// Piecewise-calibrated studio optical scale knots matching the spacious dark linear VU reference
+const OPTICAL_VU_KNOTS: { vu: number; norm: number }[] = [
+  { vu: -38, norm: -0.025 },
+  { vu: -20, norm: 0.0 },
+  { vu: -15, norm: 0.109 },
+  { vu: -10, norm: 0.218 },
+  { vu: -7, norm: 0.318 },
+  { vu: -5, norm: 0.415 },
+  { vu: -3, norm: 0.512 },
+  { vu: -2, norm: 0.561 },
+  { vu: -1, norm: 0.610 },
+  { vu: 0, norm: 0.708 },
+  { vu: 1, norm: 0.805 },
+  { vu: 2, norm: 0.902 },
+  { vu: 3, norm: 1.0 },
+  { vu: 4, norm: 1.032 },
+];
+
+function vuToOpticalNorm(vu: number): number {
+  if (!Number.isFinite(vu) || vu <= OPTICAL_VU_KNOTS[0].vu) {
+    return 0;
+  }
+  const last = OPTICAL_VU_KNOTS[OPTICAL_VU_KNOTS.length - 1];
+  if (vu >= last.vu) return last.norm;
+  for (let i = 0; i < OPTICAL_VU_KNOTS.length - 1; i++) {
+    const a = OPTICAL_VU_KNOTS[i];
+    const b = OPTICAL_VU_KNOTS[i + 1];
+    if (vu >= a.vu && vu <= b.vu) {
+      const t = (vu - a.vu) / (b.vu - a.vu);
+      return Math.max(0, a.norm + (b.norm - a.norm) * t);
+    }
+  }
+  return 0;
+}
+
+function voltageRatioToOpticalNorm(ratio: number): number {
+  if (ratio <= 0.0125) return 0; // <= -38 VU rests cleanly at -20 left edge
+  const vu = 20 * Math.log10(ratio);
+  return vuToOpticalNorm(vu);
+}
+
+function formatOpticalDb(db: number): string {
+  if (!Number.isFinite(db) || db <= -39.5) return '-∞ dB';
+  const clamped = Math.max(-39.5, Math.min(9.9, db));
+  const prefix = clamped > 0.04 ? '+' : '';
+  return `${prefix}${clamped.toFixed(1)} dB`;
 }
 
 function drawMeterFace(
@@ -459,7 +553,8 @@ function drawLinearMeterFace(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  needlePos: number,
+  needleVoltageRatio: number,
+  needleVel: number,
   olGlow: number,
   theme: 'lamp' | 'matte'
 ) {
@@ -468,202 +563,646 @@ function drawLinearMeterFace(
 
   const isLamp = theme === 'lamp';
   const cx = width * 0.5;
-  const normPos = Math.max(
-    0,
-    Math.min(1, (needlePos - ANGLE_MIN_RAD) / (ANGLE_MAX_RAD - ANGLE_MIN_RAD))
-  );
+  const normPos = voltageRatioToLinearNorm(needleVoltageRatio);
+  const lampDynamic = isLamp ? 1 + Math.min(0.06, normPos * 0.045) : 1;
 
-  // 1. Creamy Warm Tungsten Backlight or Matte Unlit Face (1:1 reference)
+  // 1. Archival Cardstock Dial Face: Dual-Filament Warm Tungsten vs Studio Matte Daylight
   if (isLamp) {
     const faceGrad = ctx.createRadialGradient(
       cx,
-      height * 0.5,
-      width * 0.06,
+      height * 0.36,
+      width * 0.04,
       cx,
-      height * 0.5,
-      width * 0.62
+      height * 0.48,
+      width * 0.68
     );
-    faceGrad.addColorStop(0, '#F7E4B8');
-    faceGrad.addColorStop(0.55, '#EED29A');
-    faceGrad.addColorStop(0.88, '#D7B982');
-    faceGrad.addColorStop(1, '#B99C6B');
+    faceGrad.addColorStop(0, '#FCF0CE');
+    faceGrad.addColorStop(0.42, '#F1D69C');
+    faceGrad.addColorStop(0.78, '#D5B374');
+    faceGrad.addColorStop(1, '#9E7E4B');
     ctx.fillStyle = faceGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Dual warm incandescent side-top filament cones (like real edgewise studio meters)
+    for (const lampFrac of [0.28, 0.72]) {
+      const lx = width * lampFrac;
+      const cone = ctx.createRadialGradient(lx, 2, 2, lx, height * 0.24, width * 0.36);
+      cone.addColorStop(0, `rgba(255, 251, 232, ${Math.min(0.75, 0.56 * lampDynamic)})`);
+      cone.addColorStop(0.38, `rgba(255, 230, 168, ${Math.min(0.45, 0.28 * lampDynamic)})`);
+      cone.addColorStop(1, 'rgba(230, 174, 88, 0)');
+      ctx.fillStyle = cone;
+      ctx.fillRect(0, 0, width, height);
+    }
   } else {
-    const faceGrad = ctx.createLinearGradient(0, 0, 0, height);
-    faceGrad.addColorStop(0, '#D2CEC2');
-    faceGrad.addColorStop(0.55, '#C4C0B3');
-    faceGrad.addColorStop(1, '#B0ACA0');
+    const faceGrad = ctx.createRadialGradient(
+      cx,
+      height * 0.32,
+      width * 0.05,
+      cx,
+      height * 0.52,
+      width * 0.72
+    );
+    faceGrad.addColorStop(0, '#E3DFD4');
+    faceGrad.addColorStop(0.55, '#D2CEC2');
+    faceGrad.addColorStop(0.88, '#BEB9AC');
+    faceGrad.addColorStop(1, '#A7A295');
     ctx.fillStyle = faceGrad;
+    ctx.fillRect(0, 0, width, height);
   }
-  ctx.fillRect(0, 0, width, height);
 
-  // Sunken 4-sided inner bezel shadow
-  const shadowTop = ctx.createLinearGradient(0, 0, 0, 12);
-  shadowTop.addColorStop(0, isLamp ? 'rgba(42, 30, 14, 0.48)' : 'rgba(18, 18, 20, 0.42)');
-  shadowTop.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  ctx.fillStyle = shadowTop;
-  ctx.fillRect(0, 0, width, 12);
+  // Subtle physical cardstock micro-grain texture
+  const grain = getCardstockGrainCanvas();
+  if (grain) {
+    ctx.save();
+    ctx.globalAlpha = isLamp ? 0.16 : 0.14;
+    const pattern = ctx.createPattern(grain, 'repeat');
+    if (pattern) {
+      ctx.fillStyle = pattern;
+      ctx.fillRect(0, 0, width, height);
+    }
+    ctx.restore();
+  }
 
-  const shadowBot = ctx.createLinearGradient(0, height - 10, 0, height);
-  shadowBot.addColorStop(0, 'rgba(0, 0, 0, 0)');
-  shadowBot.addColorStop(1, isLamp ? 'rgba(42, 30, 14, 0.34)' : 'rgba(18, 18, 20, 0.3)');
-  ctx.fillStyle = shadowBot;
-  ctx.fillRect(0, height - 10, width, 10);
-
-  const shadowLeft = ctx.createLinearGradient(0, 0, 14, 0);
-  shadowLeft.addColorStop(0, isLamp ? 'rgba(42, 30, 14, 0.42)' : 'rgba(18, 18, 20, 0.36)');
-  shadowLeft.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  ctx.fillStyle = shadowLeft;
-  ctx.fillRect(0, 0, 14, height);
-
-  const shadowRight = ctx.createLinearGradient(width - 14, 0, width, 0);
-  shadowRight.addColorStop(0, 'rgba(0, 0, 0, 0)');
-  shadowRight.addColorStop(1, isLamp ? 'rgba(42, 30, 14, 0.42)' : 'rgba(18, 18, 20, 0.36)');
-  ctx.fillStyle = shadowRight;
-  ctx.fillRect(width - 14, 0, 14, height);
-
-  // 2. Straight Horizontal Precision Ruler Scale (ticks rise UPWARD, labels sit BELOW)
-  const trackLeft = Math.max(24, width * 0.055);
-  const trackRight = width * 0.862;
+  // 2. Precision Engraved Horizontal Scale (true ANSI voltage-ratio spacing, zero colliding ticks)
+  const trackLeft = Math.max(30, width * 0.068);
+  const trackRight = width * 0.848;
   const trackW = Math.max(40, trackRight - trackLeft);
-  const railY = height * 0.56;
+  const railY = height * 0.58;
 
-  const vuToX = (vu: number) => {
-    const tNorm =
-      (vuToAngle(vu) - ANGLE_MIN_RAD) / (ANGLE_MAX_RAD - ANGLE_MIN_RAD);
-    return trackLeft + tNorm * trackW;
-  };
-
+  const vuToX = (vu: number) => trackLeft + vuToLinearNorm(vu) * trackW;
   const xZero = vuToX(0);
   const xPlusThree = vuToX(3);
 
-  // Horizontal baseline (dark -20..0, crimson 0..+3)
+  const inkDark = isLamp ? '#1E1710' : '#1B1A18';
+  const inkMuted = isLamp ? 'rgba(34, 26, 17, 0.56)' : 'rgba(28, 27, 24, 0.54)';
+  const inkRed = isLamp ? '#A61D17' : '#9E1F1A';
+  const inkRedMuted = isLamp ? 'rgba(166, 29, 23, 0.68)' : 'rgba(158, 31, 26, 0.66)';
+
+  // Subtle upper mechanical needle carriage guide slot
+  const slotY = Math.max(6, height * 0.11);
+  ctx.fillStyle = isLamp ? 'rgba(38, 26, 12, 0.24)' : 'rgba(18, 18, 20, 0.18)';
+  ctx.fillRect(trackLeft - 2, slotY, trackW + 4, 2.2);
+  ctx.fillStyle = isLamp ? 'rgba(255, 248, 224, 0.25)' : 'rgba(255, 255, 255, 0.22)';
+  ctx.fillRect(trackLeft - 2, slotY + 2.2, trackW + 4, 0.8);
+
+  // Horizontal baseline (-∞ .. 0 VU in dark ink, 0 .. +3 VU with classic bold crimson band)
   ctx.lineCap = 'butt';
   ctx.beginPath();
   ctx.moveTo(trackLeft, railY);
   ctx.lineTo(xZero, railY);
-  ctx.strokeStyle = isLamp ? '#231D16' : '#1E1D1A';
-  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = inkDark;
+  ctx.lineWidth = 1.15;
   ctx.stroke();
 
-  ctx.beginPath();
-  ctx.moveTo(xZero, railY);
-  ctx.lineTo(xPlusThree, railY);
-  ctx.strokeStyle = '#8C1D18';
-  ctx.lineWidth = 1.3;
-  ctx.stroke();
+  // Classic Studio Red Overload Band (0 .. +3 VU)
+  const redBandH = 3.2;
+  ctx.fillStyle = inkRed;
+  ctx.fillRect(xZero, railY - redBandH + 0.6, Math.max(1, xPlusThree - xZero), redBandH);
 
-  // Minor & medium upward ticks evenly spaced between major VU marks
-  const majorTickH = Math.min(16, height * 0.21);
-  const medTickH = Math.min(10, height * 0.13);
-  const minorTickH = Math.min(6, height * 0.08);
-  const subCount = 50;
-  for (let i = 0; i <= subCount; i++) {
-    const frac = i / subCount;
-    const tx = trackLeft + frac * trackW;
-    const isRedZone = tx > xZero + 0.5;
-    const isMed = i % 5 === 0;
+  // Mathematically exact non-colliding subdivision ticks
+  const majorTickH = Math.min(15.5, height * 0.21);
+  const medTickH = Math.min(10.5, height * 0.14);
+  const minorTickH = Math.min(6.2, height * 0.085);
+
+  const drawTickAtX = (x: number, h: number, color: string, lw: number) => {
+    const px = Math.round(x) + 0.5;
     ctx.beginPath();
-    ctx.moveTo(tx, railY);
-    ctx.lineTo(tx, railY - (isMed ? medTickH : minorTickH));
-    ctx.strokeStyle = isRedZone
-      ? 'rgba(140, 29, 24, 0.72)'
-      : isLamp
-        ? 'rgba(35, 29, 22, 0.52)'
-        : 'rgba(30, 29, 26, 0.55)';
-    ctx.lineWidth = isMed ? 0.95 : 0.75;
+    ctx.moveTo(px, railY);
+    ctx.lineTo(px, railY - h);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
     ctx.stroke();
+  };
+
+  // Resting pin mark at far left (0%)
+  drawTickAtX(trackLeft, medTickH * 0.9, inkMuted, 1.0);
+
+  // Exact VU subdivisions between major ticks (zero overlap with VU_TICKS)
+  const subIntervals: { fromVu: number; toVu: number; divisions: number; medIndex?: number; isRed: boolean }[] = [
+    { fromVu: -20, toVu: -10, divisions: 6, medIndex: 3, isRed: false },
+    { fromVu: -10, toVu: -7, divisions: 3, isRed: false },
+    { fromVu: -7, toVu: -5, divisions: 2, medIndex: 1, isRed: false },
+    { fromVu: -5, toVu: -3, divisions: 4, medIndex: 2, isRed: false },
+    { fromVu: -3, toVu: -2, divisions: 2, isRed: false },
+    { fromVu: -2, toVu: -1, divisions: 2, isRed: false },
+    { fromVu: -1, toVu: 0, divisions: 2, isRed: false },
+    { fromVu: 0, toVu: 1, divisions: 4, medIndex: 2, isRed: true },
+    { fromVu: 1, toVu: 2, divisions: 4, medIndex: 2, isRed: true },
+    { fromVu: 2, toVu: 3, divisions: 4, medIndex: 2, isRed: true },
+  ];
+
+  for (const seg of subIntervals) {
+    const xA = vuToX(seg.fromVu);
+    const xB = vuToX(seg.toVu);
+    for (let s = 1; s < seg.divisions; s++) {
+      const tx = xA + ((xB - xA) * s) / seg.divisions;
+      const isMed = seg.medIndex === s;
+      drawTickAtX(
+        tx,
+        isMed ? medTickH : minorTickH,
+        seg.isRed ? inkRedMuted : inkMuted,
+        isMed ? 0.95 : 0.75
+      );
+    }
   }
 
-  // Major labelled VU ticks rising upward, labels cleanly below the rail
-  const fontSize = Math.max(9.5, Math.min(12, width * 0.019));
-  ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+  // Major labelled VU ticks & engraved typography
+  const fontSize = Math.max(9.5, Math.min(11.5, width * 0.0185));
+  ctx.font = `600 ${fontSize}px "Plus Jakarta Sans", "DM Sans", -apple-system, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  const isNarrow = width < 360;
+  const isNarrow = width < 380;
 
   for (const tick of VU_TICKS) {
     const tx = vuToX(tick.vu);
+    const isPrimary = tick.vu === -20 || tick.vu === -10 || tick.vu === 0 || tick.isRed;
+    drawTickAtX(
+      tx,
+      isPrimary ? majorTickH : majorTickH * 0.88,
+      tick.isRed ? inkRed : inkDark,
+      isPrimary ? 1.35 : 1.15
+    );
+
+    if (isNarrow && (tick.vu === -7 || tick.vu === -2 || tick.vu === -1)) {
+      continue;
+    }
+
+    ctx.fillStyle = tick.isRed ? inkRed : inkDark;
+    ctx.fillText(tick.label, tx, railY + 6.5);
+  }
+
+  // "VU" stamp cleanly right of +3
+  const vuLabelX = Math.min(width * 0.896, xPlusThree + Math.max(15, width * 0.032));
+  ctx.font = `700 ${Math.max(9.5, fontSize)}px "Plus Jakarta Sans", "DM Sans", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = inkRed;
+  ctx.fillText('VU', vuLabelX, railY - 1);
+
+  // 3. Recessed Chrome-Bezel Ruby PEAK Jewel LED
+  const ledX = width * 0.948;
+  const ledY = railY - 1;
+  const ledR = 4.2;
+
+  ctx.font = `700 ${Math.max(7.5, fontSize - 2.3)}px "Plus Jakarta Sans", "DM Sans", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillStyle = olGlow > 0.2 ? inkRed : inkDark;
+  ctx.fillText('PEAK', ledX, ledY - ledR - 5);
+
+  // Ambient crimson spill onto surrounding cardstock when PEAK triggers
+  if (olGlow > 0.02) {
+    const glow = ctx.createRadialGradient(ledX, ledY, 0.5, ledX, ledY, ledR * 4.4);
+    glow.addColorStop(0, `rgba(255, 58, 48, ${0.82 * olGlow})`);
+    glow.addColorStop(0.45, `rgba(220, 32, 26, ${0.34 * olGlow})`);
+    glow.addColorStop(1, 'rgba(220, 32, 26, 0)');
+    ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.moveTo(tx, railY);
-    ctx.lineTo(tx, railY - majorTickH);
-    ctx.strokeStyle = tick.isRed ? '#8C1D18' : '#1E1914';
-    ctx.lineWidth = 1.35;
+    ctx.arc(ledX, ledY, ledR * 4.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Machined metallic collar ring
+  const collarGrad = ctx.createLinearGradient(ledX - ledR - 1.5, ledY - ledR - 1.5, ledX + ledR + 1.5, ledY + ledR + 1.5);
+  collarGrad.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+  collarGrad.addColorStop(0.5, 'rgba(72, 68, 62, 0.72)');
+  collarGrad.addColorStop(1, 'rgba(18, 16, 14, 0.85)');
+  ctx.beginPath();
+  ctx.arc(ledX, ledY, ledR + 1.4, 0, Math.PI * 2);
+  ctx.fillStyle = collarGrad;
+  ctx.fill();
+
+  // Ruby glass jewel dome
+  const ledGrad = ctx.createRadialGradient(
+    ledX - ledR * 0.32,
+    ledY - ledR * 0.34,
+    ledR * 0.12,
+    ledX,
+    ledY,
+    ledR
+  );
+  if (olGlow > 0.05) {
+    const hot = Math.min(1, olGlow);
+    ledGrad.addColorStop(0, `rgba(255, 224, 212, ${0.55 + hot * 0.45})`);
+    ledGrad.addColorStop(0.4, `rgba(255, 48, 38, ${0.78 + hot * 0.22})`);
+    ledGrad.addColorStop(1, '#7D0F0B');
+  } else {
+    ledGrad.addColorStop(0, '#8A2B26');
+    ledGrad.addColorStop(0.55, '#521512');
+    ledGrad.addColorStop(1, '#2B0907');
+  }
+  ctx.beginPath();
+  ctx.arc(ledX, ledY, ledR, 0, Math.PI * 2);
+  ctx.fillStyle = ledGrad;
+  ctx.fill();
+
+  // Tiny glass specular catchlight on LED dome
+  ctx.beginPath();
+  ctx.arc(ledX - ledR * 0.3, ledY - ledR * 0.32, ledR * 0.24, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.48)';
+  ctx.fill();
+
+  // 4. Photorealistic Moving-Carriage Knife-Edge Needle + Parallax Shadow + Motion Blur
+  const needleX = trackLeft + normPos * trackW;
+  const needleTop = slotY + 1;
+  const needleBot = Math.min(height - 7, height * 0.87);
+
+  // Subtle velocity-coupled motion blur ghost during fast musical transients
+  const velPx = (needleVel / MAX_VOLTAGE_RATIO) * trackW * 0.015;
+  if (Math.abs(velPx) > 0.65) {
+    const blurSpan = Math.max(-14, Math.min(14, velPx));
+    const smearGrad = ctx.createLinearGradient(needleX - blurSpan, 0, needleX, 0);
+    smearGrad.addColorStop(0, 'rgba(28, 22, 16, 0)');
+    smearGrad.addColorStop(1, `rgba(28, 22, 16, ${Math.min(0.22, Math.abs(blurSpan) * 0.02)})`);
+    ctx.fillStyle = smearGrad;
+    ctx.fillRect(
+      Math.min(needleX, needleX - blurSpan),
+      needleTop + 2,
+      Math.abs(blurSpan),
+      needleBot - needleTop - 4
+    );
+  }
+
+  // Dynamic parallax cast shadow shifting realistically relative to overhead light
+  const shadowDx = (normPos - 0.5) * 4.0 + 2.0;
+  const shadowDy = 1.6;
+  ctx.save();
+  // Soft outer penumbra
+  ctx.beginPath();
+  ctx.moveTo(needleX + shadowDx * 1.15, needleTop + shadowDy);
+  ctx.lineTo(needleX + shadowDx * 1.15, needleBot + shadowDy);
+  ctx.strokeStyle = isLamp ? 'rgba(32, 20, 8, 0.16)' : 'rgba(14, 14, 16, 0.14)';
+  ctx.lineWidth = 5.2;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  // Crisp inner umbra
+  ctx.beginPath();
+  ctx.moveTo(needleX + shadowDx * 0.85, needleTop + shadowDy * 0.8);
+  ctx.lineTo(needleX + shadowDx * 0.85, needleBot + shadowDy * 0.8);
+  ctx.strokeStyle = isLamp ? 'rgba(24, 15, 6, 0.30)' : 'rgba(14, 14, 16, 0.24)';
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+  ctx.restore();
+
+  // Tapered physical anodized knife-edge needle polygon (wider at carriage hub, fine precision edge)
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(needleX - 1.55, needleTop);
+  ctx.lineTo(needleX + 1.55, needleTop);
+  ctx.lineTo(needleX + 1.15, needleBot - 2);
+  ctx.lineTo(needleX, needleBot + 1);
+  ctx.lineTo(needleX - 1.15, needleBot - 2);
+  ctx.closePath();
+
+  const needleGrad = ctx.createLinearGradient(needleX - 1.5, 0, needleX + 1.5, 0);
+  needleGrad.addColorStop(0, '#0E0C0A');
+  needleGrad.addColorStop(0.35, isLamp ? '#3D3124' : '#353431');
+  needleGrad.addColorStop(0.65, '#191613');
+  needleGrad.addColorStop(1, '#090807');
+  ctx.fillStyle = needleGrad;
+  ctx.fill();
+
+  // Specular metallic ridge catching overhead lamp
+  ctx.beginPath();
+  ctx.moveTo(needleX - 0.35, needleTop + 1.5);
+  ctx.lineTo(needleX - 0.25, needleBot - 2.5);
+  ctx.strokeStyle = isLamp ? 'rgba(255, 244, 214, 0.42)' : 'rgba(255, 255, 255, 0.26)';
+  ctx.lineWidth = 0.65;
+  ctx.stroke();
+
+  // Top precision carriage guide collar riding inside the slot
+  ctx.fillStyle = '#181512';
+  ctx.fillRect(needleX - 2.4, slotY - 0.5, 4.8, 3.6);
+  ctx.restore();
+
+  // 5. Recessed 4-Sided Bezel Shadow & Curved Anti-Reflective Glass Cover
+  const shadowTop = ctx.createLinearGradient(0, 0, 0, 14);
+  shadowTop.addColorStop(0, isLamp ? 'rgba(26, 17, 7, 0.58)' : 'rgba(12, 12, 14, 0.48)');
+  shadowTop.addColorStop(0.5, isLamp ? 'rgba(26, 17, 7, 0.16)' : 'rgba(12, 12, 14, 0.12)');
+  shadowTop.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = shadowTop;
+  ctx.fillRect(0, 0, width, 14);
+
+  const shadowBot = ctx.createLinearGradient(0, height - 11, 0, height);
+  shadowBot.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  shadowBot.addColorStop(1, isLamp ? 'rgba(26, 17, 7, 0.42)' : 'rgba(12, 12, 14, 0.34)');
+  ctx.fillStyle = shadowBot;
+  ctx.fillRect(0, height - 11, width, 11);
+
+  const shadowLeft = ctx.createLinearGradient(0, 0, 16, 0);
+  shadowLeft.addColorStop(0, isLamp ? 'rgba(26, 17, 7, 0.46)' : 'rgba(12, 12, 14, 0.38)');
+  shadowLeft.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = shadowLeft;
+  ctx.fillRect(0, 0, 16, height);
+
+  const shadowRight = ctx.createLinearGradient(width - 16, 0, width, 0);
+  shadowRight.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  shadowRight.addColorStop(1, isLamp ? 'rgba(26, 17, 7, 0.46)' : 'rgba(12, 12, 14, 0.38)');
+  ctx.fillStyle = shadowRight;
+  ctx.fillRect(width - 16, 0, 16, height);
+
+  // Subtle curved studio glass sheen across upper face
+  const glassSheen = ctx.createLinearGradient(0, 0, 0, height * 0.46);
+  glassSheen.addColorStop(0, isLamp ? 'rgba(255, 252, 240, 0.14)' : 'rgba(255, 255, 255, 0.13)');
+  glassSheen.addColorStop(0.55, 'rgba(255, 255, 255, 0.025)');
+  glassSheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = glassSheen;
+  ctx.fillRect(0, 0, width, height * 0.46);
+
+  ctx.restore();
+}
+
+function drawOpticalLinearMeterFace(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  needleVoltageRatio: number,
+  trailVoltageRatio: number,
+  peakWakeVoltageRatio: number,
+  displayDb: number
+) {
+  ctx.save();
+  ctx.clearRect(0, 0, width, height);
+
+  const cx = width * 0.5;
+  const normPos = voltageRatioToOpticalNorm(needleVoltageRatio);
+  const trailNorm = voltageRatioToOpticalNorm(trailVoltageRatio);
+  const wakeNorm = voltageRatioToOpticalNorm(peakWakeVoltageRatio);
+
+  // 1. Deep Obsidian Optical Glass Backplane
+  const bgGrad = ctx.createRadialGradient(
+    cx,
+    height * 0.5,
+    width * 0.05,
+    cx,
+    height * 0.5,
+    width * 0.68
+  );
+  bgGrad.addColorStop(0, '#141518');
+  bgGrad.addColorStop(0.62, '#101114');
+  bgGrad.addColorStop(1, '#0A0B0D');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Scale geometry calibrated to the dark optical reference (same h-20 dimension)
+  const trackLeft = Math.max(24, width * 0.058);
+  const trackRight = width * 0.816;
+  const trackW = Math.max(60, trackRight - trackLeft);
+  const tickCenterY = height * 0.455;
+  const labelY = height * 0.72;
+  const beamX = trackLeft + normPos * trackW;
+  const beamTop = Math.max(8, height * 0.145);
+  const beamBot = Math.min(height - 8, height * 0.855);
+
+  // Hot color temperature blend when signal enters the 0 .. +3 VU red zone
+  const zeroNorm = vuToOpticalNorm(0);
+  const redMix = Math.max(0, Math.min(1, (normPos - zeroNorm) / Math.max(0.01, 1 - zeroNorm)));
+  const rGlow = Math.round(234 + redMix * 14);
+  const gGlow = Math.round(142 - redMix * 74);
+  const bGlow = Math.round(62 - redMix * 16);
+
+  // 2. Luminous Warm Amber Optical Ribbon Behind Scale (illuminates glass & ticks naturally)
+  const signalStrength = Math.max(0.18, Math.min(1, 0.25 + normPos * 0.85));
+  const dynamicRibbonSpan = Math.min(
+    beamX - trackLeft + 18,
+    trackW * (0.24 + Math.min(0.16, Math.abs(normPos - trailNorm) * 0.85 + normPos * 0.1))
+  );
+
+  if (dynamicRibbonSpan > 2) {
+    ctx.save();
+    // Vertical soft-feather mask so the amber ribbon hugs the recessed optical glass height cleanly
+    const ribbonTop = Math.max(6, height * 0.12);
+    const ribbonH = height - ribbonTop * 2;
+    const ribbonLeft = Math.max(4, beamX - dynamicRibbonSpan);
+
+    // Primary horizontal luminous amber wash fading smoothly leftward from the beam
+    const hGrad = ctx.createLinearGradient(ribbonLeft, 0, beamX + 2, 0);
+    hGrad.addColorStop(0, `rgba(${rGlow}, ${gGlow}, ${bGlow}, 0)`);
+    hGrad.addColorStop(0.28, `rgba(${rGlow}, ${gGlow}, ${bGlow}, ${0.09 * signalStrength})`);
+    hGrad.addColorStop(0.68, `rgba(${rGlow}, ${gGlow}, ${bGlow}, ${0.28 * signalStrength})`);
+    hGrad.addColorStop(0.92, `rgba(${rGlow}, ${gGlow}, ${bGlow}, ${0.50 * signalStrength})`);
+    hGrad.addColorStop(1, `rgba(255, ${Math.round(188 - redMix * 76)}, ${Math.round(108 - redMix * 32)}, ${0.68 * signalStrength})`);
+
+    ctx.fillStyle = hGrad;
+    ctx.fillRect(ribbonLeft, ribbonTop, beamX - ribbonLeft + 2, ribbonH);
+
+    // Subtle vertical dark edge vignette over the ribbon so top/bottom feathers naturally into dark bezel
+    const vFadeTop = ctx.createLinearGradient(0, ribbonTop, 0, ribbonTop + ribbonH * 0.24);
+    vFadeTop.addColorStop(0, 'rgba(13, 14, 17, 0.92)');
+    vFadeTop.addColorStop(1, 'rgba(13, 14, 17, 0)');
+    ctx.fillStyle = vFadeTop;
+    ctx.fillRect(ribbonLeft, ribbonTop, beamX - ribbonLeft + 4, ribbonH * 0.24);
+
+    const vFadeBot = ctx.createLinearGradient(0, ribbonTop + ribbonH * 0.76, 0, ribbonTop + ribbonH);
+    vFadeBot.addColorStop(0, 'rgba(13, 14, 17, 0)');
+    vFadeBot.addColorStop(1, 'rgba(13, 14, 17, 0.92)');
+    ctx.fillStyle = vFadeBot;
+    ctx.fillRect(ribbonLeft, ribbonTop + ribbonH * 0.76, beamX - ribbonLeft + 4, ribbonH * 0.24);
+    ctx.restore();
+  }
+
+  // Subtle decaying phosphor wake to the right of the beam after a fast downward fallback
+  if (wakeNorm > normPos + 0.012) {
+    const wakeX = trackLeft + Math.min(1.02, wakeNorm) * trackW;
+    const wakeGrad = ctx.createLinearGradient(beamX, 0, wakeX, 0);
+    wakeGrad.addColorStop(0, `rgba(${rGlow}, ${gGlow}, ${bGlow}, 0.24)`);
+    wakeGrad.addColorStop(0.6, `rgba(${rGlow}, ${gGlow}, ${bGlow}, 0.08)`);
+    wakeGrad.addColorStop(1, `rgba(${rGlow}, ${gGlow}, ${bGlow}, 0)`);
+    ctx.fillStyle = wakeGrad;
+    ctx.fillRect(beamX, beamTop + 3, wakeX - beamX, beamBot - beamTop - 6);
+  }
+
+  // 3. Floating Precision Ruler Scale (No horizontal baseline, crisp engraved ticks)
+  const majorHalfH = Math.min(10.5, height * 0.135);
+  const medHalfH = Math.min(7.5, height * 0.095);
+  const minorHalfH = Math.min(4.2, height * 0.055);
+
+  const drawOpticalTick = (x: number, halfH: number, color: string, lw: number) => {
+    const px = Math.round(x) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(px, tickCenterY - halfH);
+    ctx.lineTo(px, tickCenterY + halfH);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.lineCap = 'butt';
     ctx.stroke();
+  };
+
+  const opticalSegments: { fromVu: number; toVu: number; steps: number; medStep?: number; isRed: boolean }[] = [
+    { fromVu: -20, toVu: -10, steps: 10, medStep: 5, isRed: false },
+    { fromVu: -10, toVu: -7, steps: 5, isRed: false },
+    { fromVu: -7, toVu: -5, steps: 5, isRed: false },
+    { fromVu: -5, toVu: -3, steps: 5, isRed: false },
+    { fromVu: -3, toVu: -1, steps: 4, medStep: 2, isRed: false },
+    { fromVu: -1, toVu: 0, steps: 5, isRed: false },
+    { fromVu: 0, toVu: 1, steps: 4, isRed: true },
+    { fromVu: 1, toVu: 2, steps: 4, isRed: true },
+    { fromVu: 2, toVu: 3, steps: 4, isRed: true },
+  ];
+
+  for (const seg of opticalSegments) {
+    const xA = trackLeft + vuToOpticalNorm(seg.fromVu) * trackW;
+    const xB = trackLeft + vuToOpticalNorm(seg.toVu) * trackW;
+    for (let s = 1; s < seg.steps; s++) {
+      const tx = xA + ((xB - xA) * s) / seg.steps;
+      const isMed = seg.medStep === s;
+      // Ticks bathed inside the amber ribbon softly brighten
+      const distToBeam = beamX - tx;
+      const inGlow = distToBeam >= -6 && distToBeam < dynamicRibbonSpan * 0.85;
+      const glowLift = inGlow ? 0.22 : 0;
+      const color = seg.isRed
+        ? `rgba(196, 66, 62, ${Math.min(0.95, (isMed ? 0.78 : 0.54) + glowLift)})`
+        : `rgba(224, 226, 232, ${Math.min(0.95, (isMed ? 0.72 : 0.42) + glowLift)})`;
+      drawOpticalTick(tx, isMed ? medHalfH : minorHalfH, color, isMed ? 1.05 : 0.85);
+    }
+  }
+
+  // Major ticks & clean silver/crimson labels
+  const opticalMajorTicks: { vu: number; label: string; isRed: boolean }[] = [
+    { vu: -20, label: '-20', isRed: false },
+    { vu: -10, label: '-10', isRed: false },
+    { vu: -7, label: '-7', isRed: false },
+    { vu: -5, label: '-5', isRed: false },
+    { vu: -3, label: '-3', isRed: false },
+    { vu: -1, label: '-1', isRed: false },
+    { vu: 0, label: '0', isRed: false },
+    { vu: 1, label: '+1', isRed: true },
+    { vu: 2, label: '+2', isRed: true },
+    { vu: 3, label: '+3', isRed: true },
+  ];
+
+  const isNarrow = width < 380;
+  const labelFontSize = Math.max(9.5, Math.min(11.5, width * 0.0185));
+  ctx.font = `500 ${labelFontSize}px "DM Sans", "Plus Jakarta Sans", -apple-system, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  for (const tick of opticalMajorTicks) {
+    const tx = trackLeft + vuToOpticalNorm(tick.vu) * trackW;
+    const isNearBeam = Math.abs(tx - beamX) < 18;
+    const tickColor = tick.isRed
+      ? isNearBeam
+        ? '#E6524C'
+        : '#B53835'
+      : isNearBeam
+        ? '#F8FAFC'
+        : '#D2D4D9';
+
+    drawOpticalTick(tx, majorHalfH, tickColor, 1.35);
 
     if (isNarrow && (tick.vu === -7 || tick.vu === -1)) {
       continue;
     }
 
-    ctx.fillStyle = tick.isRed ? '#8C1D18' : '#1E1914';
-    ctx.fillText(tick.label, tx, railY + 7);
+    ctx.fillStyle = tick.isRed ? '#B53835' : isNearBeam ? '#F4F5F7' : '#C5C7CC';
+    ctx.fillText(tick.label, tx, labelY);
   }
 
-  // "VU" label positioned cleanly right of +3 in crimson (matching reference)
-  const vuLabelX = Math.min(width * 0.905, xPlusThree + Math.max(14, width * 0.032));
-  ctx.font = `600 ${Math.max(9, fontSize - 0.5)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+  // "VU" subtle stamp just right of +3
+  const xPlusThree = trackLeft + trackW;
+  const vuLabelX = Math.min(width * 0.858, xPlusThree + Math.max(12, width * 0.022));
+  ctx.font = `500 ${Math.max(8.5, labelFontSize - 1.5)}px "DM Sans", "Plus Jakarta Sans", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#8C1D18';
-  ctx.fillText('VU', vuLabelX, railY);
+  ctx.fillStyle = '#8A8C92';
+  ctx.fillText('VU', vuLabelX, tickCenterY + 1);
 
-  // "PEAK" label directly above recessed red PEAK LED on far right
-  const ledX = width * 0.952;
-  const ledY = railY - 1;
-  const ledR = 4.0;
-  ctx.font = `600 ${Math.max(8, fontSize - 2)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'bottom';
-  ctx.fillStyle = isLamp ? '#2A2219' : '#262420';
-  ctx.fillText('PEAK', ledX, ledY - ledR - 4);
+  // Live Digital dB Readout on the right (matching "-4.2 dB" reference)
+  const dbFontSize = Math.max(11, Math.min(15.5, width * 0.025));
+  ctx.font = `500 ${dbFontSize}px "JetBrains Mono", "DM Sans", monospace`;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = displayDb > 0.05 ? '#E35752' : '#B9BCC2';
+  ctx.fillText(formatOpticalDb(displayDb), width - Math.max(14, width * 0.03), height * 0.5);
 
-  if (olGlow > 0.02) {
-    const glow = ctx.createRadialGradient(ledX, ledY, 0.5, ledX, ledY, ledR * 3.5);
-    glow.addColorStop(0, `rgba(255, 72, 72, ${0.9 * olGlow})`);
-    glow.addColorStop(1, 'rgba(255, 40, 40, 0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(ledX, ledY, ledR * 3.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  // 4. Incandescent White-Hot Vertical Optical Beam + Layered Warm Amber Halo
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+
+  // Wide atmospheric optical bloom centered on the beam
+  const outerHalo = ctx.createRadialGradient(
+    beamX,
+    height * 0.5,
+    1,
+    beamX,
+    height * 0.5,
+    Math.max(26, height * 0.52)
+  );
+  outerHalo.addColorStop(0, `rgba(255, ${Math.round(196 - redMix * 75)}, ${Math.round(115 - redMix * 38)}, 0.42)`);
+  outerHalo.addColorStop(0.35, `rgba(${rGlow}, ${gGlow}, ${bGlow}, 0.22)`);
+  outerHalo.addColorStop(1, `rgba(${rGlow}, ${gGlow}, ${bGlow}, 0)`);
+  ctx.fillStyle = outerHalo;
+  ctx.fillRect(beamX - 48, 0, 96, height);
+
+  // Tight vertical amber-gold optical sheath hugging the beam
+  ctx.shadowColor = `rgba(${rGlow}, ${gGlow}, ${bGlow}, 0.95)`;
+  ctx.shadowBlur = 12;
   ctx.beginPath();
-  ctx.arc(ledX, ledY, ledR, 0, Math.PI * 2);
-  ctx.fillStyle =
-    olGlow > 0.05
-      ? `rgba(220, 38, 38, ${0.55 + 0.45 * olGlow})`
-      : '#6B1414';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
-  ctx.lineWidth = 0.8;
+  ctx.moveTo(beamX, beamTop);
+  ctx.lineTo(beamX, beamBot);
+  ctx.strokeStyle = `rgba(255, ${Math.round(212 - redMix * 65)}, ${Math.round(145 - redMix * 45)}, 0.9)`;
+  ctx.lineWidth = 4.2;
+  ctx.lineCap = 'round';
   ctx.stroke();
 
-  // 3. 1:1 Vertical Sliding Needle with soft drop shadow
-  const needleX = trackLeft + normPos * trackW;
-  const needleTop = Math.max(9, height * 0.14);
-  const needleBot = Math.min(height - 9, height * 0.85);
-
-  ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.42)';
-  ctx.shadowBlur = 4;
-  ctx.shadowOffsetX = 2.2;
-  ctx.shadowOffsetY = 1;
+  // Razor-crisp incandescent white-hot filament core
+  ctx.shadowColor = `rgba(255, ${Math.round(235 - redMix * 45)}, ${Math.round(196 - redMix * 50)}, 0.95)`;
+  ctx.shadowBlur = 5;
   ctx.beginPath();
-  ctx.moveTo(needleX, needleTop);
-  ctx.lineTo(needleX, needleBot);
-  ctx.strokeStyle = '#241C14';
-  ctx.lineWidth = 2.8;
+  ctx.moveTo(beamX, beamTop);
+  ctx.lineTo(beamX, beamBot);
+  ctx.strokeStyle = '#FFFDF9';
+  ctx.lineWidth = 2.35;
   ctx.lineCap = 'round';
   ctx.stroke();
   ctx.restore();
 
-  // Subtle center metallic highlight down the needle spine
-  ctx.beginPath();
-  ctx.moveTo(needleX - 0.5, needleTop + 1.5);
-  ctx.lineTo(needleX - 0.5, needleBot - 1.5);
-  ctx.strokeStyle = 'rgba(255, 240, 210, 0.25)';
-  ctx.lineWidth = 0.7;
-  ctx.lineCap = 'round';
-  ctx.stroke();
+  // Subtle top & bottom bezel lip reflection catching the glowing beam
+  const lipGlowTop = ctx.createRadialGradient(beamX, 1, 0.5, beamX, 2, 22);
+  lipGlowTop.addColorStop(0, `rgba(255, ${Math.round(200 - redMix * 70)}, ${Math.round(122 - redMix * 40)}, 0.34)`);
+  lipGlowTop.addColorStop(1, 'rgba(255, 180, 90, 0)');
+  ctx.fillStyle = lipGlowTop;
+  ctx.fillRect(beamX - 24, 0, 48, 8);
+
+  const lipGlowBot = ctx.createRadialGradient(beamX, height - 1, 0.5, beamX, height - 2, 22);
+  lipGlowBot.addColorStop(0, `rgba(255, ${Math.round(200 - redMix * 70)}, ${Math.round(122 - redMix * 40)}, 0.30)`);
+  lipGlowBot.addColorStop(1, 'rgba(255, 180, 90, 0)');
+  ctx.fillStyle = lipGlowBot;
+  ctx.fillRect(beamX - 24, height - 8, 48, 8);
+
+  // 5. Recessed Dark Frame Depth Vignette & Subtle Smoked Glass Finish
+  const topBezel = ctx.createLinearGradient(0, 0, 0, 10);
+  topBezel.addColorStop(0, 'rgba(0, 0, 0, 0.68)');
+  topBezel.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = topBezel;
+  ctx.fillRect(0, 0, width, 10);
+
+  const botBezel = ctx.createLinearGradient(0, height - 9, 0, height);
+  botBezel.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  botBezel.addColorStop(1, 'rgba(0, 0, 0, 0.62)');
+  ctx.fillStyle = botBezel;
+  ctx.fillRect(0, height - 9, width, 9);
+
+  const leftBezel = ctx.createLinearGradient(0, 0, 12, 0);
+  leftBezel.addColorStop(0, 'rgba(0, 0, 0, 0.58)');
+  leftBezel.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = leftBezel;
+  ctx.fillRect(0, 0, 12, height);
+
+  const rightBezel = ctx.createLinearGradient(width - 12, 0, width, 0);
+  rightBezel.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  rightBezel.addColorStop(1, 'rgba(0, 0, 0, 0.58)');
+  ctx.fillStyle = rightBezel;
+  ctx.fillRect(width - 12, 0, 12, height);
+
+  // Ultra-subtle optical glass sheen along top bevel
+  const glassSheen = ctx.createLinearGradient(0, 0, 0, height * 0.32);
+  glassSheen.addColorStop(0, 'rgba(255, 255, 255, 0.045)');
+  glassSheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = glassSheen;
+  ctx.fillRect(0, 0, width, height * 0.32);
 
   ctx.restore();
 }
@@ -779,6 +1318,7 @@ export function AnalogVuMeter({
   trackTime = 0,
   audioProfile,
   compact = false,
+  linearStyle = 'classic',
 }: AnalogVuMeterProps) {
   const [isLamp, setIsLamp] = useState<boolean>(() => {
     try {
@@ -963,17 +1503,20 @@ export function AnalogVuMeter({
       samplePeakDbfs: number,
       dt: number
     ) => {
-      // Stage 1: ANSI C16.5 RMS integration smoothing across frames
-      const alphaRms = 1 - Math.exp(-dt / 0.048);
+      // Stage 1: ANSI C16.5 / IEC 60268-17 RMS integration (asymmetric attack vs release)
+      const rmsTau = targetRatio > state.rmsRatio ? 0.042 : 0.072;
+      const alphaRms = 1 - Math.exp(-dt / rmsTau);
       state.rmsRatio += (targetRatio - state.rmsRatio) * alphaRms;
 
-      // Stage 2: 2nd-order D'Arsonval galvanometer needle ODE
-      // omega_n = 14.5 rad/s, zeta = 0.80 -> ~300ms rise to 99% and ~1.5% authentic overshoot
-      const omegaN = 14.5;
-      const zeta = 0.80;
+      // Stage 2: 2nd-order D'Arsonval moving-coil spring-mass-damper ODE
+      // omega_n = 14.2 rad/s, asymmetric eddy-current damping -> ~295 ms rise to 99% & ~1.8% mechanical overshoot
+      const omegaN = 14.2;
+      const isRising = state.rmsRatio > state.needlePos;
+      const zeta = isRising ? 0.77 : 0.87;
       const subSteps = 4;
       const subDt = dt / subSteps;
-      const targetPos = Math.min(MAX_VOLTAGE_RATIO * 1.035, Math.max(0, state.rmsRatio));
+      const maxPeg = MAX_VOLTAGE_RATIO * 1.032;
+      const targetPos = Math.min(maxPeg, Math.max(0, state.rmsRatio));
 
       for (let s = 0; s < subSteps; s++) {
         const accel =
@@ -981,30 +1524,46 @@ export function AnalogVuMeter({
         state.needleVel += accel * subDt;
         state.needlePos += state.needleVel * subDt;
 
-        // Mechanical peg stops at 0% and slightly past +3 VU
+        // Soft rubberized mechanical peg stops at 0% and slightly past +3 VU
         if (state.needlePos < 0) {
           state.needlePos = 0;
-          if (state.needleVel < 0) state.needleVel *= -0.15;
-        } else if (state.needlePos > MAX_VOLTAGE_RATIO * 1.035) {
-          state.needlePos = MAX_VOLTAGE_RATIO * 1.035;
-          if (state.needleVel > 0) state.needleVel *= -0.15;
+          if (state.needleVel < 0) state.needleVel *= -0.14;
+        } else if (state.needlePos > maxPeg) {
+          state.needlePos = maxPeg;
+          if (state.needleVel > 0) state.needleVel *= -0.12;
         }
       }
 
-      // Convert instantaneous integrated level to VU scale
+      // Optical ribbon trail & decaying peak wake
+      const trailAlpha = 1 - Math.exp(-dt / 0.14);
+      state.trailPos += (state.needlePos - state.trailPos) * trailAlpha;
+      if (state.needlePos >= state.peakWakePos) {
+        state.peakWakePos = state.needlePos;
+      } else {
+        const wakeDecay = 1 - Math.exp(-dt / 0.16);
+        state.peakWakePos += (state.needlePos - state.peakWakePos) * wakeDecay;
+      }
+
+      // Convert physical needle deflection to VU dB so needle & numeric readout stay locked in sync
+      const needleVuDb = state.needlePos > 1e-5 ? 20 * Math.log10(state.needlePos) : -144;
       const vuDb = state.rmsRatio > 1e-6 ? 20 * Math.log10(state.rmsRatio) : -144;
       state.currentVu = vuDb;
+
+      // Smoothly filtered digital display dB for optical meter (zero frantic jitter)
+      const targetDisplayDb = Math.max(-42, Math.min(9.9, needleVuDb));
+      const dbAlpha = 1 - Math.exp(-dt / 0.085);
+      state.displayDb += (targetDisplayDb - state.displayDb) * dbAlpha;
 
       if (vuDb > state.maxVu && state.rmsRatio > 1e-4) {
         state.maxVu = vuDb;
       }
 
-      // Overload (OL) LED: lights on digital peak >= -0.5 dBFS or sustained > +3 VU
-      const isOverload = samplePeakDbfs >= -0.5 || vuDb > 3.0;
+      // Overload (OL / PEAK) LED: lights on hot digital peak >= -0.5 dBFS or sustained > +2.6 VU
+      const isOverload = samplePeakDbfs >= -0.5 || vuDb > 2.6;
       if (isOverload) {
         state.olGlow = 1;
       } else {
-        state.olGlow = Math.max(0, state.olGlow - dt / 0.55);
+        state.olGlow = Math.max(0, state.olGlow - dt / 0.52);
       }
     };
 
@@ -1017,7 +1576,7 @@ export function AnalogVuMeter({
       phys.lastTimeMs = now;
 
       const refLinear = Math.pow(10, refCalibration / 20);
-      const sensScale = Math.max(0.45, Math.min(2.2, sensitivity));
+      const sensScale = Math.max(0.4, Math.min(2.2, sensitivity));
       const leftGain = Math.pow(10, trimLeftDb / 20) * sensScale;
       const rightGain = Math.pow(10, trimRightDb / 20) * sensScale;
 
@@ -1065,28 +1624,48 @@ export function AnalogVuMeter({
       }
 
       if (!gotLiveAudio && isPlaying && useOrganicFallback) {
-        // Organic stereo RMS simulation synced to track BPM, energy & loudnessDb when DRM blocks PCM
+        // Musical phrase + transient RMS simulation synced to track BPM, energy & loudnessDb when DRM blocks PCM
         const playbackSec = Math.max(
           0,
           clockAnchorRef.current.baseTime + (now - clockAnchorRef.current.basePerf) * 0.001
         );
-        const bpm = audioProfile?.tempo ?? 116;
+        const bpm = Math.max(54, Math.min(190, audioProfile?.tempo ?? 116));
         const energy = audioProfile?.energy ?? 0.68;
-        const loudnessDb = audioProfile?.loudnessDb ?? -11.5;
-        const baseDbfs = Math.max(-24, Math.min(-10, loudnessDb - 4.5));
+        const dance = audioProfile?.danceability ?? 0.62;
+        const loudnessDb = audioProfile?.loudnessDb ?? -10.5;
+        const baseDbfs = Math.max(-23, Math.min(-9.5, loudnessDb - 3.5));
+
         const beatPhase = (playbackSec * bpm) / 60;
+        const beatInBar = Math.floor(beatPhase) % 4;
         const beatFrac = beatPhase - Math.floor(beatPhase);
-        const kickPulse = Math.pow(Math.max(0, 1 - beatFrac * 2.8), 2.2) * (0.35 + energy * 0.4);
-        const phraseSwell =
-          0.72 +
-          0.18 * Math.sin(playbackSec * 0.85) +
-          0.1 * Math.cos(playbackSec * 2.15);
+        const barIdx = Math.floor(beatPhase / 4) % 16;
+
+        // Verse / pre-chorus breath / chorus musical envelope
+        const sectionEnv =
+          barIdx < 4 ? 0.78 : barIdx === 7 ? 0.56 : barIdx < 13 ? 1.04 : 0.84;
+
+        const kickWeight = beatInBar === 0 ? 1.0 : beatInBar === 2 ? 0.82 : 0.45;
+        const kickPulse =
+          Math.exp(-beatFrac * 5.8) * kickWeight * (0.28 + dance * 0.34);
+
+        const snarePhase = (beatPhase + 1) % 2;
+        const snarePulse =
+          Math.exp(-snarePhase * 7.2) * (0.22 + energy * 0.32);
+
+        const vocalFlow =
+          0.68 +
+          0.18 * Math.sin(playbackSec * 1.15) +
+          0.11 * Math.cos(playbackSec * 2.65 + 0.7) +
+          0.07 * Math.sin(playbackSec * 4.3);
 
         // Stereo width decorrelation between L and R channels
-        const stereoPanL = 0.94 + 0.14 * Math.sin(playbackSec * 3.1 + 0.4);
-        const stereoPanR = 0.94 + 0.14 * Math.sin(playbackSec * 2.75 + 1.9);
+        const stereoPanL = 0.94 + 0.13 * Math.sin(playbackSec * 2.9 + 0.4);
+        const stereoPanR = 0.94 + 0.13 * Math.sin(playbackSec * 2.55 + 1.9);
 
-        const simRmsBase = Math.pow(10, baseDbfs / 20) * phraseSwell * (0.72 + kickPulse);
+        const simRmsBase =
+          Math.pow(10, baseDbfs / 20) *
+          sectionEnv *
+          Math.max(0.24, vocalFlow * 0.74 + kickPulse + snarePulse * 0.65);
         const simRmsL = simRmsBase * stereoPanL * leftGain;
         const simRmsR = simRmsBase * stereoPanR * rightGain;
 
@@ -1097,8 +1676,16 @@ export function AnalogVuMeter({
       }
 
       if (compact) {
-        // Attenuate hot modern streams by 0.58 and cap below 0 VU (1.0) so the needle stays out of the +1..+3 red zone
-        const monoRatio = Math.min(0.96, 0.5 * (leftTargetRatio + rightTargetRatio) * 0.58);
+        // Power-accurate stereo-to-mono RMS sum with gentle soft-knee above +2.0 VU
+        // so dynamic range breathes naturally from -20 VU through 0 VU and kisses +1..+2.5 VU on peaks
+        const rawMonoRatio = Math.sqrt(
+          0.5 * (leftTargetRatio * leftTargetRatio + rightTargetRatio * rightTargetRatio)
+        );
+        const kneeStart = 1.24; // ~+1.9 VU
+        const monoRatio =
+          rawMonoRatio <= kneeStart
+            ? rawMonoRatio
+            : kneeStart + (rawMonoRatio - kneeStart) / (1 + (rawMonoRatio - kneeStart) * 2.6);
         const monoPeakDbfs = Math.max(leftPeakDbfs, rightPeakDbfs);
         stepChannel(phys.left, monoRatio, monoPeakDbfs, dt);
 
@@ -1111,14 +1698,28 @@ export function AnalogVuMeter({
           leftCanvas.height = h * dpr;
         }
         leftCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawLinearMeterFace(
-          leftCtx,
-          w,
-          h,
-          phys.left.needlePos,
-          phys.left.olGlow,
-          isLampRef.current ? 'lamp' : 'matte'
-        );
+
+        if (linearStyle === 'optical') {
+          drawOpticalLinearMeterFace(
+            leftCtx,
+            w,
+            h,
+            phys.left.needlePos,
+            phys.left.trailPos,
+            phys.left.peakWakePos,
+            phys.left.displayDb
+          );
+        } else {
+          drawLinearMeterFace(
+            leftCtx,
+            w,
+            h,
+            phys.left.needlePos,
+            phys.left.needleVel,
+            phys.left.olGlow,
+            isLampRef.current ? 'lamp' : 'matte'
+          );
+        }
       } else if (rightCanvas && rightCtx) {
         stepChannel(phys.left, leftTargetRatio, leftPeakDbfs, dt);
         stepChannel(phys.right, rightTargetRatio, rightPeakDbfs, dt);
@@ -1178,33 +1779,53 @@ export function AnalogVuMeter({
 
     animId = window.requestAnimationFrame(drawFrame);
     return () => window.cancelAnimationFrame(animId);
-  }, [analyser, isPlaying, useOrganicFallback, sensitivity, audioProfile, trimLeftDb, trimRightDb, refCalibration, compact]);
+  }, [analyser, isPlaying, useOrganicFallback, sensitivity, audioProfile, trimLeftDb, trimRightDb, refCalibration, compact, linearStyle]);
 
   if (compact) {
+    if (linearStyle === 'optical') {
+      return (
+        <div
+          className="relative h-full w-full rounded-[8px] bg-gradient-to-b from-[#23252A] via-[#15161A] to-[#0D0E11] p-[3px] border border-white/12 shadow-[0_10px_28px_rgba(0,0,0,0.68),inset_0_1px_0_rgba(255,255,255,0.09)] select-none"
+          role="region"
+          aria-label="Optical luminous linear VU meter"
+        >
+          <div className="h-full w-full overflow-hidden rounded-[5px] border border-black/85 bg-[#0C0D10] shadow-[inset_0_1px_4px_rgba(0,0,0,0.9)]">
+            <canvas
+              ref={leftCanvasRef}
+              aria-label="Optical luminous linear VU meter"
+              className="h-full w-full block"
+            />
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div
-        className="relative h-full w-full rounded-[8px] bg-[#16171A] p-[2px] border border-white/12 shadow-[0_8px_24px_rgba(0,0,0,0.55)] select-none"
+        className="relative h-full w-full rounded-[8px] bg-gradient-to-b from-[#222328] via-[#15161A] to-[#0E0F12] p-[3px] border border-white/12 shadow-[0_10px_28px_rgba(0,0,0,0.62),inset_0_1px_0_rgba(255,255,255,0.08)] select-none"
         role="region"
         aria-label="Compact linear analog VU meter"
       >
-        <canvas
-          ref={leftCanvasRef}
-          aria-label="Linear analog VU meter"
-          className="h-full w-full block rounded-[6px]"
-        />
-        <button
-          type="button"
-          onClick={toggleLamp}
-          aria-pressed={isLamp}
-          title={isLamp ? 'Turn VU warm tungsten lamp off' : 'Turn VU warm tungsten lamp on'}
-          className={`absolute top-1.5 left-1.5 flex h-5 w-5 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 ${
-            isLamp
-              ? 'border-[#3A2812]/35 bg-[#2A1D0E]/75 text-amber-200 hover:bg-[#3A2812]/90 focus-visible:ring-amber-200/70'
-              : 'border-black/25 bg-[#CFCBC0]/80 text-[#2F2E2B] hover:bg-[#C3BFB2]/95 focus-visible:ring-black/60'
-          }`}
-        >
-          <Lightbulb className={`h-3 w-3 ${isLamp ? 'fill-amber-300/45' : ''}`} />
-        </button>
+        <div className="relative h-full w-full overflow-hidden rounded-[5px] border border-black/80">
+          <canvas
+            ref={leftCanvasRef}
+            aria-label="Linear analog VU meter"
+            className="h-full w-full block"
+          />
+          <button
+            type="button"
+            onClick={toggleLamp}
+            aria-pressed={isLamp}
+            title={isLamp ? 'Turn VU warm tungsten lamp off' : 'Turn VU warm tungsten lamp on'}
+            className={`absolute top-1.5 left-1.5 flex h-5 w-5 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 ${
+              isLamp
+                ? 'border-[#4A3418]/45 bg-[#2A1D0E]/75 text-amber-200 hover:bg-[#3A2812]/90 focus-visible:ring-amber-200/70'
+                : 'border-black/25 bg-[#CFCBC0]/85 text-[#2F2E2B] hover:bg-[#C3BFB2]/95 focus-visible:ring-black/60'
+            }`}
+          >
+            <Lightbulb className={`h-3 w-3 ${isLamp ? 'fill-amber-300/45' : ''}`} />
+          </button>
+        </div>
       </div>
     );
   }

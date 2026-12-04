@@ -30,7 +30,13 @@ export const VISUALIZER_MODES: VisualizerModeMeta[] = [
     id: 'analog-vu',
     label: 'Analog VU',
     category: 'classic',
-    description: 'Dual calibrated L/R mechanical needle VU meters with tungsten lamp option',
+    description: 'Calibrated mechanical needle VU meter with tungsten lamp option',
+  },
+  {
+    id: 'linear-vu-optical',
+    label: 'Optical Linear VU',
+    category: 'classic',
+    description: 'Dark-glass luminous amber-beam linear VU meter with live dB readout',
   },
   {
     id: 'ferrofluid',
@@ -135,6 +141,10 @@ const STUDIO_MODE_SET = new Set<VisualizerMode>([
 
 export function isStudioVisualizerMode(mode: VisualizerMode): boolean {
   return STUDIO_MODE_SET.has(mode);
+}
+
+export function isVuVisualizerMode(mode: VisualizerMode): boolean {
+  return mode === 'analog-vu' || mode === 'linear-vu-optical';
 }
 
 const HARDWARE_STUDIO_PALETTE: ColorPalette = {
@@ -665,14 +675,14 @@ export function FrequencyVisualizer({
 
   const isVuDisabled = surfaceMode === 'deck-frame';
   const availableModes = isVuDisabled
-    ? VISUALIZER_MODES.filter((m) => m.id !== 'analog-vu')
+    ? VISUALIZER_MODES.filter((m) => !isVuVisualizerMode(m.id))
     : VISUALIZER_MODES;
   const controlledIndex = mode ? VISUALIZER_MODES.findIndex((m) => m.id === mode) : -1;
   const modeIndex = controlledIndex >= 0 ? controlledIndex : localModeIndex;
   const rawMode = VISUALIZER_MODES[modeIndex] ?? VISUALIZER_MODES[0];
   const activeMode =
-    isVuDisabled && rawMode.id === 'analog-vu'
-      ? (availableModes[0] ?? VISUALIZER_MODES[1])
+    isVuDisabled && isVuVisualizerMode(rawMode.id)
+      ? (availableModes[0] ?? VISUALIZER_MODES[2])
       : rawMode;
   const isStudioMode = isStudioVisualizerMode(activeMode.id);
   const effectivePalette = colorMode === 'hardware' ? HARDWARE_STUDIO_PALETTE : palette;
@@ -720,7 +730,7 @@ export function FrequencyVisualizer({
   };
 
   useEffect(() => {
-    if (activeMode.id === 'analog-vu' || isStudioMode || renderPart === 'controls-only') return;
+    if (isVuVisualizerMode(activeMode.id) || isStudioMode || renderPart === 'controls-only') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -2327,6 +2337,23 @@ export function FrequencyVisualizer({
           ? 'h-[200px] w-full'
           : 'h-[156px] sm:h-[168px] lg:h-[178px] w-full';
 
+    if (activeMode.id === 'linear-vu-optical' && !isVuDisabled) {
+      return (
+        <div className="h-20 w-full">
+          <AnalogVuMeter
+            analyser={analyser}
+            isPlaying={isPlaying}
+            useOrganicFallback={useOrganicFallback}
+            sensitivity={sensitivity}
+            trackTime={trackTime}
+            audioProfile={audioProfile}
+            compact
+            linearStyle="optical"
+          />
+        </div>
+      );
+    }
+
     if (activeMode.id === 'analog-vu' && surfaceMode === 'strip-compact') {
       return (
         <div className="h-20 w-full">
@@ -2338,6 +2365,7 @@ export function FrequencyVisualizer({
             trackTime={trackTime}
             audioProfile={audioProfile}
             compact
+            linearStyle="classic"
           />
         </div>
       );
