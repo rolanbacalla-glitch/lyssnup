@@ -397,7 +397,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                 })}
               </svg>
 
-              {/* Matte Rotary Knob (1:1 clean face, top rim highlight, deep drop shadow + indicator marker) */}
+              {/* Matte Rotary Knob (stationary lighting/shadow + rotating indicator marker) */}
               <div
                 className="relative flex h-32 w-32 items-center justify-center rounded-full"
                 style={{
@@ -405,21 +405,27 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                   boxShadow: themeStyles.isLight
                     ? '0 16px 32px rgba(0, 0, 0, 0.25), inset 0 1.5px 1px rgba(255, 255, 255, 0.8), inset 0 -1px 1px rgba(0, 0, 0, 0.15)'
                     : '0 20px 38px rgba(0, 0, 0, 0.85), 0 6px 12px rgba(0, 0, 0, 0.6), inset 0 1.5px 1px rgba(255, 255, 255, 0.14), inset 0 -1px 1px rgba(0, 0, 0, 0.45)',
-                  transform: `rotate(${knobRotation}deg)`,
-                  transition: isDragging
-                    ? 'none'
-                    : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
                 }}
               >
-                <span
-                  className="absolute top-3 h-3 w-1 rounded-full"
+                <div
+                  className="pointer-events-none absolute inset-0 flex justify-center"
                   style={{
-                    backgroundColor: themeStyles.accent,
-                    boxShadow: themeStyles.isLight
+                    transform: `rotate(${knobRotation}deg)`,
+                    transition: isDragging
                       ? 'none'
-                      : `0 0 8px ${themeStyles.accent}`,
+                      : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
                   }}
-                />
+                >
+                  <span
+                    className="mt-3 h-3 w-1 rounded-full"
+                    style={{
+                      backgroundColor: themeStyles.accent,
+                      boxShadow: themeStyles.isLight
+                        ? 'none'
+                        : `0 0 8px ${themeStyles.accent}`,
+                    }}
+                  />
+                </div>
               </div>
             </div>
 
