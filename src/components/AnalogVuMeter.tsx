@@ -9,6 +9,7 @@ export interface AnalogVuMeterProps {
   sensitivity?: number;
   trackTime?: number;
   audioProfile?: TrackAudioProfile | null;
+  compact?: boolean;
 }
 
 const LAMP_STORAGE_KEY = 'lyssnup_vu_lamp_on';
@@ -454,6 +455,209 @@ function drawMeterFace(
   ctx.restore();
 }
 
+function drawLinearMeterFace(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  needlePos: number,
+  olGlow: number,
+  theme: 'lamp' | 'matte'
+) {
+  ctx.save();
+  ctx.clearRect(0, 0, width, height);
+
+  const isLamp = theme === 'lamp';
+  const cx = width * 0.5;
+  const normPos = Math.max(
+    0,
+    Math.min(1, (needlePos - ANGLE_MIN_RAD) / (ANGLE_MAX_RAD - ANGLE_MIN_RAD))
+  );
+
+  // 1. Warm Tungsten Backlit or Matte Ivory Face
+  if (isLamp) {
+    const faceGrad = ctx.createRadialGradient(
+      cx,
+      height * 0.42,
+      width * 0.04,
+      cx,
+      height * 0.48,
+      width * 0.68
+    );
+    faceGrad.addColorStop(0, '#FFE4A3');
+    faceGrad.addColorStop(0.32, '#F7BC62');
+    faceGrad.addColorStop(0.68, '#C87826');
+    faceGrad.addColorStop(1, '#583010');
+    ctx.fillStyle = faceGrad;
+  } else {
+    const faceGrad = ctx.createLinearGradient(0, 0, 0, height);
+    faceGrad.addColorStop(0, '#D4D0C4');
+    faceGrad.addColorStop(0.55, '#C6C2B4');
+    faceGrad.addColorStop(1, '#B3AFA1');
+    ctx.fillStyle = faceGrad;
+  }
+  ctx.fillRect(0, 0, width, height);
+
+  // 2. Straight Horizontal Ruler Scale (-20 to +3 VU) — zero arc
+  const padLeft = Math.max(22, width * 0.045);
+  const padRight = Math.max(36, width * 0.075);
+  const trackLeft = padLeft;
+  const trackRight = width - padRight;
+  const trackW = Math.max(40, trackRight - trackLeft);
+  const railY = height * 0.56;
+
+  const vuToX = (vu: number) => {
+    const tNorm =
+      (vuToAngle(vu) - ANGLE_MIN_RAD) / (ANGLE_MAX_RAD - ANGLE_MIN_RAD);
+    return trackLeft + tNorm * trackW;
+  };
+
+  const xZero = vuToX(0);
+  const xPlusThree = vuToX(3);
+
+  // Base scale rail (dark -20..0, crimson 0..+3)
+  ctx.lineCap = 'butt';
+  ctx.beginPath();
+  ctx.moveTo(trackLeft, railY);
+  ctx.lineTo(xZero, railY);
+  ctx.strokeStyle = isLamp ? '#2A1808' : '#22211E';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(xZero, railY);
+  ctx.lineTo(xPlusThree, railY);
+  ctx.strokeStyle = isLamp ? '#B91C1C' : '#BE1E2D';
+  ctx.lineWidth = 2.6;
+  ctx.stroke();
+
+  // Minor sub-ticks along the horizontal rail
+  ctx.lineWidth = 0.9;
+  for (let i = 0; i <= 46; i++) {
+    const frac = i / 46;
+    const tx = trackLeft + frac * trackW;
+    const isRedZone = tx > xZero + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(tx, railY - 4);
+    ctx.lineTo(tx, railY + 0.5);
+    ctx.strokeStyle = isRedZone
+      ? isLamp
+        ? 'rgba(185, 28, 28, 0.72)'
+        : 'rgba(190, 30, 45, 0.78)'
+      : isLamp
+        ? 'rgba(42, 24, 8, 0.55)'
+        : 'rgba(34, 33, 30, 0.58)';
+    ctx.stroke();
+  }
+
+  // Major labelled VU ticks
+  const fontSize = Math.max(9, Math.min(11, width * 0.019));
+  ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+
+  for (const tick of VU_TICKS) {
+    const tx = vuToX(tick.vu);
+    ctx.beginPath();
+    ctx.moveTo(tx, railY - 9);
+    ctx.lineTo(tx, railY + 2);
+    ctx.strokeStyle = tick.isRed
+      ? isLamp
+        ? '#B91C1C'
+        : '#BE1E2D'
+      : isLamp
+        ? '#261506'
+        : '#1E1D1A';
+    ctx.lineWidth = tick.vu === 0 ? 1.8 : 1.3;
+    ctx.stroke();
+
+    ctx.fillStyle = tick.isRed
+      ? isLamp
+        ? '#B91C1C'
+        : '#BE1E2D'
+      : isLamp
+        ? '#261506'
+        : '#1E1D1A';
+    ctx.fillText(tick.label, tx, railY - 11);
+  }
+
+  // Subtle "VU" badge on bottom-left
+  ctx.font = `800 ${Math.max(8, fontSize - 1)}px sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = isLamp ? 'rgba(42, 24, 8, 0.7)' : 'rgba(34, 33, 30, 0.68)';
+  ctx.fillText('VU', trackLeft, railY + 6);
+
+  // Tiny recessed PEAK LED on far right
+  const ledX = width - Math.max(16, padRight * 0.45);
+  const ledY = railY - 2;
+  const ledR = 3.2;
+  if (olGlow > 0.02) {
+    const glow = ctx.createRadialGradient(ledX, ledY, 0.5, ledX, ledY, ledR * 4);
+    glow.addColorStop(0, `rgba(255, 72, 72, ${0.9 * olGlow})`);
+    glow.addColorStop(1, 'rgba(255, 40, 40, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(ledX, ledY, ledR * 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.arc(ledX, ledY, ledR, 0, Math.PI * 2);
+  ctx.fillStyle =
+    olGlow > 0.05
+      ? `rgba(239, 68, 68, ${0.45 + 0.55 * olGlow})`
+      : isLamp
+        ? '#451510'
+        : '#4B2525';
+  ctx.fill();
+
+  // 3. Vertical Sliding Needle (glides horizontally left-to-right)
+  const needleX = trackLeft + normPos * trackW;
+  const needleTop = 7;
+  const needleBot = height - 7;
+
+  // Soft cast shadow on scale behind needle
+  ctx.beginPath();
+  ctx.moveTo(needleX + 2.2, needleTop + 1);
+  ctx.lineTo(needleX + 2.2, needleBot);
+  ctx.strokeStyle = isLamp ? 'rgba(32, 16, 4, 0.35)' : 'rgba(0, 0, 0, 0.28)';
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+
+  // Crisp vertical needle
+  ctx.beginPath();
+  ctx.moveTo(needleX, needleTop);
+  ctx.lineTo(needleX, needleBot);
+  ctx.strokeStyle = normPos > 0.78 ? '#B91C1C' : isLamp ? '#1C1006' : '#141412';
+  ctx.lineWidth = 2.1;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  // 4. Recessed glass vignette / top tungsten filament hotspot
+  if (isLamp) {
+    const vignette = ctx.createRadialGradient(
+      cx,
+      height * 0.4,
+      width * 0.2,
+      cx,
+      height * 0.5,
+      width * 0.65
+    );
+    vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vignette.addColorStop(0.75, 'rgba(18, 10, 4, 0.22)');
+    vignette.addColorStop(1, 'rgba(10, 6, 2, 0.56)');
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, width, height);
+  } else {
+    const topShadow = ctx.createLinearGradient(0, 0, 0, 14);
+    topShadow.addColorStop(0, 'rgba(10, 10, 12, 0.36)');
+    topShadow.addColorStop(1, 'rgba(10, 10, 12, 0)');
+    ctx.fillStyle = topShadow;
+    ctx.fillRect(0, 0, width, 14);
+  }
+
+  ctx.restore();
+}
+
 interface RotaryTrimKnobProps {
   channel: 'L' | 'R';
   trimDb: number;
@@ -564,6 +768,7 @@ export function AnalogVuMeter({
   sensitivity = 1,
   trackTime = 0,
   audioProfile,
+  compact = false,
 }: AnalogVuMeterProps) {
   const [isLamp, setIsLamp] = useState<boolean>(() => {
     try {
@@ -732,11 +937,11 @@ export function AnalogVuMeter({
   useEffect(() => {
     const leftCanvas = leftCanvasRef.current;
     const rightCanvas = rightCanvasRef.current;
-    if (!leftCanvas || !rightCanvas) return;
+    if (!leftCanvas || (!compact && !rightCanvas)) return;
 
     const leftCtx = leftCanvas.getContext('2d');
-    const rightCtx = rightCanvas.getContext('2d');
-    if (!leftCtx || !rightCtx) return;
+    const rightCtx = rightCanvas ? rightCanvas.getContext('2d') : null;
+    if (!leftCtx || (!compact && !rightCtx)) return;
 
     let animId = 0;
     const leftBuf = new Float32Array(2048);
@@ -881,38 +1086,62 @@ export function AnalogVuMeter({
         rightPeakDbfs = simRmsR > 1e-6 ? 20 * Math.log10(simRmsR * 2.2) : -144;
       }
 
-      stepChannel(phys.left, leftTargetRatio, leftPeakDbfs, dt);
-      stepChannel(phys.right, rightTargetRatio, rightPeakDbfs, dt);
+      if (compact) {
+        const monoRatio = 0.5 * (leftTargetRatio + rightTargetRatio);
+        const monoPeakDbfs = Math.max(leftPeakDbfs, rightPeakDbfs);
+        stepChannel(phys.left, monoRatio, monoPeakDbfs, dt);
 
-      // Resize & render both canvases cleanly at device pixel ratio
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const renderSide = (
-        canvas: HTMLCanvasElement,
-        ctx: CanvasRenderingContext2D,
-        state: ChannelPhysicsState,
-        label: 'L' | 'R'
-      ) => {
-        const rect = canvas.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rect = leftCanvas.getBoundingClientRect();
         const w = Math.max(1, Math.floor(rect.width));
         const h = Math.max(1, Math.floor(rect.height));
-        if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-          canvas.width = w * dpr;
-          canvas.height = h * dpr;
+        if (leftCanvas.width !== w * dpr || leftCanvas.height !== h * dpr) {
+          leftCanvas.width = w * dpr;
+          leftCanvas.height = h * dpr;
         }
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawMeterFace(
-          ctx,
+        leftCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawLinearMeterFace(
+          leftCtx,
           w,
           h,
-          state.needlePos,
-          state.olGlow,
-          label,
+          phys.left.needlePos,
+          phys.left.olGlow,
           isLampRef.current ? 'lamp' : 'matte'
         );
-      };
+      } else if (rightCanvas && rightCtx) {
+        stepChannel(phys.left, leftTargetRatio, leftPeakDbfs, dt);
+        stepChannel(phys.right, rightTargetRatio, rightPeakDbfs, dt);
 
-      renderSide(leftCanvas, leftCtx, phys.left, 'L');
-      renderSide(rightCanvas, rightCtx, phys.right, 'R');
+        // Resize & render both canvases cleanly at device pixel ratio
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const renderSide = (
+          canvas: HTMLCanvasElement,
+          ctx: CanvasRenderingContext2D,
+          state: ChannelPhysicsState,
+          label: 'L' | 'R'
+        ) => {
+          const rect = canvas.getBoundingClientRect();
+          const w = Math.max(1, Math.floor(rect.width));
+          const h = Math.max(1, Math.floor(rect.height));
+          if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+            canvas.width = w * dpr;
+            canvas.height = h * dpr;
+          }
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          drawMeterFace(
+            ctx,
+            w,
+            h,
+            state.needlePos,
+            state.olGlow,
+            label,
+            isLampRef.current ? 'lamp' : 'matte'
+          );
+        };
+
+        renderSide(leftCanvas, leftCtx, phys.left, 'L');
+        renderSide(rightCanvas, rightCtx, phys.right, 'R');
+      }
 
       // Update numeric LCD readouts at ~10 Hz so digits stay steady & readable
       if (now - phys.lastReadoutMs >= 95) {
@@ -938,7 +1167,36 @@ export function AnalogVuMeter({
 
     animId = window.requestAnimationFrame(drawFrame);
     return () => window.cancelAnimationFrame(animId);
-  }, [analyser, isPlaying, useOrganicFallback, sensitivity, audioProfile, trimLeftDb, trimRightDb, refCalibration]);
+  }, [analyser, isPlaying, useOrganicFallback, sensitivity, audioProfile, trimLeftDb, trimRightDb, refCalibration, compact]);
+
+  if (compact) {
+    return (
+      <div
+        className="relative h-full w-full rounded-[10px] bg-[#0B0C0F] p-[2px] border border-white/10 shadow-[0_10px_28px_rgba(0,0,0,0.55)] select-none"
+        role="region"
+        aria-label="Compact linear analog VU meter"
+      >
+        <canvas
+          ref={leftCanvasRef}
+          aria-label="Linear analog VU meter"
+          className="h-full w-full block rounded-[8px]"
+        />
+        <button
+          type="button"
+          onClick={toggleLamp}
+          aria-pressed={isLamp}
+          title={isLamp ? 'Turn VU warm tungsten lamp off' : 'Turn VU warm tungsten lamp on'}
+          className={`absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 ${
+            isLamp
+              ? 'border-amber-300/60 bg-[#1C140C]/80 text-amber-200 hover:bg-[#2A1E11]/90 focus-visible:ring-amber-200/70'
+              : 'border-black/25 bg-[#CFCBC0]/75 text-[#2F2E2B] hover:bg-[#C3BFB2]/90 focus-visible:ring-black/60'
+          }`}
+        >
+          <Lightbulb className={`h-3 w-3 ${isLamp ? 'fill-amber-300/45' : ''}`} />
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div

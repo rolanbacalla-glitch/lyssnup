@@ -401,9 +401,7 @@ export function SettingsView({
                           aria-pressed={selected}
                           onClick={() =>
                             onUpdateSettings(
-                              (surface.id === 'deck-frame' ||
-                                surface.id === 'strip-compact') &&
-                                activeModeId === 'analog-vu'
+                              surface.id === 'deck-frame' && activeModeId === 'analog-vu'
                                 ? { visualizerSurface: surface.id, visualizerMode: 'ferrofluid' }
                                 : { visualizerSurface: surface.id }
                             )

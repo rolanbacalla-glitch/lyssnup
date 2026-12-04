@@ -663,8 +663,7 @@ export function FrequencyVisualizer({
     }
   });
 
-  const isVuDisabled =
-    surfaceMode === 'deck-frame' || surfaceMode === 'strip-compact';
+  const isVuDisabled = surfaceMode === 'deck-frame';
   const availableModes = isVuDisabled
     ? VISUALIZER_MODES.filter((m) => m.id !== 'analog-vu')
     : VISUALIZER_MODES;
@@ -2327,6 +2326,22 @@ export function FrequencyVisualizer({
         : surfaceMode === 'strip-cinema'
           ? 'h-[200px] w-full'
           : 'h-[156px] sm:h-[168px] lg:h-[178px] w-full';
+
+    if (activeMode.id === 'analog-vu' && surfaceMode === 'strip-compact') {
+      return (
+        <div className="h-20 w-full">
+          <AnalogVuMeter
+            analyser={analyser}
+            isPlaying={isPlaying}
+            useOrganicFallback={useOrganicFallback}
+            sensitivity={sensitivity}
+            trackTime={trackTime}
+            audioProfile={audioProfile}
+            compact
+          />
+        </div>
+      );
+    }
 
     if (activeMode.id === 'analog-vu' && !isVuDisabled) {
       return (
