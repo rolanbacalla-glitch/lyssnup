@@ -19,6 +19,67 @@ const START_ANGLE = -135; // degrees (0 = top/12 o'clock)
 const END_ANGLE = 135;
 const SWEEP_ANGLE = END_ANGLE - START_ANGLE; // 270 deg
 
+function getThemeStyles(): {
+  accent: string;
+  isLight: boolean;
+  popoutBg: string;
+  knobBg: string;
+} {
+  if (typeof document === 'undefined') {
+    return {
+      accent: '#ffffff',
+      isLight: false,
+      popoutBg: 'bg-[#1d1d20] border-white/10 text-white',
+      knobBg: 'linear-gradient(180deg, #2b2b2f 0%, #222226 55%, #1b1b1e 100%)',
+    };
+  }
+  const theme = document.documentElement.getAttribute('data-theme') || 'default';
+  switch (theme) {
+    case 'ambient-dark':
+      return {
+        accent: '#2CE2CE',
+        isLight: false,
+        popoutBg: 'bg-[#121215] border-white/10 text-white',
+        knobBg: 'linear-gradient(180deg, #252529 0%, #1c1c20 55%, #151518 100%)',
+      };
+    case 'iridescent-glass':
+      return {
+        accent: '#A78BFA',
+        isLight: false,
+        popoutBg: 'bg-[#16151d] border-white/12 text-white',
+        knobBg: 'linear-gradient(180deg, #282634 0%, #1f1d29 55%, #181620 100%)',
+      };
+    case 'glassmorphism':
+      return {
+        accent: '#60A5FA',
+        isLight: false,
+        popoutBg: 'bg-[#141720] border-white/12 text-white',
+        knobBg: 'linear-gradient(180deg, #242936 0%, #1b1f29 55%, #141720 100%)',
+      };
+    case 'studio-waveform':
+      return {
+        accent: '#f97316',
+        isLight: false,
+        popoutBg: 'bg-[#141414] border-white/10 text-white',
+        knobBg: 'linear-gradient(180deg, #282828 0%, #1e1e1e 55%, #161616 100%)',
+      };
+    case 'silver-hifi':
+      return {
+        accent: '#111827',
+        isLight: true,
+        popoutBg: 'bg-[#e4e7ec] border-black/15 text-[#111827]',
+        knobBg: 'linear-gradient(180deg, #f3f4f6 0%, #d1d5db 55%, #b8bec7 100%)',
+      };
+    default:
+      return {
+        accent: '#ffffff',
+        isLight: false,
+        popoutBg: 'bg-[#1d1d20] border-white/10 text-white',
+        knobBg: 'linear-gradient(180deg, #2b2b2f 0%, #222226 55%, #1b1b1e 100%)',
+      };
+  }
+}
+
 function formatVolumeLevel(vol: number, muted: boolean): string {
   if (muted || vol <= 0.001) return '0';
   return `${Math.max(1, Math.round(vol * 100))}`;
@@ -222,6 +283,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
   );
 
   const isMutedOrZero = muted || effectiveVolume === 0;
+  const themeStyles = getThemeStyles();
   const VolumeIcon = isMutedOrZero
     ? VolumeX
     : effectiveVolume < 0.45
@@ -270,7 +332,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                   left: popoverPos.left,
                   transform: popoverPos.placement === 'top' ? 'translateY(-100%)' : 'none',
                 }}
-                className="z-[9999] w-64 rounded-3xl p-5 bg-[#1d1d20] border border-white/10 shadow-[0_28px_72px_-12px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.08)] select-none"
+                className={`z-[9999] w-64 rounded-3xl p-5 border shadow-[0_28px_72px_-12px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.08)] select-none ${themeStyles.popoutBg}`}
               >
             {/* Rotary Knob + LED Arc */}
             <div
@@ -317,26 +379,42 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                       cy={cy}
                       r={isLit ? 2.5 : 1.5}
                       filter={isLit ? 'url(#lyssn-led-glow)' : undefined}
-                      className={isLit ? 'fill-white' : 'fill-[#0a0a0c]'}
+                      fill={
+                        isLit
+                          ? themeStyles.accent
+                          : themeStyles.isLight
+                            ? 'rgba(17,24,39,0.22)'
+                            : '#0a0a0c'
+                      }
                     />
                   );
                 })}
               </svg>
 
-              {/* Matte Rotary Knob (1:1 clean face, top rim highlight, deep drop shadow) */}
+              {/* Matte Rotary Knob (1:1 clean face, top rim highlight, deep drop shadow + indicator marker) */}
               <div
                 className="relative flex h-32 w-32 items-center justify-center rounded-full"
                 style={{
-                  background:
-                    'linear-gradient(180deg, #2b2b2f 0%, #222226 55%, #1b1b1e 100%)',
-                  boxShadow:
-                    '0 20px 38px rgba(0, 0, 0, 0.85), 0 6px 12px rgba(0, 0, 0, 0.6), inset 0 1.5px 1px rgba(255, 255, 255, 0.14), inset 0 -1px 1px rgba(0, 0, 0, 0.45)',
+                  background: themeStyles.knobBg,
+                  boxShadow: themeStyles.isLight
+                    ? '0 16px 32px rgba(0, 0, 0, 0.25), inset 0 1.5px 1px rgba(255, 255, 255, 0.8), inset 0 -1px 1px rgba(0, 0, 0, 0.15)'
+                    : '0 20px 38px rgba(0, 0, 0, 0.85), 0 6px 12px rgba(0, 0, 0, 0.6), inset 0 1.5px 1px rgba(255, 255, 255, 0.14), inset 0 -1px 1px rgba(0, 0, 0, 0.45)',
                   transform: `rotate(${knobRotation}deg)`,
                   transition: isDragging
                     ? 'none'
                     : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
                 }}
-              />
+              >
+                <span
+                  className="absolute top-3 h-3 w-1 rounded-full"
+                  style={{
+                    backgroundColor: themeStyles.accent,
+                    boxShadow: themeStyles.isLight
+                      ? 'none'
+                      : `0 0 8px ${themeStyles.accent}`,
+                  }}
+                />
+              </div>
             </div>
 
             {/* Label + dB Readout + Mute */}
