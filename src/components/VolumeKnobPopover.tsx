@@ -270,7 +270,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                   left: popoverPos.left,
                   transform: popoverPos.placement === 'top' ? 'translateY(-100%)' : 'none',
                 }}
-                className="z-[9999] w-64 rounded-3xl p-5 bg-[#141417] border border-white/12 shadow-[0_28px_72px_-12px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.1)] select-none"
+                className="z-[9999] w-64 rounded-3xl p-5 bg-[#1d1d20] border border-white/10 shadow-[0_28px_72px_-12px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.08)] select-none"
               >
             {/* Rotary Knob + LED Arc */}
             <div
@@ -294,8 +294,8 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                 className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
               >
                 <defs>
-                  <filter id="lyssn-led-glow" x="-60%" y="-60%" width="220%" height="220%">
-                    <feGaussianBlur stdDeviation="2.6" result="blur" />
+                  <filter id="lyssn-led-glow" x="-80%" y="-80%" width="260%" height="260%">
+                    <feGaussianBlur stdDeviation="3.2" result="blur" />
                     <feMerge>
                       <feMergeNode in="blur" />
                       <feMergeNode in="SourceGraphic" />
@@ -305,7 +305,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                 {Array.from({ length: TOTAL_DOTS }).map((_, idx) => {
                   const angleDeg = START_ANGLE + (idx / (TOTAL_DOTS - 1)) * SWEEP_ANGLE;
                   const angleRad = ((angleDeg - 90) * Math.PI) / 180;
-                  const radius = 82;
+                  const radius = 84;
                   const cx = 100 + radius * Math.cos(angleRad);
                   const cy = 100 + radius * Math.sin(angleRad);
                   const isLit = idx < litDots;
@@ -315,29 +315,28 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                       key={idx}
                       cx={cx}
                       cy={cy}
-                      r={isLit ? 2.6 : 1.7}
+                      r={isLit ? 2.5 : 1.5}
                       filter={isLit ? 'url(#lyssn-led-glow)' : undefined}
-                      className={isLit ? 'fill-white' : 'fill-white/15'}
+                      className={isLit ? 'fill-white' : 'fill-[#0a0a0c]'}
                     />
                   );
                 })}
               </svg>
 
-              {/* Matte Rotary Knob */}
+              {/* Matte Rotary Knob (1:1 clean face, top rim highlight, deep drop shadow) */}
               <div
-                className="relative flex h-32 w-32 items-center justify-center rounded-full shadow-[0_18px_36px_rgba(0,0,0,0.75),inset_0_1px_1px_rgba(255,255,255,0.16)] border border-white/10"
+                className="relative flex h-32 w-32 items-center justify-center rounded-full"
                 style={{
                   background:
-                    'radial-gradient(circle at 50% 25%, rgba(255,255,255,0.08) 0%, rgba(24,24,28,0.96) 55%, rgba(12,12,15,1) 100%)',
+                    'linear-gradient(180deg, #2b2b2f 0%, #222226 55%, #1b1b1e 100%)',
+                  boxShadow:
+                    '0 20px 38px rgba(0, 0, 0, 0.85), 0 6px 12px rgba(0, 0, 0, 0.6), inset 0 1.5px 1px rgba(255, 255, 255, 0.14), inset 0 -1px 1px rgba(0, 0, 0, 0.45)',
                   transform: `rotate(${knobRotation}deg)`,
                   transition: isDragging
                     ? 'none'
                     : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
                 }}
-              >
-                {/* Subtle indicator dot on the knob */}
-                <span className="absolute top-3.5 h-2 w-2 rounded-full bg-white/80 shadow-[0_0_8px_rgba(255,255,255,0.75)]" />
-              </div>
+              />
             </div>
 
             {/* Label + dB Readout + Mute */}
