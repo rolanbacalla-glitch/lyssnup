@@ -343,109 +343,27 @@ export function SettingsView({
         {/* Visualiser Studio & Controller */}
         {(() => {
           const activeModeId = settings.visualizerMode ?? getInitialVisualizerMode();
-          const activeModeMeta =
-            VISUALIZER_MODES.find((m) => m.id === activeModeId) ?? VISUALIZER_MODES[0];
           const activeSurface: VisualizerSurfaceMode =
             settings.visualizerSurface ?? 'strip-compact';
           const activeColorMode: VisualizerColorMode =
             settings.visualizerColorMode ?? 'album';
-          const studioModes = VISUALIZER_MODES.filter((m) => m.category === 'studio');
-          const classicModes = VISUALIZER_MODES.filter((m) => m.category === 'classic');
 
           return (
             <section className="tvos-glass rounded-3xl p-6 space-y-6 md:col-span-2">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <Volume2 className="h-5 w-5 text-white" />
-                  <div>
-                    <h2 className="font-display text-lg font-semibold text-white">
-                      Visualiser Studio &amp; Controller
-                    </h2>
-                    <p className="text-xs text-[#9CA3AF]">
-                      Active engine: <span className="text-white font-medium">{activeModeMeta.label}</span> — {activeModeMeta.description}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* 5 New Spatial & Hardware Studio Engines */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#9CA3AF]">
-                    Studio &amp; Spatial Visualisers (5 New)
+              <div className="flex items-center gap-3">
+                <Volume2 className="h-5 w-5 text-white" />
+                <div>
+                  <h2 className="font-display text-lg font-semibold text-white">
+                    Visualiser Preferences
+                  </h2>
+                  <p className="text-xs text-[#9CA3AF]">
+                    Choose where the visualiser renders, its colour mapping, and responsiveness. Switch effects live on Listen Now.
                   </p>
-                  <span className="text-[11px] text-[#9CA3AF]">
-                    60 fps WebGL2 &amp; Stereo L/R Canvas Engines
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
-                  {studioModes.map((mode) => {
-                    const selected = activeModeId === mode.id;
-                    return (
-                      <button
-                        key={mode.id}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => onUpdateSettings({ visualizerMode: mode.id })}
-                        className={`rounded-2xl border p-3.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-                          selected
-                            ? 'border-white bg-white text-[#070709] shadow-lg'
-                            : 'border-white/12 bg-white/[0.04] text-white hover:border-white/30 hover:bg-white/[0.08]'
-                        }`}
-                      >
-                        <p
-                          className={`font-display text-xs font-bold ${
-                            selected ? 'text-[#070709]' : 'text-white'
-                          }`}
-                        >
-                          {mode.label}
-                        </p>
-                        <p
-                          className={`mt-1 text-[11px] leading-snug line-clamp-3 ${
-                            selected ? 'text-[#070709]/75' : 'text-[#9CA3AF]'
-                          }`}
-                        >
-                          {mode.description}
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Classic & Analog Visualisers */}
-              <div className="space-y-2.5 border-t border-white/10 pt-5">
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#9CA3AF]">
-                  Classic &amp; Analog Visualisers
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  {(activeSurface === 'deck-frame'
-                    ? classicModes.filter((mode) => mode.id !== 'analog-vu')
-                    : classicModes
-                  ).map((mode) => {
-                    const selected = activeModeId === mode.id;
-                    return (
-                      <button
-                        key={mode.id}
-                        type="button"
-                        aria-pressed={selected}
-                        title={mode.description}
-                        onClick={() => onUpdateSettings({ visualizerMode: mode.id })}
-                        className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                          selected
-                            ? 'border-white bg-white text-[#070709] font-semibold'
-                            : 'border-white/12 bg-white/[0.05] text-[#D1D5DB] hover:border-white/25 hover:text-white'
-                        }`}
-                      >
-                        {mode.label}
-                      </button>
-                    );
-                  })}
                 </div>
               </div>
 
               {/* Display Surface / Dimensions & Color Mapping */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 border-t border-white/10 pt-5">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                 <div className="lg:col-span-8 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm font-medium text-white">
