@@ -60,7 +60,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
       commitTimerRef.current = window.setTimeout(() => {
         commitTimerRef.current = null;
         onVolumeChange(nextVol);
-      }, 120);
+      }, 200);
     },
     [onVolumeChange]
   );
@@ -260,6 +260,9 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                   background:
                     'radial-gradient(circle at 50% 25%, rgba(255,255,255,0.08) 0%, rgba(24,24,28,0.96) 55%, rgba(12,12,15,1) 100%)',
                   transform: `rotate(${knobRotation}deg)`,
+                  transition: isDragging
+                    ? 'none'
+                    : 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
                 }}
               >
                 {/* Subtle indicator dot on the knob */}
