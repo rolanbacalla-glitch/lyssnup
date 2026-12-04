@@ -1749,9 +1749,7 @@ export function NowPlayingStage({
                         {!track.isLiveRadio && (
                           <>
                             <span aria-hidden="true"> · </span>
-                            {hasProgress
-                              ? `Paused at ${formatTime(progressSeconds)}`
-                              : formatTime(track.duration)}
+                            {formatTime(track.duration)}
                           </>
                         )}
                       </p>
