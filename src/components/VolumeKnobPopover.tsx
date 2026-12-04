@@ -354,7 +354,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
               aria-valuemax={100}
               aria-valuenow={Math.round(effectiveVolume * 100)}
               tabIndex={0}
-              className="relative mx-auto flex h-[min(66vw,260px)] w-[min(66vw,260px)] sm:h-80 sm:w-80 items-center justify-center touch-none cursor-grab active:cursor-grabbing"
+              className="relative mx-auto flex h-[min(82vw,310px)] w-[min(82vw,310px)] sm:h-80 sm:w-80 items-center justify-center touch-none cursor-grab active:cursor-grabbing"
             >
               {/* LED Dots Arc */}
               <svg
@@ -399,7 +399,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
 
               {/* Matte Rotary Knob (stationary lighting/shadow + rotating indicator marker) */}
               <div
-                className="relative flex h-[70%] w-[70%] items-center justify-center rounded-full"
+                className="relative flex h-[72%] w-[72%] items-center justify-center rounded-full"
                 style={{
                   background: themeStyles.knobBg,
                   boxShadow: themeStyles.isLight
@@ -430,40 +430,40 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
             </div>
 
             {/* Label + Volume Readout + Mute */}
-            <div className="mt-2 flex flex-col items-center gap-1.5 text-center">
-              <span className="text-xs font-semibold tracking-[0.3em] text-[#9CA3AF] uppercase">
+            <div className="mt-1 flex flex-col items-center gap-1.5 text-center">
+              <span className="text-[11px] font-semibold tracking-[0.28em] text-[#9CA3AF] uppercase">
                 Volume
               </span>
               <span
-                className={`font-mono-tabular text-2xl font-semibold ${
+                className={`font-mono-tabular text-base font-semibold ${
                   themeStyles.isLight ? 'text-[#111827]' : 'text-white'
                 }`}
               >
                 {formatVolumeLevel(effectiveVolume, muted)}
               </span>
-              <div className="mt-3 flex items-center justify-center gap-3.5">
+              <div className="mt-2 flex items-center justify-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => stepVolume(-0.05)}
                   disabled={effectiveVolume <= 0}
                   aria-label="Decrease volume"
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#D1D5DB] hover:bg-white/15 hover:text-white active:scale-95 disabled:opacity-35 disabled:pointer-events-none transition-all"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#D1D5DB] hover:bg-white/15 hover:text-white active:scale-95 disabled:opacity-35 disabled:pointer-events-none transition-all"
                 >
-                  <Minus className="h-4 w-4" />
+                  <Minus className="h-3.5 w-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={onToggleMute}
-                  className="inline-flex h-11 items-center gap-2 rounded-full border border-white/10 bg-white/5 px-5 text-xs font-medium text-[#D1D5DB] hover:bg-white/15 hover:text-white active:scale-95 transition-all"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3.5 text-[11px] font-medium text-[#D1D5DB] hover:bg-white/15 hover:text-white active:scale-95 transition-all"
                 >
                   {muted || effectiveVolume === 0 ? (
                     <>
-                      <VolumeX className="h-4 w-4" />
+                      <VolumeX className="h-3.5 w-3.5" />
                       <span>Unmute</span>
                     </>
                   ) : (
                     <>
-                      <Volume2 className="h-4 w-4" />
+                      <Volume2 className="h-3.5 w-3.5" />
                       <span>Mute</span>
                     </>
                   )}
@@ -473,9 +473,9 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                   onClick={() => stepVolume(0.05)}
                   disabled={effectiveVolume >= 1}
                   aria-label="Increase volume"
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#D1D5DB] hover:bg-white/15 hover:text-white active:scale-95 disabled:opacity-35 disabled:pointer-events-none transition-all"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-[#D1D5DB] hover:bg-white/15 hover:text-white active:scale-95 disabled:opacity-35 disabled:pointer-events-none transition-all"
                 >
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-3.5 w-3.5" />
                 </button>
               </div>
             </div>
