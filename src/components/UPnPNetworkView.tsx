@@ -129,7 +129,7 @@ export function UPnPNetworkView({
   };
 
   return (
-    <div className="mx-auto max-w-[1320px] px-6 pt-6 pb-36 space-y-8">
+    <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
       {/* Header & Local Drive Folder Mount / Bridge Controls */}
       <div className="tvos-glass flex flex-col lg:flex-row lg:items-center justify-between gap-6 rounded-3xl p-6">
         <div className="space-y-1.5">
@@ -242,11 +242,11 @@ export function UPnPNetworkView({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
             {supportedFormats.map((spec) => (
               <div
                 key={spec.ext}
-                className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 space-y-1.5"
+                className="rounded-2xl bg-white/[0.04] border border-white/10 p-4 space-y-1.5"
               >
                 <div className="flex items-center justify-between">
                   <span className="font-mono-tabular text-sm font-bold text-white">
@@ -386,13 +386,13 @@ export function UPnPNetworkView({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
           {/* Left Column: Discovered DLNA & Mounted Computer Drive Servers */}
           <div className="lg:col-span-4 space-y-4">
             <h2 className="font-display text-sm font-semibold text-[#9CA3AF] px-1">
               Media Servers &amp; Mounted Drives ({servers.length})
             </h2>
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               {servers.map((server) => {
                 const selected = server.id === activeServer?.id;
                 const isLocalDrive = server.id === 'upnp-local-drive';
@@ -647,7 +647,7 @@ export function UPnPNetworkView({
                 </div>
               ) : (
                 /* Server Album Grid (Click Any Album to View Tracks) */
-                <div className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-3.5 sm:gap-5">
+                <div className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
                   {activeServerAlbums.map((album) => {
                     const hasActiveTrack = album.tracks.some(
                       (t) => t.id === currentTrackId

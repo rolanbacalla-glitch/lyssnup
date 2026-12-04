@@ -1554,7 +1554,7 @@ export function NowPlayingStage({
             Stations and tracks you listen to will appear here so you can resume any previous source with one click.
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
             {recentItems.slice(0, 8).map((item) => {
               const { track, playedAt, progressSeconds } = item;
               const isCurrent = track.id === currentTrack.id;
@@ -1608,7 +1608,7 @@ export function NowPlayingStage({
                   whileHover={{ scale: isActivelyStreaming ? 1.045 : 1.02, y: -3 }}
                   whileTap={{ scale: 0.98 }}
                   transition={{ type: 'spring', stiffness: 360, damping: 28, mass: 0.85 }}
-                  className={`tvos-glass group relative flex flex-col overflow-hidden rounded-2xl p-2.5 sm:p-3.5 transition-colors duration-300 ${
+                  className={`tvos-glass group relative flex flex-col overflow-hidden rounded-2xl p-3 sm:p-4 transition-colors duration-300 ${
                     isActivelyStreaming
                       ? 'border-white/35 bg-white/[0.1] z-10'
                       : isCurrent
@@ -1799,7 +1799,7 @@ export function NowPlayingStage({
             </div>
 
             {isLoadingContext && !artistContext && similarStations.length === 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
                 {Array.from({ length: 3 }).map((_, idx) => (
                   <div
                     key={idx}
@@ -1896,7 +1896,7 @@ export function NowPlayingStage({
                     </button>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
                     {similarStations.map((sim) => {
                       const simTrack = stationToTrack(sim, preferredStreamingQuality);
                       return (
@@ -1905,7 +1905,7 @@ export function NowPlayingStage({
                           whileHover={{ scale: 1.02 }}
                           whileTap={{ scale: 0.98 }}
                           transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-                          className="tvos-glass group relative flex items-center gap-3 sm:gap-4 overflow-hidden rounded-2xl p-2.5 sm:p-3.5 hover:border-white/20 transition-colors"
+                          className="tvos-glass group relative flex items-center gap-3.5 sm:gap-4 overflow-hidden rounded-2xl p-3.5 sm:p-4 hover:border-white/20 transition-colors"
                         >
                           <button
                             type="button"
@@ -2062,14 +2062,14 @@ export function NowPlayingStage({
             )}
 
             {relatedCatalogTracks.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
                 {relatedCatalogTracks.map((track) => (
                   <motion.div
                     key={track.id}
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
                     transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-                    className="tvos-glass group relative flex items-center gap-4 overflow-hidden rounded-2xl p-3.5 hover:border-white/20 transition-colors"
+                    className="tvos-glass group relative flex items-center gap-3.5 sm:gap-4 overflow-hidden rounded-2xl p-3.5 sm:p-4 hover:border-white/20 transition-colors"
                   >
                     <button
                       type="button"

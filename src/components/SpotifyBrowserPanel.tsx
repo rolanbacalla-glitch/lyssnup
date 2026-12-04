@@ -1251,9 +1251,9 @@ export function SpotifyBrowserPanel({
                 )}
 
                 {discography.length > 0 && (
-                  <div className="space-y-3">
+                  <div className="space-y-4">
                     <h4 className="font-display text-lg font-bold text-white">Discography</h4>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
                       {discography.map((alb) => (
                         <AlbumCard
                           key={alb.id}
@@ -1309,11 +1309,11 @@ export function SpotifyBrowserPanel({
           ) : categoryContent ? (
             <>
               {categoryContent.playlists.length > 0 && (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   <h4 className="font-display text-lg font-bold text-white">
                     {route.category.name} Playlists
                   </h4>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
                     {categoryContent.playlists.map((pl) => (
                       <PlaylistCard
                         key={pl.id}
@@ -1328,9 +1328,9 @@ export function SpotifyBrowserPanel({
               )}
 
               {categoryContent.albums.length > 0 && (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   <h4 className="font-display text-lg font-bold text-white">Albums</h4>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
                     {categoryContent.albums.map((alb) => (
                       <AlbumCard
                         key={alb.id}
@@ -1366,10 +1366,10 @@ export function SpotifyBrowserPanel({
         <div
           ref={homeContainerRef}
           style={{ '--ambient-colour': DEFAULT_AMBIENT_COLOUR } as React.CSSProperties}
-          className="min-w-0 space-y-8 rounded-3xl bg-[radial-gradient(ellipse_at_top,var(--ambient-colour),transparent_58%)] px-1 pb-2 transition-colors duration-500"
+          className="min-w-0 space-y-7 sm:space-y-8 rounded-3xl bg-[radial-gradient(ellipse_at_top,var(--ambient-colour),transparent_58%)] px-1 pb-2 transition-colors duration-500"
         >
           {/* Sticky Home Filter Bar */}
-          <div className="sticky top-0 z-20 -mx-1 px-1 py-2.5">
+          <div className="sticky top-0 z-20 -mx-1 px-1 py-1.5">
             <div role="list" aria-label="Home filters" className="flex items-center gap-2 overflow-x-auto no-scrollbar">
               {(
                 [
@@ -1403,7 +1403,7 @@ export function SpotifyBrowserPanel({
 
           {/* Quick-Access 4x2 Grid */}
           {homeFilter === 'all' && quickAccessItems.length > 0 && (
-            <section aria-labelledby="spotify-quick-picks-heading" className="space-y-3">
+            <section aria-labelledby="spotify-quick-picks-heading" className="space-y-4">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-[11px] font-medium uppercase tracking-wider text-[#9CA3AF]">
@@ -1421,7 +1421,7 @@ export function SpotifyBrowserPanel({
                   Show all
                 </button>
               </div>
-              <div className="grid grid-cols-2 xl:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-3.5">
                 {quickAccessItems.map((item) => {
                   const isBusy =
                     startingContextId ===
@@ -1450,9 +1450,9 @@ export function SpotifyBrowserPanel({
                           else handleOpenAlbum(item.data);
                         }
                       }}
-                      className="group relative flex h-12 items-center gap-2.5 overflow-hidden rounded-lg bg-white/[0.07] pr-2 hover:bg-white/[0.14] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                      className="group relative flex h-14 items-center gap-3 overflow-hidden rounded-xl bg-white/[0.07] pr-3 hover:bg-white/[0.14] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                     >
-                      <div className="h-12 w-12 shrink-0 bg-black/40 overflow-hidden">
+                      <div className="h-14 w-14 shrink-0 bg-black/40 overflow-hidden">
                         {item.coverUrl ? (
                           <img
                             src={item.coverUrl}
@@ -1616,7 +1616,7 @@ export function SpotifyBrowserPanel({
 
               {/* 2-Column Editorial Discovery Feed */}
               {homeFilter === 'all' && (savedAlbums.length > 0 || playlists.length > 0) && (
-                <section aria-labelledby="spotify-discovery-heading" className="space-y-3 pt-2">
+                <section aria-labelledby="spotify-discovery-heading" className="space-y-4">
                   <div>
                     <p className="text-[11px] font-medium uppercase tracking-wider text-[#9CA3AF]">
                       Editorial Spotlight
@@ -1625,7 +1625,7 @@ export function SpotifyBrowserPanel({
                       Picked For Deeper Listening
                     </h2>
                   </div>
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
                     {[
                       ...savedAlbums.slice(0, 2).map((alb) => ({
                         kind: 'album' as const,
@@ -2034,9 +2034,9 @@ export function SpotifyBrowserPanel({
 
               {(searchFilter === 'all' || searchFilter === 'artists') &&
                 searchResults.artists.length > 0 && (
-                  <div className="space-y-3">
+                  <div className="space-y-4">
                     <h4 className="font-display text-lg font-bold text-white">Artists</h4>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
                       {searchResults.artists.map((artist) => (
                         <ArtistCard
                           key={artist.id}
@@ -2050,9 +2050,9 @@ export function SpotifyBrowserPanel({
 
               {(searchFilter === 'all' || searchFilter === 'albums') &&
                 searchResults.albums.length > 0 && (
-                  <div className="space-y-3">
+                  <div className="space-y-4">
                     <h4 className="font-display text-lg font-bold text-white">Albums</h4>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
                       {searchResults.albums.map((album) => (
                         <AlbumCard
                           key={album.id}
@@ -2068,9 +2068,9 @@ export function SpotifyBrowserPanel({
 
               {(searchFilter === 'all' || searchFilter === 'playlists') &&
                 searchResults.playlists.length > 0 && (
-                  <div className="space-y-3">
+                  <div className="space-y-4">
                     <h4 className="font-display text-lg font-bold text-white">Playlists</h4>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
                       {searchResults.playlists.map((pl) => (
                         <PlaylistCard
                           key={pl.id}
@@ -2110,7 +2110,7 @@ function CategoryGrid({
   onSelect: (cat: SpotifyBrowseCategory) => void;
 }) {
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
       {categories.map((cat) => (
         <button
           key={cat.id}
@@ -2212,7 +2212,7 @@ function SpotifyShelfCarousel({
   };
 
   return (
-    <section className="group/shelf relative space-y-2.5 min-w-0">
+    <section className="group/shelf relative space-y-4 min-w-0">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           {eyebrow && (
@@ -2247,7 +2247,7 @@ function SpotifyShelfCarousel({
         </button>
         <div
           ref={scrollerRef}
-          className="flex -mx-3 overflow-x-auto no-scrollbar snap-x scroll-smooth"
+          className="flex gap-3.5 sm:gap-4 px-1 py-1 -mx-1 overflow-x-auto no-scrollbar snap-x scroll-smooth"
         >
           {children}
         </div>
@@ -2290,8 +2290,8 @@ function PlaylistCard({
       }}
       className={
         variant === 'carousel'
-          ? 'group w-[178px] shrink-0 snap-start rounded-2xl p-3 flex flex-col gap-2.5 text-left hover:bg-white/[0.08] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
-          : 'tvos-glass group rounded-3xl p-4 flex flex-col gap-3 text-left hover:border-white/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
+          ? 'group w-[176px] sm:w-[186px] shrink-0 snap-start rounded-2xl border border-white/[0.06] bg-white/[0.03] p-3 flex flex-col gap-3 text-left hover:border-white/15 hover:bg-white/[0.08] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
+          : 'tvos-glass group rounded-3xl p-4 flex flex-col gap-3.5 text-left hover:border-white/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
       }
     >
       <div className="relative aspect-square w-full overflow-hidden rounded-xl border border-white/10 bg-black/40">
@@ -2313,7 +2313,7 @@ function PlaylistCard({
           )}
         </button>
       </div>
-      <div className="min-w-0 space-y-0.5">
+      <div className="min-w-0 space-y-1">
         <p className="font-display text-sm font-bold text-white line-clamp-1">
           {playlist.name}
         </p>
@@ -2352,8 +2352,8 @@ function AlbumCard({
       }}
       className={
         variant === 'carousel'
-          ? 'group w-[178px] shrink-0 snap-start rounded-2xl p-3 flex flex-col gap-2.5 text-left hover:bg-white/[0.08] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
-          : 'tvos-glass group rounded-3xl p-4 flex flex-col gap-3 text-left hover:border-white/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
+          ? 'group w-[176px] sm:w-[186px] shrink-0 snap-start rounded-2xl border border-white/[0.06] bg-white/[0.03] p-3 flex flex-col gap-3 text-left hover:border-white/15 hover:bg-white/[0.08] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
+          : 'tvos-glass group rounded-3xl p-4 flex flex-col gap-3.5 text-left hover:border-white/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
       }
     >
       <div className="relative aspect-square w-full overflow-hidden rounded-xl border border-white/10 bg-black/40">
@@ -2375,7 +2375,7 @@ function AlbumCard({
           )}
         </button>
       </div>
-      <div className="min-w-0 space-y-0.5">
+      <div className="min-w-0 space-y-1">
         <p className="font-display text-sm font-bold text-white line-clamp-1">
           {album.name}
         </p>
@@ -2400,8 +2400,8 @@ function ArtistCard({
       onClick={onOpen}
       className={
         variant === 'carousel'
-          ? 'group w-[178px] shrink-0 snap-start rounded-2xl p-3 flex flex-col items-center gap-2.5 text-center hover:bg-white/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
-          : 'tvos-glass group rounded-3xl p-4 flex flex-col items-center gap-3 text-center hover:border-white/25 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
+          ? 'group w-[176px] sm:w-[186px] shrink-0 snap-start rounded-2xl border border-white/[0.06] bg-white/[0.03] p-3 flex flex-col items-center gap-3 text-center hover:border-white/15 hover:bg-white/[0.08] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
+          : 'tvos-glass group rounded-3xl p-4 flex flex-col items-center gap-3.5 text-center hover:border-white/25 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white'
       }
     >
       <div className="aspect-square w-full max-w-[154px] overflow-hidden rounded-full border border-white/15 bg-black/40">

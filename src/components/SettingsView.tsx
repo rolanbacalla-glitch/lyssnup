@@ -111,7 +111,7 @@ export function SettingsView({
   onOpenVisualizerLab,
 }: SettingsViewProps) {
   return (
-    <div className="mx-auto max-w-[1040px] px-6 pt-6 pb-16 space-y-8">
+    <div className="mx-auto max-w-[1040px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
       <div className="space-y-1.5">
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
           Audio, PocketBase &amp; Spatial Settings
@@ -153,7 +153,7 @@ export function SettingsView({
             })}
           </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
           {THEME_PRESETS.map((preset) => {
             const active = (settings.theme ?? 'default') === preset.id;
             return (
@@ -161,7 +161,7 @@ export function SettingsView({
                 key={preset.id}
                 type="button"
                 onClick={() => onUpdateSettings({ theme: preset.id })}
-                className={`rounded-2xl border p-3.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                className={`rounded-2xl border p-4 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                   active
                     ? 'border-white/50 bg-white/[0.12] shadow-lg'
                     : 'border-white/10 bg-white/[0.04] hover:border-white/25 hover:bg-white/[0.08]'
@@ -646,7 +646,7 @@ export function SettingsView({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
             {outputDevices.map((device) => {
               const selected = device.id === activeOutputId;
               const qualityColor =

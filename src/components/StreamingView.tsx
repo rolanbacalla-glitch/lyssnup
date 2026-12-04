@@ -180,7 +180,7 @@ export function StreamingView({
   };
 
   return (
-    <div className="mx-auto max-w-[1320px] px-6 pt-6 pb-16 space-y-10">
+    <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
       <div className="space-y-1.5">
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
           Streaming Integrations
@@ -191,7 +191,7 @@ export function StreamingView({
       </div>
 
       {/* 4 Active Streaming Adapter Cards with Official Brand Logos */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
         {providers.map((provider) => {
           const providerTracks = getTracksForProvider(provider);
           return (
@@ -353,7 +353,7 @@ export function StreamingView({
       </div>
 
       {/* Decorative Ecosystem & Upcoming Services Showcase */}
-      <section aria-label="Upcoming Ecosystem Services" className="space-y-4 pt-2">
+      <section aria-label="Upcoming Ecosystem Services" className="space-y-4">
         <div>
           <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-white">
             Ecosystem &amp; Upcoming Services
@@ -363,7 +363,7 @@ export function StreamingView({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 sm:gap-5">
           {UPCOMING_ECOSYSTEM_SERVICES.map((svc) => (
             <div
               key={svc.id}

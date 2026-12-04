@@ -178,7 +178,7 @@ export function LibraryView({
   }, [albums, selectedAlbumKey]);
 
   return (
-    <div className="mx-auto max-w-[1320px] px-6 pt-6 pb-16 space-y-10">
+    <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
       {/* Header + Folder / File Import Controls */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
@@ -264,11 +264,11 @@ export function LibraryView({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
             {supportedFormats.map((spec) => (
               <div
                 key={spec.ext}
-                className="rounded-2xl bg-white/[0.04] border border-white/10 p-3.5 space-y-2"
+                className="rounded-2xl bg-white/[0.04] border border-white/10 p-4 space-y-2"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono-tabular text-sm font-bold text-white">
@@ -717,7 +717,7 @@ export function LibraryView({
           </section>
         ) : (
           /* Album Grid View (Default View — Click Any Album to Show Tracks) */
-          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-6">
+          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
             {albums.map((album) => {
               const hasActiveTrack = album.tracks.some((t) => t.id === currentTrackId);
 
@@ -838,7 +838,7 @@ export function LibraryView({
         )
       ) : (
         /* Flat All Tracks View */
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
           {filteredTracks.map((track) => {
             const isActive = track.id === currentTrackId;
             const bitrateDisplay = track.bitrateKbps
@@ -931,7 +931,7 @@ export function LibraryView({
       )}
 
       {/* Dual Action Callout: Mount Entire Computer Music Folder OR Drop Individual Audio Files */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
         <motion.button
           type="button"
           whileHover={{ scale: 1.01 }}
@@ -992,7 +992,7 @@ export function LibraryView({
               Saved Mixed Playlists
             </h2>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
             {playlists.map((pl) => (
               <motion.div
                 key={pl.id}
@@ -1039,7 +1039,7 @@ export function LibraryView({
 
       {/* Listening History (PocketBase listening_history) */}
       {history.length > 0 && (
-        <section aria-label="Recent Listening History" className="space-y-4 pt-2">
+        <section aria-label="Recent Listening History" className="space-y-4">
           <div className="flex items-center gap-2.5">
             <Clock className="h-5 w-5 text-white/80" />
             <h2 className="font-display text-xl font-bold text-white">
