@@ -386,11 +386,6 @@ export function SettingsView({
                           icon: Maximize2,
                         },
                         {
-                          id: 'strip-cinema' as const,
-                          label: 'Cinema Strip (616 × 200 px)',
-                          icon: Maximize2,
-                        },
-                        {
                           id: 'deck-frame' as const,
                           label: 'Album / Vinyl Deck (428 × 382 px)',
                           icon: Disc3,

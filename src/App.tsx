@@ -279,9 +279,11 @@ export default function App() {
       const stored = window.localStorage.getItem('lyssnup_theme');
       if (stored) savedTheme = stored as AudioSettings['theme'];
       const storedSurface = window.localStorage.getItem('lyssnup_visualizer_surface');
-      if (
+      if (storedSurface === 'strip-cinema') {
+        savedSurface = 'strip-standard';
+      } else if (
         storedSurface === 'strip-compact' ||
-        storedSurface === 'strip-cinema' ||
+        storedSurface === 'strip-standard' ||
         storedSurface === 'deck-frame'
       ) {
         savedSurface = storedSurface;
