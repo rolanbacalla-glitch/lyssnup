@@ -237,6 +237,12 @@ export function NowPlayingStage({
   onExploreRadioTag,
   onOpenSourceView,
 }: NowPlayingStageProps) {
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, []);
+
   const [artworkDisplayMode, setArtworkDisplayMode] = useState<ArtworkDisplayMode>(() => {
     try {
       const saved = window.localStorage.getItem('lyssnup_artwork_display_mode');

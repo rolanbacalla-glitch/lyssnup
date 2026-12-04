@@ -138,6 +138,14 @@ export default function App() {
   const dragCounterRef = useRef(0);
 
   const [activeTab, setActiveTab] = useState<NavTab>('listen-now');
+
+  useEffect(() => {
+    if (activeTab === 'listen-now') {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    }
+  }, [activeTab]);
   const [catalogTracks, setCatalogTracks] = useState<Track[]>(ALL_CATALOG_TRACKS);
   const [queue, setQueue] = useState<Track[]>(restoredQueue);
   const [currentIndex, setCurrentIndex] = useState<number>(restoredIndex);
@@ -2651,7 +2659,12 @@ export default function App() {
           isMobileOpen={isMobileSidebarOpen}
           isQueueOpen={isQueueOpen}
           queueCount={queue.length}
-          onSelectTab={setActiveTab}
+          onSelectTab={(tab) => {
+            setActiveTab(tab);
+            if (tab === 'listen-now') {
+              window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+            }
+          }}
           onToggleExpand={() => {
             setIsSidebarExpanded((prev) => {
               const next = !prev;
@@ -3008,7 +3021,10 @@ export default function App() {
           onAddCustomOutput={handleAddCustomOutput}
           onRemoveCustomOutput={handleRemoveCustomOutput}
           onSelectTrackQuality={handleSelectTrackQuality}
-          onOpenNowPlaying={() => setActiveTab('listen-now')}
+          onOpenNowPlaying={() => {
+            setActiveTab('listen-now');
+            window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+          }}
         />
       )}
 
