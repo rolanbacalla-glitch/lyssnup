@@ -326,7 +326,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.18 }}
                 onClick={() => setIsOpen(false)}
-                className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-md p-4"
+                className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-md p-3 sm:p-4"
               >
                 <motion.div
                   ref={popoverRef}
@@ -338,7 +338,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                   exit={{ opacity: 0, scale: 0.94, y: 8 }}
                   transition={{ type: 'spring', stiffness: 420, damping: 28 }}
                   onClick={(e) => e.stopPropagation()}
-                  className={`w-[340px] sm:w-[380px] max-w-[92vw] max-h-[90dvh] overflow-y-auto rounded-[32px] p-6 sm:p-7 border shadow-[0_28px_72px_-12px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.08)] select-none ${themeStyles.popoutBg}`}
+                  className={`w-full sm:w-[380px] rounded-[28px] sm:rounded-[32px] p-4 sm:p-7 overflow-hidden border shadow-[0_28px_72px_-12px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.08)] select-none ${themeStyles.popoutBg}`}
                 >
             {/* Rotary Knob + LED Arc */}
             <div
@@ -354,7 +354,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
               aria-valuemax={100}
               aria-valuenow={Math.round(effectiveVolume * 100)}
               tabIndex={0}
-              className="relative mx-auto flex h-72 w-72 sm:h-80 sm:w-80 items-center justify-center touch-none cursor-grab active:cursor-grabbing"
+              className="relative mx-auto flex h-[min(66vw,260px)] w-[min(66vw,260px)] sm:h-80 sm:w-80 items-center justify-center touch-none cursor-grab active:cursor-grabbing"
             >
               {/* LED Dots Arc */}
               <svg
@@ -399,7 +399,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
 
               {/* Matte Rotary Knob (stationary lighting/shadow + rotating indicator marker) */}
               <div
-                className="relative flex h-52 w-52 sm:h-56 sm:w-56 items-center justify-center rounded-full"
+                className="relative flex h-[70%] w-[70%] items-center justify-center rounded-full"
                 style={{
                   background: themeStyles.knobBg,
                   boxShadow: themeStyles.isLight
