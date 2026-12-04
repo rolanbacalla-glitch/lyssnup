@@ -669,11 +669,7 @@ export function FrequencyVisualizer({
   const isStudioMode = isStudioVisualizerMode(activeMode.id);
   const effectivePalette = colorMode === 'hardware' ? HARDWARE_STUDIO_PALETTE : palette;
   const effectiveHeightMode =
-    surfaceMode === 'deck-frame'
-      ? 'showcase'
-      : surfaceMode === 'strip-cinema'
-        ? 'cinema'
-        : 'compact';
+    surfaceMode === 'deck-frame' ? 'showcase' : 'cinema';
 
   const getPlayerAudioFrame = usePlayerAudioFrameGetter({
     analyser,
@@ -949,6 +945,7 @@ export function FrequencyVisualizer({
       const midEnergy = midSum / Math.max(1, Math.floor(count * 0.4));
       const highEnergy = highSum / Math.max(1, Math.ceil(count * 0.35));
 
+      const isTall = height >= 130;
       const gradient = ctx.createLinearGradient(0, 0, width, 0);
       gradient.addColorStop(0, palette.tertiary);
       gradient.addColorStop(0.5, '#ffffff');
@@ -1022,6 +1019,30 @@ export function FrequencyVisualizer({
               0.68,
             ],
           ];
+
+          if (isTall) {
+            const carrier3A =
+              Math.sin(p * Math.PI * 9.6 - motionPhase * 1.15 + 1.1) * 0.48 +
+              liveWave * 0.45;
+            const carrier3B =
+              Math.cos(p * Math.PI * 8.4 + motionPhase * 0.92) * 0.42;
+            pairs.push([
+              midY + Math.max(-1.02, Math.min(1.02, carrier3A)) * activeAmp * maxSwing * (0.62 + highEnergy * 0.34),
+              midY + Math.max(-1.02, Math.min(1.02, carrier3B)) * activeAmp * maxSwing * (0.58 + bassEnergy * 0.32),
+              0.45,
+            ]);
+
+            // Subtle dotted horizontal reference rails for the taller VU-matched field
+            if (c % 2 === 0) {
+              const railAlpha = isPlaying ? 0.14 : 0.08;
+              ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${railAlpha})`;
+              const railOffset = height * 0.28;
+              ctx.beginPath();
+              ctx.arc(x, midY - railOffset, 0.85, 0, Math.PI * 2);
+              ctx.arc(x, midY + railOffset, 0.85, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
 
           // Base horizontal dotted axis visible at edge tails and subtle spine
           if (edgeMask < 0.92 || !isPlaying) {
@@ -1141,7 +1162,7 @@ export function FrequencyVisualizer({
         };
 
         // Layer 2: Soft glowing bokeh orbs drifting behind the musical staff
-        const orbCount = 9;
+        const orbCount = isTall ? 16 : 9;
         for (let o = 0; o < orbCount; o++) {
           const op = (o + 0.5) / orbCount;
           const ox = op * width;
@@ -1158,6 +1179,26 @@ export function FrequencyVisualizer({
           ctx.beginPath();
           ctx.arc(ox, oy, orbRadius, 0, Math.PI * 2);
           ctx.fill();
+        }
+
+        if (isTall) {
+          // Subtle upper & lower treble-sparkle halo row filling the taller stage
+          const sparkleCount = 24;
+          for (let sp = 0; sp < sparkleCount; sp++) {
+            const spP = ((sp + 0.4) / sparkleCount + motionPhase * 0.012) % 1;
+            const spX = spP * width;
+            const bandIdx = Math.min(count - 1, Math.floor(spP * (count - 1)));
+            const spDrive = bars[bandIdx] ?? 0;
+            const dir = sp % 2 === 0 ? -1 : 1;
+            const spY =
+              midY +
+              dir * (height * 0.34 + Math.sin(motionPhase * 1.6 + sp * 2.1) * 5);
+            const spAlpha = isPlaying ? 0.22 + spDrive * 0.45 : 0.08;
+            ctx.fillStyle = sampleSpectrumRgba(spP, spAlpha);
+            ctx.beginPath();
+            ctx.arc(spX, spY, 1.3 + spDrive * 0.9, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
 
         // Layer 3: Multi-strand flowing musical staff wave ribbon (10 parallel curves)
@@ -1289,7 +1330,21 @@ export function FrequencyVisualizer({
       } else if (activeMode.id === 'pill-spectrum') {
         const gap = width < 400 ? 3 : 3.5;
         const barWidth = Math.max(2.5, (width - gap * (count - 1)) / count);
-        const usableHeight = height - 10;
+        const usableHeight = isTall ? height * 0.68 : height - 10;
+        const midY = height * 0.5;
+
+        if (isTall) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, midY);
+          ctx.lineTo(width, midY);
+          ctx.moveTo(0, midY - height * 0.36);
+          ctx.lineTo(width, midY - height * 0.36);
+          ctx.moveTo(0, midY + height * 0.36);
+          ctx.lineTo(width, midY + height * 0.36);
+          ctx.stroke();
+        }
 
         for (let i = 0; i < count; i++) {
           const val = bars[i];
@@ -1305,12 +1360,27 @@ export function FrequencyVisualizer({
 
           if (isPlaying && peaks[i] > val + 0.04) {
             const peakH = Math.max(4, peaks[i] * usableHeight);
-            const peakTopY = Math.max(1, (height - peakH) * 0.5 - 2);
+            const peakTopY = Math.max(2, (height - peakH) * 0.5 - 3);
             ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
             ctx.globalAlpha = 0.75;
             ctx.beginPath();
             drawRoundedRect(ctx, x, peakTopY, barWidth, 2, 1);
             ctx.fill();
+
+            if (isTall) {
+              const peakBotY = Math.min(height - 4, (height + peakH) * 0.5 + 1);
+              ctx.beginPath();
+              drawRoundedRect(ctx, x, peakBotY, barWidth, 2, 1);
+              ctx.fill();
+
+              // Outer harmonic peak dots
+              const dotR = Math.min(1.6, barWidth * 0.25);
+              ctx.globalAlpha = 0.45;
+              ctx.beginPath();
+              ctx.arc(x + barWidth * 0.5, Math.max(2, peakTopY - 5), dotR, 0, Math.PI * 2);
+              ctx.arc(x + barWidth * 0.5, Math.min(height - 2, peakBotY + 7), dotR, 0, Math.PI * 2);
+              ctx.fill();
+            }
           }
         }
       } else if (activeMode.id === 'harmonic-ribbon') {
@@ -1360,7 +1430,40 @@ export function FrequencyVisualizer({
           },
         ];
 
+        if (isTall) {
+          layers.push(
+            {
+              color: palette.secondary,
+              amp: (isPlaying ? 0.2 + bassEnergy * 0.65 : 0.06) * (height * 0.34),
+              bandOffset: 0.54,
+              waveShift: 95,
+              freqCycles: 7.4,
+              speed: -4.4,
+              alpha: isPlaying ? 0.48 + bassEnergy * 0.26 : 0.14,
+            },
+            {
+              color: palette.tertiary,
+              amp: (isPlaying ? 0.18 + highEnergy * 0.68 : 0.05) * (height * 0.3),
+              bandOffset: 0.72,
+              waveShift: 210,
+              freqCycles: 9.1,
+              speed: 5.1,
+              alpha: isPlaying ? 0.42 + highEnergy * 0.28 : 0.12,
+            }
+          );
+        }
+
         ctx.save();
+        if (isTall) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(0, midY - height * 0.26);
+          ctx.lineTo(width, midY - height * 0.26);
+          ctx.moveTo(0, midY + height * 0.26);
+          ctx.lineTo(width, midY + height * 0.26);
+          ctx.stroke();
+        }
         ctx.globalCompositeOperation = 'screen';
 
         layers.forEach((layer, layerIdx) => {
@@ -1422,6 +1525,23 @@ export function FrequencyVisualizer({
       } else if (activeMode.id === 'oscilloscope') {
         const midY = height * 0.5;
 
+        if (isTall) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (let hDiv = 1; hDiv < 4; hDiv++) {
+            const gy = (hDiv / 4) * height;
+            ctx.moveTo(0, gy);
+            ctx.lineTo(width, gy);
+          }
+          for (let vDiv = 1; vDiv < 8; vDiv++) {
+            const gx = (vDiv / 8) * width;
+            ctx.moveTo(gx, 0);
+            ctx.lineTo(gx, height);
+          }
+          ctx.stroke();
+        }
+
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -1455,6 +1575,7 @@ export function FrequencyVisualizer({
         }
 
         const autoGain = 0.8 / Math.max(0.04, rollingWaveAmpRef.current);
+        const tracePts: { x: number; y: number }[] = [];
 
         for (let i = 0; i <= points; i++) {
           const p = i / points;
@@ -1486,19 +1607,35 @@ export function FrequencyVisualizer({
 
           const clamped = Math.max(-0.92, Math.min(0.92, normalized));
           const y = midY + clamped * (height * 0.45);
+          tracePts.push({ x, y });
           if (i === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
 
         ctx.strokeStyle = gradient;
         ctx.globalAlpha = isPlaying ? 0.96 : 0.35;
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = 2.0;
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
         ctx.shadowBlur = isPlaying ? 14 : 0;
         ctx.shadowColor = palette.primary;
         ctx.stroke();
         ctx.shadowBlur = 0;
+
+        if (isTall && tracePts.length > 2) {
+          ctx.beginPath();
+          const phaseShift = 6;
+          for (let i = 0; i < tracePts.length; i++) {
+            const shifted = tracePts[(i + phaseShift) % tracePts.length];
+            const echoY = midY + (shifted.y - midY) * 0.62;
+            if (i === 0) ctx.moveTo(tracePts[i].x, echoY);
+            else ctx.lineTo(tracePts[i].x, echoY);
+          }
+          ctx.strokeStyle = palette.tertiary;
+          ctx.globalAlpha = isPlaying ? 0.35 : 0.14;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
       } else if (activeMode.id === 'aurora-mirrors') {
         const midY = height * 0.5;
         const pts: { x: number; topY: number; botY: number }[] = [];
@@ -1565,11 +1702,57 @@ export function FrequencyVisualizer({
         ctx.globalAlpha = isPlaying ? 0.94 : 0.3;
         ctx.lineWidth = 1.6;
         ctx.stroke();
+
+        if (isTall) {
+          // Inner high-frequency mirrored aurora silhouette
+          const innerPts = pts.map((pt, idx) => {
+            const p = idx / Math.max(1, pts.length - 1);
+            const hf = Math.abs(Math.sin(p * 18 + t * 1.4)) * 0.22 + 0.42;
+            const innerAmp = (midY - pt.topY) * hf;
+            return {
+              x: pt.x,
+              topY: midY - Math.max(2, innerAmp),
+              botY: midY + Math.max(2, innerAmp),
+            };
+          });
+
+          ctx.beginPath();
+          ctx.moveTo(innerPts[0].x, innerPts[0].topY);
+          for (let i = 1; i < innerPts.length; i++) {
+            const prev = innerPts[i - 1];
+            const curr = innerPts[i];
+            ctx.quadraticCurveTo(prev.x, prev.topY, (prev.x + curr.x) * 0.5, (prev.topY + curr.topY) * 0.5);
+          }
+          ctx.lineTo(innerPts[innerPts.length - 1].x, innerPts[innerPts.length - 1].topY);
+          ctx.lineTo(innerPts[innerPts.length - 1].x, innerPts[innerPts.length - 1].botY);
+          for (let i = innerPts.length - 2; i >= 0; i--) {
+            const prev = innerPts[i + 1];
+            const curr = innerPts[i];
+            ctx.quadraticCurveTo(prev.x, prev.botY, (prev.x + curr.x) * 0.5, (prev.botY + curr.botY) * 0.5);
+          }
+          ctx.closePath();
+          ctx.fillStyle = hexToRgba(palette.secondary, isPlaying ? 0.28 : 0.08);
+          ctx.globalAlpha = 1;
+          ctx.fill();
+
+          // 24 subtle drifting ambient starlight dust motes
+          for (let m = 0; m < 24; m++) {
+            const mp = ((m + 0.5) / 24 + t * 0.014) % 1;
+            const mx = mp * width;
+            const zone = m % 2 === 0 ? 0.14 : 0.86;
+            const my = height * zone + Math.sin(t * 1.2 + m * 1.9) * (height * 0.08);
+            ctx.fillStyle = '#ffffff';
+            ctx.globalAlpha = isPlaying ? 0.18 + highEnergy * 0.35 : 0.08;
+            ctx.beginPath();
+            ctx.arc(mx, my, 1.0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
       } else if (activeMode.id === 'pulse-matrix') {
         const columns = Math.min(30, Math.max(16, Math.floor(width / 15)), count);
         const colGap = width < 400 ? 3.5 : 4.5;
         const colWidth = Math.max(5, (width - colGap * (columns - 1)) / columns);
-        const rows = 8;
+        const rows = Math.max(8, Math.round(height / 11));
         const rowGap = 2.5;
         const cellHeight = (height - rowGap * (rows - 1)) / rows;
 
@@ -1591,6 +1774,9 @@ export function FrequencyVisualizer({
             } else if (isPeak) {
               ctx.fillStyle = '#ffffff';
               ctx.globalAlpha = 0.92;
+            } else if (isTall) {
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
+              ctx.globalAlpha = 1;
             } else {
               continue;
             }
@@ -1604,10 +1790,22 @@ export function FrequencyVisualizer({
         const columns = Math.min(34, Math.max(18, Math.floor(width / 17)), count);
         const colGap = width < 400 ? 2.5 : 3;
         const colWidth = Math.max(4, (width - colGap * (columns - 1)) / columns);
-        const rows = 14;
-        const rowGap = 1.4;
         const topPad = 6;
+        const rows = Math.max(14, Math.round((height - topPad) / 6.5));
+        const rowGap = 1.4;
         const cellHeight = (height - topPad - rowGap * (rows - 1)) / rows;
+
+        if (isTall) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (const frac of [0.25, 0.5, 0.75]) {
+            const ry = topPad + (height - topPad) * frac;
+            ctx.moveTo(0, ry);
+            ctx.lineTo(width, ry);
+          }
+          ctx.stroke();
+        }
 
         // 1. Segmented full-spectrum bars with ghost decay trail & upward peak flares
 
@@ -1709,12 +1907,15 @@ export function FrequencyVisualizer({
         ctx.save();
         ctx.globalCompositeOperation = 'screen';
 
-        // 1. Flowing translucent silk aurora ribbon (3 overlapping luminous bands)
+        // 1. Flowing translucent silk aurora ribbon (3 overlapping luminous bands + 4th upper layer when tall)
         const ribbonLayers = [
           { thickness: 9, alpha: 0.22 },
           { thickness: 5, alpha: 0.34 },
           { thickness: 1.5, alpha: 0.85 },
         ];
+        if (isTall) {
+          ribbonLayers.push({ thickness: 3, alpha: 0.28 });
+        }
 
         const crestXs: number[] = [];
         const crestYs: number[] = [];
@@ -1766,7 +1967,7 @@ export function FrequencyVisualizer({
         }
 
         // Subtle starry micro-sparks drifting inside the luminous ribbon
-        const sparkCount = 16;
+        const sparkCount = isTall ? 30 : 16;
         for (let sp = 0; sp < sparkCount; sp++) {
           const spP = ((sp + 0.35) / sparkCount + motionPhase * 0.015) % 1;
           const spX = spP * width;
@@ -2045,6 +2246,33 @@ export function FrequencyVisualizer({
           );
         }
 
+        if (isTall) {
+          // 6 extra small floating mid-air glass micro-orbs gently bobbing above the ribbon
+          for (let m = 0; m < 6; m++) {
+            const mp = ((m + 0.5) / 6 + motionPhase * 0.018) % 1;
+            const mx = mp * width;
+            const my =
+              height * (0.14 + (m % 3) * 0.08) +
+              Math.sin(motionPhase * 1.4 + m * 2.1) * 5;
+            const bandIdx = Math.min(count - 1, Math.floor(mp * (count - 1)));
+            const localDrive = bars[bandIdx] ?? 0;
+            const leftRgb = sampleGlassWaveRgb(mp - 0.08);
+            const rightRgb = sampleGlassWaveRgb(mp + 0.08);
+            drawReflectiveOrb(
+              ctx,
+              mx,
+              my,
+              3.2 + (m % 2) * 1.1,
+              leftRgb,
+              rightRgb,
+              localDrive,
+              isPlaying,
+              true,
+              0
+            );
+          }
+        }
+
         ctx.restore();
       }
 
@@ -2091,8 +2319,8 @@ export function FrequencyVisualizer({
         : surfaceMode === 'strip-cinema'
           ? 'h-[200px] w-full block rounded-xl overflow-hidden border border-white/10'
           : isStudioMode
-            ? 'h-20 w-full block rounded-xl overflow-hidden border border-white/10'
-            : 'h-20 w-full block';
+            ? 'h-[156px] sm:h-[168px] lg:h-[178px] w-full block rounded-xl overflow-hidden border border-white/10'
+            : 'h-[156px] sm:h-[168px] lg:h-[178px] w-full block';
 
     if (isStudioMode) {
       const studioProps = {

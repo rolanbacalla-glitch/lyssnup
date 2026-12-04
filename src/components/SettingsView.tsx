@@ -459,7 +459,7 @@ export function SettingsView({
                       [
                         {
                           id: 'strip-compact' as const,
-                          label: 'Compact Strip (616 × 80 px)',
+                          label: 'Standard Strip (VU-Matched ~178 px)',
                           icon: Minimize2,
                         },
                         {
