@@ -234,9 +234,33 @@ export type ThemePresetId =
 
 export type VinylDeckFinish = 'black' | 'silver';
 
+export type VisualizerMode =
+  | 'analog-vu'
+  | 'ferrofluid'
+  | 'ridge-terrain'
+  | 'vfd-spectrum'
+  | 'crt-vectorscope'
+  | 'cymatic-vortex'
+  | 'glass-bubbles'
+  | 'spectrum-grid'
+  | 'dot-wave'
+  | 'melody-spectrum'
+  | 'pill-spectrum'
+  | 'harmonic-ribbon'
+  | 'oscilloscope'
+  | 'aurora-mirrors'
+  | 'pulse-matrix';
+
+export type VisualizerSurfaceMode = 'strip-compact' | 'strip-cinema' | 'deck-frame';
+
+export type VisualizerColorMode = 'album' | 'hardware';
+
 export interface AudioSettings {
   theme?: ThemePresetId;
   deckFinish?: VinylDeckFinish;
+  visualizerMode?: VisualizerMode;
+  visualizerSurface?: VisualizerSurfaceMode;
+  visualizerColorMode?: VisualizerColorMode;
   crossfadeSeconds: number;
   loudnessNormalization: boolean;
   preferredStreamingQuality: StreamingQualityTier;

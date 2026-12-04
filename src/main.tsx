@@ -1,8 +1,9 @@
-import { StrictMode } from 'react';
+import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as Sentry from '@sentry/react';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { VisualizerLabApp } from './components/visualizer-lab/VisualizerLabApp';
 import { handleBrowserOAuthCallbackIfPresent } from './services/spotifyService';
 import './index.css';
 
@@ -14,11 +15,49 @@ if (glitchtipDsn) {
   });
 }
 
+function isVisualizerLabRoute(): boolean {
+  const path = window.location.pathname;
+  if (path === '/visualizer-lab' || path === '/visualizer-lab/') {
+    return true;
+  }
+  const params = new URLSearchParams(window.location.search);
+  return params.get('view') === 'visualizer-lab';
+}
+
+function RootShell() {
+  const [inLab, setInLab] = useState<boolean>(() => isVisualizerLabRoute());
+
+  useEffect(() => {
+    const syncRoute = () => {
+      setInLab(isVisualizerLabRoute());
+    };
+    window.addEventListener('popstate', syncRoute);
+    window.addEventListener('lyssnup:navigate', syncRoute);
+    return () => {
+      window.removeEventListener('popstate', syncRoute);
+      window.removeEventListener('lyssnup:navigate', syncRoute);
+    };
+  }, []);
+
+  if (inLab) {
+    return (
+      <VisualizerLabApp
+        onExitToPlayer={() => {
+          window.history.pushState(null, '', '/');
+          window.dispatchEvent(new Event('lyssnup:navigate'));
+        }}
+      />
+    );
+  }
+
+  return <App />;
+}
+
 if (!handleBrowserOAuthCallbackIfPresent()) {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <ErrorBoundary>
-        <App />
+        <RootShell />
       </ErrorBoundary>
     </StrictMode>
   );

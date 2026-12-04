@@ -1,7 +1,11 @@
 import {
+  Activity,
   Cast,
   Cpu,
   Database,
+  Disc3,
+  Maximize2,
+  Minimize2,
   RefreshCw,
   SlidersHorizontal,
   Speaker,
@@ -10,7 +14,14 @@ import {
   Wifi,
 } from 'lucide-react';
 import type { GoogleCastStatus } from '../services/googleCastService';
-import type { AudioSettings, OutputDevice, ThemePresetId } from '../types/media';
+import type {
+  AudioSettings,
+  OutputDevice,
+  ThemePresetId,
+  VisualizerColorMode,
+  VisualizerSurfaceMode,
+} from '../types/media';
+import { getInitialVisualizerMode, VISUALIZER_MODES } from './FrequencyVisualizer';
 
 const THEME_PRESETS: Array<{
   id: ThemePresetId;
@@ -75,6 +86,7 @@ interface SettingsViewProps {
   onTestPocketbase: () => void;
   onGoogleSignIn?: () => void;
   onSignOut?: () => void;
+  onOpenVisualizerLab?: () => void;
 }
 
 export function SettingsView({
@@ -96,6 +108,7 @@ export function SettingsView({
   onTestPocketbase,
   onGoogleSignIn,
   onSignOut,
+  onOpenVisualizerLab,
 }: SettingsViewProps) {
   return (
     <div className="mx-auto max-w-[1040px] px-6 pt-6 pb-16 space-y-8">
@@ -287,72 +300,304 @@ export function SettingsView({
           </div>
         </section>
 
-        {/* Visualizer & Bridge */}
-        <section className="tvos-glass rounded-3xl p-6 space-y-6">
-          <div className="flex items-center gap-3">
-            <Volume2 className="h-5 w-5 text-white" />
-            <h2 className="font-display text-lg font-semibold text-white">
-              Frequency Visualizer &amp; Bridge
-            </h2>
-          </div>
-
+        {/* UPnP Bridge & Signal Routing */}
+        <section className="tvos-glass rounded-3xl p-6 space-y-5 flex flex-col justify-between">
           <div className="space-y-5">
+            <div className="flex items-center gap-3">
+              <Wifi className="h-5 w-5 text-white" />
+              <div>
+                <h2 className="font-display text-lg font-semibold text-white">
+                  UPnP &amp; Network Bridge
+                </h2>
+                <p className="text-xs text-[#9CA3AF]">
+                  WebSocket control endpoint for external DLNA / UPnP media servers
+                </p>
+              </div>
+            </div>
+
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-white">Spectrum Bar Density</span>
-                <span className="font-mono-tabular text-[#9CA3AF]">
-                  {settings.visualizerBars} bars
-                </span>
-              </div>
+              <label
+                htmlFor="upnp-bridge-url-input"
+                className="block text-xs font-medium text-[#D1D5DB]"
+              >
+                UPnP WebSocket Bridge URL
+              </label>
               <input
-                type="range"
-                min={20}
-                max={64}
-                step={4}
-                value={settings.visualizerBars}
-                onChange={(e) =>
-                  onUpdateSettings({ visualizerBars: Number.parseInt(e.target.value, 10) })
-                }
-                className="w-full accent-white"
-              />
-            </div>
-
-            <div className="space-y-2 border-t border-white/10 pt-4">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-white">Analyser Sensitivity</span>
-                <span className="font-mono-tabular text-[#9CA3AF]">
-                  {settings.visualizerSensitivity.toFixed(1)}x
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0.5}
-                max={2.0}
-                step={0.1}
-                value={settings.visualizerSensitivity}
-                onChange={(e) =>
-                  onUpdateSettings({
-                    visualizerSensitivity: Number.parseFloat(e.target.value),
-                  })
-                }
-                className="w-full accent-white"
-              />
-            </div>
-
-            <div className="space-y-2 border-t border-white/10 pt-4">
-              <div className="flex items-center gap-2 text-sm font-medium text-white">
-                <Wifi className="h-4 w-4 text-[#9CA3AF]" />
-                <span>UPnP WebSocket Bridge URL</span>
-              </div>
-              <input
+                id="upnp-bridge-url-input"
                 type="text"
                 value={settings.upnpBridgeUrl}
                 onChange={(e) => onUpdateSettings({ upnpBridgeUrl: e.target.value })}
-                className="w-full rounded-xl bg-black/45 border border-white/15 px-3.5 py-2 font-mono-tabular text-xs text-white focus:border-white/40 focus:outline-none"
+                className="w-full rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 font-mono-tabular text-xs text-white focus:border-white/40 focus:outline-none"
               />
             </div>
           </div>
+
+          <div className="border-t border-white/10 pt-4 space-y-1.5 text-xs text-[#9CA3AF]">
+            <p className="font-medium text-white">Real-Time FFT Audio Pipeline</p>
+            <p>
+              Local audio, UPnP streams, and live radio drive 60 fps stereo Web Audio FFT &amp; L/R phase goniometers automatically; Spotify streams support tab audio sync or BPM-synced fallback.
+            </p>
+          </div>
         </section>
+
+        {/* Visualiser Studio & Controller */}
+        {(() => {
+          const activeModeId = settings.visualizerMode ?? getInitialVisualizerMode();
+          const activeModeMeta =
+            VISUALIZER_MODES.find((m) => m.id === activeModeId) ?? VISUALIZER_MODES[0];
+          const activeSurface: VisualizerSurfaceMode =
+            settings.visualizerSurface ?? 'strip-compact';
+          const activeColorMode: VisualizerColorMode =
+            settings.visualizerColorMode ?? 'album';
+          const studioModes = VISUALIZER_MODES.filter((m) => m.category === 'studio');
+          const classicModes = VISUALIZER_MODES.filter((m) => m.category === 'classic');
+
+          return (
+            <section className="tvos-glass rounded-3xl p-6 space-y-6 md:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <Volume2 className="h-5 w-5 text-white" />
+                  <div>
+                    <h2 className="font-display text-lg font-semibold text-white">
+                      Visualiser Studio &amp; Controller
+                    </h2>
+                    <p className="text-xs text-[#9CA3AF]">
+                      Active engine: <span className="text-white font-medium">{activeModeMeta.label}</span> — {activeModeMeta.description}
+                    </p>
+                  </div>
+                </div>
+
+                {onOpenVisualizerLab && (
+                  <button
+                    type="button"
+                    onClick={onOpenVisualizerLab}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 whitespace-nowrap shrink-0"
+                  >
+                    <Activity className="h-3.5 w-3.5" />
+                    <span>Open Evaluation Lab</span>
+                  </button>
+                )}
+              </div>
+
+              {/* 5 New Spatial & Hardware Studio Engines */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#9CA3AF]">
+                    Studio &amp; Spatial Visualisers (5 New)
+                  </p>
+                  <span className="text-[11px] text-[#9CA3AF]">
+                    60 fps WebGL2 &amp; Stereo L/R Canvas Engines
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                  {studioModes.map((mode) => {
+                    const selected = activeModeId === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => onUpdateSettings({ visualizerMode: mode.id })}
+                        className={`rounded-2xl border p-3.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                          selected
+                            ? 'border-white bg-white text-[#070709] shadow-lg'
+                            : 'border-white/12 bg-white/[0.04] text-white hover:border-white/30 hover:bg-white/[0.08]'
+                        }`}
+                      >
+                        <p
+                          className={`font-display text-xs font-bold ${
+                            selected ? 'text-[#070709]' : 'text-white'
+                          }`}
+                        >
+                          {mode.label}
+                        </p>
+                        <p
+                          className={`mt-1 text-[11px] leading-snug line-clamp-3 ${
+                            selected ? 'text-[#070709]/75' : 'text-[#9CA3AF]'
+                          }`}
+                        >
+                          {mode.description}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Classic & Analog Visualisers */}
+              <div className="space-y-2.5 border-t border-white/10 pt-5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#9CA3AF]">
+                  Classic &amp; Analog Visualisers
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {classicModes.map((mode) => {
+                    const selected = activeModeId === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        aria-pressed={selected}
+                        title={mode.description}
+                        onClick={() => onUpdateSettings({ visualizerMode: mode.id })}
+                        className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                          selected
+                            ? 'border-white bg-white text-[#070709] font-semibold'
+                            : 'border-white/12 bg-white/[0.05] text-[#D1D5DB] hover:border-white/25 hover:text-white'
+                        }`}
+                      >
+                        {mode.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Display Surface / Dimensions & Color Mapping */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 border-t border-white/10 pt-5">
+                <div className="lg:col-span-8 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-medium text-white">
+                      Display Surface &amp; Dimensions
+                    </p>
+                    {activeModeId === 'analog-vu' && activeSurface === 'deck-frame' && (
+                      <span className="text-[11px] text-[#9CA3AF]">
+                        Analog VU keeps its dedicated dual-meter bridge
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(
+                      [
+                        {
+                          id: 'strip-compact' as const,
+                          label: 'Compact Strip (616 × 80 px)',
+                          icon: Minimize2,
+                        },
+                        {
+                          id: 'strip-cinema' as const,
+                          label: 'Cinema Strip (616 × 200 px)',
+                          icon: Maximize2,
+                        },
+                        {
+                          id: 'deck-frame' as const,
+                          label: 'Album / Vinyl Deck (428 × 382 px)',
+                          icon: Disc3,
+                        },
+                      ]
+                    ).map((surface) => {
+                      const selected = activeSurface === surface.id;
+                      const Icon = surface.icon;
+                      return (
+                        <button
+                          key={surface.id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() =>
+                            onUpdateSettings({ visualizerSurface: surface.id })
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                            selected
+                              ? 'border-white bg-white text-[#070709] font-semibold'
+                              : 'border-white/12 bg-white/[0.05] text-[#D1D5DB] hover:border-white/25 hover:text-white'
+                          }`}
+                        >
+                          <Icon className="h-3.5 w-3.5" />
+                          <span>{surface.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="lg:col-span-4 space-y-2">
+                  <p className="text-sm font-medium text-white">Palette Source</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(
+                      [
+                        { id: 'album' as const, label: 'Album Art Sync' },
+                        { id: 'hardware' as const, label: 'Studio Hardware' },
+                      ]
+                    ).map((opt) => {
+                      const selected = activeColorMode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() =>
+                            onUpdateSettings({ visualizerColorMode: opt.id })
+                          }
+                          className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                            selected
+                              ? 'border-white bg-white text-[#070709] font-semibold'
+                              : 'border-white/12 bg-white/[0.05] text-[#D1D5DB] hover:border-white/25 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Gain Sensitivity & Classic Bar Density Sliders */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 border-t border-white/10 pt-5">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-white">Analyser Sensitivity</span>
+                    <span className="font-mono-tabular text-[#9CA3AF]">
+                      {settings.visualizerSensitivity.toFixed(1)}x
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.3}
+                    max={2.0}
+                    step={0.1}
+                    value={settings.visualizerSensitivity}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        visualizerSensitivity: Number.parseFloat(e.target.value),
+                      })
+                    }
+                    className="w-full accent-white"
+                  />
+                  <p className="text-[11px] text-[#9CA3AF]">
+                    Controls input gain &amp; peak deflection across all 15 visualisers (0.5x recommended for hot master signals).
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-white">Classic Spectrum Bar Density</span>
+                    <span className="font-mono-tabular text-[#9CA3AF]">
+                      {settings.visualizerBars} bars
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={20}
+                    max={64}
+                    step={4}
+                    value={settings.visualizerBars}
+                    onChange={(e) =>
+                      onUpdateSettings({
+                        visualizerBars: Number.parseInt(e.target.value, 10),
+                      })
+                    }
+                    className="w-full accent-white"
+                  />
+                  <p className="text-[11px] text-[#9CA3AF]">
+                    {activeModeMeta.usesBarDensity
+                      ? 'Active on current bar/ribbon visualiser.'
+                      : 'Applies to bar/grid visualisers (studio engines use calibrated geometry).'}
+                  </p>
+                </div>
+              </div>
+            </section>
+          );
+        })()}
 
         {/* PocketBase Persistence Configuration */}
         <section className="tvos-glass rounded-3xl p-6 space-y-4 md:col-span-2">
