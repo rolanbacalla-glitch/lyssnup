@@ -251,7 +251,7 @@ export type VisualizerMode =
   | 'aurora-mirrors'
   | 'pulse-matrix';
 
-export type VisualizerSurfaceMode = 'strip-compact' | 'strip-cinema' | 'deck-frame';
+export type VisualizerSurfaceMode = 'strip-compact' | 'strip-standard' | 'strip-cinema' | 'deck-frame';
 
 export type VisualizerColorMode = 'album' | 'hardware';
 

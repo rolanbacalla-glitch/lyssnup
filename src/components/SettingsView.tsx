@@ -377,8 +377,13 @@ export function SettingsView({
                       [
                         {
                           id: 'strip-compact' as const,
-                          label: 'Standard Strip (VU-Matched ~178 px)',
+                          label: 'Compact Strip (80 px · Mobile)',
                           icon: Minimize2,
+                        },
+                        {
+                          id: 'strip-standard' as const,
+                          label: 'Standard Strip (VU-Matched ~178 px)',
+                          icon: Maximize2,
                         },
                         {
                           id: 'strip-cinema' as const,

@@ -677,7 +677,11 @@ export function FrequencyVisualizer({
   const isStudioMode = isStudioVisualizerMode(activeMode.id);
   const effectivePalette = colorMode === 'hardware' ? HARDWARE_STUDIO_PALETTE : palette;
   const effectiveHeightMode =
-    surfaceMode === 'deck-frame' ? 'showcase' : 'cinema';
+    surfaceMode === 'deck-frame'
+      ? 'showcase'
+      : surfaceMode === 'strip-compact'
+        ? 'compact'
+        : 'cinema';
 
   const getPlayerAudioFrame = usePlayerAudioFrameGetter({
     analyser,
@@ -2343,9 +2347,13 @@ export function FrequencyVisualizer({
         ? 'h-full w-full block'
         : surfaceMode === 'strip-cinema'
           ? 'h-[200px] w-full block rounded-xl overflow-hidden border border-white/10'
-          : isStudioMode
-            ? 'h-[156px] sm:h-[168px] lg:h-[178px] w-full block rounded-xl overflow-hidden border border-white/10'
-            : 'h-[156px] sm:h-[168px] lg:h-[178px] w-full block';
+          : surfaceMode === 'strip-compact'
+            ? isStudioMode
+              ? 'h-20 w-full block rounded-xl overflow-hidden border border-white/10'
+              : 'h-20 w-full block'
+            : isStudioMode
+              ? 'h-[156px] sm:h-[168px] lg:h-[178px] w-full block rounded-xl overflow-hidden border border-white/10'
+              : 'h-[156px] sm:h-[168px] lg:h-[178px] w-full block';
 
     if (isStudioMode) {
       const studioProps = {
