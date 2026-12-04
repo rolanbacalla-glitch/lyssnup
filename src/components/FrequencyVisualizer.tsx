@@ -663,9 +663,17 @@ export function FrequencyVisualizer({
     }
   });
 
+  const availableModes =
+    surfaceMode === 'deck-frame'
+      ? VISUALIZER_MODES.filter((m) => m.id !== 'analog-vu')
+      : VISUALIZER_MODES;
   const controlledIndex = mode ? VISUALIZER_MODES.findIndex((m) => m.id === mode) : -1;
   const modeIndex = controlledIndex >= 0 ? controlledIndex : localModeIndex;
-  const activeMode = VISUALIZER_MODES[modeIndex] ?? VISUALIZER_MODES[0];
+  const rawMode = VISUALIZER_MODES[modeIndex] ?? VISUALIZER_MODES[0];
+  const activeMode =
+    surfaceMode === 'deck-frame' && rawMode.id === 'analog-vu'
+      ? (availableModes[0] ?? VISUALIZER_MODES[1])
+      : rawMode;
   const isStudioMode = isStudioVisualizerMode(activeMode.id);
   const effectivePalette = colorMode === 'hardware' ? HARDWARE_STUDIO_PALETTE : palette;
   const effectiveHeightMode =
@@ -693,8 +701,18 @@ export function FrequencyVisualizer({
   };
 
   const stepMode = (delta: number) => {
-    const next = (modeIndex + delta + VISUALIZER_MODES.length) % VISUALIZER_MODES.length;
-    selectModeByIndex(next);
+    const curAvailableIdx = Math.max(
+      0,
+      availableModes.findIndex((m) => m.id === activeMode.id)
+    );
+    const nextAvailable =
+      availableModes[
+        (curAvailableIdx + delta + availableModes.length) % availableModes.length
+      ] ?? availableModes[0];
+    const nextIdx = VISUALIZER_MODES.findIndex((m) => m.id === nextAvailable.id);
+    if (nextIdx >= 0) {
+      selectModeByIndex(nextIdx);
+    }
   };
 
   useEffect(() => {
@@ -2298,7 +2316,7 @@ export function FrequencyVisualizer({
   ]);
 
   const renderCanvasContent = () => {
-    if (activeMode.id === 'analog-vu') {
+    if (activeMode.id === 'analog-vu' && surfaceMode !== 'deck-frame') {
       return (
         <div className="hidden md:block">
           <AnalogVuMeter
@@ -2409,24 +2427,28 @@ export function FrequencyVisualizer({
           )}
 
           <div className="flex items-center gap-1" role="tablist" aria-label="Visualizer styles">
-            {VISUALIZER_MODES.map((m, idx) => (
-              <button
-                key={m.id}
-                type="button"
-                role="tab"
-                aria-selected={idx === modeIndex}
-                aria-label={`Select ${m.label}`}
-                title={m.label}
-                onClick={() => selectModeByIndex(idx)}
-                className="flex h-7 items-center px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-full"
-              >
-                <span
-                  className={`block h-1.5 rounded-full transition-all ${
-                    idx === modeIndex ? 'w-4 bg-white/90' : 'w-1.5 bg-white/25 hover:bg-white/45'
-                  }`}
-                />
-              </button>
-            ))}
+            {availableModes.map((m) => {
+              const idx = VISUALIZER_MODES.findIndex((vm) => vm.id === m.id);
+              const isSelected = m.id === activeMode.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  aria-label={`Select ${m.label}`}
+                  title={m.label}
+                  onClick={() => selectModeByIndex(idx)}
+                  className="flex h-7 items-center px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-full"
+                >
+                  <span
+                    className={`block h-1.5 rounded-full transition-all ${
+                      isSelected ? 'w-4 bg-white/90' : 'w-1.5 bg-white/25 hover:bg-white/45'
+                    }`}
+                  />
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

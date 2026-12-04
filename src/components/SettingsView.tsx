@@ -419,7 +419,10 @@ export function SettingsView({
                   Classic &amp; Analog Visualisers
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
-                  {classicModes.map((mode) => {
+                  {(activeSurface === 'deck-frame'
+                    ? classicModes.filter((mode) => mode.id !== 'analog-vu')
+                    : classicModes
+                  ).map((mode) => {
                     const selected = activeModeId === mode.id;
                     return (
                       <button
@@ -448,11 +451,6 @@ export function SettingsView({
                     <p className="text-sm font-medium text-white">
                       Display Surface &amp; Dimensions
                     </p>
-                    {activeModeId === 'analog-vu' && activeSurface === 'deck-frame' && (
-                      <span className="text-[11px] text-[#9CA3AF]">
-                        Analog VU keeps its dedicated dual-meter bridge
-                      </span>
-                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {(
@@ -482,7 +480,11 @@ export function SettingsView({
                           type="button"
                           aria-pressed={selected}
                           onClick={() =>
-                            onUpdateSettings({ visualizerSurface: surface.id })
+                            onUpdateSettings(
+                              surface.id === 'deck-frame' && activeModeId === 'analog-vu'
+                                ? { visualizerSurface: surface.id, visualizerMode: 'ferrofluid' }
+                                : { visualizerSurface: surface.id }
+                            )
                           }
                           className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                             selected
