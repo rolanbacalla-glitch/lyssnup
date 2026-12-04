@@ -7,23 +7,23 @@
     --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-    /* Glassmorphism Design Tokens — Balanced Dark Grey */
-    --glass-bg: linear-gradient(135deg, rgba(22, 22, 26, 0.78) 0%, rgba(14, 14, 17, 0.86) 100%);
-    --glass-bg-hover: linear-gradient(135deg, rgba(32, 32, 38, 0.84) 0%, rgba(20, 20, 24, 0.90) 100%);
-    --glass-bg-elevated: linear-gradient(145deg, rgba(24, 24, 28, 0.90) 0%, rgba(12, 12, 15, 0.96) 100%);
-    --glass-border: rgba(255, 255, 255, 0.09);
-    --glass-border-strong: rgba(255, 255, 255, 0.16);
-    --glass-highlight: rgba(255, 255, 255, 0.12);
-    --glass-blur: 36px;
-    --glass-blur-elevated: 52px;
-    --glass-saturate: 140%;
-    --glass-shadow: 0 24px 60px -15px rgba(0, 0, 0, 0.78);
-    --glass-shadow-elevated: 0 28px 72px -12px rgba(0, 0, 0, 0.92);
+    /* Glassmorphism Design Tokens — Deep Dark Grey */
+    --glass-bg: linear-gradient(135deg, rgba(15, 15, 18, 0.88) 0%, rgba(10, 10, 12, 0.94) 100%);
+    --glass-bg-hover: linear-gradient(135deg, rgba(24, 24, 29, 0.92) 0%, rgba(15, 15, 18, 0.96) 100%);
+    --glass-bg-elevated: linear-gradient(145deg, rgba(18, 18, 22, 0.94) 0%, rgba(10, 10, 12, 0.98) 100%);
+    --glass-border: rgba(255, 255, 255, 0.08);
+    --glass-border-strong: rgba(255, 255, 255, 0.14);
+    --glass-highlight: rgba(255, 255, 255, 0.09);
+    --glass-blur: 32px;
+    --glass-blur-elevated: 48px;
+    --glass-saturate: 120%;
+    --glass-shadow: 0 24px 60px -15px rgba(0, 0, 0, 0.84);
+    --glass-shadow-elevated: 0 28px 72px -12px rgba(0, 0, 0, 0.95);
   }
 
   html,
   body {
-    background-color: #0e0e11;
+    background-color: #09090b;
     color: #f9fafb;
     font-family: var(--font-sans);
     min-height: 100vh;
@@ -90,6 +90,19 @@
 
 .animate-mesh-3 {
   animation: mesh-drift-3 25s ease-in-out infinite;
+}
+
+.lyssn-ambient-canvas {
+  opacity: 0.28 !important;
+}
+
+.lyssn-ambient-vignette {
+  background: radial-gradient(
+    circle at 50% 35%,
+    rgba(9, 9, 11, 0.55) 0%,
+    rgba(9, 9, 11, 0.88) 70%,
+    rgba(9, 9, 11, 0.96) 100%
+  ) !important;
 }
 
 /* Specular tvOS / Spatial Glassmorphism Surfaces */
