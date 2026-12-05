@@ -15,6 +15,10 @@ import {
   validateClientDiagnosticPayload,
 } from './server/diagnostics.ts';
 import { createSpotifyRouter } from './server/spotifyAuth.ts';
+import {
+  createNetworkVolumeRouter,
+  isAllowedLanAudioHost,
+} from './server/networkVolumeSync.ts';
 
 interface StagedCastMediaEntry {
   id: string;
@@ -1680,6 +1684,8 @@ async function createAppServer() {
     res.end(entry.buffer);
   });
 
+  app.use('/api/network-volume', createNetworkVolumeRouter());
+
   // Server-side LAN Chromecast discovery & CastV2 control (works in any browser when server runs on the LAN)
   let activeCastV2Client: { close: () => void } | null = null;
 
@@ -1775,6 +1781,11 @@ async function createAppServer() {
 
     if (!body.host || !body.contentUrl) {
       res.status(400).json({ error: 'host and contentUrl are required' });
+      return;
+    }
+
+    if (!isAllowedLanAudioHost(body.host)) {
+      res.status(400).json({ error: 'Only private LAN or .local Chromecast hosts are permitted' });
       return;
     }
 

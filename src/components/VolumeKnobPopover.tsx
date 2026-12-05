@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Minus, Plus, Volume1, Volume2, VolumeX } from 'lucide-react';
+import { Minus, Plus, Volume, Volume1, Volume2, VolumeX } from 'lucide-react';
 
 interface VolumeKnobPopoverProps {
   volume: number;
@@ -114,6 +114,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [draftVolume, setDraftVolume] = useState<number | null>(null);
+  const [volumePulse, setVolumePulse] = useState(false);
   const [popoverPos, setPopoverPos] = useState<{
     top: number;
     left: number;
@@ -125,6 +126,20 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
   const knobRef = useRef<HTMLDivElement>(null);
   const dragStartRef = useRef<{ lastAngle: number; currentVol: number } | null>(null);
   const commitTimerRef = useRef<number | null>(null);
+  const prevSyncedRef = useRef<{ volume: number; muted: boolean }>({ volume, muted });
+
+  useEffect(() => {
+    const prev = prevSyncedRef.current;
+    if (Math.abs(prev.volume - volume) > 0.004 || prev.muted !== muted) {
+      prevSyncedRef.current = { volume, muted };
+      if (!isDragging) {
+        setVolumePulse(true);
+        const timer = window.setTimeout(() => setVolumePulse(false), 260);
+        return () => window.clearTimeout(timer);
+      }
+    }
+    return undefined;
+  }, [volume, muted, isDragging]);
 
   const effectiveVolume = muted
     ? 0
@@ -299,13 +314,15 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
     [effectiveVolume, scheduleVolumeCommit]
   );
 
-  const isMutedOrZero = muted || effectiveVolume === 0;
+  const isMutedOrZero = muted || effectiveVolume <= 0.001;
   const themeStyles = getThemeStyles();
   const VolumeIcon = isMutedOrZero
     ? VolumeX
-    : effectiveVolume < 0.45
-      ? Volume1
-      : Volume2;
+    : effectiveVolume < 0.3
+      ? Volume
+      : effectiveVolume < 0.7
+        ? Volume1
+        : Volume2;
   const volumeLabel = isMutedOrZero ? 'Muted' : `${Math.round(effectiveVolume * 100)}%`;
 
   return (
@@ -313,7 +330,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
       <motion.button
         ref={buttonRef}
         type="button"
-        animate={{ scale: isOpen ? 1.05 : 1 }}
+        animate={{ scale: volumePulse ? 1.1 : isOpen ? 1.05 : 1 }}
         whileHover={{ scale: isOpen ? 1.07 : 1.03 }}
         whileTap={{ scale: 0.94 }}
         transition={{ type: 'spring', stiffness: 420, damping: 24 }}
@@ -329,7 +346,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
               : 'bg-white/10 text-[#E5E7EB] border border-white/12 hover:bg-white/15 hover:text-white'
         } ${buttonClassName}`}
       >
-        <VolumeIcon className="h-3.5 w-3.5 shrink-0" />
+        <VolumeIcon className="h-3.5 w-3.5 shrink-0 transition-transform duration-150" />
         <span>{volumeLabel}</span>
       </motion.button>
 

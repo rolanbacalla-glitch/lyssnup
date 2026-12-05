@@ -143,6 +143,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
 
   private volume = 0.8;
   private muted = false;
+  private lastInternalVolumeWriteAt = 0;
   private isPlaying = false;
   private userPaused = false;
   private hasStartedCurrentTrack = false;
@@ -597,6 +598,19 @@ export class SpotifyAdapter implements PlaybackAdapter {
               this.isPlaying = snap.isPlaying;
               this.callbacks?.onPlayStateChange?.(snap.isPlaying);
             }
+            if (
+              typeof snap.volumePercent === 'number' &&
+              Number.isFinite(snap.volumePercent) &&
+              performance.now() - this.lastInternalVolumeWriteAt > 1800
+            ) {
+              const remoteVol = Math.max(0, Math.min(1, snap.volumePercent / 100));
+              const remoteMuted = remoteVol === 0;
+              if (Math.abs(remoteVol - this.volume) > 0.015 || remoteMuted !== this.muted) {
+                this.volume = remoteVol;
+                this.muted = remoteMuted;
+                this.callbacks?.onVolumeChange?.(remoteVol, remoteMuted);
+              }
+            }
           })
           .catch(() => undefined);
       }, 2500);
@@ -915,6 +929,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
   setVolume(volume: number, muted: boolean): void {
     this.volume = Math.max(0, Math.min(1, volume));
     this.muted = muted;
+    this.lastInternalVolumeWriteAt = performance.now();
 
     if (!this.isSpotifyTarget(this.currentTrack)) {
       this.sharedAudio.setVolume(volume, muted);

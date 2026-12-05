@@ -18,6 +18,7 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
   private onGraphChange: (() => void) | null = null;
   private volume = 0.8;
   private muted = false;
+  private lastInternalVolumeWriteAt = 0;
   private currentSinkId = '';
 
   async setOutputSinkId(sinkId: string): Promise<boolean> {
@@ -159,6 +160,20 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       this.audioEl.addEventListener('error', () => {
         if (this.currentTrack && (this.currentTrack.objectUrl || this.currentTrack.streamUrl)) {
           this.callbacks?.onError(`Unable to decode audio source for "${this.currentTrack.title}".`);
+        }
+      });
+
+      this.audioEl.addEventListener('volumechange', () => {
+        if (!this.audioEl) return;
+        if (performance.now() - this.lastInternalVolumeWriteAt < 250) return;
+        const nextVol = Number.isFinite(this.audioEl.volume)
+          ? Math.max(0, Math.min(1, this.audioEl.volume))
+          : this.volume;
+        const nextMuted = Boolean(this.audioEl.muted) || nextVol === 0;
+        if (nextMuted !== this.muted || (nextVol < 0.995 && Math.abs(nextVol - this.volume) > 0.015)) {
+          this.volume = nextVol < 0.995 ? nextVol : this.volume;
+          this.muted = nextMuted;
+          this.callbacks?.onVolumeChange?.(this.volume, this.muted);
         }
       });
     }
@@ -472,6 +487,7 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
   setVolume(volume: number, muted: boolean): void {
     this.volume = Math.max(0, Math.min(1, volume));
     this.muted = muted;
+    this.lastInternalVolumeWriteAt = performance.now();
     if (this.gainNode && this.audioCtx) {
       const target = muted ? 0 : this.volume;
       const now = this.audioCtx.currentTime;

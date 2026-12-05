@@ -27,6 +27,7 @@ export class RadioAdapter implements PlaybackAdapter {
   private onGraphChange: (() => void) | null = null;
   private volume = 0.8;
   private muted = false;
+  private lastInternalVolumeWriteAt = 0;
   private currentSinkId = '';
 
   private corsRestricted = true;
@@ -160,6 +161,7 @@ export class RadioAdapter implements PlaybackAdapter {
       el.crossOrigin = 'anonymous';
     }
     el.preload = 'none';
+    this.lastInternalVolumeWriteAt = performance.now();
     el.volume = useCors ? 1 : this.muted ? 0 : this.volume;
     if (this.currentSinkId && 'setSinkId' in el) {
       void (el as HTMLAudioElement & { setSinkId: (id: string) => Promise<void> })
@@ -183,6 +185,21 @@ export class RadioAdapter implements PlaybackAdapter {
     el.addEventListener('playing', () => {
       if (this.audioEl !== el || this.loadSequence !== expectedSeq) return;
       this.callbacks?.onTimeUpdate(0);
+    });
+
+    el.addEventListener('volumechange', () => {
+      if (this.audioEl !== el || this.loadSequence !== expectedSeq) return;
+      if (performance.now() - this.lastInternalVolumeWriteAt < 250) return;
+      const nextVol = Number.isFinite(el.volume) ? Math.max(0, Math.min(1, el.volume)) : this.volume;
+      const nextMuted = Boolean(el.muted) || (this.corsRestricted && nextVol === 0);
+      if (
+        nextMuted !== this.muted ||
+        (this.corsRestricted && Math.abs(nextVol - this.volume) > 0.015)
+      ) {
+        this.volume = this.corsRestricted ? nextVol : this.volume;
+        this.muted = nextMuted;
+        this.callbacks?.onVolumeChange?.(this.volume, this.muted);
+      }
     });
 
     el.addEventListener('error', () => {
@@ -753,6 +770,7 @@ export class RadioAdapter implements PlaybackAdapter {
     this.muted = muted;
     const effective = muted ? 0 : this.volume;
     if (this.audioEl) {
+      this.lastInternalVolumeWriteAt = performance.now();
       this.audioEl.volume = this.corsRestricted ? effective : 1;
     }
     if (this.gainNode && this.audioCtx) {

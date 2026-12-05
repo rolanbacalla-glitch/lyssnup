@@ -40,6 +40,7 @@ export interface SpotifyPlaybackSnapshot {
   durationMs: number;
   trackUri?: string;
   deviceId?: string;
+  volumePercent?: number | null;
   currentTrack?: Track;
 }
 
@@ -1585,7 +1586,7 @@ class SpotifyService {
       is_playing?: boolean;
       progress_ms?: number;
       item?: RawSpotifyTrack;
-      device?: { id?: string };
+      device?: { id?: string; volume_percent?: number | null };
     };
 
     if (await this.isBrowserMode()) {
@@ -1605,6 +1606,7 @@ class SpotifyService {
         durationMs: state.item?.duration_ms ?? 0,
         trackUri: state.item?.uri,
         deviceId: state.device?.id,
+        volumePercent: state.device?.volume_percent ?? null,
         currentTrack: mappedTrack,
       };
     }
@@ -1626,6 +1628,7 @@ class SpotifyService {
       durationMs: data.state.item?.duration_ms ?? 0,
       trackUri: data.state.item?.uri,
       deviceId: data.state.device?.id,
+      volumePercent: data.state.device?.volume_percent ?? null,
       currentTrack: mappedTrack,
     };
   }

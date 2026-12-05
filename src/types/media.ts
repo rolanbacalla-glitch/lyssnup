@@ -213,6 +213,7 @@ export interface OutputDevice {
   spotifyDeviceId?: string;
   ipAddress?: string;
   port?: number;
+  locationUrl?: string;
   manufacturer?: string;
   model?: string;
   maxResolution?: string;

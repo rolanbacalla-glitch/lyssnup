@@ -289,7 +289,7 @@ export function SidebarNav({
       <aside
         id="verlune-sidebar"
         aria-label="Primary Sidebar"
-        className={`verlune-glass-chrome hidden md:flex sticky top-0 h-screen shrink-0 z-30 flex-col border-r border-white/15 bg-[#070709]/95 backdrop-blur-2xl transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`verlune-glass-chrome hidden md:flex fixed left-0 top-0 bottom-0 h-dvh pt-[env(safe-area-inset-top)] z-30 flex-col border-r border-white/15 bg-[#070709]/95 backdrop-blur-2xl transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           isExpanded ? 'w-60' : 'w-[76px]'
         }`}
       >
@@ -419,6 +419,14 @@ export function SidebarNav({
           )}
         </div>
       </aside>
+
+      {/* Flex-row spacer matching fixed sidebar width so main content never slides underneath */}
+      <div
+        aria-hidden="true"
+        className={`hidden md:block shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          isExpanded ? 'w-60' : 'w-[76px]'
+        }`}
+      />
 
       {/* Mobile Slide-Over Sidebar Drawer */}
       <AnimatePresence>

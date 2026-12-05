@@ -22,6 +22,7 @@ export class PlaybackManager {
   private activeAdapter: PlaybackAdapter;
   private adapters: Record<AudioSourceType, PlaybackAdapter>;
   private onGraphChange: (() => void) | null = null;
+  private onExternalVolumeChange: ((volume: number, muted: boolean) => void) | null = null;
   private switchSequence = 0;
 
   constructor() {
@@ -59,6 +60,12 @@ export class PlaybackManager {
     this.radioAdapter.setGraphChangeListener(listener);
     this.localAdapter.setGraphChangeListener(listener);
     this.spotifyAdapter.setGraphChangeListener(listener);
+  }
+
+  setExternalVolumeListener(
+    listener: ((volume: number, muted: boolean) => void) | null
+  ): void {
+    this.onExternalVolumeChange = listener;
   }
 
   isCorsWaveFallback(): boolean {
@@ -99,7 +106,14 @@ export class PlaybackManager {
     // Completely stop and unload all sources (radio streams, local files, synth voices, UPnP, streaming)
     this.stopAll();
     this.activeAdapter = this.getAdapterForSource(track.source);
-    await this.activeAdapter.load(track, callbacks);
+    const mergedCallbacks: PlaybackCallbacks = {
+      ...callbacks,
+      onVolumeChange: (nextVol, nextMuted) => {
+        callbacks.onVolumeChange?.(nextVol, nextMuted);
+        this.onExternalVolumeChange?.(nextVol, nextMuted);
+      },
+    };
+    await this.activeAdapter.load(track, mergedCallbacks);
     if (seq !== this.switchSequence) {
       this.activeAdapter.stop();
       return;

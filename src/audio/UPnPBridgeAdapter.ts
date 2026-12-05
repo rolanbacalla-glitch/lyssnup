@@ -18,9 +18,15 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
   private socketStatus: UPnPSocketStatus = 'demo-ready';
   private servers: UPnPServer[] = INITIAL_UPNP_SERVERS;
   private onDiscoveryChange?: (servers: UPnPServer[], status: UPnPSocketStatus, message?: string) => void;
+  private onExternalVolumeChange?: (volume: number, muted: boolean) => void;
+  private lastVolumeWriteAt = 0;
 
   constructor(sharedAudio: LocalWebAudioAdapter) {
     this.sharedAudio = sharedAudio;
+  }
+
+  setVolumeListener(listener: ((volume: number, muted: boolean) => void) | undefined): void {
+    this.onExternalVolumeChange = listener;
   }
 
   setDiscoveryListener(
@@ -94,10 +100,20 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
           const payload = JSON.parse(String(event.data)) as {
             type?: string;
             servers?: UPnPServer[];
+            volume?: number;
+            muted?: boolean;
           };
           if (payload.type === 'SERVERS_DISCOVERED' && Array.isArray(payload.servers)) {
             this.servers = payload.servers;
             this.onDiscoveryChange?.(this.servers, 'connected', `Discovered ${payload.servers.length} UPnP server(s).`);
+          } else if (payload.type === 'VOLUME_SYNC' && typeof payload.volume === 'number') {
+            if (performance.now() - this.lastVolumeWriteAt > 350) {
+              const normalized = payload.volume > 1 ? payload.volume / 100 : payload.volume;
+              this.onExternalVolumeChange?.(
+                Math.max(0, Math.min(1, normalized)),
+                Boolean(payload.muted)
+              );
+            }
           }
         } catch (err) {
           debugLogger.warn('integration', 'UPnPBridgeAdapter', 'Ignored malformed UPnP bridge frame', {
@@ -182,6 +198,20 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
 
   setVolume(volume: number, muted: boolean): void {
     this.sharedAudio.setVolume(volume, muted);
+    if (this.mode === 'live' && this.socket && this.socket.readyState === WebSocket.OPEN) {
+      this.lastVolumeWriteAt = performance.now();
+      try {
+        this.socket.send(
+          JSON.stringify({
+            type: 'SET_VOLUME',
+            volume: Math.max(0, Math.min(100, Math.round(volume * 100))),
+            muted: Boolean(muted),
+          })
+        );
+      } catch {
+        // Ignore socket write errors
+      }
+    }
   }
 
   getAnalyserNode(): AnalyserNode | null {
@@ -207,15 +237,31 @@ import { WebSocketServer } from 'ws';
 import { Client as SsdpClient } from 'node-ssdp';
 
 const wss = new WebSocketServer({ port: 8080, path: '/upnp' });
+let activeControlUrl = null;
 console.log('Verlune UPnP Bridge listening on ws://localhost:8080/upnp');
 
+async function soapCall(controlUrl, action, bodyXml) {
+  const envelope = '<?xml version="1.0" encoding="utf-8"?>' +
+    '<s:Envelope s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/" xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">' +
+    '<s:Body><u:' + action + ' xmlns:u="urn:schemas-upnp-org:service:RenderingControl:1">' + bodyXml +
+    '</u:' + action + '></s:Body></s:Envelope>';
+  return fetch(controlUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'text/xml; charset="utf-8"',
+      SOAPAction: '"urn:schemas-upnp-org:service:RenderingControl:1#' + action + '"'
+    },
+    body: envelope
+  });
+}
+
 wss.on('connection', (ws) => {
-  ws.on('message', (raw) => {
+  ws.on('message', async (raw) => {
     const msg = JSON.parse(raw.toString());
     if (msg.type === 'DISCOVER_SERVERS') {
       const ssdp = new SsdpClient();
       const found = new Map();
-      ssdp.on('response', (headers, statusCode, rinfo) => {
+      ssdp.on('response', async (headers, statusCode, rinfo) => {
         if (statusCode === 200 && !found.has(rinfo.address)) {
           found.set(rinfo.address, {
             id: 'upnp-' + rinfo.address,
@@ -226,11 +272,23 @@ wss.on('connection', (ws) => {
             status: 'online',
             containers: []
           });
+          if (headers.LOCATION && !activeControlUrl) {
+            try {
+              const xml = await (await fetch(headers.LOCATION)).text();
+              const m = xml.match(/RenderingControl[\\s\\S]*?<controlURL>([^<]+)<\\/controlURL>/i);
+              if (m) activeControlUrl = new URL(m[1], headers.LOCATION).toString();
+            } catch {}
+          }
           ws.send(JSON.stringify({ type: 'SERVERS_DISCOVERED', servers: [...found.values()] }));
         }
       });
+      ssdp.search('urn:schemas-upnp-org:device:MediaRenderer:1');
       ssdp.search('urn:schemas-upnp-org:device:MediaServer:1');
       setTimeout(() => ssdp.stop(), 3000);
+    } else if (msg.type === 'SET_VOLUME' && activeControlUrl) {
+      const targetVol = Math.max(0, Math.min(100, Math.round(Number(msg.volume) || 0)));
+      await soapCall(activeControlUrl, 'SetVolume', '<InstanceID>0</InstanceID><Channel>Master</Channel><DesiredVolume>' + targetVol + '</DesiredVolume>').catch(() => {});
+      await soapCall(activeControlUrl, 'SetMute', '<InstanceID>0</InstanceID><Channel>Master</Channel><DesiredMute>' + (msg.muted ? 1 : 0) + '</DesiredMute>').catch(() => {});
     }
   });
 });`;

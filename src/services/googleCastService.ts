@@ -522,6 +522,16 @@ export class GoogleCastManager {
       statusMessage = 'Google Cast devices available on your network';
     }
 
+    const rawRemoteVol = this.remotePlayer?.volumeLevel;
+    const remoteVolume =
+      typeof rawRemoteVol === 'number' && Number.isFinite(rawRemoteVol)
+        ? Math.max(0, Math.min(1, rawRemoteVol))
+        : this.status.remoteVolume;
+    const remoteMuted =
+      typeof this.remotePlayer?.isMuted === 'boolean'
+        ? this.remotePlayer.isMuted
+        : this.status.remoteMuted;
+
     this.emitStatus({
       sdkLoaded: true,
       isAvailable: true,
@@ -531,8 +541,14 @@ export class GoogleCastManager {
       sessionId,
       isMediaLoaded: Boolean(this.remotePlayer?.isMediaLoaded),
       isRemotePaused: Boolean(this.remotePlayer?.isPaused ?? true),
+      remoteVolume,
+      remoteMuted,
       statusMessage,
     });
+
+    if (connected && typeof rawRemoteVol === 'number' && Number.isFinite(rawRemoteVol)) {
+      this.callbacks.onRemoteVolumeChange?.(remoteVolume, remoteMuted);
+    }
   }
 
   /**
@@ -857,6 +873,8 @@ export class GoogleCastManager {
   setRemoteVolume(volume: number, muted: boolean): void {
     if (!this.remotePlayer || !this.remoteController || !this.status.isConnected) return;
     const clamped = Math.max(0, Math.min(1, volume));
+    this.status.remoteVolume = clamped;
+    this.status.remoteMuted = Boolean(muted);
     if (Math.abs(this.remotePlayer.volumeLevel - clamped) > 0.005) {
       this.remotePlayer.volumeLevel = clamped;
       this.remoteController.setVolumeLevel();

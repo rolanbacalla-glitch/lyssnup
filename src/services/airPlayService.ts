@@ -31,6 +31,8 @@ export interface AirPlayHandoff {
   onActivated: (positionSeconds: number) => void;
   /** Called when AirPlay stops; receives the last known position. */
   onDeactivated: (positionSeconds: number, wasPlaying: boolean) => void;
+  /** Called when OS / hardware / AirPlay route volume changes externally. */
+  onVolumeChange?: (volume: number, muted: boolean) => void;
 }
 
 type Listener = (status: AirPlayStatus) => void;
@@ -49,6 +51,9 @@ class AirPlayController {
   private listeners = new Set<Listener>();
   private handoff: AirPlayHandoff | null = null;
   private loadedUrl: string | null = null;
+  private desiredVolume = 0.8;
+  private desiredMuted = false;
+  private lastInternalWriteAt = 0;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -87,6 +92,9 @@ class AirPlayController {
     el.setAttribute('x-webkit-airplay', 'allow');
     el.setAttribute('playsinline', '');
     el.style.display = 'none';
+    this.lastInternalWriteAt = performance.now();
+    el.volume = this.desiredVolume;
+    el.muted = this.desiredMuted;
     document.body.appendChild(el);
 
     el.addEventListener('webkitplaybacktargetavailabilitychanged', (event: Event) => {
@@ -98,6 +106,13 @@ class AirPlayController {
       const wireless = Boolean(el.webkitCurrentPlaybackTargetIsWireless);
       if (wireless === this.status.isActive) return;
       if (wireless) {
+        this.lastInternalWriteAt = performance.now();
+        try {
+          el.volume = this.desiredVolume;
+          el.muted = this.desiredMuted;
+        } catch {
+          // Ignore if read-only in this WebKit route
+        }
         this.emit({ isActive: true });
         this.handoff?.onActivated(el.currentTime);
         void el.play().catch(() => undefined);
@@ -107,6 +122,21 @@ class AirPlayController {
         el.pause();
         this.emit({ isActive: false });
         this.handoff?.onDeactivated(position, wasPlaying);
+      }
+    });
+
+    el.addEventListener('volumechange', () => {
+      if (!this.status.isActive) return;
+      if (performance.now() - this.lastInternalWriteAt < 250) return;
+      const nextVol = Number.isFinite(el.volume) ? Math.max(0, Math.min(1, el.volume)) : this.desiredVolume;
+      const nextMuted = Boolean(el.muted) || nextVol === 0;
+      if (
+        Math.abs(nextVol - this.desiredVolume) > 0.008 ||
+        nextMuted !== this.desiredMuted
+      ) {
+        this.desiredVolume = nextVol;
+        this.desiredMuted = nextMuted;
+        this.handoff?.onVolumeChange?.(nextVol, nextMuted);
       }
     });
 
@@ -191,6 +221,20 @@ class AirPlayController {
 
   seek(seconds: number): void {
     if (this.el) this.el.currentTime = seconds;
+  }
+
+  setVolume(volume: number, muted: boolean): void {
+    const clamped = Math.max(0, Math.min(1, volume));
+    this.desiredVolume = clamped;
+    this.desiredMuted = Boolean(muted);
+    if (!this.el) return;
+    this.lastInternalWriteAt = performance.now();
+    try {
+      this.el.volume = clamped;
+      this.el.muted = Boolean(muted);
+    } catch {
+      // Ignore read-only volume exceptions on restricted iOS routes
+    }
   }
 }
 

@@ -62,6 +62,10 @@ import {
   spotifyService,
   type SpotifyConfigInfo,
 } from './services/spotifyService';
+import {
+  networkVolumeSyncService,
+  type DiscoveredLanOutputDevice,
+} from './services/networkVolumeSyncService';
 import { fetchTrackAudioProfile } from './services/trackAudioProfileService';
 import type {
   AudioSettings,
@@ -181,6 +185,8 @@ export default function App() {
   const [lanCastDevices, setLanCastDevices] = useState<
     Array<{ id: string; name: string; model: string; host: string; port: number }>
   >([]);
+  const [lanNetworkDevices, setLanNetworkDevices] = useState<DiscoveredLanOutputDevice[]>([]);
+  const applyingRemoteSyncRef = useRef<boolean>(false);
   const [customOutputs, setCustomOutputs] = useState<OutputDevice[]>(() =>
     loadSavedCustomOutputEndpoints()
   );
@@ -601,6 +607,22 @@ export default function App() {
     manager.setAudioGraphListener(() => {
       setAudioGraphVersion((v) => v + 1);
     });
+    manager.setExternalVolumeListener((extVol, extMuted) => {
+      const clamped = Math.max(0, Math.min(1, Math.round(extVol * 100) / 100));
+      setVolume((prev) => (Math.abs(prev - clamped) > 0.004 ? clamped : prev));
+      setMuted(extMuted);
+      if (!applyingRemoteSyncRef.current) {
+        networkVolumeSyncService.publishVolume(clamped, extMuted, 'device', true);
+      }
+    });
+    manager.upnpAdapter.setVolumeListener((upnpVol, upnpMuted) => {
+      const clamped = Math.max(0, Math.min(1, Math.round(upnpVol * 100) / 100));
+      setVolume((prev) => (Math.abs(prev - clamped) > 0.004 ? clamped : prev));
+      setMuted(upnpMuted);
+      if (!applyingRemoteSyncRef.current) {
+        networkVolumeSyncService.publishVolume(clamped, upnpMuted, 'upnp-ws', true);
+      }
+    });
     manager.spotifyAdapter.setStatusListener((status) => {
       setSpotifySdkStatus(status);
       if (status.sdkReady && status.sdkDeviceId) {
@@ -628,6 +650,8 @@ export default function App() {
     return () => {
       playbackRequestIdRef.current += 1;
       manager.setAudioGraphListener(null);
+      manager.setExternalVolumeListener(null);
+      manager.upnpAdapter.setVolumeListener(undefined);
       manager.spotifyAdapter.setStatusListener(null);
       manager.dispose();
       if (managerRef.current === manager) {
@@ -640,16 +664,20 @@ export default function App() {
     async (requestBrowserPrompt = false) => {
       setIsScanningOutputs(true);
       try {
-        const [discovered, castRes] = await Promise.all([
+        const [discovered, castRes, lanNetRes] = await Promise.all([
           discoverAttachedHardwareOutputs(requestBrowserPrompt),
           fetch('/api/cast/devices')
             .then((r) => (r.ok ? r.json() : { devices: [] }))
             .catch(() => ({ devices: [] })),
+          networkVolumeSyncService.discoverNetworkDevices(),
           spotifyUser ? handleRefreshSpotifyDevices() : Promise.resolve(),
         ]);
         setHardwareOutputs(discovered);
         if (Array.isArray(castRes?.devices)) {
           setLanCastDevices(castRes.devices);
+        }
+        if (Array.isArray(lanNetRes)) {
+          setLanNetworkDevices(lanNetRes);
         }
         if (requestBrowserPrompt) {
           showToast(
@@ -767,7 +795,9 @@ export default function App() {
     }
 
     // 3c. Server-discovered LAN Chromecast / Google Cast Receivers (mDNS)
+    const seenCastHosts = new Set<string>();
     for (const dev of lanCastDevices) {
+      seenCastHosts.add(`${dev.host}:${dev.port}`);
       pushUnique({
         id: `lan-cast-${dev.id}`,
         name: dev.name,
@@ -785,6 +815,30 @@ export default function App() {
       });
     }
 
+    // 3d. Server-discovered LAN UPnP/OpenHome, AirPlay 2 & Roon Network Receivers
+    for (const dev of lanNetworkDevices) {
+      if (dev.category === 'chromecast' && seenCastHosts.has(`${dev.host}:${dev.port}`)) {
+        continue;
+      }
+      pushUnique({
+        id: dev.id,
+        name: dev.name,
+        category: dev.category,
+        protocol: dev.protocol,
+        detail: `${dev.model} · ${dev.host}:${dev.port}`,
+        manufacturer: dev.manufacturer,
+        model: dev.model,
+        ipAddress: dev.host,
+        port: dev.port,
+        locationUrl: dev.locationUrl,
+        maxResolution:
+          dev.category === 'airplay' ? '24-bit / 48 kHz ALAC' : '24-bit / 192 kHz',
+        signalPathQuality: dev.category === 'airplay' ? 'high-quality' : 'lossless',
+        signalPathSummary: `Source → ${dev.protocol} (${dev.host}:${dev.port}) → ${dev.name}`,
+        isNetworkDiscovered: true,
+      });
+    }
+
     // 4. Built-in Roon Ready RAAT, AirPlay 2, Chromecast, and Reference DAC Zones
     for (const preset of OUTPUT_DEVICES.slice(1)) {
       pushUnique(preset);
@@ -798,6 +852,7 @@ export default function App() {
     customOutputs,
     hardwareOutputs,
     lanCastDevices,
+    lanNetworkDevices,
     spotifyDevices,
     spotifySdkStatus.sdkDeviceId,
     upnpServers,
@@ -1159,6 +1214,7 @@ export default function App() {
   }, [currentTime, isPlaying, currentTrack]);
 
   useEffect(() => {
+    airPlayController.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
     airPlayController.setHandoff({
       getLocalPosition: () => airPlayLiveRef.current.currentTime,
       onActivated: () => {
@@ -1178,9 +1234,56 @@ export default function App() {
         );
         showToast('AirPlay disconnected');
       },
+      onVolumeChange: (airPlayVol, airPlayMuted) => {
+        const clamped = Math.max(0, Math.min(1, Math.round(airPlayVol * 100) / 100));
+        setVolume((prev) => (Math.abs(prev - clamped) > 0.004 ? clamped : prev));
+        setMuted(airPlayMuted);
+        if (!applyingRemoteSyncRef.current) {
+          networkVolumeSyncService.publishVolume(clamped, airPlayMuted, 'airplay', true);
+        }
+      },
     });
     return () => airPlayController.setHandoff(null);
   }, [showToast]);
+
+  // Network Hardware & Multi-Client Volume Synchronization Bus (SSE + CastV2/UPnP/OpenHome/Roon)
+  useEffect(() => {
+    networkVolumeSyncService.setCallbacks({
+      onRemoteVolumeUpdate: (syncState) => {
+        const clamped = Math.max(0, Math.min(1, Math.round(syncState.volume * 100) / 100));
+        applyingRemoteSyncRef.current = true;
+        setVolume((prev) => (Math.abs(prev - clamped) > 0.004 ? clamped : prev));
+        setMuted(syncState.muted);
+
+        airPlayController.setVolume(clamped, syncState.muted);
+        if (castManagerRef.current?.getStatus().isConnected) {
+          if (syncState.source !== 'google-cast-sdk') {
+            castManagerRef.current.setRemoteVolume(clamped, syncState.muted);
+          }
+          managerRef.current?.setVolume(clamped, true);
+        } else if (airPlayController.getStatus().isActive) {
+          managerRef.current?.setVolume(clamped, true);
+        } else {
+          managerRef.current?.setVolume(clamped, syncState.muted);
+        }
+
+        window.setTimeout(() => {
+          applyingRemoteSyncRef.current = false;
+        }, 120);
+      },
+    });
+    networkVolumeSyncService.connect();
+    return () => {
+      networkVolumeSyncService.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
+    const activeDevice = allOutputDevices.find((d) => d.id === activeOutputId);
+    if (activeDevice) {
+      void networkVolumeSyncService.attachDevice(activeDevice);
+    }
+  }, [activeOutputId, allOutputDevices]);
 
   // Mirror transport + track changes onto the AirPlay element while it is active
   useEffect(() => {
@@ -1366,6 +1469,15 @@ export default function App() {
           void managerRef.current?.play().catch(() => undefined);
         } else {
           managerRef.current?.pause();
+        }
+      },
+      onRemoteVolumeChange: (remoteVol, remoteMuted) => {
+        const clamped = Math.max(0, Math.min(1, Math.round(remoteVol * 100) / 100));
+        setVolume((prev) => (Math.abs(prev - clamped) > 0.004 ? clamped : prev));
+        setMuted(remoteMuted);
+        managerRef.current?.setVolume(clamped, true);
+        if (!applyingRemoteSyncRef.current) {
+          networkVolumeSyncService.publishVolume(clamped, remoteMuted, 'google-cast-sdk', true);
         }
       },
       onRemoteTrackEnded: () => {
@@ -1728,25 +1840,38 @@ export default function App() {
   }, []);
 
   const handleVolumeChange = useCallback((nextVol: number) => {
-    setVolume(nextVol);
-    const nextMuted = nextVol === 0;
+    const clamped = Math.max(0, Math.min(1, nextVol));
+    setVolume(clamped);
+    const nextMuted = clamped === 0;
     setMuted(nextMuted);
+    airPlayController.setVolume(clamped, nextMuted);
     if (castManagerRef.current?.getStatus().isConnected) {
-      castManagerRef.current.setRemoteVolume(nextVol, nextMuted);
-      managerRef.current?.setVolume(nextVol, true);
+      castManagerRef.current.setRemoteVolume(clamped, nextMuted);
+      managerRef.current?.setVolume(clamped, true);
+    } else if (airPlayController.getStatus().isActive) {
+      managerRef.current?.setVolume(clamped, true);
     } else {
-      managerRef.current?.setVolume(nextVol, nextMuted);
+      managerRef.current?.setVolume(clamped, nextMuted);
+    }
+    if (!applyingRemoteSyncRef.current) {
+      networkVolumeSyncService.publishVolume(clamped, nextMuted, 'ui');
     }
   }, []);
 
   const handleToggleMute = useCallback(() => {
     const nextMuted = !muted;
     setMuted(nextMuted);
+    airPlayController.setVolume(volume, nextMuted);
     if (castManagerRef.current?.getStatus().isConnected) {
       castManagerRef.current.setRemoteVolume(volume, nextMuted);
       managerRef.current?.setVolume(volume, true);
+    } else if (airPlayController.getStatus().isActive) {
+      managerRef.current?.setVolume(volume, true);
     } else {
       managerRef.current?.setVolume(volume, nextMuted);
+    }
+    if (!applyingRemoteSyncRef.current) {
+      networkVolumeSyncService.publishVolume(volume, nextMuted, 'ui', true);
     }
   }, [muted, volume]);
 
@@ -2654,12 +2779,15 @@ export default function App() {
       } else if (e.code === 'ArrowLeft' && !currentTrack.isLiveRadio) {
         e.preventDefault();
         handleSeek(Math.max(0, currentTime - 5));
-      } else if (e.code === 'ArrowUp') {
+      } else if (e.code === 'ArrowUp' || e.key === 'AudioVolumeUp' || e.key === 'VolumeUp') {
         e.preventDefault();
-        handleVolumeChange(Math.min(1, Number((volume + 0.08).toFixed(2))));
-      } else if (e.code === 'ArrowDown') {
+        handleVolumeChange(Math.min(1, Number((volume + 0.06).toFixed(2))));
+      } else if (e.code === 'ArrowDown' || e.key === 'AudioVolumeDown' || e.key === 'VolumeDown') {
         e.preventDefault();
-        handleVolumeChange(Math.max(0, Number((volume - 0.08).toFixed(2))));
+        handleVolumeChange(Math.max(0, Number((volume - 0.06).toFixed(2))));
+      } else if (e.key === 'AudioVolumeMute' || e.key === 'VolumeMute') {
+        e.preventDefault();
+        handleToggleMute();
       } else if (e.key.toLowerCase() === 'q') {
         setIsQueueOpen((prev) => !prev);
       }
@@ -2672,6 +2800,7 @@ export default function App() {
     currentTrack.isLiveRadio,
     duration,
     handleSeek,
+    handleToggleMute,
     handleTogglePlay,
     handleVolumeChange,
     volume,
