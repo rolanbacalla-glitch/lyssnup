@@ -90,6 +90,37 @@ export function probeImageResolution(
   });
 }
 
+export interface LiveRadioMetadataPayload {
+  kind: 'track' | 'show' | 'station';
+  title?: string;
+  artist?: string;
+  showName?: string;
+  presenter?: string;
+  rawStreamTitle?: string;
+  icyName?: string;
+  icyGenre?: string;
+  icyBitrate?: number;
+  icyDescription?: string;
+  source: 'icy-stream' | 'icy-probe' | 'hls-daterange' | 'hls-id3' | 'bbc-rms';
+  updatedAt: string;
+}
+
+export function formatRadioMetadataSourceLabel(source?: string): string {
+  switch (source) {
+    case 'icy-stream':
+    case 'icy-probe':
+      return 'ICY Stream';
+    case 'hls-daterange':
+      return 'HLS Schedule';
+    case 'hls-id3':
+      return 'HLS ID3';
+    case 'bbc-rms':
+      return 'BBC Live Feed';
+    default:
+      return source || 'Live Broadcast';
+  }
+}
+
 export async function fetchBbcLatestSegment(
   serviceId: string
 ): Promise<BbcLiveSegment | null> {
@@ -113,6 +144,84 @@ export async function fetchBbcLatestSegment(
   } catch {
     return null;
   }
+}
+
+export async function fetchLiveRadioMetadata(options: {
+  streamUrl?: string;
+  stationName?: string;
+  bbcServiceId?: string;
+  forceProbe?: boolean;
+}): Promise<LiveRadioMetadataPayload | null> {
+  const { streamUrl, stationName, bbcServiceId, forceProbe } = options;
+  if (!streamUrl && !bbcServiceId) return null;
+
+  try {
+    const params = new URLSearchParams();
+    if (streamUrl) params.set('url', streamUrl);
+    if (stationName) params.set('name', stationName);
+    if (bbcServiceId) params.set('bbcServiceId', bbcServiceId);
+    if (forceProbe) params.set('force', '1');
+
+    const res = await fetch(`/api/radio-metadata?${params.toString()}`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (res.ok) {
+      return (await res.json()) as LiveRadioMetadataPayload;
+    }
+  } catch {
+    // Fall back to direct BBC RMS lookup if server endpoint unreachable
+  }
+
+  if (bbcServiceId) {
+    const bbc = await fetchBbcLatestSegment(bbcServiceId);
+    if (bbc) {
+      return {
+        kind: 'track',
+        artist: bbc.artist,
+        title: bbc.title,
+        rawStreamTitle: `${bbc.artist} - ${bbc.title}`,
+        source: 'bbc-rms',
+        updatedAt: new Date().toISOString(),
+      };
+    }
+  }
+
+  return null;
+}
+
+export function subscribeToLiveRadioMetadata(
+  options: {
+    streamUrl?: string;
+    stationName?: string;
+    bbcServiceId?: string;
+  },
+  onUpdate: (payload: LiveRadioMetadataPayload) => void
+): () => void {
+  const { streamUrl, stationName, bbcServiceId } = options;
+  if (typeof EventSource === 'undefined' || (!streamUrl && !bbcServiceId)) {
+    return () => {};
+  }
+
+  const params = new URLSearchParams();
+  if (streamUrl) params.set('url', streamUrl);
+  if (stationName) params.set('name', stationName);
+  if (bbcServiceId) params.set('bbcServiceId', bbcServiceId);
+
+  const es = new EventSource(`/api/radio-metadata/stream?${params.toString()}`);
+  es.onmessage = (event) => {
+    try {
+      const payload = JSON.parse(event.data) as LiveRadioMetadataPayload;
+      if (payload && payload.kind) {
+        onUpdate(payload);
+      }
+    } catch {
+      // Ignore malformed SSE payload
+    }
+  };
+
+  return () => {
+    es.close();
+  };
 }
 
 interface MusicBrainzResponse {

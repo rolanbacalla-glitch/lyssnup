@@ -120,6 +120,18 @@ export interface Track {
   countryCode?: string;
   liveTrackTitle?: string;
   liveTrackArtist?: string;
+  liveMetadataKind?: 'track' | 'show' | 'station';
+  liveShowName?: string;
+  livePresenter?: string;
+  liveMetadataSource?: string;
+  liveTrackAlbum?: string;
+  liveTrackYear?: string;
+  liveMetadataUpdatedAt?: string;
+  liveRecentTracks?: Array<{
+    title: string;
+    artist: string;
+    detectedAt: string;
+  }>;
   spotifyUri?: string;
   spotifyId?: string;
   spotifyAlbumId?: string;

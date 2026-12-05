@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   AlertTriangle,
@@ -95,7 +95,7 @@ const STREAMING_SOURCES: AudioSourceType[] = [
   'amazon-music',
 ];
 
-export function LibraryView({
+export const LibraryView = memo(function LibraryView({
   tracks,
   playlists,
   history,
@@ -722,12 +722,9 @@ export function LibraryView({
               const hasActiveTrack = album.tracks.some((t) => t.id === currentTrackId);
 
               return (
-                <motion.div
+                <div
                   key={album.key}
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.985 }}
-                  transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-                  className={`tvos-glass group relative flex flex-col overflow-hidden rounded-3xl p-4 transition-colors ${
+                  className={`tvos-glass verlune-browse-card group relative flex flex-col overflow-hidden rounded-3xl p-4 transition-[transform,border-color,background-color] duration-200 hover:scale-[1.015] active:scale-[0.985] ${
                     hasActiveTrack
                       ? 'border-white/30 bg-white/[0.08]'
                       : 'hover:border-white/20'
@@ -749,18 +746,20 @@ export function LibraryView({
                       <img
                         src={album.coverUrl}
                         alt={`${album.album} cover`}
+                        loading="lazy"
+                        decoding="async"
                         referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent opacity-80 group-hover:opacity-95 transition-opacity" />
                     </button>
 
                     {/* Top-Left Format / Lossless Badge */}
                     <span
-                      className={`pointer-events-none absolute top-3 left-3 rounded-full px-2.5 py-0.5 font-mono-tabular text-[10px] font-semibold uppercase tracking-wider backdrop-blur-md border ${
+                      className={`pointer-events-none absolute top-3 left-3 rounded-full px-2.5 py-0.5 font-mono-tabular text-[10px] font-semibold uppercase tracking-wider border ${
                         album.isLossless
-                          ? 'bg-sky-500/25 text-sky-200 border-sky-400/35'
-                          : 'bg-emerald-500/25 text-emerald-200 border-emerald-400/35'
+                          ? 'bg-sky-950/85 text-sky-200 border-sky-400/35'
+                          : 'bg-emerald-950/85 text-emerald-200 border-emerald-400/35'
                       }`}
                     >
                       {album.primaryFormat}
@@ -771,7 +770,7 @@ export function LibraryView({
 
                     {/* Top-Right HD Cover Resolution Badge */}
                     {album.coverResolution && (
-                      <span className="pointer-events-none absolute top-3 right-3 rounded-full bg-black/65 backdrop-blur-md border border-white/15 px-2 py-0.5 font-mono-tabular text-[10px] text-white/85">
+                      <span className="pointer-events-none absolute top-3 right-3 rounded-full bg-black/75 border border-white/15 px-2 py-0.5 font-mono-tabular text-[10px] text-white/85">
                         {album.coverResolution}
                       </span>
                     )}
@@ -781,7 +780,7 @@ export function LibraryView({
                       <button
                         type="button"
                         onClick={() => setSelectedAlbumKey(album.key)}
-                        className="font-mono-tabular text-[11px] font-medium text-white/95 bg-black/65 backdrop-blur-md px-3 py-1 rounded-full border border-white/15 truncate hover:bg-black/80"
+                        className="font-mono-tabular text-[11px] font-medium text-white/95 bg-black/75 px-3 py-1 rounded-full border border-white/15 truncate hover:bg-black/90"
                       >
                         {album.tracks.length}{' '}
                         {album.tracks.length === 1 ? 'track' : 'tracks'}
@@ -831,7 +830,7 @@ export function LibraryView({
                       <Plus className="h-4 w-4" />
                     </button>
                   </div>
-                </motion.div>
+                </div>
               );
             })}
           </div>
@@ -848,12 +847,9 @@ export function LibraryView({
               : track.bitDepth;
 
             return (
-              <motion.div
+              <div
                 key={track.id}
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.985 }}
-                transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-                className={`tvos-glass group relative flex flex-col overflow-hidden rounded-3xl p-4 transition-colors ${
+                className={`tvos-glass verlune-browse-card group relative flex flex-col overflow-hidden rounded-3xl p-4 transition-[transform,border-color,background-color] duration-200 hover:scale-[1.015] active:scale-[0.985] ${
                   isActive ? 'border-white/30 bg-white/[0.08]' : 'hover:border-white/20'
                 }`}
                 style={{
@@ -870,13 +866,15 @@ export function LibraryView({
                   <img
                     src={track.coverUrl}
                     alt={`${track.album} cover`}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-70 group-hover:opacity-95 transition-opacity" />
 
                   <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
-                    <span className="font-mono-tabular text-[11px] font-medium text-white/95 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/15 truncate">
+                    <span className="font-mono-tabular text-[11px] font-medium text-white/95 bg-black/75 px-2.5 py-1 rounded-full border border-white/15 truncate">
                       {track.qualityBadge}
                     </span>
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#070709] shadow-lg opacity-0 group-hover:opacity-100 transition-opacity">
@@ -924,7 +922,7 @@ export function LibraryView({
                     <Plus className="h-4 w-4" />
                   </motion.button>
                 </div>
-              </motion.div>
+              </div>
             );
           })}
         </div>
@@ -1120,4 +1118,4 @@ export function LibraryView({
       )}
     </div>
   );
-}
+});

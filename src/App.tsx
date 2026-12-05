@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
 import { Analytics } from '@vercel/analytics/react';
 import cobaltHorizonCover from './assets/images/album_cobalt_horizon_1795936405558.jpg';
 import { PlaybackManager } from './audio/PlaybackManager';
@@ -31,13 +30,17 @@ import {
   PROVIDER_QUALITY_OPTIONS,
   pickQualityOption,
 } from './data/demoLibrary';
+import { fetchArtistAndTrackContext } from './services/contextualInfoService';
 import { detectPreferredCountryCode } from './services/localeService';
 import {
   enrichTrackMetadata,
   ensureAcceptableAlbumArtwork,
-  fetchBbcLatestSegment,
+  fetchLiveRadioMetadata,
   probeImageResolution,
+  subscribeToLiveRadioMetadata,
+  type LiveRadioMetadataPayload,
 } from './services/metadataEnrichmentService';
+import { playbackTimeStore } from './services/playbackTimeStore';
 import {
   createCustomNetworkOutputEndpoint,
   discoverAttachedHardwareOutputs,
@@ -104,6 +107,10 @@ import {
 } from './utils/audioFileAnalyzer';
 import { extractPaletteFromImage } from './utils/colorExtractor';
 import {
+  generateStationBrandArtwork,
+  resolveStationArtworkUrl,
+} from './utils/stationArtwork';
+import {
   attemptUniversalAudioTranscode,
   createCanonicalAudioObjectUrl,
   isPlaylistOrSidecarFile,
@@ -138,6 +145,7 @@ export default function App() {
   const initialPlaybackRef = useRef<PersistedPlaybackState | null | undefined>(undefined);
   if (initialPlaybackRef.current === undefined) {
     initialPlaybackRef.current = pbRef.current.getCachedPlaybackState();
+    playbackTimeStore.reset(initialPlaybackRef.current?.currentTime ?? 0);
   }
   const initialPlayback = initialPlaybackRef.current;
   const restoredQueue = initialPlayback?.queue ?? DEMO_TRACKS;
@@ -192,7 +200,6 @@ export default function App() {
 
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isLeadInPending, setIsLeadInPending] = useState<boolean>(false);
-  const [currentTime, setCurrentTime] = useState<number>(initialPlayback?.currentTime ?? 0);
   const [duration, setDuration] = useState<number>(restoredTrack.duration);
   const [volume, setVolume] = useState<number>(initialPlayback?.volume ?? 0.8);
   const [muted, setMuted] = useState<boolean>(initialPlayback?.muted ?? false);
@@ -923,7 +930,7 @@ export default function App() {
     showToast(`Casting "${currentTrack.title}" to ${res.deviceName}`);
 
     const casted = await castMgr.loadAndCastTrack(currentTrack, {
-      startTime: currentTrack.isLiveRadio ? 0 : currentTime,
+      startTime: currentTrack.isLiveRadio ? 0 : playbackTimeStore.getSnapshot(),
       autoPlay: isPlaying,
     });
     if (casted && isPlaying) {
@@ -935,7 +942,7 @@ export default function App() {
       );
       setActiveOutputId(OUTPUT_DEVICES[0].id);
     }
-  }, [currentTime, currentTrack, handleDisconnectGoogleCast, isPlaying, showToast]);
+  }, [currentTrack, handleDisconnectGoogleCast, isPlaying, showToast]);
 
   const handleSelectOutput = useCallback(
     (id: string) => {
@@ -965,7 +972,7 @@ export default function App() {
               album: currentTrack.album,
               coverUrl: currentTrack.coverUrl,
               streamType: currentTrack.isLiveRadio ? 'LIVE' : 'BUFFERED',
-              currentTime: currentTrack.isLiveRadio ? 0 : currentTime,
+              currentTime: currentTrack.isLiveRadio ? 0 : playbackTimeStore.getSnapshot(),
             }),
           })
             .then(async (r) => {
@@ -1135,75 +1142,289 @@ export default function App() {
     );
   }, []);
 
+  const stationBaseCoverRef = useRef<Map<string, string>>(new Map());
+  const liveMetaDebounceRef = useRef<number | null>(null);
+  const liveMetaTokenRef = useRef(0);
+  const lastAppliedLiveSignatureRef = useRef('');
+  const currentTrackRef = useRef(currentTrack);
+  currentTrackRef.current = currentTrack;
+
+  const resolveStationBaseArtwork = useCallback((track: Track): string => {
+    const cached = stationBaseCoverRef.current.get(track.id);
+    if (cached) return cached;
+    const baseCover = track.radioStation
+      ? resolveStationArtworkUrl({
+          favicon: track.radioStation.favicon,
+          homepage: track.radioStation.homepage,
+          name: track.radioStation.name,
+          countrycode: track.radioStation.countrycode,
+          tags: track.radioStation.tags,
+        })
+      : track.coverUrl || generateStationBrandArtwork(track.title, track.countryCode);
+    stationBaseCoverRef.current.set(track.id, baseCover);
+    return baseCover;
+  }, []);
+
+  const applyRadioMetadataPayload = useCallback(
+    (
+      track: Track,
+      payload: LiveRadioMetadataPayload,
+      options?: { immediate?: boolean }
+    ) => {
+      if (!track?.isLiveRadio) return;
+      const sig = `${track.id}|${payload.kind}|${payload.title ?? ''}|${payload.artist ?? ''}|${payload.showName ?? ''}|${payload.presenter ?? ''}|${payload.source}`;
+      if (sig === lastAppliedLiveSignatureRef.current && !options?.immediate) {
+        return;
+      }
+
+      const commitPayload = () => {
+        const activeTrack =
+          currentTrackRef.current.id === track.id ? currentTrackRef.current : track;
+        if (currentTrackRef.current.id !== track.id) return;
+
+        lastAppliedLiveSignatureRef.current = sig;
+        const token = ++liveMetaTokenRef.current;
+        const baseStationCover = resolveStationBaseArtwork(activeTrack);
+
+        if (payload.kind === 'track' && payload.title) {
+          const prevRecent = activeTrack.liveRecentTracks ?? [];
+          const normalizedKey = `${(payload.artist || '').trim().toLowerCase()}::${payload.title
+            .trim()
+            .toLowerCase()}`;
+          const dedupedRecent = prevRecent.filter(
+            (entry) =>
+              `${(entry.artist || '').trim().toLowerCase()}::${entry.title
+                .trim()
+                .toLowerCase()}` !== normalizedKey
+          );
+          const nextRecent = [
+            {
+              title: payload.title,
+              artist: payload.artist || '',
+              detectedAt: payload.updatedAt || new Date().toISOString(),
+            },
+            ...dedupedRecent,
+          ].slice(0, 5);
+
+          patchTrackInQueue(activeTrack.id, {
+            liveMetadataKind: 'track',
+            liveTrackTitle: payload.title,
+            liveTrackArtist: payload.artist || '',
+            liveShowName: undefined,
+            livePresenter: undefined,
+            liveMetadataSource: payload.source,
+            liveMetadataUpdatedAt: payload.updatedAt,
+            liveTrackAlbum: undefined,
+            liveTrackYear: undefined,
+            liveRecentTracks: nextRecent,
+          });
+
+          const artistName = (payload.artist || '').trim();
+          const songTitle = payload.title.trim();
+          void Promise.allSettled([
+            enrichTrackMetadata(artistName, songTitle, true),
+            artistName
+              ? fetchArtistAndTrackContext({
+                  ...activeTrack,
+                  artist: artistName,
+                  title: songTitle,
+                  liveTrackArtist: artistName,
+                  liveTrackTitle: songTitle,
+                })
+              : Promise.resolve(null),
+          ]).then(([enrichmentRes, contextRes]) => {
+            if (
+              liveMetaTokenRef.current !== token ||
+              currentTrackRef.current.id !== activeTrack.id
+            ) {
+              return;
+            }
+            const enriched =
+              enrichmentRes.status === 'fulfilled' ? enrichmentRes.value : null;
+            const ctx =
+              contextRes.status === 'fulfilled' ? contextRes.value : null;
+
+            patchTrackInQueue(activeTrack.id, {
+              ...(enriched?.coverUrl
+                ? {
+                    coverUrl: enriched.coverUrl,
+                    coverResolution: enriched.coverResolution || '1000×1000',
+                    coverSource: enriched.coverSource,
+                  }
+                : {}),
+              lrcLyrics: enriched?.lrcLyrics || '',
+              ...(ctx?.releaseAlbum ? { liveTrackAlbum: ctx.releaseAlbum } : {}),
+              ...(ctx?.releaseYear ? { liveTrackYear: ctx.releaseYear } : {}),
+            });
+          });
+        } else if (payload.kind === 'show' && (payload.showName || payload.title)) {
+          patchTrackInQueue(activeTrack.id, {
+            liveMetadataKind: 'show',
+            liveShowName: payload.showName || payload.title,
+            livePresenter: payload.presenter,
+            liveTrackTitle: undefined,
+            liveTrackArtist: undefined,
+            liveTrackAlbum: undefined,
+            liveTrackYear: undefined,
+            liveMetadataSource: payload.source,
+            liveMetadataUpdatedAt: payload.updatedAt,
+            coverUrl: baseStationCover,
+            lrcLyrics: '',
+          });
+        } else {
+          patchTrackInQueue(activeTrack.id, {
+            liveMetadataKind: 'station',
+            liveTrackTitle: undefined,
+            liveTrackArtist: undefined,
+            liveShowName: undefined,
+            livePresenter: undefined,
+            liveTrackAlbum: undefined,
+            liveTrackYear: undefined,
+            liveMetadataSource: payload.source,
+            liveMetadataUpdatedAt: payload.updatedAt,
+            coverUrl: baseStationCover,
+            lrcLyrics: '',
+          });
+        }
+      };
+
+      if (liveMetaDebounceRef.current !== null) {
+        window.clearTimeout(liveMetaDebounceRef.current);
+        liveMetaDebounceRef.current = null;
+      }
+
+      if (options?.immediate) {
+        commitPayload();
+      } else {
+        liveMetaDebounceRef.current = window.setTimeout(() => {
+          liveMetaDebounceRef.current = null;
+          commitPayload();
+        }, 400);
+      }
+    },
+    [patchTrackInQueue, resolveStationBaseArtwork]
+  );
+
   const enrichActiveRadioOrTrack = useCallback(
     async (track: Track) => {
       setIsEnrichingMetadata(true);
       try {
-        if (track.isLiveRadio && track.radioStation?.bbcServiceId) {
-          const bbc = await fetchBbcLatestSegment(track.radioStation.bbcServiceId);
-          if (bbc) {
-            const enriched = await enrichTrackMetadata(bbc.artist, bbc.title, !bbc.imageUrl);
+        if (track.isLiveRadio) {
+          const payload = await fetchLiveRadioMetadata({
+            streamUrl: track.streamUrl,
+            stationName: track.radioStation?.name || track.title,
+            bbcServiceId: track.radioStation?.bbcServiceId,
+            forceProbe: true,
+          });
+          if (payload) {
+            applyRadioMetadataPayload(track, payload, { immediate: true });
+          }
+          return;
+        }
+
+        // Verify whether current cover meets the 500x500px minimum resolution acceptance criteria
+        let needsHighResCover =
+          !track.coverUrl || track.coverUrl === cobaltHorizonCover;
+        if (!needsHighResCover && track.coverUrl) {
+          const probed = await probeImageResolution(track.coverUrl);
+          if (!probed.meetsCriteria) {
+            needsHighResCover = true;
+          } else if (!track.coverResolution && probed.width > 0) {
             patchTrackInQueue(track.id, {
-              liveTrackArtist: bbc.artist,
-              liveTrackTitle: bbc.title,
-              coverUrl: bbc.imageUrl || enriched.coverUrl || track.coverUrl,
-              lrcLyrics: enriched.lrcLyrics || '',
+              coverResolution: `${probed.width}×${probed.height}`,
             });
-            return;
           }
         }
 
-        if (!track.isLiveRadio) {
-          // Verify whether current cover meets the 500x500px minimum resolution acceptance criteria
-          let needsHighResCover =
-            !track.coverUrl || track.coverUrl === cobaltHorizonCover;
-          if (!needsHighResCover && track.coverUrl) {
-            const probed = await probeImageResolution(track.coverUrl);
-            if (!probed.meetsCriteria) {
-              needsHighResCover = true;
-            } else if (!track.coverResolution && probed.width > 0) {
-              patchTrackInQueue(track.id, {
-                coverResolution: `${probed.width}×${probed.height}`,
-              });
-            }
-          }
-
-          if (!track.lrcLyrics || needsHighResCover) {
-            const enriched = await enrichTrackMetadata(
-              track.artist,
-              track.title,
-              needsHighResCover,
-              track.album
-            );
-            if (enriched.coverUrl || enriched.lrcLyrics) {
-              patchTrackInQueue(track.id, {
-                ...(enriched.coverUrl
-                  ? {
-                      coverUrl: enriched.coverUrl,
-                      coverResolution: enriched.coverResolution || '1000×1000',
-                      coverSource: enriched.coverSource,
-                      artworkUpgraded: true,
-                    }
-                  : {}),
-                ...(enriched.lrcLyrics ? { lrcLyrics: enriched.lrcLyrics } : {}),
-              });
-            }
+        if (!track.lrcLyrics || needsHighResCover) {
+          const enriched = await enrichTrackMetadata(
+            track.artist,
+            track.title,
+            needsHighResCover,
+            track.album
+          );
+          if (enriched.coverUrl || enriched.lrcLyrics) {
+            patchTrackInQueue(track.id, {
+              ...(enriched.coverUrl
+                ? {
+                    coverUrl: enriched.coverUrl,
+                    coverResolution: enriched.coverResolution || '1000×1000',
+                    coverSource: enriched.coverSource,
+                    artworkUpgraded: true,
+                  }
+                : {}),
+              ...(enriched.lrcLyrics ? { lrcLyrics: enriched.lrcLyrics } : {}),
+            });
           }
         }
       } finally {
         setIsEnrichingMetadata(false);
       }
     },
-    [patchTrackInQueue]
+    [applyRadioMetadataPayload, patchTrackInQueue]
   );
 
   useEffect(() => {
-    if (currentTrack.isLiveRadio && currentTrack.radioStation?.bbcServiceId) {
-      void enrichActiveRadioOrTrack(currentTrack);
-      const interval = window.setInterval(() => {
-        void enrichActiveRadioOrTrack(currentTrack);
+    lastAppliedLiveSignatureRef.current = '';
+    if (liveMetaDebounceRef.current !== null) {
+      window.clearTimeout(liveMetaDebounceRef.current);
+      liveMetaDebounceRef.current = null;
+    }
+
+    if (currentTrack.isLiveRadio) {
+      const targetTrack = currentTrack;
+      resolveStationBaseArtwork(targetTrack);
+
+      void fetchLiveRadioMetadata({
+        streamUrl: targetTrack.streamUrl,
+        stationName: targetTrack.radioStation?.name || targetTrack.title,
+        bbcServiceId: targetTrack.radioStation?.bbcServiceId,
+        forceProbe: true,
+      }).then((payload) => {
+        if (payload && currentTrackRef.current.id === targetTrack.id) {
+          applyRadioMetadataPayload(currentTrackRef.current, payload, {
+            immediate: true,
+          });
+        }
+      });
+
+      const unsubscribe = subscribeToLiveRadioMetadata(
+        {
+          streamUrl: targetTrack.streamUrl,
+          stationName: targetTrack.radioStation?.name || targetTrack.title,
+          bbcServiceId: targetTrack.radioStation?.bbcServiceId,
+        },
+        (payload) => {
+          if (currentTrackRef.current.id === targetTrack.id) {
+            applyRadioMetadataPayload(currentTrackRef.current, payload);
+          }
+        }
+      );
+
+      const fallbackInterval = window.setInterval(() => {
+        if (document.visibilityState === 'hidden') return;
+        const active = currentTrackRef.current;
+        if (active.id !== targetTrack.id || !active.isLiveRadio) return;
+        void fetchLiveRadioMetadata({
+          streamUrl: active.streamUrl,
+          stationName: active.radioStation?.name || active.title,
+          bbcServiceId: active.radioStation?.bbcServiceId,
+          forceProbe: true,
+        }).then((payload) => {
+          if (payload && currentTrackRef.current.id === targetTrack.id) {
+            applyRadioMetadataPayload(currentTrackRef.current, payload);
+          }
+        });
       }, 30000);
-      return () => window.clearInterval(interval);
+
+      return () => {
+        unsubscribe();
+        window.clearInterval(fallbackInterval);
+        if (liveMetaDebounceRef.current !== null) {
+          window.clearTimeout(liveMetaDebounceRef.current);
+          liveMetaDebounceRef.current = null;
+        }
+      };
     }
 
     if (
@@ -1238,15 +1459,15 @@ export default function App() {
   }, [volume, muted]);
 
   // --- AirPlay (Safari / iOS): hand playback to a dedicated native <audio> element ---
-  const airPlayLiveRef = useRef({ currentTime, isPlaying, track: currentTrack });
+  const airPlayLiveRef = useRef({ isPlaying, track: currentTrack });
   useEffect(() => {
-    airPlayLiveRef.current = { currentTime, isPlaying, track: currentTrack };
-  }, [currentTime, isPlaying, currentTrack]);
+    airPlayLiveRef.current = { isPlaying, track: currentTrack };
+  }, [isPlaying, currentTrack]);
 
   useEffect(() => {
     airPlayController.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
     airPlayController.setHandoff({
-      getLocalPosition: () => airPlayLiveRef.current.currentTime,
+      getLocalPosition: () => playbackTimeStore.getSnapshot(),
       onActivated: () => {
         // Keep local playback running (silently) so UI/progress stay in sync
         managerRef.current?.setVolume(latestAudioVolRef.current.volume, true);
@@ -1338,13 +1559,13 @@ export default function App() {
       const requestId = ++playbackRequestIdRef.current;
 
       setCurrentIndex(nextIndex);
-      setCurrentTime(seekStart);
+      playbackTimeStore.reset(seekStart);
       setDuration(track.duration);
 
       await manager.loadTrack(track, {
         onTimeUpdate: (time) => {
           if (playbackRequestIdRef.current === requestId) {
-            setCurrentTime(time);
+            playbackTimeStore.set(time);
           }
         },
         onDurationChange: (dur) => {
@@ -1375,7 +1596,21 @@ export default function App() {
         },
         onMetadataUpdate: (patch) => {
           if (playbackRequestIdRef.current === requestId) {
-            patchTrackInQueue(track.id, patch);
+            if (track.isLiveRadio && (patch.liveTrackTitle || patch.liveMetadataKind)) {
+              applyRadioMetadataPayload(currentTrackRef.current, {
+                kind: patch.liveMetadataKind || 'track',
+                title: patch.liveTrackTitle,
+                artist: patch.liveTrackArtist,
+                showName: patch.liveShowName,
+                presenter: patch.livePresenter,
+                source:
+                  (patch.liveMetadataSource as LiveRadioMetadataPayload['source']) ||
+                  'hls-id3',
+                updatedAt: patch.liveMetadataUpdatedAt || new Date().toISOString(),
+              });
+            } else {
+              patchTrackInQueue(track.id, patch);
+            }
             if (typeof patch.duration === 'number' && patch.duration > 0) {
               setDuration(patch.duration);
             }
@@ -1486,7 +1721,7 @@ export default function App() {
         }
       },
       onRemoteTimeUpdate: (remoteSec) => {
-        setCurrentTime(remoteSec);
+        playbackTimeStore.set(remoteSec);
       },
       onRemoteDurationChange: (remoteDur) => {
         if (remoteDur > 0) setDuration(remoteDur);
@@ -1621,14 +1856,14 @@ export default function App() {
     latestSnapshotRef.current = {
       queue,
       currentIndex,
-      currentTime,
+      currentTime: playbackTimeStore.getSnapshot(),
       volume,
       muted,
       wasPlaying: isPlaying,
       countryCode,
       updatedAt: new Date().toISOString(),
     };
-  }, [queue, currentIndex, currentTime, volume, muted, isPlaying, countryCode]);
+  }, [queue, currentIndex, volume, muted, isPlaying, countryCode]);
 
   // Persist structural playback changes immediately (track switch, play/pause, quality, volume, country)
   const initialStructKey = `${restoredQueue.map((t) => `${t.id}:${t.selectedQualityId ?? ''}`).join(',')}|${restoredIndex}|false|${initialPlayback?.volume ?? 0.8}|${initialPlayback?.muted ?? false}|${initialPlayback?.countryCode || detectPreferredCountryCode()}`;
@@ -1640,7 +1875,7 @@ export default function App() {
     const snapshot: PersistedPlaybackState = {
       queue,
       currentIndex,
-      currentTime: latestSnapshotRef.current.currentTime,
+      currentTime: playbackTimeStore.getSnapshot(),
       volume,
       muted,
       wasPlaying: isPlaying,
@@ -1650,42 +1885,48 @@ export default function App() {
     void pbRef.current?.savePlaybackState(snapshot);
   }, [queue, currentIndex, isPlaying, volume, muted, countryCode]);
 
-  // Throttled progress persistence while playing
-  const lastSavedTickRef = useRef(0);
+  // Throttled progress persistence while playing without forcing 60fps App re-renders
   useEffect(() => {
-    if (!isPlaying) return;
-    const now = Date.now();
-    if (now - lastSavedTickRef.current < 2000) return;
-    lastSavedTickRef.current = now;
-    pbRef.current?.savePlaybackStateLocal({
-      ...latestSnapshotRef.current,
-      updatedAt: new Date().toISOString(),
-    });
-    pbRef.current?.updateRecentProgress(currentTrack.id, currentTime, currentTrack);
-    setRecentItems((prev) =>
-      prev.map((item) =>
-        item.track.id === currentTrack.id
-          ? {
-              ...item,
-              track: currentTrack,
-              progressSeconds: currentTrack.isLiveRadio ? 0 : currentTime,
-            }
-          : item
-      )
-    );
-  }, [currentTime, currentTrack, isPlaying]);
+    if (!isPlaying) return undefined;
+    const timer = window.setInterval(() => {
+      const active = currentTrackRef.current;
+      const pos = playbackTimeStore.getSnapshot();
+      pbRef.current?.savePlaybackStateLocal({
+        ...latestSnapshotRef.current,
+        currentTime: pos,
+        updatedAt: new Date().toISOString(),
+      });
+      pbRef.current?.updateRecentProgress(active.id, pos, active);
+      if (!active.isLiveRadio) {
+        setRecentItems((prev) =>
+          prev.map((item) =>
+            item.track.id === active.id
+              ? {
+                  ...item,
+                  track: active,
+                  progressSeconds: pos,
+                }
+              : item
+          )
+        );
+      }
+    }, 2500);
+    return () => window.clearInterval(timer);
+  }, [isPlaying]);
 
   // Flush final playback source & position synchronously on shutdown / close / hide
   useEffect(() => {
     const flushState = () => {
+      const pos = playbackTimeStore.getSnapshot();
       const snap = {
         ...latestSnapshotRef.current,
+        currentTime: pos,
         updatedAt: new Date().toISOString(),
       };
       pbRef.current?.savePlaybackStateLocal(snap);
       const active = snap.queue[snap.currentIndex];
       if (active) {
-        pbRef.current?.updateRecentProgress(active.id, snap.currentTime, active);
+        pbRef.current?.updateRecentProgress(active.id, pos, active);
       }
     };
 
@@ -1746,9 +1987,9 @@ export default function App() {
 
   const handlePrev = useCallback(() => {
     if (currentTrack.isLiveRadio) return;
-    if (currentTime > 3) {
+    if (playbackTimeStore.getSnapshot() > 3) {
       managerRef.current?.seek(0);
-      setCurrentTime(0);
+      playbackTimeStore.reset(0);
       return;
     }
     if (currentTrack.source === 'spotify' && currentTrack.spotifyContextUri && queue.length === 1) {
@@ -1761,7 +2002,6 @@ export default function App() {
     void loadAndPlayIndex(prevIdx, queue, isPlaying);
   }, [
     currentIndex,
-    currentTime,
     currentTrack.isLiveRadio,
     currentTrack.source,
     currentTrack.spotifyContextUri,
@@ -1790,11 +2030,12 @@ export default function App() {
       setIsPlaying(false);
     } else {
       const requestId = ++playbackRequestIdRef.current;
+      const startPos = playbackTimeStore.getSnapshot();
       try {
         if (isCasting && castManagerRef.current) {
           if (castManagerRef.current.getStatus().activeCastTrackId !== currentTrack.id) {
             void castManagerRef.current.loadAndCastTrack(currentTrack, {
-              startTime: currentTrack.isLiveRadio ? 0 : currentTime,
+              startTime: currentTrack.isLiveRadio ? 0 : startPos,
               autoPlay: true,
             });
           } else {
@@ -1839,7 +2080,10 @@ export default function App() {
         if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
         setIsLeadInPending(false);
         setIsPlaying(true);
-        const updatedRecent = pbRef.current?.recordRecentPlayback(currentTrack, currentTime);
+        const updatedRecent = pbRef.current?.recordRecentPlayback(
+          currentTrack,
+          playbackTimeStore.getSnapshot()
+        );
         if (updatedRecent) setRecentItems(updatedRecent);
         const updatedHist = await pbRef.current?.recordHistory(currentTrack);
         if (updatedHist) setListeningHistory(updatedHist);
@@ -1859,14 +2103,14 @@ export default function App() {
         );
       }
     }
-  }, [currentTime, currentTrack, isPlaying, showToast]);
+  }, [currentTrack, isPlaying, showToast]);
 
   const handleSeek = useCallback((seconds: number) => {
     managerRef.current?.seek(seconds);
     if (castManagerRef.current?.getStatus().isConnected) {
       castManagerRef.current.seekRemote(seconds);
     }
-    setCurrentTime(seconds);
+    playbackTimeStore.reset(seconds);
   }, []);
 
   const handleVolumeChange = useCallback((nextVol: number) => {
@@ -1931,16 +2175,16 @@ export default function App() {
     (item: RecentPlaybackItem) => {
       const seekAt = 0;
       if (item.track.id === currentTrack.id && !isPlaying) {
-        if (!item.track.isLiveRadio && seekAt > 0 && currentTime < 2) {
+        if (!item.track.isLiveRadio && seekAt > 0 && playbackTimeStore.getSnapshot() < 2) {
           managerRef.current?.seek(seekAt);
-          setCurrentTime(seekAt);
+          playbackTimeStore.reset(seekAt);
         }
         void handleTogglePlay();
         return;
       }
       handlePlayTrack(item.track, seekAt);
     },
-    [currentTime, currentTrack.id, handlePlayTrack, handleTogglePlay, isPlaying]
+    [currentTrack.id, handlePlayTrack, handleTogglePlay, isPlaying]
   );
 
   const handleRemoveRecentItem = useCallback((trackId: string) => {
@@ -2069,11 +2313,11 @@ export default function App() {
 
       // Reload active stream seamlessly if quality points to a different stream URL or synth bandwidth
       if (target.id === currentTrack.id && (streamChanged || !target.objectUrl)) {
-        const resumeAt = target.isLiveRadio ? 0 : currentTime;
+        const resumeAt = target.isLiveRadio ? 0 : playbackTimeStore.getSnapshot();
         void loadAndPlayIndex(currentIndex, nextQueue, isPlaying, resumeAt);
       }
     },
-    [currentIndex, currentTime, currentTrack.id, isPlaying, loadAndPlayIndex, queue, showToast]
+    [currentIndex, currentTrack.id, isPlaying, loadAndPlayIndex, queue, showToast]
   );
 
   const handleChangeProviderQuality = useCallback(
@@ -2805,10 +3049,10 @@ export default function App() {
         void handleTogglePlay();
       } else if (e.code === 'ArrowRight' && !currentTrack.isLiveRadio) {
         e.preventDefault();
-        handleSeek(Math.min(duration, currentTime + 5));
+        handleSeek(Math.min(duration, playbackTimeStore.getSnapshot() + 5));
       } else if (e.code === 'ArrowLeft' && !currentTrack.isLiveRadio) {
         e.preventDefault();
-        handleSeek(Math.max(0, currentTime - 5));
+        handleSeek(Math.max(0, playbackTimeStore.getSnapshot() - 5));
       } else if (e.code === 'ArrowUp' || e.key === 'AudioVolumeUp' || e.key === 'VolumeUp') {
         e.preventDefault();
         handleVolumeChange(Math.min(1, Number((volume + 0.06).toFixed(2))));
@@ -2826,7 +3070,6 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
-    currentTime,
     currentTrack.isLiveRadio,
     duration,
     handleSeek,
@@ -2835,6 +3078,89 @@ export default function App() {
     handleVolumeChange,
     volume,
   ]);
+
+  // OS MediaSession Song-First Synchronization (Lockscreen, CarPlay, macOS Control Center)
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    const stationName = currentTrack.radioStation?.name || currentTrack.title;
+    const title = currentTrack.isLiveRadio
+      ? currentTrack.liveTrackTitle || currentTrack.liveShowName || stationName
+      : currentTrack.title;
+    const artist = currentTrack.isLiveRadio
+      ? currentTrack.liveTrackArtist || currentTrack.livePresenter || stationName
+      : currentTrack.artist;
+    const album = currentTrack.isLiveRadio
+      ? currentTrack.liveTrackTitle || currentTrack.liveShowName
+        ? currentTrack.liveTrackAlbum
+          ? `${stationName} · ${currentTrack.liveTrackAlbum}`
+          : stationName
+        : 'Live Radio Broadcast'
+      : currentTrack.album;
+
+    if (typeof MediaMetadata !== 'undefined') {
+      ms.metadata = new MediaMetadata({
+        title,
+        artist,
+        album,
+        artwork: currentTrack.coverUrl ? [{ src: currentTrack.coverUrl }] : [],
+      });
+    }
+    ms.playbackState = isPlaying ? 'playing' : 'paused';
+  }, [
+    currentTrack.album,
+    currentTrack.artist,
+    currentTrack.coverUrl,
+    currentTrack.isLiveRadio,
+    currentTrack.livePresenter,
+    currentTrack.liveShowName,
+    currentTrack.liveTrackAlbum,
+    currentTrack.liveTrackArtist,
+    currentTrack.liveTrackTitle,
+    currentTrack.radioStation?.name,
+    currentTrack.title,
+    isPlaying,
+  ]);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    const trySetHandler = (
+      action: MediaSessionAction,
+      handler: MediaSessionActionHandler | null
+    ) => {
+      try {
+        ms.setActionHandler(action, handler);
+      } catch {
+        // Unsupported MediaSessionAction in this browser
+      }
+    };
+    trySetHandler('play', () => {
+      if (!isPlaying) void handleTogglePlay();
+    });
+    trySetHandler('pause', () => {
+      if (isPlaying) void handleTogglePlay();
+    });
+    trySetHandler('previoustrack', currentTrack.isLiveRadio ? null : handlePrev);
+    trySetHandler('nexttrack', currentTrack.isLiveRadio ? null : handleNext);
+    trySetHandler(
+      'seekto',
+      currentTrack.isLiveRadio
+        ? null
+        : (details) => {
+            if (typeof details.seekTime === 'number') {
+              handleSeek(details.seekTime);
+            }
+          }
+    );
+    return () => {
+      trySetHandler('play', null);
+      trySetHandler('pause', null);
+      trySetHandler('previoustrack', null);
+      trySetHandler('nexttrack', null);
+      trySetHandler('seekto', null);
+    };
+  }, [currentTrack.isLiveRadio, handleNext, handlePrev, handleSeek, handleTogglePlay, isPlaying]);
 
   const handleUpdateProvider = useCallback(
     (id: StreamingProviderId, patch: Partial<StreamingProviderState>) => {
@@ -2963,22 +3289,14 @@ export default function App() {
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <main className={`flex-1 ${activeTab === 'listen-now' ? 'pb-8' : 'pb-24'}`}>
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activeTab}
-                initial={{ opacity: 0, y: 10, scale: 0.992 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.992 }}
-                transition={{ type: 'spring', stiffness: 360, damping: 30, mass: 0.85 }}
-              >
-                {activeTab === 'listen-now' && (
-                  <NowPlayingStage
-                    currentTrack={currentTrack}
-                    isPlaying={isPlaying}
-                    isAudioActive={isPlaying && !isLeadInPending}
-                    currentTime={currentTime}
-                    duration={duration}
+          <main className={`flex-1 ${activeTab === 'listen-now' ? 'pb-4' : 'pb-6'}`}>
+            <div key={activeTab} className="verlune-tab-enter">
+              {activeTab === 'listen-now' && (
+                <NowPlayingStage
+                  currentTrack={currentTrack}
+                  isPlaying={isPlaying}
+                  isAudioActive={isPlaying && !isLeadInPending}
+                  duration={duration}
                     volume={volume}
                     muted={muted}
                     shuffle={shuffle}
@@ -3255,13 +3573,12 @@ export default function App() {
                     onOpenDiagnostics={() => setIsDiagnosticsOpen(true)}
                   />
                 )}
-              </motion.div>
-            </AnimatePresence>
+            </div>
           </main>
 
           <footer
             className={`px-6 pt-4 text-center ${
-              activeTab === 'listen-now' ? 'pb-10' : 'pb-32'
+              activeTab === 'listen-now' ? 'pb-24 md:pb-10' : 'pb-44 md:pb-40'
             }`}
           >
             <p className="text-xs text-[#9CA3AF]">
@@ -3275,7 +3592,6 @@ export default function App() {
         <BottomControlDock
           currentTrack={currentTrack}
           isPlaying={isPlaying}
-          currentTime={currentTime}
           duration={duration}
           volume={volume}
           muted={muted}

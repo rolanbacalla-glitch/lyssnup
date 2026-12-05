@@ -123,42 +123,17 @@ export function LiquidGlassFilter({ enabled }: LiquidGlassFilterProps) {
     };
   }, [enabled]);
 
-  // Subtle Apple-inspired pointer-reactive specular highlight coordinates
+  // Static optical specular highlight coordinates (avoids root-level style invalidations on pointermove)
   useEffect(() => {
-    if (!enabled) return;
-
     const root = document.documentElement;
-    const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const coarsePointerQuery = window.matchMedia('(pointer: coarse)');
-
-    if (reducedMotionQuery.matches || coarsePointerQuery.matches) {
-      root.style.setProperty('--lg-spot-x', '22%');
-      root.style.setProperty('--lg-spot-y', '0%');
+    if (!enabled) {
+      root.style.removeProperty('--lg-spot-x');
+      root.style.removeProperty('--lg-spot-y');
       return;
     }
-
-    let rafId = 0;
-    let nextX = 24;
-    let nextY = 8;
-
-    const handlePointerMove = (e: PointerEvent) => {
-      const vw = Math.max(1, window.innerWidth);
-      const vh = Math.max(1, window.innerHeight);
-      // Map pointer smoothly into upper specular light band so highlights remain refined
-      nextX = Math.round(14 + (e.clientX / vw) * 72);
-      nextY = Math.round(-6 + (e.clientY / vh) * 34);
-      if (rafId) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = 0;
-        root.style.setProperty('--lg-spot-x', `${nextX}%`);
-        root.style.setProperty('--lg-spot-y', `${nextY}%`);
-      });
-    };
-
-    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    root.style.setProperty('--lg-spot-x', '22%');
+    root.style.setProperty('--lg-spot-y', '0%');
     return () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      if (rafId) window.cancelAnimationFrame(rafId);
       root.style.removeProperty('--lg-spot-x');
       root.style.removeProperty('--lg-spot-y');
     };

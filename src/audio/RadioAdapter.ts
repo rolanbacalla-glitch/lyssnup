@@ -10,6 +10,64 @@ function isHlsStreamUrl(rawUrl: string): boolean {
   return pathOnly.endsWith('.m3u8');
 }
 
+function decodeBrowserId3Sample(bytes: Uint8Array): { title?: string; artist?: string } | null {
+  if (bytes.length < 10) return null;
+  if (bytes[0] !== 0x49 || bytes[1] !== 0x44 || bytes[2] !== 0x33) return null; // "ID3"
+  const majorVersion = bytes[3];
+  if (majorVersion < 2 || majorVersion > 4) return null;
+
+  const tagSize =
+    ((bytes[6] & 0x7f) << 21) |
+    ((bytes[7] & 0x7f) << 14) |
+    ((bytes[8] & 0x7f) << 7) |
+    (bytes[9] & 0x7f);
+
+  const end = Math.min(bytes.length, 10 + tagSize);
+  let pos = 10;
+  let title: string | undefined;
+  let artist: string | undefined;
+
+  const decodeText = (slice: Uint8Array): string => {
+    if (slice.length === 0) return '';
+    const enc = slice[0];
+    const body = slice.subarray(1);
+    try {
+      if (enc === 0) return new TextDecoder('iso-8859-1').decode(body).replace(/\0/g, '').trim();
+      if (enc === 1 || enc === 2) {
+        return new TextDecoder(enc === 1 ? 'utf-16' : 'utf-16be')
+          .decode(body)
+          .replace(/^\ufeff|\0/g, '')
+          .trim();
+      }
+      return new TextDecoder('utf-8').decode(body).replace(/\0/g, '').trim();
+    } catch {
+      return '';
+    }
+  };
+
+  while (pos + 10 <= end) {
+    const id = String.fromCharCode(bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]);
+    if (!/^[A-Z0-9]{4}$/.test(id)) break;
+    const size =
+      majorVersion === 4
+        ? ((bytes[pos + 4] & 0x7f) << 21) |
+          ((bytes[pos + 5] & 0x7f) << 14) |
+          ((bytes[pos + 6] & 0x7f) << 7) |
+          (bytes[pos + 7] & 0x7f)
+        : (bytes[pos + 4] << 24) |
+          (bytes[pos + 5] << 16) |
+          (bytes[pos + 6] << 8) |
+          bytes[pos + 7];
+    if (size <= 0 || pos + 10 + size > end) break;
+    const payload = bytes.subarray(pos + 10, pos + 10 + size);
+    if (id === 'TIT2') title = decodeText(payload) || title;
+    else if (id === 'TPE1') artist = decodeText(payload) || artist;
+    pos += 10 + size;
+  }
+
+  return title || artist ? { title, artist } : null;
+}
+
 export class RadioAdapter implements PlaybackAdapter {
   readonly id = 'radio' as const;
   readonly label = 'Live Radio Stream';
@@ -356,6 +414,64 @@ export class RadioAdapter implements PlaybackAdapter {
               reject(new Error(`HLS fatal error: ${data.details || data.type}`));
             } else {
               void this.triggerFallback(expectedSeq);
+            }
+          }
+        });
+
+        hls.on(Hls.Events.FRAG_PARSING_METADATA, (_event, data) => {
+          if (this.loadSequence !== expectedSeq || this.hlsInstance !== hls) return;
+          const samples = (data as { samples?: Array<{ data?: Uint8Array }> })?.samples;
+          if (!Array.isArray(samples)) return;
+          for (const sample of samples) {
+            const bytes = sample?.data;
+            if (!bytes || bytes.length < 10) continue;
+            const parsed = decodeBrowserId3Sample(bytes);
+            if (parsed?.title || parsed?.artist) {
+              this.callbacks?.onMetadataUpdate?.({
+                liveMetadataKind: 'track',
+                liveTrackTitle: parsed.title || parsed.artist,
+                liveTrackArtist: parsed.artist || this.currentTrack?.title || 'Live Radio',
+                liveMetadataSource: 'HLS ID3',
+                liveMetadataUpdatedAt: new Date().toISOString(),
+              });
+              break;
+            }
+          }
+        });
+
+        hls.on(Hls.Events.LEVEL_UPDATED, (_event, data) => {
+          if (this.loadSequence !== expectedSeq || this.hlsInstance !== hls) return;
+          const dateRanges = (
+            data as { details?: { dateRanges?: Record<string, { attr?: Record<string, string> }> } }
+          )?.details?.dateRanges;
+          if (!dateRanges || typeof dateRanges !== 'object') return;
+          const entries = Object.values(dateRanges);
+          for (let i = entries.length - 1; i >= 0; i--) {
+            const attr = entries[i]?.attr;
+            if (!attr) continue;
+            const title = (attr['X-TITLE'] || attr['TITLE'] || attr['X-SONG-TITLE'] || '').trim();
+            const artist = (attr['X-ARTIST'] || attr['ARTIST'] || attr['X-SONG-ARTIST'] || '').trim();
+            const show = (attr['X-PROGRAM'] || attr['X-SHOW'] || '').trim();
+            if (title && artist) {
+              this.callbacks?.onMetadataUpdate?.({
+                liveMetadataKind: 'track',
+                liveTrackTitle: title,
+                liveTrackArtist: artist,
+                liveMetadataSource: 'HLS Timed Metadata',
+                liveMetadataUpdatedAt: new Date().toISOString(),
+              });
+              break;
+            }
+            if (show) {
+              this.callbacks?.onMetadataUpdate?.({
+                liveMetadataKind: 'show',
+                liveShowName: show,
+                liveTrackTitle: undefined,
+                liveTrackArtist: undefined,
+                liveMetadataSource: 'HLS Schedule',
+                liveMetadataUpdatedAt: new Date().toISOString(),
+              });
+              break;
             }
           }
         });

@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { VolumeKnobPopover } from './VolumeKnobPopover';
 import {
   ArrowUpRight,
   AudioLines,
-  Cast,
   Check,
   ChevronDown,
   Disc3,
@@ -24,6 +23,8 @@ import {
   fetchSimilarRadioStations,
   type ContextualArtistInfo,
 } from '../services/contextualInfoService';
+import { formatRadioMetadataSourceLabel } from '../services/metadataEnrichmentService';
+import { usePlaybackTime } from '../services/playbackTimeStore';
 import {
   stationToTrack,
   type RadioStationWithQualities,
@@ -53,7 +54,7 @@ interface NowPlayingStageProps {
   currentTrack: Track;
   isPlaying: boolean;
   isAudioActive?: boolean;
-  currentTime: number;
+  currentTime?: number;
   duration: number;
   volume: number;
   muted: boolean;
@@ -177,7 +178,172 @@ function cleanStationTags(tags?: string[], country?: string, countryCode?: strin
   });
 }
 
-export function NowPlayingStage({
+const TurntableTonearmLayer = memo(function TurntableTonearmLayer({
+  isPlaying,
+  isLiveRadio,
+  duration,
+  externalTime,
+}: {
+  isPlaying: boolean;
+  isLiveRadio: boolean;
+  duration: number;
+  externalTime?: number;
+}) {
+  const storeTime = usePlaybackTime();
+  const currentTime = externalTime ?? storeTime;
+  const playbackProgressRatio =
+    !isLiveRadio && duration > 0
+      ? Math.min(1, Math.max(0, currentTime / duration))
+      : 0.35;
+  const tonearmRotationDeg = isPlaying ? 22.5 + playbackProgressRatio * 4.5 : 0;
+
+  return (
+    <g
+      filter="url(#lyssnupTonearmShadow)"
+      style={{
+        transformOrigin: '336px 64px',
+        transform: `rotate(${tonearmRotationDeg}deg)`,
+        transition: 'transform 700ms cubic-bezier(0.22, 1, 0.36, 1)',
+      }}
+    >
+      <g transform="translate(336, 64)">
+        {/* Rear Counterweight Shaft */}
+        <rect
+          x="-5.5"
+          y="-44"
+          width="11"
+          height="22"
+          rx="2"
+          fill="url(#lyssnupTonearmTube)"
+        />
+        {/* Heavy Black Anodized Counterweight Cylinder */}
+        <rect
+          x="-15.5"
+          y="-40"
+          width="31"
+          height="16"
+          rx="3"
+          fill="url(#lyssnupGimbalMetal)"
+          stroke="rgba(255,255,255,0.22)"
+          strokeWidth="0.9"
+        />
+        {/* Gimbal Yoke Bridge */}
+        <rect
+          x="-19.5"
+          y="-15"
+          width="39"
+          height="20"
+          rx="4"
+          fill="url(#lyssnupGimbalMetal)"
+          stroke="rgba(255,255,255,0.24)"
+          strokeWidth="1"
+        />
+        {/* Silver Gimbal Pivot Cap */}
+        <circle
+          cx="0"
+          cy="-5"
+          r="4"
+          fill="#D1D5DB"
+          stroke="#111827"
+          strokeWidth="1"
+        />
+
+        {/* Main Chromed Tubular Tonearm Shaft Extending Vertically Downward */}
+        <rect
+          x="-4.2"
+          y="5"
+          width="8.4"
+          height="134"
+          rx="4"
+          fill="url(#lyssnupTonearmTube)"
+          stroke="rgba(0,0,0,0.55)"
+          strokeWidth="0.6"
+        />
+        {/* Specular Highlight Line Along Tonearm Shaft */}
+        <line
+          x1="-1.4"
+          y1="8"
+          x2="-1.4"
+          y2="137"
+          stroke="rgba(255,255,255,0.85)"
+          strokeWidth="1.2"
+        />
+
+        {/* Tonearm Damper Collar Ring */}
+        <rect
+          x="-8.5"
+          y="22"
+          width="17"
+          height="12"
+          rx="2.5"
+          fill="url(#lyssnupGimbalMetal)"
+          stroke="rgba(255,255,255,0.18)"
+          strokeWidth="0.8"
+        />
+
+        {/* Offset Headshell & Crimson Red Dual-Screw Phono Cartridge */}
+        {/* angled at 21 deg inward for tangential groove tracking */}
+        <g transform="translate(0, 137) rotate(21)">
+          {/* Matte Black Tapered Headshell Body */}
+          <polygon
+            points="-5.2,-2 5.2,-2 9.5,27 -9.5,27"
+            fill="#17191E"
+            stroke="rgba(255,255,255,0.22)"
+            strokeWidth="0.9"
+          />
+
+          {/* Red Finger-Lift Lever Extending to the Right */}
+          <path
+            d="M 8 16 L 20 18.5 L 24 26.5"
+            fill="none"
+            stroke="#EF4444"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+
+          {/* Crimson Red Phono Cartridge Block */}
+          <rect
+            x="-10"
+            y="25"
+            width="20"
+            height="21"
+            rx="2.2"
+            fill="url(#lyssnupRedCartridge)"
+            stroke="#FCA5A5"
+            strokeWidth="0.7"
+          />
+
+          {/* Recessed Cartridge Cutouts */}
+          <rect x="-7.4" y="38" width="5.6" height="5" rx="0.9" fill="#450A0A" />
+          <rect x="1.8" y="38" width="5.6" height="5" rx="0.9" fill="#450A0A" />
+
+          {/* Twin Silver Cartridge Mounting Screws */}
+          <circle
+            cx="-4.5"
+            cy="31.5"
+            r="2.8"
+            fill="#E5E7EB"
+            stroke="#374151"
+            strokeWidth="0.7"
+          />
+          <circle cx="-4.5" cy="31.5" r="1" fill="#1F2937" />
+          <circle
+            cx="4.5"
+            cy="31.5"
+            r="2.8"
+            fill="#E5E7EB"
+            stroke="#374151"
+            strokeWidth="0.7"
+          />
+          <circle cx="4.5" cy="31.5" r="1" fill="#1F2937" />
+        </g>
+      </g>
+    </g>
+  );
+});
+
+export const NowPlayingStage = memo(function NowPlayingStage({
   currentTrack,
   isPlaying,
   isAudioActive = isPlaying,
@@ -237,11 +403,6 @@ export function NowPlayingStage({
   onExploreRadioTag,
   onOpenSourceView,
 }: NowPlayingStageProps) {
-  useEffect(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
-  }, []);
 
   const [artworkDisplayMode, setArtworkDisplayMode] = useState<ArtworkDisplayMode>(() => {
     try {
@@ -374,16 +535,27 @@ export function NowPlayingStage({
   const hasMultipleQualities = qualities.length > 1;
   const station = currentTrack.radioStation;
 
-  // Real-world turntable tonearm kinematics:
-  // - Paused / Parked (0 deg): The tonearm rests vertically straight down along the right-hand control axis (x = 336),
-  //   completely clear of the vinyl platter.
-  // - Playing (22.5 deg -> 27 deg): The tonearm pivots clockwise over the dark outer vinyl groove band,
-  //   keeping the red cartridge & headshell strictly on the black vinyl grooves and away from the central album cover.
-  const playbackProgressRatio =
-    !currentTrack.isLiveRadio && duration > 0
-      ? Math.min(1, Math.max(0, currentTime / duration))
-      : 0.35;
-  const tonearmRotationDeg = isPlaying ? 22.5 + playbackProgressRatio * 4.5 : 0;
+  const stationDisplayName = station?.name || currentTrack.title;
+  const cleanedStationTags = useMemo(
+    () => cleanStationTags(station?.tags, station?.country, station?.countrycode),
+    [station?.tags, station?.country, station?.countrycode]
+  );
+  const stationSubLine = [station?.country, ...cleanedStationTags.slice(0, 4)]
+    .filter(Boolean)
+    .join(' · ');
+  const isTrackLiveState = Boolean(
+    currentTrack.isLiveRadio && currentTrack.liveTrackTitle
+  );
+  const isShowLiveState = Boolean(
+    currentTrack.isLiveRadio && !currentTrack.liveTrackTitle && currentTrack.liveShowName
+  );
+  const resolvedTrackAlbum =
+    currentTrack.liveTrackAlbum || artistContext?.releaseAlbum;
+  const resolvedTrackYear =
+    currentTrack.liveTrackYear || artistContext?.releaseYear;
+  const sourceBadgeLabel = currentTrack.liveMetadataSource
+    ? formatRadioMetadataSourceLabel(currentTrack.liveMetadataSource)
+    : '';
 
   const isDeckVisualizerActive =
     isEqEnabled &&
@@ -429,7 +601,6 @@ export function NowPlayingStage({
                 renderPart="canvas-only"
                 barCount={visualizerBars}
                 sensitivity={visualizerSensitivity}
-                trackTime={currentTime}
                 trackDuration={duration}
                 audioProfile={currentTrack.audioProfile}
               />
@@ -752,150 +923,12 @@ export function NowPlayingStage({
                 </g>
 
                 {/* Pivoting Gimbal, Counterweight, Silver Arm Tube, Black Headshell & Red Cartridge */}
-                {/* At 0 deg (paused), the tonearm rests vertically straight down along x=336 (aligned with SPEED and PITCH). */}
-                {/* When playing, it pivots clockwise (22.5 deg - 27 deg) onto the dark vinyl groove ring, clear of the album cover. */}
-                <g
-                  filter="url(#lyssnupTonearmShadow)"
-                  style={{
-                    transformOrigin: '336px 64px',
-                    transform: `rotate(${tonearmRotationDeg}deg)`,
-                    transition: 'transform 700ms cubic-bezier(0.22, 1, 0.36, 1)',
-                  }}
-                >
-                  <g transform="translate(336, 64)">
-                    {/* Rear Counterweight Shaft */}
-                    <rect
-                      x="-5.5"
-                      y="-44"
-                      width="11"
-                      height="22"
-                      rx="2"
-                      fill="url(#lyssnupTonearmTube)"
-                    />
-                    {/* Heavy Black Anodized Counterweight Cylinder */}
-                    <rect
-                      x="-15.5"
-                      y="-40"
-                      width="31"
-                      height="16"
-                      rx="3"
-                      fill="url(#lyssnupGimbalMetal)"
-                      stroke="rgba(255,255,255,0.22)"
-                      strokeWidth="0.9"
-                    />
-                    {/* Gimbal Yoke Bridge */}
-                    <rect
-                      x="-19.5"
-                      y="-15"
-                      width="39"
-                      height="20"
-                      rx="4"
-                      fill="url(#lyssnupGimbalMetal)"
-                      stroke="rgba(255,255,255,0.24)"
-                      strokeWidth="1"
-                    />
-                    {/* Silver Gimbal Pivot Cap */}
-                    <circle
-                      cx="0"
-                      cy="-5"
-                      r="4"
-                      fill="#D1D5DB"
-                      stroke="#111827"
-                      strokeWidth="1"
-                    />
-
-                    {/* Main Chromed Tubular Tonearm Shaft Extending Vertically Downward */}
-                    <rect
-                      x="-4.2"
-                      y="5"
-                      width="8.4"
-                      height="134"
-                      rx="4"
-                      fill="url(#lyssnupTonearmTube)"
-                      stroke="rgba(0,0,0,0.55)"
-                      strokeWidth="0.6"
-                    />
-                    {/* Specular Highlight Line Along Tonearm Shaft */}
-                    <line
-                      x1="-1.4"
-                      y1="8"
-                      x2="-1.4"
-                      y2="137"
-                      stroke="rgba(255,255,255,0.85)"
-                      strokeWidth="1.2"
-                    />
-
-                    {/* Tonearm Damper Collar Ring */}
-                    <rect
-                      x="-8.5"
-                      y="22"
-                      width="17"
-                      height="12"
-                      rx="2.5"
-                      fill="url(#lyssnupGimbalMetal)"
-                      stroke="rgba(255,255,255,0.18)"
-                      strokeWidth="0.8"
-                    />
-
-                    {/* Offset Headshell & Crimson Red Dual-Screw Phono Cartridge */}
-                    {/* angled at 21 deg inward for tangential groove tracking */}
-                    <g transform="translate(0, 137) rotate(21)">
-                      {/* Matte Black Tapered Headshell Body */}
-                      <polygon
-                        points="-5.2,-2 5.2,-2 9.5,27 -9.5,27"
-                        fill="#17191E"
-                        stroke="rgba(255,255,255,0.22)"
-                        strokeWidth="0.9"
-                      />
-
-                      {/* Red Finger-Lift Lever Extending to the Right */}
-                      <path
-                        d="M 8 16 L 20 18.5 L 24 26.5"
-                        fill="none"
-                        stroke="#EF4444"
-                        strokeWidth="2.4"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-
-                      {/* Crimson Red Phono Cartridge Block */}
-                      <rect
-                        x="-10"
-                        y="25"
-                        width="20"
-                        height="21"
-                        rx="2.2"
-                        fill="url(#lyssnupRedCartridge)"
-                        stroke="#FCA5A5"
-                        strokeWidth="0.7"
-                      />
-
-                      {/* Recessed Cartridge Cutouts */}
-                      <rect x="-7.4" y="38" width="5.6" height="5" rx="0.9" fill="#450A0A" />
-                      <rect x="1.8" y="38" width="5.6" height="5" rx="0.9" fill="#450A0A" />
-
-                      {/* Twin Silver Cartridge Mounting Screws */}
-                      <circle
-                        cx="-4.5"
-                        cy="31.5"
-                        r="2.8"
-                        fill="#E5E7EB"
-                        stroke="#374151"
-                        strokeWidth="0.7"
-                      />
-                      <circle cx="-4.5" cy="31.5" r="1" fill="#1F2937" />
-                      <circle
-                        cx="4.5"
-                        cy="31.5"
-                        r="2.8"
-                        fill="#E5E7EB"
-                        stroke="#374151"
-                        strokeWidth="0.7"
-                      />
-                      <circle cx="4.5" cy="31.5" r="1" fill="#1F2937" />
-                    </g>
-                  </g>
-                </g>
+                <TurntableTonearmLayer
+                  isPlaying={isPlaying}
+                  isLiveRadio={Boolean(currentTrack.isLiveRadio)}
+                  duration={duration}
+                  externalTime={currentTime}
+                />
               </svg>
             </motion.div>
           )}
@@ -1156,8 +1189,8 @@ export function NowPlayingStage({
 
           {/* Right Column on Desktop; Flat Ordered Blocks on Mobile (`contents lg:flex`) */}
           <div className="contents lg:flex lg:flex-1 lg:min-w-0 lg:flex-col lg:gap-5 text-left">
-            {/* Mobile Order 1: Track Header (Broadcast / Format Status, Capability Icons & Title/Artist) */}
-            <div className="hidden lg:block lg:order-1 space-y-2.5 sm:space-y-3">
+            {/* Mobile Order 1: Track Header (Broadcast / Format Status, Station Anchor & On-Air Metadata) */}
+            <div className="order-1 lg:order-1 space-y-2.5 sm:space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center justify-start gap-2 text-xs text-[#D1D5DB]">
                   {currentTrack.isLiveRadio ? (
@@ -1181,9 +1214,8 @@ export function NowPlayingStage({
                         ·
                       </span>
                       <span className="text-[#9CA3AF]">
-                        {station?.bbcServiceId
-                          ? 'BBC Live Track Polling'
-                          : 'Live Internet Radio'}
+                        {sourceBadgeLabel ||
+                          (station?.bbcServiceId ? 'BBC Live Feed' : 'Live Radio Stream')}
                       </span>
                       {hasMultipleQualities ? (
                         <>
@@ -1307,41 +1339,128 @@ export function NowPlayingStage({
               </div>
 
               {/* Primary Display Typography & Unboxed Metadata */}
-              <div className="space-y-1 sm:space-y-2">
-                <h1 className="font-display text-xl sm:text-4xl lg:text-[3rem] font-bold leading-[1.12] tracking-[-0.03em] text-white text-balance">
-                  {displayTitle}
-                </h1>
+              {currentTrack.isLiveRadio ? (
+                <div className="space-y-2.5 sm:space-y-3">
+                  <div className="space-y-1">
+                    <h1 className="font-display text-2xl sm:text-4xl lg:text-[3rem] font-bold leading-[1.12] tracking-[-0.03em] text-white text-balance">
+                      {stationDisplayName}
+                    </h1>
 
-                {(!currentTrack.isLiveRadio || Boolean(currentTrack.liveTrackArtist)) && (
-                  <p className="text-sm sm:text-lg text-white/75 font-medium truncate">
-                    {currentTrack.isLiveRadio ? (
-                      <>
-                        <span>{currentTrack.liveTrackArtist}</span>
-                        <span className="mx-2 text-white/30" aria-hidden="true">
-                          ·
-                        </span>
-                        <span className="text-[#9CA3AF]">
-                          via {station?.name || currentTrack.title}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <span>{displayArtist}</span>
-                        <span className="mx-2 text-white/30" aria-hidden="true">
-                          ·
-                        </span>
-                        <span className="text-[#9CA3AF]">{currentTrack.album}</span>
-                      </>
+                    {stationSubLine && (
+                      <p className="text-xs sm:text-sm tracking-wide text-[#9CA3AF] capitalize truncate">
+                        {stationSubLine}
+                      </p>
                     )}
-                  </p>
-                )}
+                  </div>
 
-                {currentTrack.isLiveRadio && station?.tags && station.tags.length > 0 && (
-                  <p className="pt-0.5 text-xs tracking-wide text-[#9CA3AF] capitalize truncate">
-                    {station.tags.slice(0, 5).join('  ·  ')}
+                  {/* Dedicated Live Radio "On Air" Slot Directly Beneath Station Brand & Genres */}
+                  {isTrackLiveState ? (
+                    <div className="rounded-2xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 sm:px-4 sm:py-3 space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-mono-tabular text-[10px] font-semibold tracking-[0.14em] text-rose-300 uppercase">
+                          <span
+                            aria-hidden="true"
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              isPlaying ? 'bg-rose-400 animate-pulse' : 'bg-white/40'
+                            }`}
+                          />
+                          <span>Now Playing</span>
+                        </span>
+                        {sourceBadgeLabel && (
+                          <span className="font-mono-tabular text-[10px] tracking-wider text-[#9CA3AF] uppercase">
+                            {sourceBadgeLabel}
+                          </span>
+                        )}
+                      </div>
+                      <p className="font-display text-base sm:text-xl font-semibold text-white leading-snug truncate">
+                        {currentTrack.liveTrackTitle}
+                      </p>
+                      {(currentTrack.liveTrackArtist ||
+                        resolvedTrackAlbum ||
+                        resolvedTrackYear) && (
+                        <p className="text-xs sm:text-sm text-white/80 truncate">
+                          {currentTrack.liveTrackArtist && (
+                            <span className="font-medium text-white/90">
+                              {currentTrack.liveTrackArtist}
+                            </span>
+                          )}
+                          {(resolvedTrackAlbum || resolvedTrackYear) && (
+                            <>
+                              {currentTrack.liveTrackArtist && (
+                                <span className="mx-1.5 text-white/30" aria-hidden="true">
+                                  ·
+                                </span>
+                              )}
+                              <span className="text-[#9CA3AF]">
+                                {[resolvedTrackAlbum, resolvedTrackYear]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </span>
+                            </>
+                          )}
+                        </p>
+                      )}
+                    </div>
+                  ) : isShowLiveState ? (
+                    <div className="rounded-2xl border border-white/10 bg-white/[0.035] px-3.5 py-2.5 sm:px-4 sm:py-3 space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono-tabular text-[10px] font-semibold tracking-[0.14em] text-white/75 uppercase">
+                          On Air Show
+                        </span>
+                        {sourceBadgeLabel && (
+                          <span className="font-mono-tabular text-[10px] tracking-wider text-[#9CA3AF] uppercase">
+                            {sourceBadgeLabel}
+                          </span>
+                        )}
+                      </div>
+                      <p className="font-display text-base sm:text-lg font-semibold text-white leading-snug truncate">
+                        {currentTrack.liveShowName}
+                      </p>
+                      {currentTrack.livePresenter && (
+                        <p className="text-xs sm:text-sm text-[#9CA3AF] truncate">
+                          {currentTrack.livePresenter}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/[0.03] px-3.5 py-2 sm:px-4 sm:py-2.5">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Radio className="h-3.5 w-3.5 shrink-0 text-white/55" />
+                        <span className="text-xs sm:text-sm text-[#9CA3AF] truncate">
+                          Live Broadcast
+                          {currentTrack.bitrateKbps
+                            ? ` · ${currentTrack.format} ${currentTrack.bitrateKbps} kbps`
+                            : ''}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onRefreshRadioMetadata}
+                        disabled={isEnrichingMetadata}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-2.5 py-1 text-[11px] font-medium text-white/90 hover:bg-white/15 transition-colors disabled:opacity-50 shrink-0"
+                      >
+                        <RefreshCw
+                          className={`h-3 w-3 ${isEnrichingMetadata ? 'animate-spin' : ''}`}
+                        />
+                        <span>Identify</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-1 sm:space-y-2">
+                  <h1 className="font-display text-xl sm:text-4xl lg:text-[3rem] font-bold leading-[1.12] tracking-[-0.03em] text-white text-balance">
+                    {displayTitle}
+                  </h1>
+                  <p className="text-sm sm:text-lg text-white/75 font-medium truncate">
+                    <span>{displayArtist}</span>
+                    <span className="mx-2 text-white/30" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className="text-[#9CA3AF]">{currentTrack.album}</span>
                   </p>
-                )}
-              </div>
+                </div>
+              )}
             </div>
 
             {/* Mobile Order 3: Integrated Hero Playback Transport; sits below Visualiser on tablet landscape / desktop */}
@@ -1349,7 +1468,6 @@ export function NowPlayingStage({
               <HeroTransportControls
                 currentTrack={currentTrack}
                 isPlaying={isPlaying}
-                currentTime={currentTime}
                 duration={duration}
                 volume={volume}
                 muted={muted}
@@ -1402,7 +1520,6 @@ export function NowPlayingStage({
                     renderPart={isDeckVisualizerActive ? 'controls-only' : 'all'}
                     barCount={visualizerBars}
                     sensitivity={visualizerSensitivity}
-                    trackTime={currentTime}
                     trackDuration={duration}
                     audioProfile={currentTrack.audioProfile}
                     canSyncLiveAudio={canSyncLiveAudio}
@@ -1415,28 +1532,38 @@ export function NowPlayingStage({
             </AnimatePresence>
 
             {/* Mobile Order 5: Borderless Hairline Ecosystem & Metadata Strip */}
-            <div className="order-5 lg:order-4 space-y-4 border-t border-white/10 pt-4 sm:pt-5 text-left text-xs">
+            <div className="order-5 lg:order-4 space-y-3.5 border-t border-white/10 pt-4 sm:pt-5 text-left text-xs">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 {currentTrack.isLiveRadio ? (
                   <>
                     <div>
-                      <p className="text-[#9CA3AF]">Metadata Engine</p>
-                      <p className="mt-1 text-sm font-medium text-white">
-                        {station?.bbcServiceId ? 'BBC RMS + LRCLIB' : 'MusicBrainz + iTunes'}
+                      <p className="text-[#9CA3AF]">Broadcast Stream</p>
+                      <p className="mt-1 font-mono-tabular text-sm font-medium text-white">
+                        {sourceBadgeLabel || 'Live Broadcast'}
+                        {currentTrack.format ? ` · ${currentTrack.format}` : ''}
+                        {currentTrack.bitrateKbps ? ` ${currentTrack.bitrateKbps} kbps` : ''}
                       </p>
                     </div>
-                    {station?.homepage && (
+                    {(station?.country || station?.homepage) && (
                       <div>
-                        <p className="text-[#9CA3AF]">Broadcaster</p>
-                        <a
-                          href={station.homepage}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-white/90 hover:text-white underline decoration-white/30"
-                        >
-                          <Globe className="h-3.5 w-3.5" />
-                          <span>Station Site</span>
-                        </a>
+                        <p className="text-[#9CA3AF]">
+                          {station?.country ? `Broadcaster · ${station.country}` : 'Broadcaster'}
+                        </p>
+                        {station?.homepage ? (
+                          <a
+                            href={station.homepage}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-white/90 hover:text-white underline decoration-white/30"
+                          >
+                            <Globe className="h-3.5 w-3.5" />
+                            <span>Station Site</span>
+                          </a>
+                        ) : (
+                          <p className="mt-1 text-sm font-medium text-white">
+                            {station?.name || currentTrack.title}
+                          </p>
+                        )}
                       </div>
                     )}
                   </>
@@ -1460,6 +1587,28 @@ export function NowPlayingStage({
                   </>
                 )}
               </div>
+
+              {currentTrack.isLiveRadio &&
+                currentTrack.liveRecentTracks &&
+                currentTrack.liveRecentTracks.length > 0 && (
+                  <div className="space-y-1.5 pt-1">
+                    <p className="text-[11px] font-medium text-[#9CA3AF]">
+                      Recently Played on Station
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {currentTrack.liveRecentTracks.map((entry, idx) => (
+                        <span
+                          key={`${entry.title}-${entry.detectedAt}-${idx}`}
+                          className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-white/[0.05] border border-white/10 px-2.5 py-1 text-[11px] text-white/80"
+                        >
+                          <span className="truncate">
+                            {entry.artist ? `${entry.artist} — ${entry.title}` : entry.title}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
             </div>
           </div>
         </motion.div>
@@ -1486,7 +1635,6 @@ export function NowPlayingStage({
                 </button>
                 <SyncedLyricsPanel
                   track={currentTrack}
-                  currentTime={currentTime}
                   onSeek={onSeek}
                   onUpdateLrc={(lrc) => onUpdateTrackLrc(currentTrack.id, lrc)}
                 />
@@ -1586,9 +1734,13 @@ export function NowPlayingStage({
               const recentSubtitle = track.isLiveRadio
                 ? track.liveTrackTitle
                   ? track.liveTrackArtist
-                    ? `Station · ${track.liveTrackArtist} — ${track.liveTrackTitle}`
-                    : `Station · ${track.liveTrackTitle}`
-                  : filteredRadioTags.slice(0, 3).join(' · ') || 'Live Radio Station'
+                    ? `${track.liveTrackArtist} — ${track.liveTrackTitle}`
+                    : track.liveTrackTitle
+                  : track.liveShowName
+                    ? track.livePresenter
+                      ? `${track.liveShowName} · ${track.livePresenter}`
+                      : track.liveShowName
+                    : filteredRadioTags.slice(0, 3).join(' · ') || 'Live Radio Station'
                 : contextKindLabel
                   ? `${contextKindLabel} · ${track.title}`
                   : hasNamedAlbum
@@ -1598,21 +1750,13 @@ export function NowPlayingStage({
               const isActivelyStreaming = isCurrent && isPlaying;
 
               return (
-                <motion.div
+                <div
                   key={track.id}
-                  layout
-                  animate={{
-                    scale: isActivelyStreaming ? 1.035 : isCurrent ? 1.01 : 1,
-                    y: isActivelyStreaming ? -3 : 0,
-                  }}
-                  whileHover={{ scale: isActivelyStreaming ? 1.045 : 1.02, y: -3 }}
-                  whileTap={{ scale: 0.98 }}
-                  transition={{ type: 'spring', stiffness: 360, damping: 28, mass: 0.85 }}
-                  className={`tvos-glass group relative flex flex-col overflow-hidden rounded-2xl p-3 sm:p-4 transition-colors duration-300 ${
+                  className={`verlune-browse-card tvos-glass group relative flex flex-col overflow-hidden rounded-2xl p-3 sm:p-4 transition-[transform,border-color,background-color,opacity] duration-200 hover:-translate-y-0.5 hover:scale-[1.015] active:scale-[0.985] ${
                     isActivelyStreaming
-                      ? 'border-white/35 bg-white/[0.1] z-10'
+                      ? 'border-white/35 bg-white/[0.1] z-10 -translate-y-0.5 scale-[1.025]'
                       : isCurrent
-                        ? 'border-white/20 bg-white/[0.06]'
+                        ? 'border-white/20 bg-white/[0.06] scale-[1.01]'
                         : 'opacity-85 hover:opacity-100 hover:border-white/20'
                   }`}
                   style={{
@@ -1632,6 +1776,8 @@ export function NowPlayingStage({
                         <img
                           src={track.coverUrl}
                           alt={`${recentTitle} artwork`}
+                          loading="lazy"
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           onError={(e) => {
                             if (!track.isLiveRadio || e.currentTarget.dataset.fallbackApplied) return;
@@ -1642,7 +1788,7 @@ export function NowPlayingStage({
                               track.radioStation?.tags
                             );
                           }}
-                          className={`h-full w-full object-cover transition-transform duration-500 ${
+                          className={`h-full w-full object-cover transition-transform duration-300 ${
                             isActivelyStreaming ? 'scale-[1.03]' : 'group-hover:scale-105'
                           }`}
                         />
@@ -1752,18 +1898,17 @@ export function NowPlayingStage({
                       </p>
                     </button>
 
-                    <motion.button
+                    <button
                       type="button"
-                      whileTap={{ scale: 0.88 }}
                       onClick={() => onAddToQueue(track)}
                       title="Add to Up Next queue"
                       aria-label={`Add ${recentTitle} to queue`}
-                      className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#9CA3AF] hover:bg-white/15 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                      className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#9CA3AF] hover:bg-white/15 hover:text-white active:scale-90 transition-[background-color,color,transform] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                     >
                       <Plus className="h-3.5 w-3.5" />
-                    </motion.button>
+                    </button>
                   </div>
-                </motion.div>
+                </div>
               );
             })}
           </div>
@@ -1900,12 +2045,9 @@ export function NowPlayingStage({
                     {similarStations.map((sim) => {
                       const simTrack = stationToTrack(sim, preferredStreamingQuality);
                       return (
-                        <motion.div
+                        <div
                           key={sim.stationuuid}
-                          whileHover={{ scale: 1.02 }}
-                          whileTap={{ scale: 0.98 }}
-                          transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-                          className="tvos-glass group relative flex items-center gap-3.5 sm:gap-4 overflow-hidden rounded-2xl p-3.5 sm:p-4 hover:border-white/20 transition-colors"
+                          className="verlune-browse-card tvos-glass group relative flex items-center gap-3.5 sm:gap-4 overflow-hidden rounded-2xl p-3.5 sm:p-4 hover:border-white/20 hover:scale-[1.015] active:scale-[0.985] transition-[transform,border-color] duration-150"
                         >
                           <button
                             type="button"
@@ -1917,6 +2059,8 @@ export function NowPlayingStage({
                               <img
                                 src={simTrack.coverUrl}
                                 alt={sim.name}
+                                loading="lazy"
+                                decoding="async"
                                 referrerPolicy="no-referrer"
                                 onError={(e) => {
                                   if (e.currentTarget.dataset.fallbackApplied) return;
@@ -1954,17 +2098,16 @@ export function NowPlayingStage({
                             </button>
                           </div>
 
-                          <motion.button
+                          <button
                             type="button"
-                            whileTap={{ scale: 0.88 }}
                             onClick={() => onAddToQueue(simTrack)}
                             title="Add station to queue"
                             aria-label={`Add ${sim.name} to queue`}
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#9CA3AF] hover:bg-white/15 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#9CA3AF] hover:bg-white/15 hover:text-white active:scale-90 transition-[background-color,color,transform] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                           >
                             <Plus className="h-4 w-4" />
-                          </motion.button>
-                        </motion.div>
+                          </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -2064,12 +2207,9 @@ export function NowPlayingStage({
             {relatedCatalogTracks.length > 0 && (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
                 {relatedCatalogTracks.map((track) => (
-                  <motion.div
+                  <div
                     key={track.id}
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-                    className="tvos-glass group relative flex items-center gap-3.5 sm:gap-4 overflow-hidden rounded-2xl p-3.5 sm:p-4 hover:border-white/20 transition-colors"
+                    className="verlune-browse-card tvos-glass group relative flex items-center gap-3.5 sm:gap-4 overflow-hidden rounded-2xl p-3.5 sm:p-4 hover:border-white/20 hover:scale-[1.015] active:scale-[0.985] transition-[transform,border-color] duration-150"
                   >
                     <button
                       type="button"
@@ -2080,6 +2220,8 @@ export function NowPlayingStage({
                       <img
                         src={track.coverUrl}
                         alt={`${track.title} cover`}
+                        loading="lazy"
+                        decoding="async"
                         referrerPolicy="no-referrer"
                         className="h-full w-full object-cover"
                       />
@@ -2105,17 +2247,16 @@ export function NowPlayingStage({
                       </p>
                     </div>
 
-                    <motion.button
+                    <button
                       type="button"
-                      whileTap={{ scale: 0.88 }}
                       onClick={() => onAddToQueue(track)}
                       title="Add to Up Next queue"
                       aria-label={`Add ${track.title} to queue`}
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#9CA3AF] hover:bg-white/15 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#9CA3AF] hover:bg-white/15 hover:text-white active:scale-90 transition-[background-color,color,transform] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                     >
                       <Plus className="h-4 w-4" />
-                    </motion.button>
-                  </motion.div>
+                    </button>
+                  </div>
                 ))}
               </div>
             )}
@@ -2124,4 +2265,4 @@ export function NowPlayingStage({
       </section>
     </div>
   );
-}
+});

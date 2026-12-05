@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AudioWaveform,
@@ -47,7 +47,7 @@ const SIDEBAR_ITEMS: {
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
-export function SidebarNav({
+export const SidebarNav = memo(function SidebarNav({
   activeTab,
   isExpanded,
   isMobileOpen,
@@ -96,7 +96,6 @@ export function SidebarNav({
             <motion.button
               key={item.id}
               type="button"
-              layout
               aria-current={isActive ? 'page' : undefined}
               aria-label={!expanded ? item.label : undefined}
               onClick={() => {
@@ -515,4 +514,4 @@ export function SidebarNav({
       </AnimatePresence>
     </>
   );
-}
+});

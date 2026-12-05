@@ -1,26 +1,29 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { FileText, Plus } from 'lucide-react';
+import { usePlaybackTime } from '../services/playbackTimeStore';
 import type { Track } from '../types/media';
 import { getActiveLyricIndex, parseLRC } from '../utils/lrcParser';
 
 interface SyncedLyricsPanelProps {
   track: Track;
-  currentTime: number;
+  currentTime?: number;
   onSeek: (time: number) => void;
   onUpdateLrc?: (lrc: string) => void;
 }
 
-export function SyncedLyricsPanel({
+export const SyncedLyricsPanel = memo(function SyncedLyricsPanel({
   track,
   currentTime,
   onSeek,
   onUpdateLrc,
 }: SyncedLyricsPanelProps) {
+  const storeTime = usePlaybackTime();
+  const activeTime = currentTime ?? storeTime;
   const lines = useMemo(() => parseLRC(track.lrcLyrics), [track.lrcLyrics]);
   const activeIndex = useMemo(
-    () => getActiveLyricIndex(lines, currentTime),
-    [lines, currentTime]
+    () => getActiveLyricIndex(lines, activeTime),
+    [lines, activeTime]
   );
 
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -146,4 +149,4 @@ export function SyncedLyricsPanel({
       </div>
     </div>
   );
-}
+});

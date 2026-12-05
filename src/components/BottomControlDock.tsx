@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { VolumeKnobPopover } from './VolumeKnobPopover';
 import {
@@ -15,6 +15,7 @@ import {
   Speaker,
 } from 'lucide-react';
 import type { GoogleCastStatus } from '../services/googleCastService';
+import { usePlaybackTime } from '../services/playbackTimeStore';
 import type {
   OutputDevice,
   OutputProtocolType,
@@ -28,7 +29,7 @@ import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
 interface BottomControlDockProps {
   currentTrack: Track;
   isPlaying: boolean;
-  currentTime: number;
+  currentTime?: number;
   duration: number;
   volume: number;
   muted: boolean;
@@ -66,7 +67,83 @@ interface BottomControlDockProps {
   onOpenNowPlaying: () => void;
 }
 
-export function BottomControlDock({
+const DockMobileProgressHairline = memo(function DockMobileProgressHairline({
+  duration,
+  fallbackDuration,
+  externalTime,
+}: {
+  duration: number;
+  fallbackDuration: number;
+  externalTime?: number;
+}) {
+  const storeTime = usePlaybackTime();
+  const currentTime = externalTime ?? storeTime;
+  const safeDuration = Math.max(1, duration || fallbackDuration);
+  const progressPct = Math.min(100, Math.max(0, (currentTime / safeDuration) * 100));
+
+  return (
+    <div
+      aria-hidden="true"
+      className="verlune-scrub-track sm:hidden absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-white/10 overflow-hidden"
+    >
+      <div
+        className="verlune-scrub-fill h-full bg-white transition-[width] duration-150"
+        style={{ width: `${progressPct}%` }}
+      />
+    </div>
+  );
+});
+
+const DockProgressStrip = memo(function DockProgressStrip({
+  duration,
+  fallbackDuration,
+  externalTime,
+  onSeek,
+}: {
+  duration: number;
+  fallbackDuration: number;
+  externalTime?: number;
+  onSeek: (seconds: number) => void;
+}) {
+  const storeTime = usePlaybackTime();
+  const currentTime = externalTime ?? storeTime;
+  const safeDuration = Math.max(1, duration || fallbackDuration);
+  const progressPct = Math.min(100, Math.max(0, (currentTime / safeDuration) * 100));
+  const remaining = Math.max(0, safeDuration - currentTime);
+
+  return (
+    <div className="hidden sm:flex items-center gap-3">
+      <span className="font-mono-tabular text-[11px] text-[#9CA3AF] w-10 text-right">
+        {formatTime(currentTime)}
+      </span>
+
+      <div className="relative flex-1 flex items-center h-4 group">
+        <div className="verlune-scrub-track h-1.5 w-full rounded-full bg-white/15 overflow-hidden group-hover:h-2 transition-all">
+          <div
+            className="verlune-scrub-fill h-full rounded-full bg-white transition-[width] duration-100"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+        <input
+          type="range"
+          aria-label="Seek track position"
+          min={0}
+          max={safeDuration}
+          step={0.1}
+          value={Math.min(currentTime, safeDuration)}
+          onChange={(e) => onSeek(Number.parseFloat(e.target.value))}
+          className="lyssnup-slider absolute inset-0 w-full"
+        />
+      </div>
+
+      <span className="font-mono-tabular text-[11px] text-[#9CA3AF] w-11">
+        -{formatTime(remaining)}
+      </span>
+    </div>
+  );
+});
+
+export const BottomControlDock = memo(function BottomControlDock({
   currentTrack,
   isPlaying,
   currentTime,
@@ -105,15 +182,21 @@ export function BottomControlDock({
   const outputButtonRef = useRef<HTMLButtonElement>(null);
 
   const isLiveRadio = Boolean(currentTrack.isLiveRadio);
-  const safeDuration = Math.max(1, duration || currentTrack.duration);
-  const progressPct = Math.min(100, Math.max(0, (currentTime / safeDuration) * 100));
-  const remaining = Math.max(0, safeDuration - currentTime);
+  const stationName = currentTrack.radioStation?.name || currentTrack.title;
 
-  const displayTitle = currentTrack.liveTrackTitle || currentTrack.title;
-  const displaySubtitle = currentTrack.isLiveRadio
-    ? currentTrack.liveTrackArtist
-      ? `${currentTrack.liveTrackArtist} · ${currentTrack.title}`
-      : currentTrack.radioStation?.tags?.slice(0, 2).join(' · ') || 'Live Broadcast'
+  const displayTitle = isLiveRadio
+    ? currentTrack.liveTrackTitle || currentTrack.liveShowName || stationName
+    : currentTrack.title;
+  const displaySubtitle = isLiveRadio
+    ? currentTrack.liveTrackTitle
+      ? currentTrack.liveTrackArtist
+        ? `${currentTrack.liveTrackArtist} · ${stationName}`
+        : stationName
+      : currentTrack.liveShowName
+        ? currentTrack.livePresenter
+          ? `${currentTrack.livePresenter} · ${stationName}`
+          : stationName
+        : currentTrack.radioStation?.tags?.slice(0, 2).join(' · ') || 'Live Broadcast'
     : currentTrack.artist;
 
   const qualities = currentTrack.availableQualities ?? [];
@@ -199,12 +282,11 @@ export function BottomControlDock({
         <div className="verlune-floating-pill relative overflow-hidden flex flex-col gap-2 sm:gap-2.5 rounded-full sm:rounded-[28px] bg-white/[0.08] sm:bg-[#070709]/95 backdrop-blur-3xl sm:backdrop-blur-2xl border border-white/20 sm:border-white/15 shadow-[0_18px_48px_rgba(0,0,0,0.75),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-3.5 py-2 sm:px-6 sm:py-3.5">
           {/* Sleek bottom edge progress hairline on mobile (<sm) */}
           {!isLiveRadio && (
-            <div aria-hidden="true" className="verlune-scrub-track sm:hidden absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-white/10 overflow-hidden">
-              <div
-                className="verlune-scrub-fill h-full bg-white transition-[width] duration-150"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
+            <DockMobileProgressHairline
+              duration={duration}
+              fallbackDuration={currentTrack.duration}
+              externalTime={currentTime}
+            />
           )}
 
           <div className="flex items-center justify-between gap-2.5 sm:gap-4">
@@ -566,37 +648,15 @@ export function BottomControlDock({
               </span>
             </div>
           ) : (
-            <div className="hidden sm:flex items-center gap-3">
-              <span className="font-mono-tabular text-[11px] text-[#9CA3AF] w-10 text-right">
-                {formatTime(currentTime)}
-              </span>
-
-              <div className="relative flex-1 flex items-center h-4 group">
-                <div className="verlune-scrub-track h-1.5 w-full rounded-full bg-white/15 overflow-hidden group-hover:h-2 transition-all">
-                  <div
-                    className="verlune-scrub-fill h-full rounded-full bg-white transition-[width] duration-100"
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
-                <input
-                  type="range"
-                  aria-label="Seek track position"
-                  min={0}
-                  max={safeDuration}
-                  step={0.1}
-                  value={Math.min(currentTime, safeDuration)}
-                  onChange={(e) => onSeek(Number.parseFloat(e.target.value))}
-                  className="lyssnup-slider absolute inset-0 w-full"
-                />
-              </div>
-
-              <span className="font-mono-tabular text-[11px] text-[#9CA3AF] w-11">
-                -{formatTime(remaining)}
-              </span>
-            </div>
+            <DockProgressStrip
+              duration={duration}
+              fallbackDuration={currentTrack.duration}
+              externalTime={currentTime}
+              onSeek={onSeek}
+            />
           )}
         </div>
       </div>
     </div>
   );
-}
+});

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { VolumeKnobPopover } from './VolumeKnobPopover';
 import {
@@ -15,6 +15,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { GoogleCastStatus } from '../services/googleCastService';
+import { usePlaybackTime } from '../services/playbackTimeStore';
 import type { OutputDevice, OutputProtocolType, Track } from '../types/media';
 import { formatTime } from '../utils/lrcParser';
 import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
@@ -22,7 +23,7 @@ import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
 interface HeroTransportControlsProps {
   currentTrack: Track;
   isPlaying: boolean;
-  currentTime: number;
+  currentTime?: number;
   duration: number;
   volume: number;
   muted: boolean;
@@ -58,7 +59,52 @@ interface HeroTransportControlsProps {
   onRemoveCustomOutput?: (id: string) => void;
 }
 
-export function HeroTransportControls({
+const HeroProgressScrubber = memo(function HeroProgressScrubber({
+  duration,
+  fallbackDuration,
+  externalTime,
+  onSeek,
+}: {
+  duration: number;
+  fallbackDuration: number;
+  externalTime?: number;
+  onSeek: (seconds: number) => void;
+}) {
+  const storeTime = usePlaybackTime();
+  const currentTime = externalTime ?? storeTime;
+  const safeDuration = Math.max(1, duration || fallbackDuration);
+  const progressPct = Math.min(100, Math.max(0, (currentTime / safeDuration) * 100));
+  const remaining = Math.max(0, safeDuration - currentTime);
+
+  return (
+    <div className="space-y-1">
+      <div className="relative flex items-center h-7 sm:h-5 group">
+        <div className="verlune-scrub-track h-1.5 w-full rounded-full bg-white/15 overflow-hidden group-hover:h-2 transition-all">
+          <div
+            className="verlune-scrub-fill h-full rounded-full bg-white transition-[width] duration-100"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+        <input
+          type="range"
+          aria-label="Seek track position"
+          min={0}
+          max={safeDuration}
+          step={0.1}
+          value={Math.min(currentTime, safeDuration)}
+          onChange={(e) => onSeek(Number.parseFloat(e.target.value))}
+          className="lyssnup-slider absolute inset-0 w-full h-full"
+        />
+      </div>
+      <div className="flex items-center justify-between font-mono-tabular text-[11px] text-[#9CA3AF]">
+        <span>{formatTime(currentTime)}</span>
+        <span>-{formatTime(remaining)}</span>
+      </div>
+    </div>
+  );
+});
+
+export const HeroTransportControls = memo(function HeroTransportControls({
   currentTrack,
   isPlaying,
   currentTime,
@@ -94,9 +140,6 @@ export function HeroTransportControls({
   const outputButtonRef = useRef<HTMLButtonElement>(null);
 
   const isLiveRadio = Boolean(currentTrack.isLiveRadio);
-  const safeDuration = Math.max(1, duration || currentTrack.duration);
-  const progressPct = Math.min(100, Math.max(0, (currentTime / safeDuration) * 100));
-  const remaining = Math.max(0, safeDuration - currentTime);
 
   return (
     <div className="relative space-y-3.5 pt-1">
@@ -126,30 +169,12 @@ export function HeroTransportControls({
           </span>
         </div>
       ) : (
-        <div className="space-y-1">
-          <div className="relative flex items-center h-7 sm:h-5 group">
-            <div className="verlune-scrub-track h-1.5 w-full rounded-full bg-white/15 overflow-hidden group-hover:h-2 transition-all">
-              <div
-                className="verlune-scrub-fill h-full rounded-full bg-white transition-[width] duration-100"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
-            <input
-              type="range"
-              aria-label="Seek track position"
-              min={0}
-              max={safeDuration}
-              step={0.1}
-              value={Math.min(currentTime, safeDuration)}
-              onChange={(e) => onSeek(Number.parseFloat(e.target.value))}
-              className="lyssnup-slider absolute inset-0 w-full h-full"
-            />
-          </div>
-          <div className="flex items-center justify-between font-mono-tabular text-[11px] text-[#9CA3AF]">
-            <span>{formatTime(currentTime)}</span>
-            <span>-{formatTime(remaining)}</span>
-          </div>
-        </div>
+        <HeroProgressScrubber
+          duration={duration}
+          fallbackDuration={currentTrack.duration}
+          externalTime={currentTime}
+          onSeek={onSeek}
+        />
       )}
 
       {/* Responsive Transport & Utility Cluster (Mobile thumb-arc centered -> Desktop split row) */}
@@ -417,4 +442,4 @@ export function HeroTransportControls({
       </div>
     </div>
   );
-}
+});

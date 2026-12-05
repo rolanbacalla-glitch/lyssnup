@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowLeft,
@@ -51,7 +51,7 @@ interface UPnPNetworkViewProps {
   onOpenLibrary: () => void;
 }
 
-export function UPnPNetworkView({
+export const UPnPNetworkView = memo(function UPnPNetworkView({
   mode,
   wsUrl,
   socketStatus,
@@ -653,12 +653,9 @@ export function UPnPNetworkView({
                       (t) => t.id === currentTrackId
                     );
                     return (
-                      <motion.div
+                      <div
                         key={album.key}
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ scale: 0.985 }}
-                        transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-                        className={`tvos-glass group relative flex flex-col overflow-hidden rounded-3xl p-4 transition-colors ${
+                        className={`tvos-glass verlune-browse-card group relative flex flex-col overflow-hidden rounded-3xl p-4 transition-[transform,border-color,background-color] duration-200 hover:scale-[1.015] active:scale-[0.985] ${
                           hasActiveTrack
                             ? 'border-white/30 bg-white/[0.08]'
                             : 'hover:border-white/20'
@@ -673,13 +670,15 @@ export function UPnPNetworkView({
                             <img
                               src={album.coverUrl}
                               alt={album.album}
+                              loading="lazy"
+                              decoding="async"
                               referrerPolicy="no-referrer"
-                              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                             />
                             <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent opacity-80 group-hover:opacity-95 transition-opacity" />
                           </button>
 
-                          <span className="pointer-events-none absolute top-3 left-3 rounded-full bg-black/65 backdrop-blur-md border border-white/15 px-2.5 py-0.5 font-mono-tabular text-[10px] font-semibold text-white">
+                          <span className="pointer-events-none absolute top-3 left-3 rounded-full bg-black/75 border border-white/15 px-2.5 py-0.5 font-mono-tabular text-[10px] font-semibold text-white">
                             {album.primaryFormat}
                             {album.avgBitrateKbps > 0
                               ? ` · ${album.avgBitrateKbps.toLocaleString()} kbps`
@@ -687,7 +686,7 @@ export function UPnPNetworkView({
                           </span>
 
                           {album.coverResolution && (
-                            <span className="pointer-events-none absolute top-3 right-3 rounded-full bg-black/65 backdrop-blur-md border border-white/15 px-2 py-0.5 font-mono-tabular text-[10px] text-white/85">
+                            <span className="pointer-events-none absolute top-3 right-3 rounded-full bg-black/75 border border-white/15 px-2 py-0.5 font-mono-tabular text-[10px] text-white/85">
                               {album.coverResolution}
                             </span>
                           )}
@@ -696,7 +695,7 @@ export function UPnPNetworkView({
                             <button
                               type="button"
                               onClick={() => setSelectedAlbumKey(album.key)}
-                              className="font-mono-tabular text-[11px] font-medium text-white/95 bg-black/65 backdrop-blur-md px-3 py-1 rounded-full border border-white/15 truncate"
+                              className="font-mono-tabular text-[11px] font-medium text-white/95 bg-black/75 px-3 py-1 rounded-full border border-white/15 truncate"
                             >
                               {album.tracks.length}{' '}
                               {album.tracks.length === 1 ? 'track' : 'tracks'}
@@ -742,7 +741,7 @@ export function UPnPNetworkView({
                             <Plus className="h-4 w-4" />
                           </button>
                         </div>
-                      </motion.div>
+                      </div>
                     );
                   })}
                 </div>
@@ -848,4 +847,4 @@ export function UPnPNetworkView({
       )}
     </div>
   );
-}
+});

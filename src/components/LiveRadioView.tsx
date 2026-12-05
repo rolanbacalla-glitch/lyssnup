@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ChevronDown,
@@ -79,7 +79,142 @@ const CODEC_OPTIONS: { id: RadioCodecFilter; label: string }[] = [
   { id: 'OGG', label: 'OGG' },
 ];
 
-export function LiveRadioView({
+interface RadioStationCardProps {
+  station: RadioStation;
+  isPlayingNow: boolean;
+  isFav: boolean;
+  preferredStreamingQuality: StreamingQualityTier;
+  onPlayStation: (track: Track) => void;
+  onToggleFavorite: (station: RadioStation) => void;
+  onFilterByTag: (formattedTag: string) => void;
+}
+
+const RadioStationCard = memo(function RadioStationCard({
+  station,
+  isPlayingNow,
+  isFav,
+  preferredStreamingQuality,
+  onPlayStation,
+  onToggleFavorite,
+  onFilterByTag,
+}: RadioStationCardProps) {
+  const track = useMemo(
+    () => stationToTrack(station, preferredStreamingQuality),
+    [station, preferredStreamingQuality]
+  );
+
+  return (
+    <div
+      className={`tvos-glass verlune-browse-card group relative flex items-center gap-3.5 sm:gap-4 overflow-hidden rounded-2xl p-3.5 sm:p-4 transition-[transform,border-color,background-color] duration-200 hover:-translate-y-0.5 hover:scale-[1.015] active:scale-[0.985] ${
+        isPlayingNow
+          ? 'border-rose-400/50 bg-white/[0.11] z-10 -translate-y-0.5 scale-[1.02]'
+          : 'hover:border-white/20'
+      }`}
+      style={{
+        boxShadow: isPlayingNow
+          ? '0 24px 52px -12px rgba(225, 29, 72, 0.5)'
+          : undefined,
+      }}
+    >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/[0.08] via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+      />
+
+      <button
+        type="button"
+        onClick={() => onPlayStation(track)}
+        aria-label={`Play ${station.name}`}
+        className="relative h-12 w-12 sm:h-16 sm:w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+      >
+        <img
+          src={station.favicon || getStationFallbackCover(station)}
+          alt={station.name}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={(e) => {
+            if (e.currentTarget.dataset.fallbackApplied) return;
+            e.currentTarget.dataset.fallbackApplied = '1';
+            e.currentTarget.src = getStationFallbackCover(station);
+          }}
+          className={`h-full w-full object-cover transition-transform duration-300 ${
+            isPlayingNow ? 'scale-105' : 'group-hover:scale-105'
+          }`}
+        />
+        <div
+          className={`absolute inset-0 flex items-center justify-center transition-opacity ${
+            isPlayingNow
+              ? 'bg-black/35 opacity-100'
+              : 'bg-black/50 opacity-0 group-hover:opacity-100'
+          }`}
+        >
+          <Play className="h-5 w-5 fill-white text-white translate-x-[1px]" />
+        </div>
+      </button>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onPlayStation(track)}
+            className="min-w-0 flex-1 text-left focus-visible:outline-none"
+          >
+            <p className="font-display text-sm font-semibold text-white truncate">
+              {station.name}
+            </p>
+          </button>
+          {isPlayingNow && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/20 border border-rose-400/40 px-2 py-0.5 font-mono-tabular text-[10px] font-semibold tracking-wider text-rose-200 uppercase shrink-0">
+              <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse" />
+              <span>LIVE</span>
+            </span>
+          )}
+        </div>
+
+        {/* Interactive Tag Quick-Filter Links */}
+        <div className="mt-1 flex items-center gap-1.5 overflow-hidden text-xs text-white">
+          {station.tags.length > 0 ? (
+            station.tags.slice(0, 3).map((tag, tIdx) => (
+              <span key={`${station.stationuuid}-${tag}-${tIdx}`} className="inline-flex items-center gap-1.5 truncate">
+                {tIdx > 0 && <span aria-hidden="true">·</span>}
+                <button
+                  type="button"
+                  onClick={() =>
+                    onFilterByTag(tag.replace(/\b\w/g, (ch) => ch.toUpperCase()))
+                  }
+                  className="capitalize hover:text-white transition-colors truncate"
+                  title={`Filter by ${tag}`}
+                >
+                  {tag}
+                </button>
+              </span>
+            ))
+          ) : (
+            <span className="truncate">Radio Station</span>
+          )}
+        </div>
+      </div>
+
+      <div className="relative z-10 flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => onToggleFavorite(station)}
+          aria-label={isFav ? `Remove ${station.name} from favorites` : `Save ${station.name}`}
+          className={`flex h-9 w-9 items-center justify-center rounded-full border transition-all duration-150 active:scale-90 ${
+            isFav
+              ? 'scale-105 bg-rose-500/20 border-rose-400/45 text-rose-300 shadow-[0_0_14px_rgba(244,63,94,0.3)]'
+              : 'bg-white/[0.06] border-white/10 text-[#9CA3AF] hover:text-white hover:scale-105'
+          }`}
+        >
+          <Heart className={`h-4 w-4 ${isFav ? 'fill-rose-400 text-rose-400' : ''}`} />
+        </button>
+      </div>
+    </div>
+  );
+});
+
+export const LiveRadioView = memo(function LiveRadioView({
   countryCode,
   stations,
   favoriteStations,
@@ -240,135 +375,18 @@ export function LiveRadioView({
     });
   };
 
-  const renderStationCard = (station: RadioStation, _index: number) => {
-    const track = stationToTrack(station, preferredStreamingQuality);
-    const isPlayingNow = track.id === currentTrackId;
-    const isFav = favoriteIds.has(station.stationuuid);
-
-    return (
-      <motion.div
-        key={station.stationuuid}
-        layout
-        animate={{
-          scale: isPlayingNow ? 1.035 : 1,
-          y: isPlayingNow ? -2 : 0,
-        }}
-        whileHover={{ scale: isPlayingNow ? 1.045 : 1.02, y: -2 }}
-        whileTap={{ scale: 0.98 }}
-        transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-        className={`tvos-glass group relative flex items-center gap-3.5 sm:gap-4 overflow-hidden rounded-2xl p-3.5 sm:p-4 transition-colors duration-300 ${
-          isPlayingNow
-            ? 'border-rose-400/50 bg-white/[0.11] z-10'
-            : 'hover:border-white/20'
-        }`}
-        style={{
-          boxShadow: isPlayingNow
-            ? '0 24px 52px -12px rgba(225, 29, 72, 0.5)'
-            : undefined,
-        }}
-      >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/[0.08] via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-        />
-
-        <button
-          type="button"
-          onClick={() => onPlayStation(track)}
-          aria-label={`Play ${station.name}`}
-          className="relative h-12 w-12 sm:h-16 sm:w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-        >
-          <img
-            src={station.favicon || getStationFallbackCover(station)}
-            alt={station.name}
-            referrerPolicy="no-referrer"
-            onError={(e) => {
-              if (e.currentTarget.dataset.fallbackApplied) return;
-              e.currentTarget.dataset.fallbackApplied = '1';
-              e.currentTarget.src = getStationFallbackCover(station);
-            }}
-            className={`h-full w-full object-cover transition-transform duration-500 ${
-              isPlayingNow ? 'scale-105' : 'group-hover:scale-105'
-            }`}
-          />
-          <div
-            className={`absolute inset-0 flex items-center justify-center transition-opacity ${
-              isPlayingNow
-                ? 'bg-black/35 opacity-100'
-                : 'bg-black/50 opacity-0 group-hover:opacity-100'
-            }`}
-          >
-            <Play className="h-5 w-5 fill-white text-white translate-x-[1px]" />
-          </div>
-        </button>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onPlayStation(track)}
-              className="min-w-0 flex-1 text-left focus-visible:outline-none"
-            >
-              <p className="font-display text-sm font-semibold text-white truncate">
-                {station.name}
-              </p>
-            </button>
-            {isPlayingNow && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/20 border border-rose-400/40 px-2 py-0.5 font-mono-tabular text-[10px] font-semibold tracking-wider text-rose-200 uppercase shrink-0">
-                <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse" />
-                <span>LIVE</span>
-              </span>
-            )}
-          </div>
-
-          {/* Interactive Tag Quick-Filter Links */}
-          <div className="mt-1 flex items-center gap-1.5 overflow-hidden text-xs text-white">
-            {station.tags.length > 0 ? (
-              station.tags.slice(0, 3).map((tag, tIdx) => (
-                <span key={`${station.stationuuid}-${tag}-${tIdx}`} className="inline-flex items-center gap-1.5 truncate">
-                  {tIdx > 0 && <span aria-hidden="true">·</span>}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onFiltersChange({
-                        ...filters,
-                        tag: tag.replace(/\b\w/g, (ch) => ch.toUpperCase()),
-                      })
-                    }
-                    className="capitalize hover:text-white transition-colors truncate"
-                    title={`Filter by ${tag}`}
-                  >
-                    {tag}
-                  </button>
-                </span>
-              ))
-            ) : (
-              <span className="truncate">Radio Station</span>
-            )}
-          </div>
-        </div>
-
-        <div className="relative z-10 flex items-center gap-1.5 shrink-0">
-          <motion.button
-            type="button"
-            animate={{ scale: isFav ? 1.12 : 1 }}
-            whileHover={{ scale: isFav ? 1.15 : 1.06 }}
-            whileTap={{ scale: 0.86 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-            onClick={() => onToggleFavorite(station)}
-            aria-label={isFav ? `Remove ${station.name} from favorites` : `Save ${station.name}`}
-            className={`flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${
-              isFav
-                ? 'bg-rose-500/20 border-rose-400/45 text-rose-300 shadow-[0_0_14px_rgba(244,63,94,0.3)]'
-                : 'bg-white/[0.06] border-white/10 text-[#9CA3AF] hover:text-white'
-            }`}
-          >
-            <Heart className={`h-4 w-4 ${isFav ? 'fill-rose-400 text-rose-400' : ''}`} />
-          </motion.button>
-        </div>
-      </motion.div>
-    );
-  };
+  const renderStationCard = (station: RadioStation) => (
+    <RadioStationCard
+      key={station.stationuuid}
+      station={station}
+      isPlayingNow={`radio-${station.stationuuid}` === currentTrackId}
+      isFav={favoriteIds.has(station.stationuuid)}
+      preferredStreamingQuality={preferredStreamingQuality}
+      onPlayStation={onPlayStation}
+      onToggleFavorite={onToggleFavorite}
+      onFilterByTag={(tag) => onFiltersChange({ ...filters, tag })}
+    />
+  );
 
   return (
     <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
@@ -639,7 +657,7 @@ export function LiveRadioView({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
             {(showAllFavorites ? favoriteStations : favoriteStations.slice(0, 6)).map(
-              (st, idx) => renderStationCard(st, idx)
+              (st) => renderStationCard(st)
             )}
           </div>
         </section>
@@ -677,7 +695,7 @@ export function LiveRadioView({
             )}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
-            {visibleUkFlagships.map((st, idx) => renderStationCard(st, idx))}
+            {visibleUkFlagships.map((st) => renderStationCard(st))}
           </div>
         </section>
       )}
@@ -741,7 +759,7 @@ export function LiveRadioView({
         ) : (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
-              {directoryStations.map((st, idx) => renderStationCard(st, idx))}
+              {directoryStations.map((st) => renderStationCard(st))}
             </div>
 
             {hasMore && !savedOnly && (
@@ -772,4 +790,4 @@ export function LiveRadioView({
       </section>
     </div>
   );
-}
+});

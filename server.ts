@@ -19,6 +19,13 @@ import {
   createNetworkVolumeRouter,
   isAllowedLanAudioHost,
 } from './server/networkVolumeSync.ts';
+import {
+  classifyRadioMetadataText,
+  createIcyMetadataDemuxer,
+  extractStreamTitleField,
+  publishRadioMetadata,
+  registerRadioMetadataRoutes,
+} from './server/radioMetadata.ts';
 
 interface StagedCastMediaEntry {
   id: string;
@@ -281,7 +288,8 @@ class HlsDetectedError extends Error {
 async function openNodeHttpStream(
   targetUrl: URL,
   signal: AbortSignal,
-  userAgent = 'Verlune/1.0 (Spatial Audio Player)'
+  userAgent = 'Verlune/1.0 (Spatial Audio Player)',
+  requestIcyMeta = false
 ): Promise<{
   statusCode: number;
   headers: http.IncomingHttpHeaders;
@@ -303,7 +311,7 @@ async function openNodeHttpStream(
         headers: {
           'User-Agent': userAgent,
           Accept: 'audio/*,*/*;q=0.8',
-          'Icy-MetaData': '0',
+          'Icy-MetaData': requestIcyMeta ? '1' : '0',
           Connection: 'close',
         },
       },
@@ -337,8 +345,9 @@ async function openNodeHttpStream(
 
 async function openRawIcySocketStream(
   targetUrl: URL,
-  signal: AbortSignal
-): Promise<{ contentType: string; stream: Readable }> {
+  signal: AbortSignal,
+  requestIcyMeta = false
+): Promise<{ contentType: string; headers: Record<string, string>; stream: Readable }> {
   return new Promise((resolve, reject) => {
     const port = Number(targetUrl.port) || 80;
     const hostHeader = targetUrl.port ? `${targetUrl.hostname}:${targetUrl.port}` : targetUrl.hostname;
@@ -371,7 +380,7 @@ async function openRawIcySocketStream(
 
     socket.on('connect', () => {
       socket.write(
-        `GET ${pathAndQuery} HTTP/1.0\r\nHost: ${hostHeader}\r\nUser-Agent: WinampMPEG/5.0\r\nAccept: */*\r\nIcy-MetaData: 0\r\nConnection: close\r\n\r\n`
+        `GET ${pathAndQuery} HTTP/1.0\r\nHost: ${hostHeader}\r\nUser-Agent: WinampMPEG/5.0\r\nAccept: */*\r\nIcy-MetaData: ${requestIcyMeta ? '1' : '0'}\r\nConnection: close\r\n\r\n`
       );
     });
 
@@ -414,6 +423,14 @@ async function openRawIcySocketStream(
         return;
       }
 
+      const rawHeaders: Record<string, string> = {};
+      for (const hLine of rawHead.split(/\r?\n/).slice(1)) {
+        const colonIdx = hLine.indexOf(':');
+        if (colonIdx > 0) {
+          rawHeaders[hLine.slice(0, colonIdx).trim().toLowerCase()] = hLine.slice(colonIdx + 1).trim();
+        }
+      }
+
       const ctMatch = rawHead.match(/^content-type:\s*([^\r\n;]+)/im);
       const contentType = ctMatch?.[1]?.trim() || 'audio/mpeg';
 
@@ -421,7 +438,7 @@ async function openRawIcySocketStream(
         passThrough.push(remainder);
       }
 
-      resolve({ contentType, stream: passThrough });
+      resolve({ contentType, headers: rawHeaders, stream: passThrough });
     });
 
     socket.on('end', () => {
@@ -452,9 +469,57 @@ async function readStreamTextLimited(stream: Readable, maxBytes = 1024 * 1024): 
 async function fetchValidatedAudioStream(
   initialUrl: string,
   signal: AbortSignal,
-  allowHls = false
+  allowHls = false,
+  tapIcyMetadata = false
 ): Promise<OpenedStreamResult> {
   let currentUrl = initialUrl;
+
+  const attachIcyTapIfPresent = (
+    rawStream: Readable,
+    headers: http.IncomingHttpHeaders | Record<string, string>
+  ): Readable => {
+    if (!tapIcyMetadata) return rawStream;
+    const metaintVal = Number(headers['icy-metaint']);
+    const icyName = typeof headers['icy-name'] === 'string' ? headers['icy-name'].trim() : undefined;
+    const icyGenre = typeof headers['icy-genre'] === 'string' ? headers['icy-genre'].trim() : undefined;
+    const icyDescription =
+      typeof headers['icy-description'] === 'string' ? headers['icy-description'].trim() : undefined;
+    const icyBr = Number(headers['icy-br']);
+    const icyBitrate = Number.isFinite(icyBr) && icyBr > 0 ? icyBr : undefined;
+
+    if (icyName || icyGenre || icyDescription) {
+      publishRadioMetadata(initialUrl, {
+        kind: 'station',
+        icyName,
+        icyGenre,
+        icyBitrate,
+        icyDescription,
+        source: 'icy-stream',
+        updatedAt: new Date().toISOString(),
+      });
+    }
+
+    if (!Number.isFinite(metaintVal) || metaintVal <= 0) {
+      return rawStream;
+    }
+
+    const demuxer = createIcyMetadataDemuxer(metaintVal, (rawMeta) => {
+      const streamTitle = extractStreamTitleField(rawMeta);
+      const parsed = classifyRadioMetadataText(streamTitle, {
+        stationName: icyName,
+        source: 'icy-stream',
+        icyName,
+        icyGenre,
+        icyBitrate,
+        icyDescription,
+      });
+      publishRadioMetadata(initialUrl, parsed);
+    });
+
+    rawStream.on('error', (err) => demuxer.destroy(err));
+    demuxer.on('close', () => rawStream.destroy());
+    return rawStream.pipe(demuxer);
+  };
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const safeUrl = await assertSafeExternalStreamUrl(currentUrl);
@@ -465,7 +530,7 @@ async function fetchValidatedAudioStream(
     };
 
     try {
-      response = await openNodeHttpStream(safeUrl, signal);
+      response = await openNodeHttpStream(safeUrl, signal, 'Verlune/1.0 (Spatial Audio Player)', tapIcyMetadata);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       const code = (err as { code?: string })?.code || '';
@@ -474,12 +539,12 @@ async function fetchValidatedAudioStream(
         safeUrl.protocol === 'http:' &&
         (code === 'HPE_INVALID_CONSTANT' || msg.includes('HPE_INVALID_CONSTANT'))
       ) {
-        const icy = await openRawIcySocketStream(safeUrl, signal);
+        const icy = await openRawIcySocketStream(safeUrl, signal, tapIcyMetadata);
         return {
           finalUrl: safeUrl.toString(),
           statusCode: 200,
           contentType: icy.contentType,
-          stream: icy.stream,
+          stream: attachIcyTapIfPresent(icy.stream, icy.headers),
         };
       }
       throw err;
@@ -500,7 +565,8 @@ async function fetchValidatedAudioStream(
       const retry = await openNodeHttpStream(
         safeUrl,
         signal,
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        tapIcyMetadata
       );
       if (retry.statusCode >= 300 && retry.statusCode < 400 && typeof retry.headers.location === 'string') {
         retry.stream.destroy();
@@ -520,7 +586,7 @@ async function fetchValidatedAudioStream(
         finalUrl: safeUrl.toString(),
         statusCode: retry.statusCode,
         contentType: retryCt || 'audio/mpeg',
-        stream: retry.stream,
+        stream: attachIcyTapIfPresent(retry.stream, retry.headers),
       };
     }
 
@@ -562,7 +628,7 @@ async function fetchValidatedAudioStream(
       finalUrl: safeUrl.toString(),
       statusCode,
       contentType: rawCt || 'audio/mpeg',
-      stream,
+      stream: attachIcyTapIfPresent(stream, headers),
     };
   }
 
@@ -1491,7 +1557,7 @@ async function createAppServer() {
     });
 
     try {
-      const upstream = await fetchValidatedAudioStream(rawUrl, controller.signal, false);
+      const upstream = await fetchValidatedAudioStream(rawUrl, controller.signal, false, true);
       openedStream = upstream.stream;
 
       res.status(200);
@@ -1685,6 +1751,7 @@ async function createAppServer() {
   });
 
   app.use('/api/network-volume', createNetworkVolumeRouter());
+  registerRadioMetadataRoutes(app, assertSafeExternalStreamUrl);
 
   // Server-side LAN Chromecast discovery & CastV2 control (works in any browser when server runs on the LAN)
   let activeCastV2Client: { close: () => void } | null = null;

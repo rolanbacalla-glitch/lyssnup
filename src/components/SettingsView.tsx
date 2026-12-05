@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import {
   Activity,
   Cast,
@@ -91,7 +92,7 @@ interface SettingsViewProps {
   onOpenDiagnostics?: () => void;
 }
 
-export function SettingsView({
+export const SettingsView = memo(function SettingsView({
   settings,
   outputDevices,
   activeOutputId,
@@ -859,4 +860,4 @@ export function SettingsView({
       </div>
     </div>
   );
-}
+});

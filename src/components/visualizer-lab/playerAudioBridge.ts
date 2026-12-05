@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { playbackTimeStore } from '../../services/playbackTimeStore';
 import type { TrackAudioProfile } from '../../types/media';
 import type { LabAudioFrame } from './types';
 
@@ -30,16 +31,25 @@ export function usePlayerAudioFrameGetter(options: PlayerAudioBridgeOptions): ()
 
   const stereoRef = useRef<StereoBridgeNodes | null>(null);
   const clockAnchorRef = useRef<{ baseTime: number; basePerf: number }>({
-    baseTime: options.trackTime,
+    baseTime: options.trackTime || playbackTimeStore.getSnapshot(),
     basePerf: typeof performance !== 'undefined' ? performance.now() : 0,
   });
 
   useEffect(() => {
     clockAnchorRef.current = {
-      baseTime: options.trackTime,
+      baseTime: options.trackTime || playbackTimeStore.getSnapshot(),
       basePerf: performance.now(),
     };
   }, [options.trackTime, options.isPlaying]);
+
+  useEffect(() => {
+    return playbackTimeStore.subscribe(() => {
+      clockAnchorRef.current = {
+        baseTime: playbackTimeStore.getSnapshot(),
+        basePerf: performance.now(),
+      };
+    });
+  }, []);
 
   // Non-intrusive stereo tap matching AnalogVuMeter pattern
   useEffect(() => {

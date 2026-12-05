@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowDown, ArrowUp, BookmarkPlus, Play, Trash2, X } from 'lucide-react';
 import type { AudioSourceType, Track } from '../types/media';
@@ -27,7 +27,7 @@ const SOURCE_LABELS: Record<AudioSourceType, string> = {
   'amazon-music': 'AMAZON HD',
 };
 
-export function QueueDrawer({
+export const QueueDrawer = memo(function QueueDrawer({
   isOpen,
   queue,
   currentIndex,
@@ -145,11 +145,18 @@ export function QueueDrawer({
                     />
                     <div className="min-w-0 flex-1">
                       <p className="font-display text-sm font-semibold text-white truncate">
-                        {currentTrack.liveTrackTitle || currentTrack.title}
+                        {currentTrack.liveTrackTitle ||
+                          (currentTrack.isLiveRadio ? currentTrack.liveShowName : undefined) ||
+                          currentTrack.title}
                       </p>
                       <p className="text-xs text-[#9CA3AF] truncate">
-                        {currentTrack.liveTrackArtist || currentTrack.artist} ·{' '}
-                        {SOURCE_LABELS[currentTrack.source]}
+                        {currentTrack.liveTrackArtist ||
+                          (currentTrack.isLiveRadio
+                            ? currentTrack.livePresenter ||
+                              (currentTrack.liveShowName ? currentTrack.radioStation?.name : undefined)
+                            : undefined) ||
+                          currentTrack.artist}{' '}
+                        · {SOURCE_LABELS[currentTrack.source]}
                       </p>
                     </div>
                     <span className="font-mono-tabular text-xs text-white/75">
@@ -267,4 +274,4 @@ export function QueueDrawer({
       )}
     </AnimatePresence>
   );
-}
+});

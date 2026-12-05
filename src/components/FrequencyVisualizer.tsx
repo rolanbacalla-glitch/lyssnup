@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AudioWaveform, ChevronLeft, ChevronRight } from 'lucide-react';
+import { playbackTimeStore } from '../services/playbackTimeStore';
 import type {
   ColorPalette,
   TrackAudioProfile,
@@ -1027,16 +1028,25 @@ export function FrequencyVisualizer({
     ],
   });
   const clockAnchorRef = useRef<{ baseTime: number; basePerf: number }>({
-    baseTime: trackTime,
+    baseTime: trackTime || playbackTimeStore.getSnapshot(),
     basePerf: typeof performance !== 'undefined' ? performance.now() : 0,
   });
 
   useEffect(() => {
     clockAnchorRef.current = {
-      baseTime: trackTime,
+      baseTime: trackTime || playbackTimeStore.getSnapshot(),
       basePerf: performance.now(),
     };
   }, [trackTime, isPlaying]);
+
+  useEffect(() => {
+    return playbackTimeStore.subscribe(() => {
+      clockAnchorRef.current = {
+        baseTime: playbackTimeStore.getSnapshot(),
+        basePerf: performance.now(),
+      };
+    });
+  }, []);
 
   const [localModeIndex, setLocalModeIndex] = useState<number>(() => {
     try {

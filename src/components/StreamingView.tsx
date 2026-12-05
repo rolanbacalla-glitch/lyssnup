@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -96,7 +96,7 @@ const UPCOMING_ECOSYSTEM_SERVICES: {
   },
 ];
 
-export function StreamingView({
+export const StreamingView = memo(function StreamingView({
   providers,
   catalogTracks,
   currentTrackId,
@@ -314,6 +314,8 @@ export function StreamingView({
                         <img
                           src={track.coverUrl}
                           alt={track.title}
+                          loading="lazy"
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           className="h-full w-full object-cover"
                         />
@@ -621,4 +623,4 @@ export function StreamingView({
       )}
     </div>
   );
-}
+});
