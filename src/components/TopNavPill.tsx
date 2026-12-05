@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
 import {
+  AudioWaveform,
   Disc3,
   FolderPlus,
   Library,
@@ -9,9 +10,8 @@ import {
   Radio,
   Server,
   Settings,
-  Waves,
 } from 'lucide-react';
-import { LyssnupLogo } from './LyssnupLogo';
+import { VerluneLogo } from './VerluneLogo';
 import type { NavTab } from '../types/media';
 
 interface TopNavPillProps {
@@ -35,7 +35,7 @@ const TOP_NAV_ITEMS: {
   { id: 'listen-now', label: 'Listen Now', icon: Disc3 },
   { id: 'live-radio', label: 'Radio', icon: Radio },
   { id: 'upnp', label: 'UPnP', icon: Server },
-  { id: 'streaming', label: 'Streaming', icon: Waves },
+  { id: 'streaming', label: 'Streaming', icon: AudioWaveform },
   { id: 'library', label: 'Library', icon: Library },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
@@ -68,7 +68,7 @@ export function TopNavPill({
             transition={{ type: 'spring', stiffness: 420, damping: 26 }}
             onClick={onToggleSidebar}
             aria-expanded={isSidebarExpanded}
-            aria-controls="lyssnup-sidebar"
+            aria-controls="verlune-sidebar"
             aria-label={isSidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
             title={isSidebarExpanded ? 'Collapse sidebar (⌘B)' : 'Expand sidebar (⌘B)'}
             className={`hidden md:flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
@@ -94,7 +94,7 @@ export function TopNavPill({
             transition={{ type: 'spring', stiffness: 420, damping: 26 }}
             onClick={onToggleMobileSidebar}
             aria-expanded={isMobileSidebarOpen}
-            aria-controls="lyssnup-mobile-sidebar"
+            aria-controls="verlune-mobile-sidebar"
             aria-label="Open navigation sidebar"
             className="flex md:hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[#12131a] text-white/85 hover:bg-white/15 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
           >
@@ -106,8 +106,8 @@ export function TopNavPill({
             onClick={() => onSelectTab('listen-now')}
             className="inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-[-0.03em] text-white whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-lg px-1 py-0.5 hover:opacity-90"
           >
-            <LyssnupLogo className="h-7 w-7" />
-            <span>Lyssnup</span>
+            <VerluneLogo className="h-7 w-7" />
+            <span>Verlune</span>
           </button>
         </div>
 
@@ -148,7 +148,7 @@ export function TopNavPill({
               >
                 {isActive && (
                   <motion.span
-                    layoutId="lyssnup-top-nav-active-pill"
+                    layoutId="verlune-top-nav-active-pill"
                     aria-hidden="true"
                     transition={{
                       type: 'spring',

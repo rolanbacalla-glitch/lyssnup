@@ -49,7 +49,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             onClick={() => window.location.reload()}
             className="inline-flex h-11 items-center justify-center rounded-full bg-white px-6 text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors"
           >
-            Reload Lyssnup
+            Reload Verlune
           </button>
         </div>
       </div>

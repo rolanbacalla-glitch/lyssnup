@@ -347,7 +347,7 @@ export function UPnPNetworkView({
                 Local Node.js UPnP Bridge (`ws://localhost:8080/upnp`)
               </h2>
               <p className="text-xs text-[#9CA3AF]">
-                Run this lightweight SSDP/UPnP bridge on your LAN machine so Lyssnup discovers real NAS &amp; DLNA servers.
+                Run this lightweight SSDP/UPnP bridge on your LAN machine so Verlune discovers real NAS &amp; DLNA servers.
               </p>
             </div>
             <button

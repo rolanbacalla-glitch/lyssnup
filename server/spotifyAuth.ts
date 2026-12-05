@@ -214,7 +214,7 @@ function verifyMutationCsrf(req: Request, res: Response, next: NextFunction): vo
     return;
   }
   const requestedWith = req.headers['x-requested-with'];
-  if (requestedWith === 'Lyssnup') {
+  if (requestedWith === 'Verlune' || requestedWith === 'Lyssnup') {
     next();
     return;
   }
@@ -320,7 +320,7 @@ function renderPopupCallbackHtml(
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Lyssnup · Spotify Authentication</title>
+    <title>Verlune · Spotify Authentication</title>
     <style>
       body {
         margin: 0;
@@ -594,7 +594,7 @@ export function createSpotifyRouter(): Router {
               sessionToken: sessionId,
               user,
             },
-            `Signed in as ${user.displayName}. Returning to Lyssnup...`,
+            `Signed in as ${user.displayName}. Returning to Verlune...`,
             targetOrigin
           )
         );

@@ -32,7 +32,7 @@ export default async function handler(request: Request): Promise<Response> {
         const res = await fetch(`${mirror}/json/stations/search?${forwardParams.toString()}`, {
           signal: controller.signal,
           headers: {
-            'User-Agent': 'Lyssnup/1.0 (Spatial Web Media Player)',
+            'User-Agent': 'Verlune/1.0 (Spatial Web Media Player)',
             Accept: 'application/json',
           },
         });

@@ -13,8 +13,6 @@ import {
   SkipForward,
   Sliders,
   Speaker,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import type { GoogleCastStatus } from '../services/googleCastService';
 import type {
@@ -134,7 +132,7 @@ export function BottomControlDock({
             initial={{ opacity: 0, y: 10, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ type: 'spring', stiffness: 320, damping: 26 }}
-            className="absolute right-14 bottom-[calc(100%+14px)] w-72 rounded-3xl bg-[#070709]/95 backdrop-blur-2xl border border-white/15 p-4 shadow-[0_24px_64px_rgba(0,0,0,0.9)]"
+            className="verlune-floating-popover absolute right-14 bottom-[calc(100%+14px)] w-72 rounded-3xl bg-[#070709]/95 backdrop-blur-2xl border border-white/15 p-4 shadow-[0_24px_64px_rgba(0,0,0,0.9)]"
           >
             <div className="flex items-center justify-between pb-3 border-b border-white/10">
               <span className="font-display text-sm font-semibold text-white">
@@ -198,7 +196,7 @@ export function BottomControlDock({
         </AnimatePresence>
 
         {/* Apple Music Liquid Glass Floating Pill on mobile (<sm), full dock on desktop */}
-        <div className="relative overflow-hidden flex flex-col gap-2 sm:gap-2.5 rounded-full sm:rounded-[28px] bg-white/[0.08] sm:bg-[#070709]/95 backdrop-blur-3xl sm:backdrop-blur-2xl border border-white/20 sm:border-white/15 shadow-[0_18px_48px_rgba(0,0,0,0.75),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-3.5 py-2 sm:px-6 sm:py-3.5">
+        <div className="verlune-floating-pill relative overflow-hidden flex flex-col gap-2 sm:gap-2.5 rounded-full sm:rounded-[28px] bg-white/[0.08] sm:bg-[#070709]/95 backdrop-blur-3xl sm:backdrop-blur-2xl border border-white/20 sm:border-white/15 shadow-[0_18px_48px_rgba(0,0,0,0.75),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-3.5 py-2 sm:px-6 sm:py-3.5">
           {/* Sleek bottom edge progress hairline on mobile (<sm) */}
           {!isLiveRadio && (
             <div aria-hidden="true" className="sm:hidden absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-white/10 overflow-hidden">

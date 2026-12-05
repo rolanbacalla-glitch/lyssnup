@@ -492,7 +492,7 @@ export class GoogleCastManager {
         sdkLoaded: true,
         isAvailable: false,
         statusMessage:
-          'Google Cast is restricted in this browser frame. Open Lyssnup in a standalone Chrome tab to discover Cast devices.',
+          'Google Cast is restricted in this browser frame. Open Verlune in a standalone Chrome tab to discover Cast devices.',
       });
     }
   }
@@ -608,7 +608,7 @@ export class GoogleCastManager {
     }
 
     const iframeHint = this.isInIframe()
-      ? 'Open Lyssnup in a full browser tab (top-right pop-out button) so Chrome can open the Google Cast device picker.'
+      ? 'Open Verlune in a full browser tab (top-right pop-out button) so Chrome can open the Google Cast device picker.'
       : 'Ensure you are using Google Chrome or Edge on the same Wi-Fi network as your Google Cast devices.';
 
     return {

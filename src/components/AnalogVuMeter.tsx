@@ -1557,7 +1557,7 @@ export function AnalogVuMeter({
       <div className="lyssn-vu-strip shrink-0 mt-1.5 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-white/60">
         <div className="flex items-center gap-2">
           <span className="font-semibold tracking-[0.12em] text-amber-400/90 uppercase">
-            Lyssnup
+            Verlune
           </span>
           <span className="text-white/30">·</span>
           <span className="font-mono tracking-wider text-white/70">

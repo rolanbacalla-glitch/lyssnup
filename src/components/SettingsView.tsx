@@ -31,7 +31,7 @@ const THEME_PRESETS: Array<{
 }> = [
   {
     id: 'default',
-    name: 'LyssnUP Spatial (Default)',
+    name: 'Verlune Spatial (Default)',
     subtitle: 'Original deep obsidian glass with breathing ambient mesh',
     swatches: ['#070709', '#16161B', '#1DB954'],
   },
@@ -129,7 +129,7 @@ export function SettingsView({
               Appearance &amp; Theme Switcher
             </h2>
             <p className="text-xs text-[#9CA3AF]">
-              Keep the default LyssnUP Spatial theme or switch between 4 curated audio player presets.
+              Keep the default Verlune Spatial theme or switch between 4 curated audio player presets.
             </p>
           </div>
           <div className="flex items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 p-1">

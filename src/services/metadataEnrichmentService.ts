@@ -366,7 +366,7 @@ export async function ensureAcceptableAlbumArtwork(options: {
     resolutionLabel: '1000×1000',
     meetsCriteria: true,
     wasUpgraded: false,
-    source: 'Lyssnup Studio Artwork',
+    source: 'Verlune Studio Artwork',
   };
 }
 

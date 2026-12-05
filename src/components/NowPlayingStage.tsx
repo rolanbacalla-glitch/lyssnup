@@ -671,7 +671,7 @@ export function NowPlayingStage({
                   }`}
                 />
                 <span className="font-mono-tabular text-[8px] font-semibold tracking-[0.22em] text-white/50 uppercase">
-                  LYSSNUP
+                  VERLUNE
                 </span>
               </div>
 

@@ -21,7 +21,7 @@ export interface PlayerAudioBridgeOptions {
 
 /**
  * Provides a zero-allocation 60fps LabAudioFrame sampler for the 5 studio visualizers
- * inside the main LyssnUP player, tapping live stereo L/R channels non-intrusively
+ * inside the main Verlune player, tapping live stereo L/R channels non-intrusively
  * from the active AnalyserNode or synthesizing track-synced organic stereo waves for DRM/CORS streams.
  */
 export function usePlayerAudioFrameGetter(options: PlayerAudioBridgeOptions): () => LabAudioFrame {

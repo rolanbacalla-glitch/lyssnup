@@ -32,10 +32,10 @@ function RootShell() {
       setInLab(isVisualizerLabRoute());
     };
     window.addEventListener('popstate', syncRoute);
-    window.addEventListener('lyssnup:navigate', syncRoute);
+    window.addEventListener('verlune:navigate', syncRoute);
     return () => {
       window.removeEventListener('popstate', syncRoute);
-      window.removeEventListener('lyssnup:navigate', syncRoute);
+      window.removeEventListener('verlune:navigate', syncRoute);
     };
   }, []);
 
@@ -44,7 +44,7 @@ function RootShell() {
       <VisualizerLabApp
         onExitToPlayer={() => {
           window.history.pushState(null, '', '/');
-          window.dispatchEvent(new Event('lyssnup:navigate'));
+          window.dispatchEvent(new Event('verlune:navigate'));
         }}
       />
     );

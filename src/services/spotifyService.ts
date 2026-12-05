@@ -314,7 +314,7 @@ export function handleBrowserOAuthCallbackIfPresent(): boolean {
     p.style.cssText = 'font-size:13px;color:#9ca3af;margin:0;line-height:1.5;';
     p.textContent = error
       ? `Authorization cancelled (${error}). Closing window...`
-      : 'Completing Spotify sign-in. Returning to Lyssnup...';
+      : 'Completing Spotify sign-in. Returning to Verlune...';
     card.appendChild(h1);
     card.appendChild(p);
     wrapper.appendChild(card);
@@ -428,7 +428,7 @@ function mapSpotifyAlbum(raw: RawSpotifyAlbum): SpotifySavedAlbum | null {
 
 async function serverApiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers || {});
-  headers.set('X-Requested-With', 'Lyssnup');
+  headers.set('X-Requested-With', 'Verlune');
   if (inMemorySessionToken && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${inMemorySessionToken}`);
   }
@@ -691,7 +691,7 @@ class SpotifyService {
     configPromise = (async () => {
       try {
         const res = await fetch('/api/spotify/config', {
-          headers: { 'X-Requested-With': 'Lyssnup' },
+          headers: { 'X-Requested-With': 'Verlune' },
           credentials: 'include',
         });
         const ct = (res.headers.get('content-type') || '').toLowerCase();
@@ -818,7 +818,7 @@ class SpotifyService {
     const authUrl = `https://accounts.spotify.com/authorize?${params.toString()}`;
     const popup = window.open(
       authUrl,
-      'lyssnup_spotify_oauth',
+      'verlune_spotify_oauth',
       'width=520,height=740,menubar=no,toolbar=no,location=yes,resizable=yes,scrollbars=yes'
     );
 
@@ -947,7 +947,7 @@ class SpotifyService {
 
     const popup = window.open(
       url,
-      'lyssnup_spotify_oauth',
+      'verlune_spotify_oauth',
       'width=520,height=740,menubar=no,toolbar=no,location=yes,resizable=yes,scrollbars=yes'
     );
 

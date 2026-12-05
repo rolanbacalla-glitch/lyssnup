@@ -583,7 +583,7 @@ export function SpotifyBrowserPanel({
             Welcome back
           </h2>
           <p className="text-sm text-white/90 leading-relaxed">
-            Connect your Spotify Premium account to browse and play directly in LyssnUP.
+            Connect your Spotify Premium account to browse and play directly in Verlune.
           </p>
         </div>
 
@@ -724,7 +724,7 @@ export function SpotifyBrowserPanel({
               </div>
               <p className="text-xs text-[#9CA3AF]">
                 {sdkStatus.sdkReady
-                  ? 'Browser Web Playback SDK connected (Lyssnup Spatial Player)'
+                  ? 'Browser Web Playback SDK connected (Verlune Spatial Player)'
                   : devices.length > 0
                     ? `${devices.length} Spotify Connect device${devices.length === 1 ? '' : 's'} available`
                     : 'Preparing Spotify playback target...'}
@@ -743,7 +743,7 @@ export function SpotifyBrowserPanel({
               >
                 {sdkStatus.sdkReady && sdkStatus.sdkDeviceId && (
                   <option value={sdkStatus.sdkDeviceId} className="bg-[#111216] text-white">
-                    Lyssnup Spatial Player (This Browser)
+                    Verlune Spatial Player (This Browser)
                   </option>
                 )}
                 {devices
@@ -1126,7 +1126,7 @@ export function SpotifyBrowserPanel({
                     </p>
                     <p className="text-[#9CA3AF] leading-relaxed">
                       {activePlaylistRestricted
-                        ? "Spotify's 2026 Development Mode restricts reading tracklists on playlists owned by other users. Press Stream Playlist on Spotify above to play the full playlist — Lyssnup will automatically display the live playing track title, cover art, progress bar, and Next/Previous track controls."
+                        ? "Spotify's 2026 Development Mode restricts reading tracklists on playlists owned by other users. Press Stream Playlist on Spotify above to play the full playlist — Verlune will automatically display the live playing track title, cover art, progress bar, and Next/Previous track controls."
                         : 'Press Play above to stream this playlist directly through your active Spotify playback device.'}
                     </p>
                   </div>

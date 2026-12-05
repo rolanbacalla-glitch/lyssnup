@@ -270,7 +270,7 @@ class HlsDetectedError extends Error {
 async function openNodeHttpStream(
   targetUrl: URL,
   signal: AbortSignal,
-  userAgent = 'Lyssnup/1.0 (Spatial Audio Player)'
+  userAgent = 'Verlune/1.0 (Spatial Audio Player)'
 ): Promise<{
   statusCode: number;
   headers: http.IncomingHttpHeaders;
@@ -568,7 +568,7 @@ async function fetchRadioBrowserMirror(
       const res = await fetch(`${mirror}${pathAndQuery}`, {
         signal,
         headers: {
-          'User-Agent': 'Lyssnup/1.0 (Spatial Web Media Player)',
+          'User-Agent': 'Verlune/1.0 (Spatial Web Media Player)',
           Accept: 'application/json',
         },
       });
@@ -1217,7 +1217,7 @@ async function createAppServer() {
           {
             signal: controller.signal,
             headers: {
-              'User-Agent': 'Lyssnup/1.0 (Spatial Web Media Player)',
+              'User-Agent': 'Verlune/1.0 (Spatial Web Media Player)',
               Accept: 'application/json',
             },
           }
@@ -1765,7 +1765,7 @@ async function createAppServer() {
               metadata: {
                 type: 0,
                 metadataType: 3,
-                title: body.title || 'LyssnUP Audio',
+                title: body.title || 'Verlune Audio',
                 artist: body.artist || '',
                 albumName: body.album || '',
                 images: body.coverUrl ? [{ url: body.coverUrl }] : [],
@@ -1824,7 +1824,7 @@ async function createAppServer() {
   }
 
   app.listen(PORT, HOST, () => {
-    console.log(`Lyssnup server listening on http://${HOST}:${PORT}`);
+    console.log(`Verlune server listening on http://${HOST}:${PORT}`);
   });
 }
 

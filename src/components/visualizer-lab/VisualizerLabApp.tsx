@@ -377,7 +377,7 @@ export function VisualizerLabApp({ onExitToPlayer }: VisualizerLabAppProps) {
       >
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-8 px-4 sm:px-8 py-4">
           <span className="font-display text-lg font-bold tracking-tight whitespace-nowrap shrink-0">
-            Lyssnup Visualizer Lab
+            Verlune Visualizer Lab
           </span>
 
           <nav
@@ -796,7 +796,7 @@ export function VisualizerLabApp({ onExitToPlayer }: VisualizerLabAppProps) {
                   }`}
                 >
                   {dimensionMode === 'current-visualizer'
-                    ? `Target: 616 × 80 px (LyssnUP FrequencyVisualizer) · Measured: ${showcaseMeasured.width} × ${showcaseMeasured.height} px`
+                    ? `Target: 616 × 80 px (Verlune FrequencyVisualizer) · Measured: ${showcaseMeasured.width} × ${showcaseMeasured.height} px`
                     : dimensionMode === 'vinyl-deck'
                       ? `Target: 428 × 382 px (Album / Vinyl Deck · 1.12:1) · Measured: ${showcaseMeasured.width} × ${showcaseMeasured.height} px`
                       : `Target: Full Stage (${originalHeightMode === 'cinema' ? '200px' : '420px'}) · Measured: ${showcaseMeasured.width} × ${showcaseMeasured.height} px`}
@@ -852,7 +852,7 @@ export function VisualizerLabApp({ onExitToPlayer }: VisualizerLabAppProps) {
                     )}
                   </div>
 
-                  {/* Exact LyssnUP FrequencyVisualizer Micro-Control Bar Underneath */}
+                  {/* Exact Verlune FrequencyVisualizer Micro-Control Bar Underneath */}
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                     <div className="flex items-center gap-1.5 text-xs">
                       <button
@@ -1089,9 +1089,9 @@ export function VisualizerLabApp({ onExitToPlayer }: VisualizerLabAppProps) {
                 </h1>
                 <p className={`mt-1 text-sm ${isLight ? 'text-slate-600' : 'text-[#9CA3AF]'}`}>
                   {dimensionMode === 'current-visualizer'
-                    ? 'All 5 engines locked to LyssnUP’s exact 616 × 80 px NowPlayingStage visualizer footprint.'
+                    ? 'All 5 engines locked to Verlune’s exact 616 × 80 px NowPlayingStage visualizer footprint.'
                     : dimensionMode === 'vinyl-deck'
-                      ? 'All 5 engines locked to LyssnUP’s exact 428 × 382 px (1.12:1) Album / Vinyl Deck frame.'
+                      ? 'All 5 engines locked to Verlune’s exact 428 × 382 px (1.12:1) Album / Vinyl Deck frame.'
                       : `All 5 engines synchronized at Sample Original Size (${originalHeightMode === 'cinema' ? '200px' : '240px'} card viewport).`}
                 </p>
               </div>
@@ -1162,7 +1162,7 @@ export function VisualizerLabApp({ onExitToPlayer }: VisualizerLabAppProps) {
           </section>
         )}
 
-        {/* VIEW 3: LYSSNUP PLAYER STRIP PREVIEW (EXACT NOWPLAYINGSTAGE GEOMETRY) */}
+        {/* VIEW 3: VERLUNE PLAYER STRIP PREVIEW (EXACT NOWPLAYINGSTAGE GEOMETRY) */}
         {viewMode === 'player-preview' && (
           <section aria-label="Player strip layout preview" className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -1171,7 +1171,7 @@ export function VisualizerLabApp({ onExitToPlayer }: VisualizerLabAppProps) {
                   In-Player Context Preview
                 </h1>
                 <p className={`mt-1 text-sm ${isLight ? 'text-slate-600' : 'text-[#9CA3AF]'}`}>
-                  Exact LyssnUP NowPlayingStage geometry (max-w-1100px · 428px turntable + 616px right column).
+                  Exact Verlune NowPlayingStage geometry (max-w-1100px · 428px turntable + 616px right column).
                 </p>
               </div>
               {renderDimensionSwitcher(false)}
@@ -1274,7 +1274,7 @@ export function VisualizerLabApp({ onExitToPlayer }: VisualizerLabAppProps) {
                       : LAB_AUDIO_PRESETS.find((p) => p.id === presetTrack)?.name}
                   </h2>
                   <p className={`text-sm ${isLight ? 'text-slate-700' : 'text-white/75'}`}>
-                    LyssnUP Evaluation Signal · {activePalettePreset.name}
+                    Verlune Evaluation Signal · {activePalettePreset.name}
                   </p>
                 </div>
 
@@ -1338,7 +1338,7 @@ export function VisualizerLabApp({ onExitToPlayer }: VisualizerLabAppProps) {
                       })}
                     </div>
 
-                    {/* Authentic LyssnUP micro-control row + live pixel dimension badge */}
+                    {/* Authentic Verlune micro-control row + live pixel dimension badge */}
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div className="flex items-center gap-1.5">
                         <button

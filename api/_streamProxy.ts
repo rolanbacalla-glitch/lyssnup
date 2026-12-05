@@ -217,7 +217,7 @@ export async function fetchValidatedEdgeStream(
       redirect: 'manual',
       signal,
       headers: {
-        'User-Agent': 'Lyssnup/1.0 (Spatial Audio Player)',
+        'User-Agent': 'Verlune/1.0 (Spatial Audio Player)',
         Accept: 'audio/*,*/*;q=0.8',
         'Icy-MetaData': '0',
       },

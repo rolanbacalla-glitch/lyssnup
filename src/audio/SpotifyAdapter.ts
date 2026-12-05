@@ -365,7 +365,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
         }
 
         const player = new window.Spotify.Player({
-          name: 'Lyssnup Spatial Player',
+          name: 'Verlune Spatial Player',
           getOAuthToken: (cb) => {
             void spotifyService
               .getSdkAccessToken()
@@ -392,7 +392,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
           this.sdkReady = false;
           this.sdkError =
             window.self !== window.top
-              ? `Browser preview iframe restricted Spotify DRM (${message}). Open Lyssnup in a new tab or select a Spotify Connect device.`
+              ? `Browser preview iframe restricted Spotify DRM (${message}). Open Verlune in a new tab or select a Spotify Connect device.`
               : `Spotify SDK initialization failed: ${message}`;
           this.emitStatus();
         });
@@ -647,7 +647,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
     }
 
     throw new Error(
-      'Spotify device not found or offline. Ensure your target Spotify Connect device is awake, or select Lyssnup Spatial Player.'
+      'Spotify device not found or offline. Ensure your target Spotify Connect device is awake, or select Verlune Spatial Player.'
     );
   }
 
@@ -684,7 +684,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
 
     throw new Error(
       this.sdkError ||
-        'No active Spotify playback device found. Open Lyssnup in a new browser tab or open Spotify on your phone/desktop.'
+        'No active Spotify playback device found. Open Verlune in a new browser tab or open Spotify on your phone/desktop.'
     );
   }
 

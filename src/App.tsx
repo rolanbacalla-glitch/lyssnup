@@ -528,7 +528,7 @@ export default function App() {
       if (dev) {
         showToast(`Spotify Connect routed to ${dev.name}`);
       } else if (isLocalSdk) {
-        showToast('Spotify playback routed to Lyssnup Spatial Player');
+        showToast('Spotify playback routed to Verlune Spatial Player');
       }
     },
     [
@@ -2968,7 +2968,7 @@ export default function App() {
                         setIsPlaying(false);
                       }
                       window.history.pushState(null, '', '/visualizer-lab');
-                      window.dispatchEvent(new Event('lyssnup:navigate'));
+                      window.dispatchEvent(new Event('verlune:navigate'));
                     }}
                   />
                 )}
@@ -2982,7 +2982,7 @@ export default function App() {
             }`}
           >
             <p className="text-xs text-white/40">
-              Lyssnup is strictly for personal, non-commercial use only. All third-party streams, trademarks, and metadata belong to their respective owners.
+              Verlune is strictly for personal, non-commercial use only. All third-party streams, trademarks, and metadata belong to their respective owners.
             </p>
           </footer>
         </div>

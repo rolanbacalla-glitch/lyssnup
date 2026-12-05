@@ -199,7 +199,7 @@ import { WebSocketServer } from 'ws';
 import { Client as SsdpClient } from 'node-ssdp';
 
 const wss = new WebSocketServer({ port: 8080, path: '/upnp' });
-console.log('Lyssnup UPnP Bridge listening on ws://localhost:8080/upnp');
+console.log('Verlune UPnP Bridge listening on ws://localhost:8080/upnp');
 
 wss.on('connection', (ws) => {
   ws.on('message', (raw) => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
+  AudioWaveform,
   Cast,
   Disc3,
   FolderPlus,
@@ -11,10 +12,9 @@ import {
   Server,
   Settings,
   Speaker,
-  Waves,
   X,
 } from 'lucide-react';
-import { LyssnupLogo } from './LyssnupLogo';
+import { VerluneLogo } from './VerluneLogo';
 import type { NavTab } from '../types/media';
 
 interface SidebarNavProps {
@@ -39,7 +39,7 @@ const SIDEBAR_ITEMS: {
   { id: 'listen-now', label: 'Listen Now', icon: Disc3 },
   { id: 'live-radio', label: 'Radio', icon: Radio },
   { id: 'upnp', label: 'UPnP Network', icon: Server },
-  { id: 'streaming', label: 'Streaming', icon: Waves },
+  { id: 'streaming', label: 'Streaming', icon: AudioWaveform },
   { id: 'library', label: 'Library', icon: Library },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
@@ -77,7 +77,7 @@ export function SidebarNav({
   const reduceMotion = useReducedMotion();
 
   const renderLinks = (expanded: boolean, isMobile = false) => {
-    const pillLayoutId = isMobile ? 'lyssnup-mobile-nav-pill' : 'lyssnup-desktop-nav-pill';
+    const pillLayoutId = isMobile ? 'verlune-mobile-nav-pill' : 'verlune-desktop-nav-pill';
 
     return (
       <nav aria-label="Main Sidebar Navigation" className="flex-1 px-3 py-3 space-y-2 overflow-y-auto no-scrollbar">
@@ -219,7 +219,7 @@ export function SidebarNav({
               {/* Shared-layout sliding active pill (same spring as desktop/top nav) */}
               {isActive && (
                 <motion.span
-                  layoutId="lyssnup-mobile-bottom-nav-pill"
+                  layoutId="verlune-mobile-bottom-nav-pill"
                   aria-hidden="true"
                   transition={
                     reduceMotion
@@ -242,15 +242,15 @@ export function SidebarNav({
           whileTap={{ scale: 0.94 }}
           onClick={isMobileOpen ? onCloseMobile : onOpenMobile}
           aria-expanded={isMobileOpen}
-          aria-controls="lyssnup-mobile-sidebar"
+          aria-controls="verlune-mobile-sidebar"
           aria-label={isMobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
           className="inline-flex items-center gap-2 rounded-xl px-1.5 py-1 font-display text-base font-bold tracking-[-0.02em] text-white hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 whitespace-nowrap shrink-0"
         >
           <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] text-white/90">
             {isMobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </span>
-          <LyssnupLogo className="h-7 w-7" />
-          <span>Lyssnup</span>
+          <VerluneLogo className="h-7 w-7" />
+          <span>Verlune</span>
         </motion.button>
 
         <div className="flex items-center gap-2">
@@ -285,9 +285,9 @@ export function SidebarNav({
         </div>
       </div>
 
-      {/* Desktop Full-Height Collapsible Icon-Rail / Expanded Sidebar (Lyssnup Icon & Text Toggles Sidebar) */}
+      {/* Desktop Full-Height Collapsible Icon-Rail / Expanded Sidebar (Verlune Icon & Text Toggles Sidebar) */}
       <aside
-        id="lyssnup-sidebar"
+        id="verlune-sidebar"
         aria-label="Primary Sidebar"
         className={`hidden md:flex sticky top-0 h-screen shrink-0 z-30 flex-col border-r border-white/15 bg-[#070709]/95 backdrop-blur-2xl transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           isExpanded ? 'w-60' : 'w-[76px]'
@@ -306,15 +306,15 @@ export function SidebarNav({
             transition={{ type: 'spring', stiffness: 420, damping: 26 }}
             onClick={onToggleExpand}
             aria-expanded={isExpanded}
-            aria-controls="lyssnup-sidebar"
+            aria-controls="verlune-sidebar"
             aria-label={isExpanded ? 'Collapse sidebar menu' : 'Expand sidebar menu'}
             title={isExpanded ? 'Collapse sidebar menu (⌘B)' : 'Expand sidebar menu (⌘B)'}
             className={`group relative inline-flex items-center gap-2.5 rounded-2xl px-2 py-1.5 font-display text-lg font-bold tracking-[-0.03em] text-white hover:bg-white/[0.07] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
               isExpanded ? 'w-full justify-start' : 'justify-center'
             }`}
           >
-            <LyssnupLogo className="h-8 w-8" />
-            {isExpanded && <span className="truncate whitespace-nowrap">Lyssnup</span>}
+            <VerluneLogo className="h-8 w-8" />
+            {isExpanded && <span className="truncate whitespace-nowrap">Verlune</span>}
             {!isExpanded && (
               <span
                 role="tooltip"
@@ -433,7 +433,7 @@ export function SidebarNav({
               className="fixed inset-0 bg-black/75 backdrop-blur-sm"
             />
             <motion.aside
-              id="lyssnup-mobile-sidebar"
+              id="verlune-mobile-sidebar"
               aria-label="Mobile Navigation"
               initial={{ x: '-100%' }}
               animate={{ x: 0 }}
@@ -443,9 +443,9 @@ export function SidebarNav({
             >
               <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
                 <div className="inline-flex items-center gap-2.5">
-                  <LyssnupLogo className="h-7 w-7" />
+                  <VerluneLogo className="h-7 w-7" />
                   <span className="font-display text-base font-bold text-white whitespace-nowrap">
-                    Lyssnup
+                    Verlune
                   </span>
                 </div>
                 <button
