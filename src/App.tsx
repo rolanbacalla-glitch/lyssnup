@@ -3095,7 +3095,7 @@ export default function App() {
         ? currentTrack.liveTrackAlbum
           ? `${stationName} · ${currentTrack.liveTrackAlbum}`
           : stationName
-        : 'Live Radio Broadcast'
+        : 'Live Radio'
       : currentTrack.album;
 
     if (typeof MediaMetadata !== 'undefined') {

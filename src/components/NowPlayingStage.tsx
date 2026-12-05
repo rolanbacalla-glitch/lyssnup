@@ -837,7 +837,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
                     isPlaying
-                      ? 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.95)] animate-pulse'
+                      ? 'bg-white/80 shadow-[0_0_6px_rgba(255,255,255,0.65)]'
                       : 'bg-white/30'
                   }`}
                 />
@@ -1197,18 +1197,16 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                     <>
                       <span
                         className={`inline-flex items-center gap-2 font-mono-tabular font-semibold tracking-wider uppercase whitespace-nowrap transition-colors ${
-                          isPlaying ? 'text-rose-300' : 'text-[#9CA3AF]'
+                          isPlaying ? 'text-white/95' : 'text-[#9CA3AF]'
                         }`}
                       >
                         <span
                           aria-hidden="true"
                           className={`h-2 w-2 rounded-full transition-colors ${
-                            isPlaying
-                              ? 'bg-rose-400 shadow-[0_0_8px_rgba(244,63,94,0.9)] animate-pulse'
-                              : 'bg-white/35'
+                            isPlaying ? 'bg-rose-500' : 'bg-white/35'
                           }`}
                         />
-                        <span>{isPlaying ? 'On Air' : 'Stream Paused'}</span>
+                        <span>{isPlaying ? 'On Air' : 'Paused'}</span>
                       </span>
                       <span aria-hidden="true" className="text-white/25">
                         ·
@@ -1353,32 +1351,20 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                     )}
                   </div>
 
-                  {/* Dedicated Live Radio "On Air" Slot Directly Beneath Station Brand & Genres */}
+                  {/* Clean Unboxed "Now Playing" / "On Air Show" Slot Directly Beneath Station Brand & Genres */}
                   {isTrackLiveState ? (
-                    <div className="rounded-2xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 sm:px-4 sm:py-3 space-y-1">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 font-mono-tabular text-[10px] font-semibold tracking-[0.14em] text-rose-300 uppercase">
-                          <span
-                            aria-hidden="true"
-                            className={`h-1.5 w-1.5 rounded-full ${
-                              isPlaying ? 'bg-rose-400 animate-pulse' : 'bg-white/40'
-                            }`}
-                          />
-                          <span>Now Playing</span>
-                        </span>
-                        {sourceBadgeLabel && (
-                          <span className="font-mono-tabular text-[10px] tracking-wider text-[#9CA3AF] uppercase">
-                            {sourceBadgeLabel}
-                          </span>
-                        )}
-                      </div>
-                      <p className="font-display text-base sm:text-xl font-semibold text-white leading-snug truncate">
+                    <div className="border-t border-white/10 pt-2.5 sm:pt-3 space-y-1">
+                      <p className="text-[11px] font-medium text-[#9CA3AF]">
+                        Now Playing
+                        {sourceBadgeLabel ? ` · ${sourceBadgeLabel}` : ''}
+                      </p>
+                      <p className="font-display text-lg sm:text-2xl font-semibold text-white leading-snug text-balance">
                         {currentTrack.liveTrackTitle}
                       </p>
                       {(currentTrack.liveTrackArtist ||
                         resolvedTrackAlbum ||
                         resolvedTrackYear) && (
-                        <p className="text-xs sm:text-sm text-white/80 truncate">
+                        <p className="text-sm sm:text-base text-white/80 truncate">
                           {currentTrack.liveTrackArtist && (
                             <span className="font-medium text-white/90">
                               {currentTrack.liveTrackArtist}
@@ -1402,50 +1388,21 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                       )}
                     </div>
                   ) : isShowLiveState ? (
-                    <div className="rounded-2xl border border-white/10 bg-white/[0.035] px-3.5 py-2.5 sm:px-4 sm:py-3 space-y-1">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono-tabular text-[10px] font-semibold tracking-[0.14em] text-white/75 uppercase">
-                          On Air Show
-                        </span>
-                        {sourceBadgeLabel && (
-                          <span className="font-mono-tabular text-[10px] tracking-wider text-[#9CA3AF] uppercase">
-                            {sourceBadgeLabel}
-                          </span>
-                        )}
-                      </div>
-                      <p className="font-display text-base sm:text-lg font-semibold text-white leading-snug truncate">
+                    <div className="border-t border-white/10 pt-2.5 sm:pt-3 space-y-1">
+                      <p className="text-[11px] font-medium text-[#9CA3AF]">
+                        On Air Show
+                        {sourceBadgeLabel ? ` · ${sourceBadgeLabel}` : ''}
+                      </p>
+                      <p className="font-display text-lg sm:text-xl font-semibold text-white leading-snug text-balance">
                         {currentTrack.liveShowName}
                       </p>
                       {currentTrack.livePresenter && (
-                        <p className="text-xs sm:text-sm text-[#9CA3AF] truncate">
+                        <p className="text-sm text-[#9CA3AF] truncate">
                           {currentTrack.livePresenter}
                         </p>
                       )}
                     </div>
-                  ) : (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/[0.03] px-3.5 py-2 sm:px-4 sm:py-2.5">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Radio className="h-3.5 w-3.5 shrink-0 text-white/55" />
-                        <span className="text-xs sm:text-sm text-[#9CA3AF] truncate">
-                          Live Broadcast
-                          {currentTrack.bitrateKbps
-                            ? ` · ${currentTrack.format} ${currentTrack.bitrateKbps} kbps`
-                            : ''}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={onRefreshRadioMetadata}
-                        disabled={isEnrichingMetadata}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-2.5 py-1 text-[11px] font-medium text-white/90 hover:bg-white/15 transition-colors disabled:opacity-50 shrink-0"
-                      >
-                        <RefreshCw
-                          className={`h-3 w-3 ${isEnrichingMetadata ? 'animate-spin' : ''}`}
-                        />
-                        <span>Identify</span>
-                      </button>
-                    </div>
-                  )}
+                  ) : null}
                 </div>
               ) : (
                 <div className="space-y-1 sm:space-y-2">
@@ -1539,7 +1496,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                     <div>
                       <p className="text-[#9CA3AF]">Broadcast Stream</p>
                       <p className="mt-1 font-mono-tabular text-sm font-medium text-white">
-                        {sourceBadgeLabel || 'Live Broadcast'}
+                        {sourceBadgeLabel || 'Direct Stream'}
                         {currentTrack.format ? ` · ${currentTrack.format}` : ''}
                         {currentTrack.bitrateKbps ? ` ${currentTrack.bitrateKbps} kbps` : ''}
                       </p>
@@ -1812,7 +1769,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                         {isActivelyStreaming ? (
                           <span
                             aria-hidden="true"
-                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400 shadow-[0_0_8px_rgba(244,63,94,0.95)] animate-pulse"
+                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-white shadow-[0_0_6px_rgba(255,255,255,0.65)]"
                           />
                         ) : (
                           <span
@@ -2009,8 +1966,8 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                       <p className="text-sm text-white/85">
                         {station.name}
                         {station.tags.length > 0
-                          ? ` · Live broadcast covering ${station.tags.slice(0, 4).join(', ')}`
-                          : ' · Live Internet Radio Broadcast'}
+                          ? ` · ${station.tags.slice(0, 4).join(', ')}`
+                          : ' · Internet Radio'}
                       </p>
                     </div>
                     {station.homepage && (

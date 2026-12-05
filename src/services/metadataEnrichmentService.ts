@@ -117,7 +117,7 @@ export function formatRadioMetadataSourceLabel(source?: string): string {
     case 'bbc-rms':
       return 'BBC Live Feed';
     default:
-      return source || 'Live Broadcast';
+      return source || 'Radio Stream';
   }
 }
 

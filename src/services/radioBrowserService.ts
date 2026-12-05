@@ -950,7 +950,7 @@ export function stationToTrack(
   return {
     id: `radio-${station.stationuuid}`,
     title: station.name,
-    artist: station.tags.slice(0, 2).join(' · ') || 'Live Broadcast',
+    artist: station.tags.slice(0, 2).join(' · ') || station.country || 'Live Radio',
     album: station.tags.slice(0, 2).join(' · ') || 'Live FM / Internet Radio',
     duration: 0,
     coverUrl:

@@ -165,9 +165,9 @@ const RadioStationCard = memo(function RadioStationCard({
             </p>
           </button>
           {isPlayingNow && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/20 border border-rose-400/40 px-2 py-0.5 font-mono-tabular text-[10px] font-semibold tracking-wider text-rose-200 uppercase shrink-0">
-              <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-pulse" />
-              <span>LIVE</span>
+            <span className="inline-flex items-center gap-1.5 font-mono-tabular text-[10px] font-semibold tracking-wider text-rose-300 uppercase shrink-0">
+              <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+              <span>On Air</span>
             </span>
           )}
         </div>

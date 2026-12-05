@@ -196,7 +196,9 @@ export const BottomControlDock = memo(function BottomControlDock({
         ? currentTrack.livePresenter
           ? `${currentTrack.livePresenter} · ${stationName}`
           : stationName
-        : currentTrack.radioStation?.tags?.slice(0, 2).join(' · ') || 'Live Broadcast'
+        : currentTrack.radioStation?.tags?.slice(0, 2).join(' · ') ||
+          currentTrack.radioStation?.country ||
+          'Live Radio'
     : currentTrack.artist;
 
   const qualities = currentTrack.availableQualities ?? [];
@@ -626,26 +628,29 @@ export const BottomControlDock = memo(function BottomControlDock({
             </div>
           </div>
 
-          {/* Bottom Row (sm+): Interactive Scrub Bar OR Pulsing Crimson LIVE Badge for Radio */}
+          {/* Bottom Row (sm+): Interactive Scrub Bar OR Calm Live Radio Info */}
           {isLiveRadio ? (
-            <div className="hidden sm:flex items-center justify-center gap-3 py-0.5">
-              <span
-                className={`inline-flex items-center gap-2 rounded-full border px-3 py-0.5 font-mono-tabular text-[11px] font-semibold tracking-wider uppercase transition-colors ${
-                  isPlaying
-                    ? 'bg-rose-500/20 border-rose-500/40 text-rose-200'
-                    : 'bg-white/[0.06] border-white/15 text-[#9CA3AF]'
-                }`}
-              >
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    isPlaying ? 'bg-rose-500 animate-pulse' : 'bg-white/35'
-                  }`}
-                />
-                <span>{isPlaying ? 'LIVE' : 'PAUSED'}</span>
+            <div className="hidden sm:flex items-center justify-center gap-2 py-0.5 text-[11px] font-mono-tabular text-[#9CA3AF]">
+              <span className={isPlaying ? 'text-white/80 font-medium' : 'text-[#9CA3AF]'}>
+                {isPlaying ? 'On Air' : 'Paused'}
               </span>
-              <span className="font-mono-tabular text-[11px] text-[#9CA3AF]">
-                {isPlaying ? 'Continuous Stream' : 'Stream Standby'}
-              </span>
+              {currentTrack.format && (
+                <>
+                  <span aria-hidden="true" className="text-white/25">·</span>
+                  <span>
+                    {currentTrack.format}
+                    {currentTrack.bitrateKbps ? ` · ${currentTrack.bitrateKbps} kbps` : ''}
+                  </span>
+                </>
+              )}
+              {currentTrack.radioStation?.country && (
+                <>
+                  <span aria-hidden="true" className="text-white/25">·</span>
+                  <span className="truncate max-w-[200px]">
+                    {currentTrack.radioStation.country}
+                  </span>
+                </>
+              )}
             </div>
           ) : (
             <DockProgressStrip

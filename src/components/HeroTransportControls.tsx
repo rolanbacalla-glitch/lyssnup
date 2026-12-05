@@ -143,32 +143,8 @@ export const HeroTransportControls = memo(function HeroTransportControls({
 
   return (
     <div className="relative space-y-3.5 pt-1">
-      {/* Timeline Scrubber directly above transport buttons (Thumb-accessible & tvOS aligned) */}
-      {isLiveRadio ? (
-        <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2.5 text-xs">
-          <span
-            className={`inline-flex items-center gap-2 font-mono-tabular font-semibold tracking-wider uppercase whitespace-nowrap transition-colors ${
-              isPlaying ? 'text-rose-300' : 'text-[#9CA3AF]'
-            }`}
-          >
-            <span
-              aria-hidden="true"
-              className={`h-2 w-2 rounded-full transition-colors ${
-                isPlaying
-                  ? 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.95)] animate-pulse'
-                  : 'bg-white/35'
-              }`}
-            />
-            <span>{isPlaying ? 'LIVE BROADCAST' : 'BROADCAST PAUSED'}</span>
-          </span>
-          <span aria-hidden="true" className="hidden sm:inline text-white/25">
-            ·
-          </span>
-          <span className="font-mono-tabular text-[#9CA3AF]">
-            {isPlaying ? 'Continuous Stream' : 'Stream Standby'}
-          </span>
-        </div>
-      ) : (
+      {/* Timeline Scrubber directly above transport buttons for seekable audio */}
+      {!isLiveRadio && (
         <HeroProgressScrubber
           duration={duration}
           fallbackDuration={currentTrack.duration}
