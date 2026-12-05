@@ -1526,28 +1526,6 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                   </>
                 )}
               </div>
-
-              {currentTrack.isLiveRadio &&
-                currentTrack.liveRecentTracks &&
-                currentTrack.liveRecentTracks.length > 0 && (
-                  <div className="space-y-1.5 pt-1">
-                    <p className="text-[11px] font-medium text-[#9CA3AF]">
-                      Recently Played on Station
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {currentTrack.liveRecentTracks.map((entry, idx) => (
-                        <span
-                          key={`${entry.title}-${entry.detectedAt}-${idx}`}
-                          className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-white/[0.05] border border-white/10 px-2.5 py-1 text-[11px] text-white/80"
-                        >
-                          <span className="truncate">
-                            {entry.artist ? `${entry.artist} — ${entry.title}` : entry.title}
-                          </span>
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
             </div>
           </div>
         </motion.div>
