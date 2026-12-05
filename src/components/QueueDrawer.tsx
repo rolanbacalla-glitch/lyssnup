@@ -104,7 +104,7 @@ export function QueueDrawer({
                   value={playlistName}
                   onChange={(e) => setPlaylistName(e.target.value)}
                   placeholder="Playlist name (e.g. Late Night Mix)"
-                  className="flex-1 bg-transparent px-2 text-sm text-white placeholder-[#9CA3AF]/60 focus:outline-none"
+                  className="flex-1 bg-transparent px-2 text-sm text-white placeholder-[#9CA3AF] focus:outline-none"
                 />
                 <button
                   type="button"

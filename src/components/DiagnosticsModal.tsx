@@ -463,7 +463,7 @@ export function DiagnosticsModal({
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Filter message, track, source..."
-                      className="w-full rounded-xl bg-black/35 border border-white/15 pl-8 pr-3 py-1.5 text-xs text-white placeholder-[#9CA3AF]/70 focus:border-white/40 focus:outline-none"
+                      className="w-full rounded-xl bg-black/35 border border-white/15 pl-8 pr-3 py-1.5 text-xs text-white placeholder-[#9CA3AF] focus:border-white/40 focus:outline-none"
                     />
                   </div>
                 )}

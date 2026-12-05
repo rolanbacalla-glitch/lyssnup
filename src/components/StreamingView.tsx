@@ -468,7 +468,7 @@ export function StreamingView({
                           value={clientIdDraft}
                           onChange={(e) => setClientIdDraft(e.target.value)}
                           placeholder="Paste your 32-character Spotify Client ID"
-                          className="w-full rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 font-mono-tabular text-xs sm:text-sm text-white placeholder-[#9CA3AF]/50 focus:border-[#1DB954]/60 focus:outline-none"
+                          className="w-full rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 font-mono-tabular text-xs sm:text-sm text-white placeholder-[#9CA3AF] focus:border-[#1DB954]/60 focus:outline-none"
                         />
                       </div>
                     )}
@@ -570,7 +570,7 @@ export function StreamingView({
                       value={clientIdDraft}
                       onChange={(e) => setClientIdDraft(e.target.value)}
                       placeholder={`Enter ${modalProvider.name} Client ID`}
-                      className="w-full rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-[#9CA3AF]/50 focus:border-white/40 focus:outline-none"
+                      className="w-full rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-[#9CA3AF] focus:border-white/40 focus:outline-none"
                     />
                   </div>
 
@@ -583,7 +583,7 @@ export function StreamingView({
                       value={tokenDraft}
                       onChange={(e) => setTokenDraft(e.target.value)}
                       placeholder="Optional token for live SDK session"
-                      className="w-full rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-[#9CA3AF]/50 focus:border-white/40 focus:outline-none"
+                      className="w-full rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder-[#9CA3AF] focus:border-white/40 focus:outline-none"
                     />
                   </div>
                 </div>

@@ -1164,7 +1164,7 @@ export function NowPlayingStage({
                     <>
                       <span
                         className={`inline-flex items-center gap-2 font-mono-tabular font-semibold tracking-wider uppercase whitespace-nowrap transition-colors ${
-                          isPlaying ? 'text-rose-300' : 'text-white/55'
+                          isPlaying ? 'text-rose-300' : 'text-[#9CA3AF]'
                         }`}
                       >
                         <span
@@ -1741,7 +1741,7 @@ export function NowPlayingStage({
                       <p className="mt-0.5 text-xs text-white truncate capitalize">
                         {recentSubtitle}
                       </p>
-                      <p className="mt-1.5 font-mono-tabular text-[11px] text-white/55 truncate">
+                      <p className="mt-1.5 font-mono-tabular text-[11px] text-[#9CA3AF] truncate">
                         {formatRelativeTime(playedAt)}
                         {!track.isLiveRadio && (
                           <>
@@ -2099,7 +2099,7 @@ export function NowPlayingStage({
                         </p>
                         <p className="text-xs text-[#9CA3AF] truncate">{track.artist}</p>
                       </button>
-                      <p className="mt-1.5 font-mono-tabular text-[11px] text-white/55 truncate">
+                      <p className="mt-1.5 font-mono-tabular text-[11px] text-[#9CA3AF] truncate">
                         {formatSourceLabel(track.source)} · {track.format} ·{' '}
                         {formatTime(track.duration)}
                       </p>

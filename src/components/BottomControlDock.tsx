@@ -551,7 +551,7 @@ export function BottomControlDock({
                 className={`inline-flex items-center gap-2 rounded-full border px-3 py-0.5 font-mono-tabular text-[11px] font-semibold tracking-wider uppercase transition-colors ${
                   isPlaying
                     ? 'bg-rose-500/20 border-rose-500/40 text-rose-200'
-                    : 'bg-white/[0.06] border-white/15 text-white/55'
+                    : 'bg-white/[0.06] border-white/15 text-[#9CA3AF]'
                 }`}
               >
                 <span

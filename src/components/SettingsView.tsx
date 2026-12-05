@@ -710,7 +710,7 @@ export function SettingsView({
                       {device.protocol} · {device.detail}
                     </p>
                     {(device.maxResolution || device.ipAddress) && (
-                      <p className="mt-0.5 font-mono-tabular text-[11px] text-white/60 truncate">
+                      <p className="mt-0.5 font-mono-tabular text-[11px] text-[#9CA3AF] truncate">
                         {[device.maxResolution, device.ipAddress].filter(Boolean).join(' · ')}
                       </p>
                     )}
@@ -722,7 +722,7 @@ export function SettingsView({
                         type="button"
                         onClick={() => onRemoveCustomOutput(device.id)}
                         aria-label={`Remove ${device.name}`}
-                        className="flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.06] text-white/55 hover:bg-rose-500/20 hover:text-rose-300 transition-colors"
+                        className="flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.06] text-[#9CA3AF] hover:bg-rose-500/20 hover:text-rose-300 transition-colors"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>

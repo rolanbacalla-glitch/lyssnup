@@ -105,7 +105,7 @@ export function HeroTransportControls({
         <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2.5 text-xs">
           <span
             className={`inline-flex items-center gap-2 font-mono-tabular font-semibold tracking-wider uppercase whitespace-nowrap transition-colors ${
-              isPlaying ? 'text-rose-300' : 'text-white/55'
+              isPlaying ? 'text-rose-300' : 'text-[#9CA3AF]'
             }`}
           >
             <span

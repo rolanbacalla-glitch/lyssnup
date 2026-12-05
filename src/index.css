@@ -19,6 +19,7 @@
     --glass-saturate: 120%;
     --glass-shadow: 0 24px 60px -15px rgba(0, 0, 0, 0.84);
     --glass-shadow-elevated: 0 28px 72px -12px rgba(0, 0, 0, 0.95);
+    --verlune-focus-ring: #ffffff;
   }
 
   html,
@@ -62,6 +63,27 @@
   .font-mono-tabular {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
+  }
+
+  /* WCAG 2.1 AA Baseline: ensure readable placeholders & visible keyboard focus rings across all themes */
+  html:not([data-theme='silver-hifi']) input::placeholder,
+  html:not([data-theme='silver-hifi']) textarea::placeholder {
+    color: #9ca3af;
+    opacity: 1;
+  }
+
+  :where(
+    button,
+    a,
+    select,
+    input:not([type='range']),
+    textarea,
+    [role='button'],
+    [role='switch'],
+    [role='slider']
+  ):not([class*='focus-visible:ring']):not([class*='focus-visible:outline']):focus-visible {
+    outline: 2px solid var(--verlune-focus-ring, #ffffff);
+    outline-offset: 2px;
   }
 }
 
@@ -166,6 +188,18 @@ html:not([data-theme]) .lyssn-ambient-vignette {
     -webkit-backdrop-filter: none;
     background: rgba(15, 16, 22, 0.96);
   }
+
+  html[data-theme='silver-hifi'] .tvos-glass,
+  html[data-theme='silver-hifi'] .tvos-glass-elevated,
+  html[data-theme='silver-hifi'] .verlune-volume-glass,
+  html[data-theme='silver-hifi'] .verlune-floating-pill,
+  html[data-theme='silver-hifi'] .verlune-floating-popover,
+  html[data-theme='silver-hifi'] .verlune-glass-drawer,
+  html[data-theme='silver-hifi'] .verlune-glass-chrome {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: #eceff4 !important;
+  }
 }
 
 /* Spatial Parallax Hover Card */
@@ -261,7 +295,9 @@ input[type='range'].lyssnup-slider:hover::-webkit-slider-thumb {
 @media (prefers-reduced-motion: reduce) {
   .animate-mesh-1,
   .animate-mesh-2,
-  .animate-mesh-3 {
+  .animate-mesh-3,
+  .lyssnup-disc-spin,
+  .animate-pulse {
     animation: none;
   }
   .tvos-card {
@@ -287,7 +323,7 @@ input[type='range'].lyssnup-slider:hover::-webkit-slider-thumb {
     inset -1px 0 0 rgba(15, 23, 42, 0.14);
 }
 .lyssn-brushed-silver [class*='text-white'] {
-  color: #475569 !important;
+  color: #334155 !important;
 }
 
 /* ===================== VERLUNE THEME PRESETS ===================== */
@@ -308,135 +344,141 @@ html[data-theme='glassmorphism'] body {
 }
 
 html[data-theme='glassmorphism'] .lyssn-ambient-canvas {
-  opacity: 0.72;
+  opacity: 0.56;
 }
 
 html[data-theme='glassmorphism'] .lyssn-ambient-vignette {
   background: radial-gradient(
     circle at 50% 38%,
-    rgba(8, 10, 14, 0.24) 0%,
-    rgba(8, 10, 14, 0.56) 62%,
-    rgba(8, 10, 14, 0.82) 100%
+    rgba(8, 10, 14, 0.46) 0%,
+    rgba(8, 10, 14, 0.68) 62%,
+    rgba(8, 10, 14, 0.88) 100%
   ) !important;
 }
 
 html[data-theme='glassmorphism'] .tvos-glass {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.02) 100%);
-  backdrop-filter: blur(44px) saturate(180%);
-  -webkit-backdrop-filter: blur(44px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(135deg, rgba(16, 19, 28, 0.72) 0%, rgba(10, 12, 18, 0.78) 100%);
+  backdrop-filter: blur(44px) saturate(185%);
+  -webkit-backdrop-filter: blur(44px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.18),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
-    0 24px 60px -15px rgba(0, 0, 0, 0.72);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.11),
+    0 24px 60px -15px rgba(0, 0, 0, 0.76);
 }
 
 html[data-theme='glassmorphism'] .tvos-glass-elevated {
   background: linear-gradient(
     145deg,
-    rgba(255, 255, 255, 0.13) 0%,
-    rgba(255, 255, 255, 0.04) 52%,
-    rgba(255, 255, 255, 0.08) 100%
+    rgba(18, 21, 31, 0.8) 0%,
+    rgba(11, 13, 20, 0.86) 52%,
+    rgba(15, 18, 27, 0.82) 100%
   );
   backdrop-filter: blur(56px) saturate(190%);
   -webkit-backdrop-filter: blur(56px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
-    0 28px 72px -12px rgba(0, 0, 0, 0.78);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.13),
+    0 28px 72px -12px rgba(0, 0, 0, 0.82);
 }
 
 html[data-theme='glassmorphism'] .verlune-volume-glass {
   background: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.15) 0%,
-    rgba(255, 255, 255, 0.05) 55%,
-    rgba(255, 255, 255, 0.09) 100%
+    rgba(20, 23, 34, 0.82) 0%,
+    rgba(12, 14, 21, 0.88) 55%,
+    rgba(16, 19, 28, 0.84) 100%
   ) !important;
   backdrop-filter: blur(52px) saturate(195%) !important;
   -webkit-backdrop-filter: blur(52px) saturate(195%) !important;
-  border-color: rgba(255, 255, 255, 0.26) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.32),
-    inset 0 -1px 0 0 rgba(255, 255, 255, 0.08),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
-    0 28px 72px -12px rgba(0, 0, 0, 0.76) !important;
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
+    0 28px 72px -12px rgba(0, 0, 0, 0.8) !important;
 }
 
 html[data-theme='glassmorphism'] .verlune-modal-backdrop {
-  background-color: rgba(8, 10, 16, 0.42) !important;
+  background-color: rgba(8, 10, 16, 0.68) !important;
   backdrop-filter: blur(22px) saturate(160%) !important;
   -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
 }
 
 html[data-theme='glassmorphism'] .verlune-modal-footer {
-  background: rgba(255, 255, 255, 0.04) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
+  background: rgba(12, 14, 21, 0.74) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 html[data-theme='glassmorphism'] .verlune-glass-drawer,
 html[data-theme='glassmorphism'] .verlune-glass-chrome {
   background: linear-gradient(
     160deg,
-    rgba(255, 255, 255, 0.1) 0%,
-    rgba(255, 255, 255, 0.03) 60%,
-    rgba(255, 255, 255, 0.06) 100%
+    rgba(15, 18, 26, 0.78) 0%,
+    rgba(10, 12, 18, 0.86) 60%,
+    rgba(14, 17, 25, 0.82) 100%
   ) !important;
   backdrop-filter: blur(48px) saturate(185%) !important;
   -webkit-backdrop-filter: blur(48px) saturate(185%) !important;
-  border-color: rgba(255, 255, 255, 0.18) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 html[data-theme='glassmorphism'] .verlune-chrome-btn,
 html[data-theme='glassmorphism'] .verlune-floating-button {
-  background: rgba(255, 255, 255, 0.1) !important;
+  background: rgba(18, 21, 30, 0.76) !important;
   backdrop-filter: blur(36px) saturate(185%) !important;
   -webkit-backdrop-filter: blur(36px) saturate(185%) !important;
-  border-color: rgba(255, 255, 255, 0.22) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
 }
 
 html[data-theme='glassmorphism'] .verlune-glass-tooltip {
   background: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.14) 0%,
-    rgba(255, 255, 255, 0.05) 100%
+    rgba(18, 21, 31, 0.88) 0%,
+    rgba(12, 14, 21, 0.92) 100%
   ) !important;
   backdrop-filter: blur(36px) saturate(180%) !important;
   -webkit-backdrop-filter: blur(36px) saturate(180%) !important;
-  border-color: rgba(255, 255, 255, 0.22) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
 html[data-theme='glassmorphism'] .verlune-floating-pill {
   background: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.11) 0%,
-    rgba(255, 255, 255, 0.04) 55%,
-    rgba(255, 255, 255, 0.08) 100%
+    rgba(17, 20, 30, 0.76) 0%,
+    rgba(11, 13, 20, 0.84) 55%,
+    rgba(15, 18, 27, 0.8) 100%
   ) !important;
   backdrop-filter: blur(48px) saturate(190%) !important;
   -webkit-backdrop-filter: blur(48px) saturate(190%) !important;
-  border-color: rgba(255, 255, 255, 0.22) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
-    inset 0 -1px 0 0 rgba(255, 255, 255, 0.06),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
-    0 22px 54px -12px rgba(0, 0, 0, 0.72) !important;
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.13),
+    0 22px 54px -12px rgba(0, 0, 0, 0.76) !important;
 }
 
 html[data-theme='glassmorphism'] .verlune-floating-popover {
   background: linear-gradient(
     145deg,
-    rgba(255, 255, 255, 0.14) 0%,
-    rgba(255, 255, 255, 0.04) 58%,
-    rgba(255, 255, 255, 0.08) 100%
+    rgba(19, 22, 33, 0.84) 0%,
+    rgba(11, 13, 20, 0.9) 58%,
+    rgba(16, 19, 28, 0.86) 100%
   ) !important;
   backdrop-filter: blur(52px) saturate(190%) !important;
   -webkit-backdrop-filter: blur(52px) saturate(190%) !important;
-  border-color: rgba(255, 255, 255, 0.22) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.26),
-    0 24px 64px rgba(0, 0, 0, 0.78) !important;
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.12),
+    0 24px 64px rgba(0, 0, 0, 0.82) !important;
+}
+
+html[data-theme='glassmorphism'] [class*='border-white/1']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *),
+html[data-theme='glassmorphism'] [class*='border-white/2']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *),
+html[data-theme='glassmorphism'] [class*='border-white/3']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *),
+html[data-theme='glassmorphism'] [class*='border-white/[0.']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+html[data-theme='glassmorphism'] input:not([type='range']),
+html[data-theme='glassmorphism'] textarea,
+html[data-theme='glassmorphism'] select {
+  border-color: rgba(255, 255, 255, 0.13) !important;
 }
 
 /* 3. Ambient Dark (Obsidian Tonal Elevation + Cyan Hi-Fi Accents) */
@@ -557,148 +599,183 @@ html[data-theme='iridescent-glass'] body {
 }
 
 html[data-theme='iridescent-glass'] .lyssn-ambient-canvas {
-  opacity: 0.64;
+  opacity: 0.56;
 }
 
 html[data-theme='iridescent-glass'] .lyssn-ambient-vignette {
   background: radial-gradient(
     circle at 50% 38%,
-    rgba(14, 14, 18, 0.28) 0%,
-    rgba(14, 14, 18, 0.6) 62%,
-    rgba(12, 12, 16, 0.86) 100%
+    rgba(14, 14, 18, 0.46) 0%,
+    rgba(14, 14, 18, 0.68) 62%,
+    rgba(12, 12, 16, 0.88) 100%
   ) !important;
 }
 
 html[data-theme='iridescent-glass'] .tvos-glass {
   background: linear-gradient(
     135deg,
-    rgba(167, 139, 250, 0.1) 0%,
-    rgba(20, 20, 26, 0.48) 52%,
-    rgba(34, 211, 238, 0.08) 100%
+    rgba(32, 26, 56, 0.72) 0%,
+    rgba(16, 17, 24, 0.78) 52%,
+    rgba(16, 36, 46, 0.74) 100%
   );
-  backdrop-filter: blur(24px) saturate(165%);
-  -webkit-backdrop-filter: blur(24px) saturate(165%);
-  border-color: rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(24px) saturate(170%);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  border-color: rgba(255, 255, 255, 0.08);
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
-    0 20px 56px -14px rgba(0, 0, 0, 0.72);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.11),
+    0 20px 56px -14px rgba(0, 0, 0, 0.76);
 }
 
 html[data-theme='iridescent-glass'] .tvos-glass-elevated {
   background: linear-gradient(
     145deg,
-    rgba(167, 139, 250, 0.14) 0%,
-    rgba(24, 24, 32, 0.56) 52%,
-    rgba(34, 211, 238, 0.1) 100%
+    rgba(36, 29, 64, 0.8) 0%,
+    rgba(17, 18, 26, 0.86) 52%,
+    rgba(17, 40, 50, 0.82) 100%
   );
   backdrop-filter: blur(32px) saturate(175%);
   -webkit-backdrop-filter: blur(32px) saturate(175%);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.26),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
-    0 28px 72px -12px rgba(0, 0, 0, 0.78);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.13),
+    0 28px 72px -12px rgba(0, 0, 0, 0.82);
 }
 
 html[data-theme='iridescent-glass'] .verlune-volume-glass {
   background: linear-gradient(
     135deg,
-    rgba(167, 139, 250, 0.16) 0%,
-    rgba(24, 24, 34, 0.54) 55%,
-    rgba(34, 211, 238, 0.12) 100%
+    rgba(38, 30, 68, 0.82) 0%,
+    rgba(18, 19, 28, 0.88) 55%,
+    rgba(18, 42, 54, 0.84) 100%
   ) !important;
   backdrop-filter: blur(32px) saturate(180%) !important;
   -webkit-backdrop-filter: blur(32px) saturate(180%) !important;
-  border-color: rgba(255, 255, 255, 0.24) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
-    inset 0 -1px 0 0 rgba(255, 255, 255, 0.08),
-    0 28px 72px -12px rgba(0, 0, 0, 0.76) !important;
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
+    0 28px 72px -12px rgba(0, 0, 0, 0.8) !important;
 }
 
 html[data-theme='iridescent-glass'] .verlune-modal-backdrop {
-  background-color: rgba(12, 12, 18, 0.46) !important;
+  background-color: rgba(10, 10, 16, 0.68) !important;
   backdrop-filter: blur(20px) saturate(150%) !important;
   -webkit-backdrop-filter: blur(20px) saturate(150%) !important;
 }
 
 html[data-theme='iridescent-glass'] .verlune-modal-footer {
-  background: rgba(255, 255, 255, 0.04) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
+  background: rgba(14, 14, 22, 0.76) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 html[data-theme='iridescent-glass'] .verlune-glass-drawer,
 html[data-theme='iridescent-glass'] .verlune-glass-chrome {
   background: linear-gradient(
     160deg,
-    rgba(167, 139, 250, 0.09) 0%,
-    rgba(18, 18, 24, 0.52) 58%,
-    rgba(34, 211, 238, 0.07) 100%
+    rgba(30, 25, 52, 0.78) 0%,
+    rgba(14, 15, 22, 0.86) 58%,
+    rgba(15, 34, 44, 0.8) 100%
   ) !important;
-  backdrop-filter: blur(28px) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(165%) !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
+  backdrop-filter: blur(28px) saturate(170%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(170%) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 html[data-theme='iridescent-glass'] .verlune-chrome-btn,
 html[data-theme='iridescent-glass'] .verlune-floating-button {
   background: linear-gradient(
     135deg,
-    rgba(167, 139, 250, 0.14) 0%,
-    rgba(24, 24, 34, 0.52) 100%
+    rgba(38, 30, 66, 0.76) 0%,
+    rgba(18, 19, 28, 0.84) 100%
   ) !important;
-  backdrop-filter: blur(26px) saturate(170%) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(170%) !important;
-  border-color: rgba(255, 255, 255, 0.2) !important;
+  backdrop-filter: blur(26px) saturate(175%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(175%) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
 }
 
 html[data-theme='iridescent-glass'] .verlune-glass-tooltip {
   background: linear-gradient(
     135deg,
-    rgba(167, 139, 250, 0.14) 0%,
-    rgba(24, 24, 32, 0.6) 100%
+    rgba(34, 28, 60, 0.88) 0%,
+    rgba(16, 17, 25, 0.92) 100%
   ) !important;
   backdrop-filter: blur(24px) saturate(165%) !important;
   -webkit-backdrop-filter: blur(24px) saturate(165%) !important;
-  border-color: rgba(255, 255, 255, 0.2) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
 }
 
 html[data-theme='iridescent-glass'] .verlune-floating-pill {
   background: linear-gradient(
     135deg,
-    rgba(167, 139, 250, 0.13) 0%,
-    rgba(22, 22, 30, 0.5) 55%,
-    rgba(34, 211, 238, 0.1) 100%
+    rgba(34, 28, 60, 0.78) 0%,
+    rgba(16, 17, 25, 0.85) 55%,
+    rgba(16, 38, 48, 0.8) 100%
   ) !important;
   backdrop-filter: blur(30px) saturate(175%) !important;
   -webkit-backdrop-filter: blur(30px) saturate(175%) !important;
-  border-color: rgba(255, 255, 255, 0.22) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.26),
-    inset 0 -1px 0 0 rgba(255, 255, 255, 0.06),
-    0 22px 54px -12px rgba(0, 0, 0, 0.72) !important;
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.13),
+    0 22px 54px -12px rgba(0, 0, 0, 0.76) !important;
 }
 
 html[data-theme='iridescent-glass'] .verlune-floating-popover {
   background: linear-gradient(
     145deg,
-    rgba(167, 139, 250, 0.14) 0%,
-    rgba(24, 24, 34, 0.56) 58%,
-    rgba(34, 211, 238, 0.1) 100%
+    rgba(38, 30, 68, 0.84) 0%,
+    rgba(17, 18, 27, 0.9) 58%,
+    rgba(17, 40, 52, 0.86) 100%
   ) !important;
   backdrop-filter: blur(32px) saturate(175%) !important;
   -webkit-backdrop-filter: blur(32px) saturate(175%) !important;
-  border-color: rgba(255, 255, 255, 0.22) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.24),
-    0 24px 64px rgba(0, 0, 0, 0.78) !important;
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.12),
+    0 24px 64px rgba(0, 0, 0, 0.82) !important;
 }
 
-/* 5. Brushed Silver Hi-Fi (Light Chassis + Dark Ink + Blue Accents) */
+html[data-theme='iridescent-glass'] [class*='border-white/1']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *),
+html[data-theme='iridescent-glass'] [class*='border-white/2']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *),
+html[data-theme='iridescent-glass'] [class*='border-white/3']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *),
+html[data-theme='iridescent-glass'] [class*='border-white/[0.']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+html[data-theme='iridescent-glass'] input:not([type='range']),
+html[data-theme='iridescent-glass'] textarea,
+html[data-theme='iridescent-glass'] select {
+  border-color: rgba(255, 255, 255, 0.13) !important;
+}
+
+@media (min-resolution: 2dppx) {
+  html[data-theme='glassmorphism'] .tvos-glass,
+  html[data-theme='glassmorphism'] .tvos-glass-elevated,
+  html[data-theme='glassmorphism'] .verlune-volume-glass,
+  html[data-theme='glassmorphism'] .verlune-glass-drawer,
+  html[data-theme='glassmorphism'] .verlune-glass-chrome,
+  html[data-theme='glassmorphism'] .verlune-chrome-btn,
+  html[data-theme='glassmorphism'] .verlune-floating-button,
+  html[data-theme='glassmorphism'] .verlune-glass-tooltip,
+  html[data-theme='glassmorphism'] .verlune-floating-pill,
+  html[data-theme='glassmorphism'] .verlune-floating-popover,
+  html[data-theme='iridescent-glass'] .tvos-glass,
+  html[data-theme='iridescent-glass'] .tvos-glass-elevated,
+  html[data-theme='iridescent-glass'] .verlune-volume-glass,
+  html[data-theme='iridescent-glass'] .verlune-glass-drawer,
+  html[data-theme='iridescent-glass'] .verlune-glass-chrome,
+  html[data-theme='iridescent-glass'] .verlune-chrome-btn,
+  html[data-theme='iridescent-glass'] .verlune-floating-button,
+  html[data-theme='iridescent-glass'] .verlune-glass-tooltip,
+  html[data-theme='iridescent-glass'] .verlune-floating-pill,
+  html[data-theme='iridescent-glass'] .verlune-floating-popover {
+    border-width: 0.5px !important;
+  }
+}
+
+/* 5. Brushed Silver Hi-Fi (Light Chassis + WCAG AA Dark Ink + Blue Accents) */
 html[data-theme='silver-hifi'] {
   color-scheme: light;
   --lyssn-bg: #d6d9df;
   --lyssn-fg: #111827;
+  --verlune-focus-ring: #1d4ed8;
 }
 html[data-theme='silver-hifi'],
 html[data-theme='silver-hifi'] body {
@@ -707,119 +784,158 @@ html[data-theme='silver-hifi'] body {
   color: #111827 !important;
   backdrop-filter: none !important;
 }
+html[data-theme='silver-hifi'] ::selection {
+  background-color: rgba(37, 99, 235, 0.24) !important;
+  color: #0f172a !important;
+}
+html[data-theme='silver-hifi'] [class*='focus-visible:ring-white']:focus-visible {
+  --tw-ring-color: #1d4ed8 !important;
+}
+html[data-theme='silver-hifi'] [class*='focus-visible:outline-white']:focus-visible {
+  outline-color: #1d4ed8 !important;
+}
 html[data-theme='silver-hifi'] .tvos-glass,
 html[data-theme='silver-hifi'] .tvos-glass-elevated {
-  background: linear-gradient(180deg, rgba(244, 246, 249, 0.92) 0%, rgba(226, 230, 237, 0.9) 100%);
+  background: linear-gradient(180deg, rgba(244, 246, 249, 0.94) 0%, rgba(226, 230, 237, 0.92) 100%);
   backdrop-filter: blur(24px) saturate(130%);
   -webkit-backdrop-filter: blur(24px) saturate(130%);
-  border-color: rgba(15, 23, 42, 0.14);
+  border-color: rgba(15, 23, 42, 0.2);
   color: #111827;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
     0 12px 28px rgba(15, 23, 42, 0.1);
 }
 html[data-theme='silver-hifi'] .verlune-volume-glass {
   background: linear-gradient(160deg, rgba(244, 246, 250, 0.96) 0%, rgba(224, 228, 236, 0.94) 100%) !important;
   backdrop-filter: blur(28px) saturate(135%) !important;
   -webkit-backdrop-filter: blur(28px) saturate(135%) !important;
-  border-color: rgba(15, 23, 42, 0.16) !important;
+  border-color: rgba(15, 23, 42, 0.22) !important;
   color: #111827 !important;
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.9),
     0 24px 56px -12px rgba(15, 23, 42, 0.22) !important;
 }
 html[data-theme='silver-hifi'] .verlune-modal-footer {
-  background: rgba(214, 219, 228, 0.88) !important;
-  border-color: rgba(15, 23, 42, 0.12) !important;
+  background: rgba(214, 219, 228, 0.92) !important;
+  border-color: rgba(15, 23, 42, 0.18) !important;
 }
 html[data-theme='silver-hifi'] .verlune-glass-drawer,
 html[data-theme='silver-hifi'] .verlune-glass-chrome {
-  background: linear-gradient(180deg, rgba(238, 241, 246, 0.94) 0%, rgba(222, 226, 233, 0.92) 100%) !important;
+  background: linear-gradient(180deg, rgba(238, 241, 246, 0.95) 0%, rgba(222, 226, 233, 0.93) 100%) !important;
   backdrop-filter: blur(24px) saturate(130%) !important;
   -webkit-backdrop-filter: blur(24px) saturate(130%) !important;
-  border-color: rgba(15, 23, 42, 0.12) !important;
+  border-color: rgba(15, 23, 42, 0.18) !important;
   box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08) !important;
 }
 html[data-theme='silver-hifi'] .verlune-chrome-btn,
 html[data-theme='silver-hifi'] .verlune-floating-button {
-  background: rgba(255, 255, 255, 0.72) !important;
-  border-color: rgba(15, 23, 42, 0.14) !important;
+  background: rgba(255, 255, 255, 0.82) !important;
+  border-color: rgba(15, 23, 42, 0.22) !important;
   color: #111827 !important;
 }
 html[data-theme='silver-hifi'] .verlune-chrome-btn:hover,
 html[data-theme='silver-hifi'] .verlune-floating-button:hover {
-  background: rgba(255, 255, 255, 0.94) !important;
+  background: rgba(255, 255, 255, 0.98) !important;
 }
 html[data-theme='silver-hifi'] .verlune-glass-tooltip {
-  background: rgba(248, 250, 252, 0.96) !important;
+  background: rgba(248, 250, 252, 0.98) !important;
   backdrop-filter: blur(20px) !important;
   -webkit-backdrop-filter: blur(20px) !important;
-  border-color: rgba(15, 23, 42, 0.14) !important;
+  border-color: rgba(15, 23, 42, 0.22) !important;
   color: #111827 !important;
   box-shadow: 0 12px 24px rgba(15, 23, 42, 0.14) !important;
 }
 html[data-theme='silver-hifi'] .verlune-floating-pill {
-  background: linear-gradient(180deg, rgba(244, 246, 250, 0.94) 0%, rgba(224, 228, 235, 0.92) 100%) !important;
+  background: linear-gradient(180deg, rgba(244, 246, 250, 0.95) 0%, rgba(224, 228, 235, 0.93) 100%) !important;
   backdrop-filter: blur(28px) saturate(140%) !important;
   -webkit-backdrop-filter: blur(28px) saturate(140%) !important;
-  border-color: rgba(15, 23, 42, 0.15) !important;
+  border-color: rgba(15, 23, 42, 0.2) !important;
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.9),
     0 16px 38px rgba(15, 23, 42, 0.14) !important;
 }
 html[data-theme='silver-hifi'] .verlune-floating-popover {
-  background: linear-gradient(180deg, rgba(246, 248, 251, 0.97) 0%, rgba(228, 232, 238, 0.95) 100%) !important;
+  background: linear-gradient(180deg, rgba(246, 248, 251, 0.98) 0%, rgba(228, 232, 238, 0.96) 100%) !important;
   backdrop-filter: blur(28px) saturate(140%) !important;
   -webkit-backdrop-filter: blur(28px) saturate(140%) !important;
-  border-color: rgba(15, 23, 42, 0.15) !important;
+  border-color: rgba(15, 23, 42, 0.22) !important;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.9),
     0 20px 44px rgba(15, 23, 42, 0.18) !important;
 }
 html[data-theme='silver-hifi'] .verlune-mobile-nav-active {
-  background: rgba(255, 255, 255, 0.92) !important;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.1) !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  border-color: rgba(29, 78, 216, 0.45) !important;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12) !important;
 }
 html[data-theme='silver-hifi'] .verlune-scrub-track {
-  background-color: rgba(15, 23, 42, 0.14) !important;
+  background-color: rgba(15, 23, 42, 0.22) !important;
 }
 html[data-theme='silver-hifi'] .verlune-scrub-fill {
-  background-color: #2563eb !important;
+  background-color: #1d4ed8 !important;
+}
+html[data-theme='silver-hifi'] input[type='range'] {
+  accent-color: #1d4ed8;
 }
 html[data-theme='silver-hifi'] input[type='range'].lyssnup-slider::-webkit-slider-thumb {
-  background: #2563eb;
-  box-shadow: 0 0 8px rgba(37, 99, 235, 0.45);
+  background: #1d4ed8;
+  box-shadow: 0 0 8px rgba(29, 78, 216, 0.45);
+}
+html[data-theme='silver-hifi'] [role='switch'][aria-checked='true'] {
+  background-color: #1d4ed8 !important;
+}
+html[data-theme='silver-hifi'] [role='switch'][aria-checked='true'] > span {
+  background-color: #ffffff !important;
+}
+html[data-theme='silver-hifi'] [role='switch'][aria-checked='false'] {
+  background-color: rgba(15, 23, 42, 0.24) !important;
+}
+html[data-theme='silver-hifi'] [role='switch'][aria-checked='false'] > span {
+  background-color: #ffffff !important;
 }
 html[data-theme='silver-hifi'] aside[class*='bg-[#070709]'],
-html[data-theme='silver-hifi'] div[class*='bg-[#070709]'] {
-  background-color: rgba(228, 231, 237, 0.92) !important;
+html[data-theme='silver-hifi'] div[class*='bg-[#070709]']:not(.verlune-diagnostics-standalone) {
+  background-color: rgba(228, 231, 237, 0.94) !important;
 }
 html[data-theme='silver-hifi'] aside[class*='bg-[#070709]'] {
   backdrop-filter: blur(20px);
 }
-html[data-theme='silver-hifi'] [class*='bg-black/']:not(.verlune-modal-backdrop):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
-  background-color: rgba(15, 23, 42, 0.04) !important;
+html[data-theme='silver-hifi'] [class*='bg-black/']:not(.verlune-modal-backdrop):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
+  background-color: rgba(15, 23, 42, 0.05) !important;
 }
 html[data-theme='silver-hifi'] .verlune-modal-backdrop {
-  background-color: rgba(15, 23, 42, 0.34) !important;
+  background-color: rgba(15, 23, 42, 0.36) !important;
   backdrop-filter: blur(18px) saturate(120%) !important;
   -webkit-backdrop-filter: blur(18px) saturate(120%) !important;
 }
-html[data-theme='silver-hifi'] [class*='bg-white/[0.']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *) {
-  background-color: rgba(15, 23, 42, 0.04) !important;
+html[data-theme='silver-hifi'] [class*='bg-white/[0.']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *),
+html[data-theme='silver-hifi'] [class*='bg-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
+  background-color: rgba(15, 23, 42, 0.06) !important;
 }
-html[data-theme='silver-hifi'] [class*='bg-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *) {
-  background-color: rgba(15, 23, 42, 0.05) !important;
+html[data-theme='silver-hifi'] [class*='bg-white/[0.12]']:not(.lyssn-vinyl-deck *):not(.verlune-diagnostics-standalone *),
+html[data-theme='silver-hifi'] [class*='bg-white/15']:not(.lyssn-vinyl-deck *):not(.verlune-diagnostics-standalone *),
+html[data-theme='silver-hifi'] [class*='bg-white/20']:not(.lyssn-vinyl-deck *):not(.verlune-diagnostics-standalone *),
+html[data-theme='silver-hifi'] [class*='bg-white/[0.16]']:not(.lyssn-vinyl-deck *):not(.verlune-diagnostics-standalone *) {
+  background-color: rgba(255, 255, 255, 0.94) !important;
+  border-color: rgba(29, 78, 216, 0.48) !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.09);
 }
-html[data-theme='silver-hifi'] [class*='border-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *) {
-  border-color: rgba(15, 23, 42, 0.1) !important;
+html[data-theme='silver-hifi'] button[class~='bg-white']:not(.verlune-diagnostics-standalone *),
+html[data-theme='silver-hifi'] a[class~='bg-white']:not(.verlune-diagnostics-standalone *) {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14), inset 0 0 0 1px rgba(15, 23, 42, 0.18) !important;
 }
-html[data-theme='silver-hifi'] [class*='text-white']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.lyssn-genre-banner):not(.lyssn-genre-banner *) {
+html[data-theme='silver-hifi'] [class*='border-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
+  border-color: rgba(15, 23, 42, 0.2) !important;
+}
+html[data-theme='silver-hifi'] [class*='text-white']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.lyssn-genre-banner):not(.lyssn-genre-banner *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
   color: #111827 !important;
 }
 html[data-theme='silver-hifi'] [class*='bg-[#1DB954]'] [class*='text-white'],
 html[data-theme='silver-hifi'] [class*='bg-[#1DB954]'].text-white,
-html[data-theme='silver-hifi'] [class*='bg-rose-'] [class*='text-white'],
+html[data-theme='silver-hifi'] [class~='bg-rose-500'] [class*='text-white'],
+html[data-theme='silver-hifi'] [class~='bg-rose-600'] [class*='text-white'],
 html[data-theme='silver-hifi'] div[class*='aspect-'] [class*='from-black/'] ~ div [class*='text-white'],
 html[data-theme='silver-hifi'] div[class*='aspect-'] [class*='from-black/'] ~ * [class*='text-white'] {
   color: #ffffff !important;
@@ -827,7 +943,7 @@ html[data-theme='silver-hifi'] div[class*='aspect-'] [class*='from-black/'] ~ * 
 html[data-theme='silver-hifi'] div[class*='aspect-'] span[class*='bg-black/'],
 html[data-theme='silver-hifi'] div[class*='aspect-'] button[class*='bg-black/'],
 html[data-theme='silver-hifi'] div[class*='aspect-'] div[class*='bg-black/'] {
-  background-color: rgba(10, 12, 18, 0.68) !important;
+  background-color: rgba(10, 12, 18, 0.78) !important;
   color: #ffffff !important;
 }
 html[data-theme='silver-hifi'] .lyssn-ambient-shell {
@@ -845,14 +961,64 @@ html[data-theme='silver-hifi'] .lyssn-ambient-vignette {
     rgba(201, 206, 214, 0.98) 100%
   ) !important;
 }
-html[data-theme='silver-hifi'] .text-\[\#E5E7EB\] {
+html[data-theme='silver-hifi'] .text-\[\#E5E7EB\]:not(.verlune-diagnostics-standalone *) {
+  color: #0f172a !important;
+}
+html[data-theme='silver-hifi'] .text-\[\#D1D5DB\]:not(.verlune-diagnostics-standalone *) {
   color: #1e293b !important;
 }
-html[data-theme='silver-hifi'] .text-\[\#D1D5DB\] {
+html[data-theme='silver-hifi'] .text-\[\#9CA3AF\]:not(.verlune-diagnostics-standalone *),
+html[data-theme='silver-hifi'] .text-\[\#6B7280\]:not(.verlune-diagnostics-standalone *) {
   color: #334155 !important;
 }
-html[data-theme='silver-hifi'] .text-\[\#9CA3AF\] {
+/* WCAG AA semantic color remapping for Brushed Silver light chassis */
+html[data-theme='silver-hifi'] [class*='text-emerald-']:not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *),
+html[data-theme='silver-hifi'] .text-\[\#1DB954\]:not(.verlune-diagnostics-standalone *),
+html[data-theme='silver-hifi'] .text-\[\#4ade80\]:not(.verlune-diagnostics-standalone *) {
+  color: #065f46 !important;
+}
+html[data-theme='silver-hifi'] [class*='text-sky-']:not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *),
+html[data-theme='silver-hifi'] [class*='text-cyan-']:not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *) {
+  color: #075985 !important;
+}
+html[data-theme='silver-hifi'] [class*='text-amber-']:not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *) {
+  color: #92400e !important;
+}
+html[data-theme='silver-hifi'] [class*='text-rose-']:not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *),
+html[data-theme='silver-hifi'] [class*='text-red-']:not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *) {
+  color: #9f1239 !important;
+}
+html[data-theme='silver-hifi'] [class*='text-violet-']:not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *) {
+  color: #5b21b6 !important;
+}
+html[data-theme='silver-hifi'] [class*='border-emerald-']:not(.verlune-diagnostics-standalone *) {
+  border-color: rgba(6, 95, 70, 0.36) !important;
+}
+html[data-theme='silver-hifi'] [class*='border-sky-']:not(.verlune-diagnostics-standalone *) {
+  border-color: rgba(7, 89, 133, 0.36) !important;
+}
+html[data-theme='silver-hifi'] [class*='border-amber-']:not(.verlune-diagnostics-standalone *) {
+  border-color: rgba(146, 64, 14, 0.38) !important;
+}
+html[data-theme='silver-hifi'] [class*='border-rose-']:not(.verlune-diagnostics-standalone *) {
+  border-color: rgba(159, 18, 57, 0.38) !important;
+}
+html[data-theme='silver-hifi'] input:not([type='range']):not(.verlune-diagnostics-standalone *),
+html[data-theme='silver-hifi'] textarea:not(.verlune-diagnostics-standalone *),
+html[data-theme='silver-hifi'] select:not(.verlune-diagnostics-standalone *) {
+  background-color: rgba(255, 255, 255, 0.88) !important;
+  border-color: rgba(15, 23, 42, 0.24) !important;
+  color: #0f172a !important;
+}
+html[data-theme='silver-hifi'] input:not([type='range']):not(.verlune-diagnostics-standalone *):focus,
+html[data-theme='silver-hifi'] textarea:not(.verlune-diagnostics-standalone *):focus,
+html[data-theme='silver-hifi'] select:not(.verlune-diagnostics-standalone *):focus {
+  border-color: #1d4ed8 !important;
+}
+html[data-theme='silver-hifi'] input::placeholder,
+html[data-theme='silver-hifi'] textarea::placeholder {
   color: #475569 !important;
+  opacity: 1 !important;
 }
 html[data-theme='silver-hifi'] select,
 html[data-theme='silver-hifi'] select option {

@@ -325,7 +325,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
           isOpen
             ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
             : isMutedOrZero
-              ? 'bg-white/5 text-[#6B7280] border border-white/10 hover:bg-white/10 hover:text-[#9CA3AF]'
+              ? 'bg-white/5 text-[#9CA3AF] border border-white/10 hover:bg-white/10 hover:text-white'
               : 'bg-white/10 text-[#E5E7EB] border border-white/12 hover:bg-white/15 hover:text-white'
         } ${buttonClassName}`}
       >

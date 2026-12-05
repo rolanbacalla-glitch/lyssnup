@@ -3041,7 +3041,7 @@ export default function App() {
               activeTab === 'listen-now' ? 'pb-10' : 'pb-32'
             }`}
           >
-            <p className="text-xs text-white/40">
+            <p className="text-xs text-[#9CA3AF]">
               Verlune is strictly for personal, non-commercial use only. All third-party streams, trademarks, and metadata belong to their respective owners.
             </p>
           </footer>

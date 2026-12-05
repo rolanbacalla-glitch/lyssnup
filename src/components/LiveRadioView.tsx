@@ -398,7 +398,7 @@ export function LiveRadioView({
                 value={draftQuery}
                 onChange={(e) => setDraftQuery(e.target.value)}
                 placeholder="Search any station, genre, country..."
-                className="w-56 sm:w-72 rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm text-white placeholder-[#9CA3AF]/70 focus:border-white/35 focus:outline-none"
+                className="w-56 sm:w-72 rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm text-white placeholder-[#9CA3AF] focus:border-white/35 focus:outline-none"
               />
               {draftQuery && (
                 <button

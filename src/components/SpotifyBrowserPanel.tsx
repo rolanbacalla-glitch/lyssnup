@@ -632,7 +632,7 @@ export function SpotifyBrowserPanel({
                     value={clientIdInput}
                     onChange={(e) => setClientIdInput(e.target.value)}
                     placeholder="Paste your 32-character Spotify Client ID"
-                    className="w-full rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 font-mono-tabular text-xs sm:text-sm text-white placeholder-[#9CA3AF]/50 focus:border-[#1DB954]/60 focus:outline-none"
+                    className="w-full rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 font-mono-tabular text-xs sm:text-sm text-white placeholder-[#9CA3AF] focus:border-[#1DB954]/60 focus:outline-none"
                   />
                   <p className="text-[11px] text-[#9CA3AF]">
                     From your Spotify Developer Dashboard app settings (or configure{' '}
@@ -873,7 +873,7 @@ export function SpotifyBrowserPanel({
                 }
               }}
               placeholder="What do you want to play?"
-              className="w-full rounded-full bg-white/[0.06] border border-white/15 pl-10 pr-4 py-2 text-xs sm:text-sm text-white placeholder-[#9CA3AF]/70 focus:border-[#1DB954]/60 focus:outline-none"
+              className="w-full rounded-full bg-white/[0.06] border border-white/15 pl-10 pr-4 py-2 text-xs sm:text-sm text-white placeholder-[#9CA3AF] focus:border-[#1DB954]/60 focus:outline-none"
             />
           </div>
           <button

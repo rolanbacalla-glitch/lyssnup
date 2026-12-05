@@ -514,14 +514,14 @@ export function RoonOutputSelectorPopover({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Filter DACs, AirPlay, Chromecast, Roon Ready or IP address..."
                 aria-label="Filter audio output zones"
-                className="w-full rounded-xl border border-white/15 bg-black/45 pl-10 pr-9 py-2.5 text-sm text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none"
+                className="w-full rounded-xl border border-white/15 bg-black/45 pl-10 pr-9 py-2.5 text-sm text-white placeholder:text-[#9CA3AF] focus:border-white/40 focus:outline-none"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Clear search"
-                  className="absolute right-3 text-white/50 hover:text-white"
+                  className="absolute right-3 text-[#9CA3AF] hover:text-white"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -574,7 +574,7 @@ export function RoonOutputSelectorPopover({
                           {group.header.subtitle}
                         </span>
                       </div>
-                      <span className="font-mono-tabular text-xs text-white/50 shrink-0">
+                      <span className="font-mono-tabular text-xs text-[#9CA3AF] shrink-0">
                         {group.devices.length}
                       </span>
                     </div>
@@ -626,7 +626,7 @@ export function RoonOutputSelectorPopover({
                                 {device.ipAddress && (
                                   <>
                                     <span aria-hidden="true">·</span>
-                                    <span className="text-white/60">
+                                    <span className="text-[#9CA3AF]">
                                       {device.ipAddress}
                                       {device.port ? `:${device.port}` : ''}
                                     </span>
@@ -642,7 +642,7 @@ export function RoonOutputSelectorPopover({
                                   onClick={() => onRemoveCustomEndpoint(device.id)}
                                   title="Remove custom endpoint"
                                   aria-label={`Remove ${device.name}`}
-                                  className="flex h-7 w-7 items-center justify-center rounded-full text-white/45 hover:bg-rose-500/20 hover:text-rose-300 transition-colors"
+                                  className="flex h-7 w-7 items-center justify-center rounded-full text-[#9CA3AF] hover:bg-rose-500/20 hover:text-rose-300 transition-colors"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
                                 </button>
@@ -726,7 +726,7 @@ export function RoonOutputSelectorPopover({
                     value={customName}
                     onChange={(e) => setCustomName(e.target.value)}
                     placeholder="Zone Name (e.g. Chord Hugo TT2 / Office Cast)"
-                    className="sm:col-span-3 rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-xs text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none"
+                    className="sm:col-span-3 rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-xs text-white placeholder:text-[#9CA3AF] focus:border-white/40 focus:outline-none"
                   />
 
                   <select
@@ -770,7 +770,7 @@ export function RoonOutputSelectorPopover({
                     value={customIp}
                     onChange={(e) => setCustomIp(e.target.value)}
                     placeholder="IP / Host (192.168.1.x)"
-                    className="sm:col-span-2 rounded-xl border border-white/15 bg-black/50 px-3 py-2 font-mono-tabular text-xs text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none"
+                    className="sm:col-span-2 rounded-xl border border-white/15 bg-black/50 px-3 py-2 font-mono-tabular text-xs text-white placeholder:text-[#9CA3AF] focus:border-white/40 focus:outline-none"
                   />
 
                   <input
@@ -778,7 +778,7 @@ export function RoonOutputSelectorPopover({
                     value={customPort}
                     onChange={(e) => setCustomPort(e.target.value)}
                     placeholder="Port"
-                    className="sm:col-span-1 rounded-xl border border-white/15 bg-black/50 px-3 py-2 font-mono-tabular text-xs text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none"
+                    className="sm:col-span-1 rounded-xl border border-white/15 bg-black/50 px-3 py-2 font-mono-tabular text-xs text-white placeholder:text-[#9CA3AF] focus:border-white/40 focus:outline-none"
                   />
 
                   <input
@@ -786,7 +786,7 @@ export function RoonOutputSelectorPopover({
                     value={customRes}
                     onChange={(e) => setCustomRes(e.target.value)}
                     placeholder="Max Spec (24-bit / 192 kHz)"
-                    className="sm:col-span-2 rounded-xl border border-white/15 bg-black/50 px-3 py-2 font-mono-tabular text-xs text-white placeholder:text-white/40 focus:border-white/40 focus:outline-none"
+                    className="sm:col-span-2 rounded-xl border border-white/15 bg-black/50 px-3 py-2 font-mono-tabular text-xs text-white placeholder:text-[#9CA3AF] focus:border-white/40 focus:outline-none"
                   />
 
                   <button

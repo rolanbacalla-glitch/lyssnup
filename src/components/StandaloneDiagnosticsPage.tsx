@@ -324,7 +324,7 @@ export function StandaloneDiagnosticsPage({
   };
 
   return (
-    <div className="min-h-screen bg-[#070709] text-white flex flex-col">
+    <div className="verlune-diagnostics-standalone min-h-screen bg-[#070709] text-white flex flex-col">
       <header className="border-b border-white/10 bg-[#0b0c10]/90 px-4 sm:px-8 py-4">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 space-y-0.5">
@@ -410,7 +410,7 @@ export function StandaloneDiagnosticsPage({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Filter message, stack, source..."
-                  className="w-full rounded-xl bg-black/35 border border-white/15 pl-8 pr-3 py-1.5 text-xs text-white placeholder-[#9CA3AF]/70 focus:border-white/40 focus:outline-none"
+                  className="w-full rounded-xl bg-black/35 border border-white/15 pl-8 pr-3 py-1.5 text-xs text-white placeholder-[#9CA3AF] focus:border-white/40 focus:outline-none"
                 />
               </div>
             )}

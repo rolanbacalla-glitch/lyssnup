@@ -80,7 +80,7 @@ export function SyncedLyricsPanel({
               onChange={(e) => setDraftLrc(e.target.value)}
               rows={5}
               placeholder="[00:04.00] Paste timestamped LRC lines here..."
-              className="w-full rounded-2xl bg-black/40 border border-white/15 p-3.5 text-sm text-white placeholder-[#9CA3AF]/60 focus:border-white/40 focus:outline-none"
+              className="w-full rounded-2xl bg-black/40 border border-white/15 p-3.5 text-sm text-white placeholder-[#9CA3AF] focus:border-white/40 focus:outline-none"
             />
             <div className="flex justify-end gap-2">
               <button

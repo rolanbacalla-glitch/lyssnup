@@ -198,7 +198,7 @@ export function LibraryView({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search albums, artists, tracks..."
-              className="w-52 sm:w-64 rounded-full bg-white/[0.06] border border-white/15 pl-10 pr-4 py-2 text-sm text-white placeholder-[#9CA3AF]/70 focus:border-white/35 focus:outline-none"
+              className="w-52 sm:w-64 rounded-full bg-white/[0.06] border border-white/15 pl-10 pr-4 py-2 text-sm text-white placeholder-[#9CA3AF] focus:border-white/35 focus:outline-none"
             />
           </div>
 
@@ -816,7 +816,7 @@ export function LibraryView({
                         {album.album}
                       </p>
                       <p className="text-sm text-[#9CA3AF] truncate">{album.artist}</p>
-                      <p className="font-mono-tabular text-[11px] text-white/65 truncate pt-0.5">
+                      <p className="font-mono-tabular text-[11px] text-[#9CA3AF] truncate pt-0.5">
                         {album.bitDepth} / {album.sampleRate} · {formatTime(album.totalDuration)}
                       </p>
                     </button>
