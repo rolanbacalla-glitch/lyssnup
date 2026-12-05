@@ -1208,31 +1208,14 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                         />
                         <span>{isPlaying ? 'On Air' : 'Paused'}</span>
                       </span>
-                      <span aria-hidden="true" className="text-white/25">
-                        ·
-                      </span>
-                      <span className="text-[#9CA3AF]">
-                        {sourceBadgeLabel ||
-                          (station?.bbcServiceId ? 'BBC Live Feed' : 'Live Radio Stream')}
-                      </span>
-                      {hasMultipleQualities ? (
+                      {hasMultipleQualities && (
                         <>
                           <span aria-hidden="true" className="text-white/25">
                             ·
                           </span>
                           {qualitySelectorNode}
                         </>
-                      ) : currentTrack.format ? (
-                        <>
-                          <span aria-hidden="true" className="text-white/25">
-                            ·
-                          </span>
-                          <span className="font-mono-tabular text-[#9CA3AF]">
-                            {currentTrack.format}
-                            {currentTrack.bitrateKbps ? ` · ${currentTrack.bitrateKbps} kbps` : ''}
-                          </span>
-                        </>
-                      ) : null}
+                      )}
                     </>
                   ) : (
                     <>
@@ -1356,7 +1339,6 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                     <div className="border-t border-white/10 pt-2.5 sm:pt-3 space-y-1">
                       <p className="text-[11px] font-medium text-[#9CA3AF]">
                         Now Playing
-                        {sourceBadgeLabel ? ` · ${sourceBadgeLabel}` : ''}
                       </p>
                       <p className="font-display text-lg sm:text-2xl font-semibold text-white leading-snug text-balance">
                         {currentTrack.liveTrackTitle}
@@ -1391,7 +1373,6 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                     <div className="border-t border-white/10 pt-2.5 sm:pt-3 space-y-1">
                       <p className="text-[11px] font-medium text-[#9CA3AF]">
                         On Air Show
-                        {sourceBadgeLabel ? ` · ${sourceBadgeLabel}` : ''}
                       </p>
                       <p className="font-display text-lg sm:text-xl font-semibold text-white leading-snug text-balance">
                         {currentTrack.liveShowName}
@@ -1496,9 +1477,10 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                     <div>
                       <p className="text-[#9CA3AF]">Broadcast Stream</p>
                       <p className="mt-1 font-mono-tabular text-sm font-medium text-white">
-                        {sourceBadgeLabel || 'Direct Stream'}
+                        {sourceBadgeLabel ||
+                          (station?.bbcServiceId ? 'BBC Live Feed' : 'Direct Stream')}
                         {currentTrack.format ? ` · ${currentTrack.format}` : ''}
-                        {currentTrack.bitrateKbps ? ` ${currentTrack.bitrateKbps} kbps` : ''}
+                        {currentTrack.bitrateKbps ? ` · ${currentTrack.bitrateKbps} kbps` : ''}
                       </p>
                     </div>
                     {(station?.country || station?.homepage) && (
