@@ -112,17 +112,8 @@ export function SyncedLyricsPanel({
   return (
     <div className="relative flex h-[340px] sm:h-[440px] lg:h-[540px] flex-col">
       <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 z-10 h-14 bg-gradient-to-b from-[#070709]/85 to-transparent"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-16 bg-gradient-to-t from-[#070709]/90 to-transparent"
-      />
-
-      <div
         ref={containerRef}
-        className="no-scrollbar relative flex-1 overflow-y-auto px-3 py-24 space-y-6"
+        className="no-scrollbar relative flex-1 overflow-y-auto px-3 py-24 space-y-6 [mask-image:linear-gradient(to_bottom,transparent_0%,black_12%,black_86%,transparent_100%)] [-webkit-mask-image:linear-gradient(to_bottom,transparent_0%,black_12%,black_86%,transparent_100%)]"
       >
         {lines.map((line, idx) => {
           const isActive = idx === activeIndex;

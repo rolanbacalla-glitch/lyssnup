@@ -56,7 +56,7 @@ export function QueueDrawer({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 bg-black/55 backdrop-blur-sm"
+            className="verlune-modal-backdrop fixed inset-0 bg-black/55 backdrop-blur-sm"
           />
 
           <motion.aside

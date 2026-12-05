@@ -128,9 +128,9 @@ export function HeroTransportControls({
       ) : (
         <div className="space-y-1">
           <div className="relative flex items-center h-7 sm:h-5 group">
-            <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden group-hover:h-2 transition-all">
+            <div className="verlune-scrub-track h-1.5 w-full rounded-full bg-white/15 overflow-hidden group-hover:h-2 transition-all">
               <div
-                className="h-full rounded-full bg-white transition-[width] duration-100"
+                className="verlune-scrub-fill h-full rounded-full bg-white transition-[width] duration-100"
                 style={{ width: `${progressPct}%` }}
               />
             </div>

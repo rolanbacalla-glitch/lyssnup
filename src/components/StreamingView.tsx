@@ -404,7 +404,7 @@ export function StreamingView({
           <div
             aria-hidden="true"
             onClick={() => setModalProvider(null)}
-            className="fixed inset-0 bg-black/70 backdrop-blur-md"
+            className="verlune-modal-backdrop fixed inset-0 bg-black/70 backdrop-blur-md"
           />
           <div
             role="dialog"

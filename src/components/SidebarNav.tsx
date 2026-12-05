@@ -151,7 +151,7 @@ export function SidebarNav({
               {!expanded && (
                 <span
                   role="tooltip"
-                  className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap rounded-xl bg-[#0e0f15] border border-white/15 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+                  className="verlune-glass-tooltip pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap rounded-xl bg-[#0e0f15] border border-white/15 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
                 >
                   {item.label}
                 </span>
@@ -175,7 +175,7 @@ export function SidebarNav({
           className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-2xl transition-colors ${
             activeTab === 'settings'
               ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
-              : 'bg-white/[0.08] text-white/90 border-white/20 hover:bg-white/[0.14]'
+              : 'verlune-floating-button bg-white/[0.08] text-white/90 border-white/20 hover:bg-white/[0.14]'
           }`}
         >
           <Settings className="h-4.5 w-4.5 stroke-[1.9]" />
@@ -189,7 +189,7 @@ export function SidebarNav({
           className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-2xl transition-colors ${
             isQueueOpen
               ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
-              : 'bg-white/[0.08] text-white/90 border-white/20 hover:bg-white/[0.14]'
+              : 'verlune-floating-button bg-white/[0.08] text-white/90 border-white/20 hover:bg-white/[0.14]'
           }`}
         >
           <ListMusic className="h-4.5 w-4.5 stroke-[1.9]" />
@@ -199,7 +199,7 @@ export function SidebarNav({
       {/* Mobile-Only Apple Music Liquid Glass Floating 5-Tab Bottom Pill */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-40 flex md:hidden items-center justify-around rounded-full border border-white/20 bg-white/[0.08] backdrop-blur-3xl shadow-[0_18px_48px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-1.5 py-1"
+        className="verlune-floating-pill fixed inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-40 flex md:hidden items-center justify-around rounded-full border border-white/20 bg-white/[0.08] backdrop-blur-3xl shadow-[0_18px_48px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-1.5 py-1"
       >
         {SIDEBAR_ITEMS.filter((item) => item.id !== 'settings').map((item) => {
           const Icon = item.icon;
@@ -226,7 +226,7 @@ export function SidebarNav({
                       ? { duration: 0 }
                       : { type: 'spring', stiffness: 440, damping: 32, mass: 0.85 }
                   }
-                  className="absolute inset-0 rounded-full bg-white/[0.16] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.25)]"
+                  className="verlune-mobile-nav-active absolute inset-0 rounded-full bg-white/[0.16] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.25)]"
                 />
               )}
               <Icon className={`relative h-5 w-5 ${isActive ? 'stroke-[1.9]' : 'stroke-[1.5]'}`} />
@@ -289,7 +289,7 @@ export function SidebarNav({
       <aside
         id="verlune-sidebar"
         aria-label="Primary Sidebar"
-        className={`hidden md:flex sticky top-0 h-screen shrink-0 z-30 flex-col border-r border-white/15 bg-[#070709]/95 backdrop-blur-2xl transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`verlune-glass-chrome hidden md:flex sticky top-0 h-screen shrink-0 z-30 flex-col border-r border-white/15 bg-[#070709]/95 backdrop-blur-2xl transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           isExpanded ? 'w-60' : 'w-[76px]'
         }`}
       >
@@ -318,7 +318,7 @@ export function SidebarNav({
             {!isExpanded && (
               <span
                 role="tooltip"
-                className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap rounded-xl bg-[#0e0f15] border border-white/15 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+                className="verlune-glass-tooltip pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap rounded-xl bg-[#0e0f15] border border-white/15 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
               >
                 Open Sidebar (⌘B)
               </span>
@@ -379,7 +379,7 @@ export function SidebarNav({
             {!isExpanded && (
               <span
                 role="tooltip"
-                className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap rounded-xl bg-[#0e0f15] border border-white/15 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+                className="verlune-glass-tooltip pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap rounded-xl bg-[#0e0f15] border border-white/15 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
               >
                 Up Next Queue ({queueCount})
               </span>
@@ -402,7 +402,7 @@ export function SidebarNav({
             {!isExpanded && (
               <span
                 role="tooltip"
-                className="pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap rounded-xl bg-[#0e0f15] border border-white/15 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+                className="verlune-glass-tooltip pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap rounded-xl bg-[#0e0f15] border border-white/15 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
               >
                 Add Audio
               </span>
@@ -430,7 +430,7 @@ export function SidebarNav({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={onCloseMobile}
-              className="fixed inset-0 bg-black/75 backdrop-blur-sm"
+              className="verlune-modal-backdrop fixed inset-0 bg-black/75 backdrop-blur-sm"
             />
             <motion.aside
               id="verlune-mobile-sidebar"
@@ -439,7 +439,7 @@ export function SidebarNav({
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', stiffness: 340, damping: 32 }}
-              className="relative z-10 flex h-full w-68 max-w-[82vw] flex-col border-r border-white/15 bg-[#070709]/98 backdrop-blur-2xl shadow-2xl"
+              className="verlune-glass-drawer relative z-10 flex h-full w-68 max-w-[82vw] flex-col border-r border-white/15 bg-[#070709]/98 backdrop-blur-2xl shadow-2xl"
             >
               <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
                 <div className="inline-flex items-center gap-2.5">

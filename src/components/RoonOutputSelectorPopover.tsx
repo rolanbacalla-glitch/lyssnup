@@ -278,7 +278,7 @@ export function RoonOutputSelectorPopover({
         exit={{ opacity: 0 }}
         transition={{ duration: 0.18 }}
         onClick={onClose}
-        className="fixed inset-0 bg-black/70 backdrop-blur-md"
+        className="verlune-modal-backdrop fixed inset-0 bg-black/70 backdrop-blur-md"
       />
 
       {/* Centered Popout Modal Window (tvos-glass-elevated) */}
@@ -675,7 +675,7 @@ export function RoonOutputSelectorPopover({
         </div>
 
         {/* Pinned Modal Footer: Add Custom Endpoint & Close */}
-        <div className="shrink-0 border-t border-white/10 bg-black/25 px-5 py-3.5 sm:px-6 sm:py-4">
+        <div className="verlune-modal-footer shrink-0 border-t border-white/10 bg-black/25 px-5 py-3.5 sm:px-6 sm:py-4">
           <AnimatePresence initial={false} mode="wait">
             {!showAddForm ? (
               <div className="flex flex-wrap items-center justify-between gap-3">

@@ -30,7 +30,26 @@
     min-height: 100dvh;
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
     padding-top: env(safe-area-inset-top);
+  }
+
+  img,
+  svg,
+  a,
+  button {
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
+  }
+
+  input:not([type='range']),
+  textarea,
+  [contenteditable='true'] {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: none;
   }
 
   h1,
@@ -272,11 +291,33 @@ input[type='range'].lyssnup-slider:hover::-webkit-slider-thumb {
 }
 
 /* ===================== VERLUNE THEME PRESETS ===================== */
+
+/* 1. Default (Verlune Spatial) */
+html[data-theme='default'] .verlune-volume-glass,
+html:not([data-theme]) .verlune-volume-glass {
+  background: linear-gradient(160deg, #212126 0%, #17171b 100%);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* 2. Liquid Glassmorphism */
 html[data-theme='glassmorphism'],
 html[data-theme='glassmorphism'] body {
-  background: radial-gradient(circle at 18% 15%, rgba(148, 163, 184, 0.03) 0%, transparent 45%),
-    radial-gradient(circle at 82% 80%, rgba(100, 116, 139, 0.02) 0%, transparent 48%),
+  background: radial-gradient(circle at 18% 15%, rgba(148, 163, 184, 0.04) 0%, transparent 45%),
+    radial-gradient(circle at 82% 80%, rgba(100, 116, 139, 0.03) 0%, transparent 48%),
     #08080a;
+}
+
+html[data-theme='glassmorphism'] .lyssn-ambient-canvas {
+  opacity: 0.72;
+}
+
+html[data-theme='glassmorphism'] .lyssn-ambient-vignette {
+  background: radial-gradient(
+    circle at 50% 38%,
+    rgba(8, 10, 14, 0.24) 0%,
+    rgba(8, 10, 14, 0.56) 62%,
+    rgba(8, 10, 14, 0.82) 100%
+  ) !important;
 }
 
 html[data-theme='glassmorphism'] .tvos-glass {
@@ -291,13 +332,79 @@ html[data-theme='glassmorphism'] .tvos-glass {
 }
 
 html[data-theme='glassmorphism'] .tvos-glass-elevated {
-  background: linear-gradient(145deg, rgba(24, 24, 28, 0.82) 0%, rgba(12, 12, 14, 0.92) 100%);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.13) 0%,
+    rgba(255, 255, 255, 0.04) 52%,
+    rgba(255, 255, 255, 0.08) 100%
+  );
   backdrop-filter: blur(56px) saturate(190%);
   -webkit-backdrop-filter: blur(56px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.2),
-    0 28px 72px -12px rgba(0, 0, 0, 0.86);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+    0 28px 72px -12px rgba(0, 0, 0, 0.78);
+}
+
+html[data-theme='glassmorphism'] .verlune-volume-glass {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.15) 0%,
+    rgba(255, 255, 255, 0.05) 55%,
+    rgba(255, 255, 255, 0.09) 100%
+  ) !important;
+  backdrop-filter: blur(52px) saturate(195%) !important;
+  -webkit-backdrop-filter: blur(52px) saturate(195%) !important;
+  border-color: rgba(255, 255, 255, 0.26) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.32),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 28px 72px -12px rgba(0, 0, 0, 0.76) !important;
+}
+
+html[data-theme='glassmorphism'] .verlune-modal-backdrop {
+  background-color: rgba(8, 10, 16, 0.42) !important;
+  backdrop-filter: blur(22px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
+}
+
+html[data-theme='glassmorphism'] .verlune-modal-footer {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+html[data-theme='glassmorphism'] .verlune-glass-drawer,
+html[data-theme='glassmorphism'] .verlune-glass-chrome {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.1) 0%,
+    rgba(255, 255, 255, 0.03) 60%,
+    rgba(255, 255, 255, 0.06) 100%
+  ) !important;
+  backdrop-filter: blur(48px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(48px) saturate(185%) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+html[data-theme='glassmorphism'] .verlune-chrome-btn,
+html[data-theme='glassmorphism'] .verlune-floating-button {
+  background: rgba(255, 255, 255, 0.1) !important;
+  backdrop-filter: blur(36px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(185%) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+html[data-theme='glassmorphism'] .verlune-glass-tooltip {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.05) 100%
+  ) !important;
+  backdrop-filter: blur(36px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(180%) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
 }
 
 html[data-theme='glassmorphism'] .verlune-floating-pill {
@@ -320,27 +427,126 @@ html[data-theme='glassmorphism'] .verlune-floating-pill {
 html[data-theme='glassmorphism'] .verlune-floating-popover {
   background: linear-gradient(
     145deg,
-    rgba(255, 255, 255, 0.12) 0%,
-    rgba(16, 18, 26, 0.72) 100%
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.04) 58%,
+    rgba(255, 255, 255, 0.08) 100%
   ) !important;
-  backdrop-filter: blur(48px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(48px) saturate(190%) !important;
+  backdrop-filter: blur(52px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(52px) saturate(190%) !important;
   border-color: rgba(255, 255, 255, 0.22) !important;
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.24),
-    0 24px 64px rgba(0, 0, 0, 0.82) !important;
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.26),
+    0 24px 64px rgba(0, 0, 0, 0.78) !important;
 }
 
+/* 3. Ambient Dark (Obsidian Tonal Elevation + Cyan Hi-Fi Accents) */
 html[data-theme='ambient-dark'],
 html[data-theme='ambient-dark'] body {
   background-color: #0a0a0c;
   color: #ffffff;
 }
-html[data-theme='ambient-dark'] .tvos-glass {
-  background: rgba(24, 24, 28, 0.78);
-  border-color: rgba(44, 226, 206, 0.16);
+
+html[data-theme='ambient-dark'] .lyssn-ambient-canvas {
+  opacity: 0.48;
 }
 
+html[data-theme='ambient-dark'] .lyssn-ambient-vignette {
+  background: radial-gradient(
+    circle at 50% 38%,
+    rgba(10, 12, 16, 0.34) 0%,
+    rgba(10, 10, 14, 0.72) 60%,
+    rgba(8, 9, 12, 0.94) 100%
+  ) !important;
+}
+
+html[data-theme='ambient-dark'] .tvos-glass {
+  background: linear-gradient(145deg, rgba(24, 26, 32, 0.84) 0%, rgba(16, 18, 23, 0.88) 100%);
+  backdrop-filter: blur(28px) saturate(140%);
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  border-color: rgba(44, 226, 206, 0.16);
+  box-shadow:
+    inset 0 1px 0 0 rgba(44, 226, 206, 0.12),
+    0 20px 52px -14px rgba(0, 0, 0, 0.82);
+}
+
+html[data-theme='ambient-dark'] .tvos-glass-elevated {
+  background: linear-gradient(150deg, rgba(26, 28, 36, 0.92) 0%, rgba(16, 18, 24, 0.96) 100%);
+  backdrop-filter: blur(36px) saturate(150%);
+  -webkit-backdrop-filter: blur(36px) saturate(150%);
+  border: 1px solid rgba(44, 226, 206, 0.24);
+  box-shadow:
+    inset 0 1px 0 0 rgba(44, 226, 206, 0.16),
+    0 28px 72px -12px rgba(0, 0, 0, 0.88);
+}
+
+html[data-theme='ambient-dark'] .verlune-volume-glass {
+  background: linear-gradient(155deg, rgba(24, 27, 34, 0.94) 0%, rgba(14, 16, 21, 0.98) 100%) !important;
+  backdrop-filter: blur(36px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(150%) !important;
+  border-color: rgba(44, 226, 206, 0.24) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(44, 226, 206, 0.18),
+    0 28px 72px -12px rgba(0, 0, 0, 0.88) !important;
+}
+
+html[data-theme='ambient-dark'] .verlune-modal-backdrop {
+  background-color: rgba(6, 8, 12, 0.65) !important;
+  backdrop-filter: blur(18px) saturate(135%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(135%) !important;
+}
+
+html[data-theme='ambient-dark'] .verlune-modal-footer {
+  background: rgba(12, 14, 19, 0.88) !important;
+  border-color: rgba(44, 226, 206, 0.14) !important;
+}
+
+html[data-theme='ambient-dark'] .verlune-glass-drawer,
+html[data-theme='ambient-dark'] .verlune-glass-chrome {
+  background: rgba(12, 13, 17, 0.92) !important;
+  backdrop-filter: blur(28px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(140%) !important;
+  border-color: rgba(44, 226, 206, 0.15) !important;
+}
+
+html[data-theme='ambient-dark'] .verlune-chrome-btn,
+html[data-theme='ambient-dark'] .verlune-floating-button {
+  background: rgba(20, 22, 29, 0.9) !important;
+  border-color: rgba(44, 226, 206, 0.2) !important;
+}
+
+html[data-theme='ambient-dark'] .verlune-glass-tooltip {
+  background: rgba(16, 18, 24, 0.96) !important;
+  border-color: rgba(44, 226, 206, 0.24) !important;
+}
+
+html[data-theme='ambient-dark'] .verlune-floating-pill {
+  background: linear-gradient(155deg, rgba(20, 22, 29, 0.92) 0%, rgba(12, 14, 19, 0.96) 100%) !important;
+  backdrop-filter: blur(32px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(150%) !important;
+  border-color: rgba(44, 226, 206, 0.22) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(44, 226, 206, 0.16),
+    0 22px 54px -12px rgba(0, 0, 0, 0.85) !important;
+}
+
+html[data-theme='ambient-dark'] .verlune-floating-popover {
+  background: rgba(18, 20, 27, 0.95) !important;
+  backdrop-filter: blur(36px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(36px) saturate(150%) !important;
+  border-color: rgba(44, 226, 206, 0.24) !important;
+}
+
+html[data-theme='ambient-dark'] .verlune-scrub-fill {
+  background-color: #2ce2ce !important;
+  box-shadow: 0 0 10px rgba(44, 226, 206, 0.55);
+}
+
+html[data-theme='ambient-dark'] input[type='range'].lyssnup-slider::-webkit-slider-thumb {
+  background: #2ce2ce;
+  box-shadow: 0 0 10px rgba(44, 226, 206, 0.6);
+}
+
+/* 4. Iridescent Frosted Glass */
 html[data-theme='iridescent-glass'],
 html[data-theme='iridescent-glass'] body {
   background-color: #0e0e10;
@@ -349,12 +555,146 @@ html[data-theme='iridescent-glass'] body {
     radial-gradient(circle at 85% 20%, rgba(167, 139, 250, 0.16), transparent 45%),
     radial-gradient(circle at 50% 85%, rgba(34, 211, 238, 0.12), transparent 50%);
 }
-html[data-theme='iridescent-glass'] .tvos-glass {
-  background: rgba(20, 20, 24, 0.52);
-  backdrop-filter: blur(20px);
-  border-color: rgba(255, 255, 255, 0.14);
+
+html[data-theme='iridescent-glass'] .lyssn-ambient-canvas {
+  opacity: 0.64;
 }
 
+html[data-theme='iridescent-glass'] .lyssn-ambient-vignette {
+  background: radial-gradient(
+    circle at 50% 38%,
+    rgba(14, 14, 18, 0.28) 0%,
+    rgba(14, 14, 18, 0.6) 62%,
+    rgba(12, 12, 16, 0.86) 100%
+  ) !important;
+}
+
+html[data-theme='iridescent-glass'] .tvos-glass {
+  background: linear-gradient(
+    135deg,
+    rgba(167, 139, 250, 0.1) 0%,
+    rgba(20, 20, 26, 0.48) 52%,
+    rgba(34, 211, 238, 0.08) 100%
+  );
+  backdrop-filter: blur(24px) saturate(165%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
+    0 20px 56px -14px rgba(0, 0, 0, 0.72);
+}
+
+html[data-theme='iridescent-glass'] .tvos-glass-elevated {
+  background: linear-gradient(
+    145deg,
+    rgba(167, 139, 250, 0.14) 0%,
+    rgba(24, 24, 32, 0.56) 52%,
+    rgba(34, 211, 238, 0.1) 100%
+  );
+  backdrop-filter: blur(32px) saturate(175%);
+  -webkit-backdrop-filter: blur(32px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.26),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04),
+    0 28px 72px -12px rgba(0, 0, 0, 0.78);
+}
+
+html[data-theme='iridescent-glass'] .verlune-volume-glass {
+  background: linear-gradient(
+    135deg,
+    rgba(167, 139, 250, 0.16) 0%,
+    rgba(24, 24, 34, 0.54) 55%,
+    rgba(34, 211, 238, 0.12) 100%
+  ) !important;
+  backdrop-filter: blur(32px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(180%) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.08),
+    0 28px 72px -12px rgba(0, 0, 0, 0.76) !important;
+}
+
+html[data-theme='iridescent-glass'] .verlune-modal-backdrop {
+  background-color: rgba(12, 12, 18, 0.46) !important;
+  backdrop-filter: blur(20px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(150%) !important;
+}
+
+html[data-theme='iridescent-glass'] .verlune-modal-footer {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+html[data-theme='iridescent-glass'] .verlune-glass-drawer,
+html[data-theme='iridescent-glass'] .verlune-glass-chrome {
+  background: linear-gradient(
+    160deg,
+    rgba(167, 139, 250, 0.09) 0%,
+    rgba(18, 18, 24, 0.52) 58%,
+    rgba(34, 211, 238, 0.07) 100%
+  ) !important;
+  backdrop-filter: blur(28px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(165%) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+html[data-theme='iridescent-glass'] .verlune-chrome-btn,
+html[data-theme='iridescent-glass'] .verlune-floating-button {
+  background: linear-gradient(
+    135deg,
+    rgba(167, 139, 250, 0.14) 0%,
+    rgba(24, 24, 34, 0.52) 100%
+  ) !important;
+  backdrop-filter: blur(26px) saturate(170%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(170%) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+}
+
+html[data-theme='iridescent-glass'] .verlune-glass-tooltip {
+  background: linear-gradient(
+    135deg,
+    rgba(167, 139, 250, 0.14) 0%,
+    rgba(24, 24, 32, 0.6) 100%
+  ) !important;
+  backdrop-filter: blur(24px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(165%) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+}
+
+html[data-theme='iridescent-glass'] .verlune-floating-pill {
+  background: linear-gradient(
+    135deg,
+    rgba(167, 139, 250, 0.13) 0%,
+    rgba(22, 22, 30, 0.5) 55%,
+    rgba(34, 211, 238, 0.1) 100%
+  ) !important;
+  backdrop-filter: blur(30px) saturate(175%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(175%) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.26),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.06),
+    0 22px 54px -12px rgba(0, 0, 0, 0.72) !important;
+}
+
+html[data-theme='iridescent-glass'] .verlune-floating-popover {
+  background: linear-gradient(
+    145deg,
+    rgba(167, 139, 250, 0.14) 0%,
+    rgba(24, 24, 34, 0.56) 58%,
+    rgba(34, 211, 238, 0.1) 100%
+  ) !important;
+  backdrop-filter: blur(32px) saturate(175%) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(175%) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.24),
+    0 24px 64px rgba(0, 0, 0, 0.78) !important;
+}
+
+/* 5. Brushed Silver Hi-Fi (Light Chassis + Dark Ink + Blue Accents) */
 html[data-theme='silver-hifi'] {
   color-scheme: light;
   --lyssn-bg: #d6d9df;
@@ -370,12 +710,85 @@ html[data-theme='silver-hifi'] body {
 html[data-theme='silver-hifi'] .tvos-glass,
 html[data-theme='silver-hifi'] .tvos-glass-elevated {
   background: linear-gradient(180deg, rgba(244, 246, 249, 0.92) 0%, rgba(226, 230, 237, 0.9) 100%);
-  backdrop-filter: blur(20px);
+  backdrop-filter: blur(24px) saturate(130%);
+  -webkit-backdrop-filter: blur(24px) saturate(130%);
   border-color: rgba(15, 23, 42, 0.14);
   color: #111827;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
     0 12px 28px rgba(15, 23, 42, 0.1);
+}
+html[data-theme='silver-hifi'] .verlune-volume-glass {
+  background: linear-gradient(160deg, rgba(244, 246, 250, 0.96) 0%, rgba(224, 228, 236, 0.94) 100%) !important;
+  backdrop-filter: blur(28px) saturate(135%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(135%) !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
+  color: #111827 !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.9),
+    0 24px 56px -12px rgba(15, 23, 42, 0.22) !important;
+}
+html[data-theme='silver-hifi'] .verlune-modal-footer {
+  background: rgba(214, 219, 228, 0.88) !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+}
+html[data-theme='silver-hifi'] .verlune-glass-drawer,
+html[data-theme='silver-hifi'] .verlune-glass-chrome {
+  background: linear-gradient(180deg, rgba(238, 241, 246, 0.94) 0%, rgba(222, 226, 233, 0.92) 100%) !important;
+  backdrop-filter: blur(24px) saturate(130%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(130%) !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08) !important;
+}
+html[data-theme='silver-hifi'] .verlune-chrome-btn,
+html[data-theme='silver-hifi'] .verlune-floating-button {
+  background: rgba(255, 255, 255, 0.72) !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #111827 !important;
+}
+html[data-theme='silver-hifi'] .verlune-chrome-btn:hover,
+html[data-theme='silver-hifi'] .verlune-floating-button:hover {
+  background: rgba(255, 255, 255, 0.94) !important;
+}
+html[data-theme='silver-hifi'] .verlune-glass-tooltip {
+  background: rgba(248, 250, 252, 0.96) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #111827 !important;
+  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.14) !important;
+}
+html[data-theme='silver-hifi'] .verlune-floating-pill {
+  background: linear-gradient(180deg, rgba(244, 246, 250, 0.94) 0%, rgba(224, 228, 235, 0.92) 100%) !important;
+  backdrop-filter: blur(28px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(140%) !important;
+  border-color: rgba(15, 23, 42, 0.15) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.9),
+    0 16px 38px rgba(15, 23, 42, 0.14) !important;
+}
+html[data-theme='silver-hifi'] .verlune-floating-popover {
+  background: linear-gradient(180deg, rgba(246, 248, 251, 0.97) 0%, rgba(228, 232, 238, 0.95) 100%) !important;
+  backdrop-filter: blur(28px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(140%) !important;
+  border-color: rgba(15, 23, 42, 0.15) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 20px 44px rgba(15, 23, 42, 0.18) !important;
+}
+html[data-theme='silver-hifi'] .verlune-mobile-nav-active {
+  background: rgba(255, 255, 255, 0.92) !important;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.1) !important;
+}
+html[data-theme='silver-hifi'] .verlune-scrub-track {
+  background-color: rgba(15, 23, 42, 0.14) !important;
+}
+html[data-theme='silver-hifi'] .verlune-scrub-fill {
+  background-color: #2563eb !important;
+}
+html[data-theme='silver-hifi'] input[type='range'].lyssnup-slider::-webkit-slider-thumb {
+  background: #2563eb;
+  box-shadow: 0 0 8px rgba(37, 99, 235, 0.45);
 }
 html[data-theme='silver-hifi'] aside[class*='bg-[#070709]'],
 html[data-theme='silver-hifi'] div[class*='bg-[#070709]'] {
@@ -384,24 +797,37 @@ html[data-theme='silver-hifi'] div[class*='bg-[#070709]'] {
 html[data-theme='silver-hifi'] aside[class*='bg-[#070709]'] {
   backdrop-filter: blur(20px);
 }
-html[data-theme='silver-hifi'] [class*='bg-black/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
-  background-color: rgba(15, 23, 42, 0.03) !important;
+html[data-theme='silver-hifi'] [class*='bg-black/']:not(.verlune-modal-backdrop):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
+  background-color: rgba(15, 23, 42, 0.04) !important;
+}
+html[data-theme='silver-hifi'] .verlune-modal-backdrop {
+  background-color: rgba(15, 23, 42, 0.34) !important;
+  backdrop-filter: blur(18px) saturate(120%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(120%) !important;
 }
 html[data-theme='silver-hifi'] [class*='bg-white/[0.']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *) {
-  background-color: rgba(15, 23, 42, 0.03) !important;
+  background-color: rgba(15, 23, 42, 0.04) !important;
 }
 html[data-theme='silver-hifi'] [class*='bg-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *) {
-  background-color: rgba(15, 23, 42, 0.035) !important;
+  background-color: rgba(15, 23, 42, 0.05) !important;
 }
 html[data-theme='silver-hifi'] [class*='border-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *) {
-  border-color: rgba(15, 23, 42, 0.09) !important;
+  border-color: rgba(15, 23, 42, 0.1) !important;
 }
 html[data-theme='silver-hifi'] [class*='text-white']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.lyssn-genre-banner):not(.lyssn-genre-banner *) {
   color: #111827 !important;
 }
 html[data-theme='silver-hifi'] [class*='bg-[#1DB954]'] [class*='text-white'],
 html[data-theme='silver-hifi'] [class*='bg-[#1DB954]'].text-white,
-html[data-theme='silver-hifi'] [class*='bg-rose-'] [class*='text-white'] {
+html[data-theme='silver-hifi'] [class*='bg-rose-'] [class*='text-white'],
+html[data-theme='silver-hifi'] div[class*='aspect-'] [class*='from-black/'] ~ div [class*='text-white'],
+html[data-theme='silver-hifi'] div[class*='aspect-'] [class*='from-black/'] ~ * [class*='text-white'] {
+  color: #ffffff !important;
+}
+html[data-theme='silver-hifi'] div[class*='aspect-'] span[class*='bg-black/'],
+html[data-theme='silver-hifi'] div[class*='aspect-'] button[class*='bg-black/'],
+html[data-theme='silver-hifi'] div[class*='aspect-'] div[class*='bg-black/'] {
+  background-color: rgba(10, 12, 18, 0.68) !important;
   color: #ffffff !important;
 }
 html[data-theme='silver-hifi'] .lyssn-ambient-shell {
@@ -419,6 +845,9 @@ html[data-theme='silver-hifi'] .lyssn-ambient-vignette {
     rgba(201, 206, 214, 0.98) 100%
   ) !important;
 }
+html[data-theme='silver-hifi'] .text-\[\#E5E7EB\] {
+  color: #1e293b !important;
+}
 html[data-theme='silver-hifi'] .text-\[\#D1D5DB\] {
   color: #334155 !important;
 }
@@ -431,13 +860,111 @@ html[data-theme='silver-hifi'] select option {
   color: #111827 !important;
 }
 
+/* 6. Studio Charcoal (Matte #111111 + Orange #FF5500 Accents) */
 html[data-theme='studio-waveform'],
 html[data-theme='studio-waveform'] body {
   background-color: #111111;
   color: #eaeaea;
 }
-html[data-theme='studio-waveform'] .tvos-glass {
-  background: #1a1a1e;
-  border-color: #2a2a2e;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+
+html[data-theme='studio-waveform'] .lyssn-ambient-canvas {
+  opacity: 0.22;
+  filter: saturate(0.72) contrast(1.06);
 }
+
+html[data-theme='studio-waveform'] .lyssn-ambient-vignette {
+  background: radial-gradient(
+    circle at 50% 38%,
+    rgba(17, 17, 17, 0.62) 0%,
+    rgba(17, 17, 17, 0.84) 62%,
+    rgba(14, 14, 16, 0.97) 100%
+  ) !important;
+}
+
+html[data-theme='studio-waveform'] .tvos-glass {
+  background: rgba(26, 26, 30, 0.92);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 10px 28px rgba(0, 0, 0, 0.5);
+}
+
+html[data-theme='studio-waveform'] .tvos-glass-elevated {
+  background: rgba(30, 30, 35, 0.96);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 85, 0, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 24px 60px rgba(0, 0, 0, 0.78);
+}
+
+html[data-theme='studio-waveform'] .verlune-volume-glass {
+  background: #18181c !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  border-color: rgba(255, 85, 0, 0.24) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 24px 64px rgba(0, 0, 0, 0.84) !important;
+}
+
+html[data-theme='studio-waveform'] .verlune-modal-backdrop {
+  background-color: rgba(10, 10, 12, 0.74) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+}
+
+html[data-theme='studio-waveform'] .verlune-modal-footer {
+  background: #141418 !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+}
+
+html[data-theme='studio-waveform'] .verlune-glass-drawer,
+html[data-theme='studio-waveform'] .verlune-glass-chrome {
+  background: rgba(20, 20, 24, 0.95) !important;
+  backdrop-filter: blur(18px) !important;
+  -webkit-backdrop-filter: blur(18px) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+html[data-theme='studio-waveform'] .verlune-chrome-btn,
+html[data-theme='studio-waveform'] .verlune-floating-button {
+  background: #1f1f24 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+html[data-theme='studio-waveform'] .verlune-glass-tooltip {
+  background: #1d1d22 !important;
+  border-color: rgba(255, 85, 0, 0.35) !important;
+}
+
+html[data-theme='studio-waveform'] .verlune-floating-pill {
+  background: rgba(22, 22, 26, 0.95) !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 18px 44px rgba(0, 0, 0, 0.75) !important;
+}
+
+html[data-theme='studio-waveform'] .verlune-floating-popover {
+  background: #1c1c21 !important;
+  backdrop-filter: blur(20px) !important;
+  -webkit-backdrop-filter: blur(20px) !important;
+  border-color: rgba(255, 85, 0, 0.24) !important;
+}
+
+html[data-theme='studio-waveform'] .verlune-scrub-fill {
+  background-color: #ff5500 !important;
+  box-shadow: 0 0 10px rgba(255, 85, 0, 0.5);
+}
+
+html[data-theme='studio-waveform'] input[type='range'].lyssnup-slider::-webkit-slider-thumb {
+  background: #ff5500;
+  box-shadow: 0 0 10px rgba(255, 85, 0, 0.55);
+}
+

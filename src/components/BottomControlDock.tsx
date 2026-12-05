@@ -199,9 +199,9 @@ export function BottomControlDock({
         <div className="verlune-floating-pill relative overflow-hidden flex flex-col gap-2 sm:gap-2.5 rounded-full sm:rounded-[28px] bg-white/[0.08] sm:bg-[#070709]/95 backdrop-blur-3xl sm:backdrop-blur-2xl border border-white/20 sm:border-white/15 shadow-[0_18px_48px_rgba(0,0,0,0.75),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-3.5 py-2 sm:px-6 sm:py-3.5">
           {/* Sleek bottom edge progress hairline on mobile (<sm) */}
           {!isLiveRadio && (
-            <div aria-hidden="true" className="sm:hidden absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-white/10 overflow-hidden">
+            <div aria-hidden="true" className="verlune-scrub-track sm:hidden absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-white/10 overflow-hidden">
               <div
-                className="h-full bg-white transition-[width] duration-150"
+                className="verlune-scrub-fill h-full bg-white transition-[width] duration-150"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
@@ -572,9 +572,9 @@ export function BottomControlDock({
               </span>
 
               <div className="relative flex-1 flex items-center h-4 group">
-                <div className="h-1.5 w-full rounded-full bg-white/15 overflow-hidden group-hover:h-2 transition-all">
+                <div className="verlune-scrub-track h-1.5 w-full rounded-full bg-white/15 overflow-hidden group-hover:h-2 transition-all">
                   <div
-                    className="h-full rounded-full bg-white transition-[width] duration-100"
+                    className="verlune-scrub-fill h-full rounded-full bg-white transition-[width] duration-100"
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>

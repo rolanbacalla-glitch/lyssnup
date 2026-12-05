@@ -53,7 +53,7 @@ export function TopNavPill({
   onToggleQueue,
 }: TopNavPillProps) {
   return (
-    <header className="sticky top-0 z-30 h-14 sm:h-16 w-full border-b border-white/15 bg-[#070709]/95 backdrop-blur-2xl shadow-[0_10px_34px_rgba(0,0,0,0.75)]">
+    <header className="verlune-glass-chrome sticky top-0 z-30 h-14 sm:h-16 w-full border-b border-white/15 bg-[#070709]/95 backdrop-blur-2xl shadow-[0_10px_34px_rgba(0,0,0,0.75)]">
       <div className="flex h-full w-full items-center justify-between gap-3 sm:gap-4 px-4 sm:px-6">
         {/* Zone 1: Sidebar Collapse Icon + Brand Wordmark */}
         <div className="flex items-center gap-3 min-w-0 shrink-0">
@@ -74,7 +74,7 @@ export function TopNavPill({
             className={`hidden md:flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
               isSidebarExpanded
                 ? 'border-white/30 bg-white/15 text-white shadow-[0_0_16px_rgba(255,255,255,0.14)]'
-                : 'border-white/15 bg-[#12131a] text-white/80 hover:bg-white/15 hover:text-white'
+                : 'verlune-chrome-btn border-white/15 bg-[#12131a] text-white/80 hover:bg-white/15 hover:text-white'
             }`}
           >
             {isSidebarExpanded ? (
@@ -96,7 +96,7 @@ export function TopNavPill({
             aria-expanded={isMobileSidebarOpen}
             aria-controls="verlune-mobile-sidebar"
             aria-label="Open navigation sidebar"
-            className="flex md:hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[#12131a] text-white/85 hover:bg-white/15 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+            className="verlune-chrome-btn flex md:hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[#12131a] text-white/85 hover:bg-white/15 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
           >
             <PanelLeftOpen className="h-[18px] w-[18px]" />
           </motion.button>
@@ -182,7 +182,7 @@ export function TopNavPill({
             className={`inline-flex h-10 items-center gap-2 rounded-full border px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
               isQueueOpen
                 ? 'border-white bg-white text-[#070709] font-semibold shadow-[0_6px_20px_rgba(255,255,255,0.25)]'
-                : 'border-white/15 bg-[#12131a] text-white/90 hover:bg-white/15'
+                : 'verlune-chrome-btn border-white/15 bg-[#12131a] text-white/90 hover:bg-white/15'
             }`}
           >
             <ListMusic className="h-4 w-4" />

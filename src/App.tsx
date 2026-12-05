@@ -319,12 +319,12 @@ export default function App() {
     const theme = settings.theme ?? 'default';
     document.documentElement.setAttribute('data-theme', theme);
     const themeColorMap: Record<string, string> = {
-      default: '#070709',
-      glassmorphism: '#070709',
-      'ambient-dark': '#070709',
-      'iridescent-glass': '#090b10',
-      'silver-hifi': '#eef0f4',
-      'studio-waveform': '#080a0f',
+      default: '#09090b',
+      glassmorphism: '#08080a',
+      'ambient-dark': '#0a0a0c',
+      'iridescent-glass': '#0e0e10',
+      'silver-hifi': '#d6d9df',
+      'studio-waveform': '#111111',
     };
     const metaThemeColor = document.querySelector('meta[name="theme-color"]');
     if (metaThemeColor) {

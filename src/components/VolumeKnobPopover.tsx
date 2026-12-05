@@ -33,7 +33,7 @@ function getThemeStyles(): {
       accentCore: '#ffffff',
       accentGlow: 'rgba(255, 255, 255, 0.5)',
       isLight: false,
-      popoutBg: 'bg-[#1d1d20] border-white/10 text-white',
+      popoutBg: 'verlune-volume-glass bg-[#1d1d20] border-white/10 text-white',
       knobBg: 'linear-gradient(180deg, #2b2b2f 0%, #222226 55%, #1b1b1e 100%)',
     };
   }
@@ -45,8 +45,8 @@ function getThemeStyles(): {
         accentCore: '#A7F3D0',
         accentGlow: 'rgba(44, 226, 206, 0.55)',
         isLight: false,
-        popoutBg: 'bg-[#121215] border-white/10 text-white',
-        knobBg: 'linear-gradient(180deg, #252529 0%, #1c1c20 55%, #151518 100%)',
+        popoutBg: 'verlune-volume-glass bg-[#12141a] border-[#2CE2CE]/20 text-white',
+        knobBg: 'linear-gradient(180deg, #252830 0%, #1b1d23 55%, #13151a 100%)',
       };
     case 'iridescent-glass':
       return {
@@ -54,8 +54,9 @@ function getThemeStyles(): {
         accentCore: '#DDD6FE',
         accentGlow: 'rgba(167, 139, 250, 0.55)',
         isLight: false,
-        popoutBg: 'bg-[#16151d] border-white/12 text-white',
-        knobBg: 'linear-gradient(180deg, #282634 0%, #1f1d29 55%, #181620 100%)',
+        popoutBg: 'verlune-volume-glass border-white/20 text-white',
+        knobBg:
+          'linear-gradient(155deg, rgba(167, 139, 250, 0.2) 0%, rgba(36, 33, 48, 0.72) 55%, rgba(20, 18, 28, 0.86) 100%)',
       };
     case 'glassmorphism':
       return {
@@ -63,17 +64,18 @@ function getThemeStyles(): {
         accentCore: '#BFDBFE',
         accentGlow: 'rgba(96, 165, 250, 0.55)',
         isLight: false,
-        popoutBg: 'bg-[#141720] border-white/12 text-white',
-        knobBg: 'linear-gradient(180deg, #242936 0%, #1b1f29 55%, #141720 100%)',
+        popoutBg: 'verlune-volume-glass border-white/25 text-white',
+        knobBg:
+          'linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, rgba(30, 36, 48, 0.68) 52%, rgba(15, 18, 26, 0.85) 100%)',
       };
     case 'studio-waveform':
       return {
-        accent: '#f97316',
+        accent: '#FF5500',
         accentCore: '#FED7AA',
-        accentGlow: 'rgba(249, 115, 22, 0.55)',
+        accentGlow: 'rgba(255, 85, 0, 0.58)',
         isLight: false,
-        popoutBg: 'bg-[#141414] border-white/10 text-white',
-        knobBg: 'linear-gradient(180deg, #282828 0%, #1e1e1e 55%, #161616 100%)',
+        popoutBg: 'verlune-volume-glass bg-[#18181c] border-white/12 text-[#eaeaea]',
+        knobBg: 'linear-gradient(180deg, #28282c 0%, #1e1e22 55%, #161619 100%)',
       };
     case 'silver-hifi':
       return {
@@ -81,7 +83,7 @@ function getThemeStyles(): {
         accentCore: '#93C5FD',
         accentGlow: 'rgba(37, 99, 235, 0.45)',
         isLight: true,
-        popoutBg: 'bg-[#e4e7ec] border-black/15 text-[#111827]',
+        popoutBg: 'verlune-volume-glass bg-[#e4e7ec] border-black/15 text-[#111827]',
         knobBg: 'linear-gradient(180deg, #f3f4f6 0%, #d1d5db 55%, #b8bec7 100%)',
       };
     default:
@@ -90,7 +92,7 @@ function getThemeStyles(): {
         accentCore: '#ffffff',
         accentGlow: 'rgba(255, 255, 255, 0.5)',
         isLight: false,
-        popoutBg: 'bg-[#1d1d20] border-white/10 text-white',
+        popoutBg: 'verlune-volume-glass bg-[#1d1d20] border-white/10 text-white',
         knobBg: 'linear-gradient(180deg, #2b2b2f 0%, #222226 55%, #1b1b1e 100%)',
       };
   }
@@ -341,7 +343,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.18 }}
                 onClick={() => setIsOpen(false)}
-                className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-md p-3 sm:p-4"
+                className="verlune-modal-backdrop fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-md p-3 sm:p-4"
               >
                 <motion.div
                   ref={popoverRef}
