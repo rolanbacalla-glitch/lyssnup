@@ -1,4 +1,5 @@
 import PocketBase from 'pocketbase';
+import { debugLogger, sanitizeUrlForLog } from './debugLogger';
 import type {
   ListeningHistoryEntry,
   PersistedPlaybackState,
@@ -78,8 +79,10 @@ function readLocal<T>(key: string, fallback: T): T {
 function writeLocal<T>(key: string, value: T): void {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Ignore storage quota errors
+  } catch (err) {
+    debugLogger.warn('storage', 'PocketBaseRepository', `localStorage write failed for "${key}"`, {
+      error: err instanceof Error ? err.message : String(err),
+    });
   }
 }
 
@@ -138,9 +141,13 @@ export class PocketBaseRepository {
       await this.pb.health.check({ signal: controller.signal });
       window.clearTimeout(timeout);
       this.isOnline = true;
+      debugLogger.implementation('PocketBase', `Connected to ${sanitizeUrlForLog(this.url)}`);
       return true;
-    } catch {
+    } catch (err) {
       this.isOnline = false;
+      debugLogger.warn('integration', 'PocketBase', `PocketBase offline at ${sanitizeUrlForLog(this.url)}; using localStorage fallback`, {
+        error: err instanceof Error ? err.message : String(err),
+      });
       return false;
     }
   }

@@ -7,6 +7,13 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import {
+  clearServerDiagnostics,
+  formatServerDiagnosticsText,
+  getServerDiagnosticsSnapshot,
+  recordServerDiagnostic,
+  validateClientDiagnosticPayload,
+} from './server/diagnostics.ts';
 import { createSpotifyRouter } from './server/spotifyAuth.ts';
 
 interface StagedCastMediaEntry {
@@ -591,6 +598,71 @@ async function createAppServer() {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
+
+  // Observe /api/* failures automatically into the sanitized server diagnostic ring buffer
+  app.use('/api', (req, res, next) => {
+    const reqPath = req.path || '';
+    if (reqPath.startsWith('/diagnostics')) {
+      next();
+      return;
+    }
+    const started = Date.now();
+    res.on('finish', () => {
+      const status = res.statusCode;
+      const isExpectedMiss =
+        (reqPath === '/station-logo' && status === 404) ||
+        (reqPath === '/radio-stream' && status === 415) ||
+        (reqPath === '/track-features' && status === 404);
+      if (status >= 400 && !isExpectedMiss) {
+        recordServerDiagnostic({
+          severity: status >= 500 ? 'error' : 'warn',
+          source: 'api-route',
+          message: `${req.method} /api${reqPath} returned HTTP ${status} (${Date.now() - started}ms)`,
+          statusCode: status,
+          path: `/api${reqPath}`,
+        });
+      }
+    });
+    next();
+  });
+
+  app.get('/api/diagnostics', (req, res) => {
+    const format = typeof req.query.format === 'string' ? req.query.format.toLowerCase() : 'json';
+    if (format === 'text' || format === 'txt' || format === 'markdown' || format === 'md') {
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.status(200).send(formatServerDiagnosticsText());
+      return;
+    }
+    res.status(200).json(getServerDiagnosticsSnapshot());
+  });
+
+  app.post(
+    '/api/diagnostics/report',
+    express.text({ type: 'text/plain', limit: '64kb' }),
+    (req, res) => {
+      const validated = validateClientDiagnosticPayload(req.body);
+      if (!validated) {
+        res.status(400).json({ error: 'Invalid diagnostic payload' });
+        return;
+      }
+      recordServerDiagnostic(validated);
+      if (validated.severity === 'fatal') {
+        console.error(`[ClientCrash] (${validated.source}) ${validated.message}`);
+      }
+      res.status(202).json({ ok: true });
+    }
+  );
+
+  app.delete('/api/diagnostics', (_req, res) => {
+    clearServerDiagnostics();
+    recordServerDiagnostic({
+      severity: 'info',
+      source: 'diagnostics',
+      message: 'Server diagnostic log cleared',
+    });
+    res.status(200).json({ ok: true });
+  });
+
   app.use('/api/spotify', createSpotifyRouter());
 
   // Multi-mirror Radio Browser search relay to avoid browser CORS / single-mirror outages
@@ -1808,6 +1880,28 @@ async function createAppServer() {
     res.json({ ok: true });
   });
 
+  app.use(
+    '/api',
+    (
+      err: unknown,
+      req: express.Request,
+      res: express.Response,
+      _next: express.NextFunction
+    ) => {
+      recordServerDiagnostic({
+        severity: 'error',
+        source: 'express-error-middleware',
+        message: `Unhandled error in ${req.method} ${req.path}`,
+        statusCode: 500,
+        path: req.originalUrl,
+        error: err,
+      });
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Internal server error' });
+      }
+    }
+  );
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -1824,8 +1918,31 @@ async function createAppServer() {
   }
 
   app.listen(PORT, HOST, () => {
+    recordServerDiagnostic({
+      severity: 'info',
+      source: 'server-lifecycle',
+      message: `Verlune server listening on port ${PORT} (${process.env.NODE_ENV || 'development'})`,
+    });
     console.log(`Verlune server listening on http://${HOST}:${PORT}`);
   });
 }
+
+process.on('unhandledRejection', (reason) => {
+  recordServerDiagnostic({
+    severity: 'error',
+    source: 'process:unhandledRejection',
+    message: reason instanceof Error ? reason.message : String(reason),
+    error: reason,
+  });
+});
+
+process.on('uncaughtExceptionMonitor', (err) => {
+  recordServerDiagnostic({
+    severity: 'fatal',
+    source: 'process:uncaughtException',
+    message: err.message || 'Uncaught server exception',
+    error: err,
+  });
+});
 
 void createAppServer();

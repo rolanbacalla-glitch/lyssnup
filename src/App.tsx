@@ -7,6 +7,7 @@ import type { SpotifyAdapterStatus } from './audio/SpotifyAdapter';
 import type { UPnPBridgeMode, UPnPSocketStatus } from './audio/UPnPBridgeAdapter';
 import { AmbientMeshBackground } from './components/AmbientMeshBackground';
 import { BottomControlDock } from './components/BottomControlDock';
+import { DiagnosticsModal } from './components/DiagnosticsModal';
 import { getInitialVisualizerMode, type VisualizerMode } from './components/FrequencyVisualizer';
 import { GlobalDropOverlay } from './components/GlobalDropOverlay';
 import { LibraryView } from './components/LibraryView';
@@ -51,6 +52,7 @@ import {
   type GoogleCastStatus,
 } from './services/googleCastService';
 import { airPlayController } from './services/airPlayService';
+import { debugLogger } from './services/debugLogger';
 import {
   getBrowserSpotifySessionTokens,
   restoreBrowserSpotifySession,
@@ -159,6 +161,7 @@ export default function App() {
   const [shuffle, setShuffle] = useState<boolean>(false);
   const [repeat, setRepeat] = useState<'off' | 'all' | 'one'>('off');
   const [isQueueOpen, setIsQueueOpen] = useState<boolean>(false);
+  const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState<boolean>(false);
   const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState<boolean>(() => {
     try {
@@ -466,9 +469,11 @@ export default function App() {
       try {
         const user = await spotifyService.loginWithPopup(clientId);
         applySpotifyConnectedUser(user);
+        debugLogger.implementation('SpotifyAuth', `Signed in to Spotify (${user.product})`);
         showToast(`Signed in to Spotify as ${user.displayName}`);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Spotify login failed';
+        debugLogger.error('integration', 'SpotifyAuth', msg, err);
         setSpotifyAuthError(msg);
         showToast(msg);
       } finally {
@@ -520,6 +525,7 @@ export default function App() {
           }, 450);
         } catch (err) {
           const msg = err instanceof Error ? err.message : 'Could not transfer Spotify playback';
+          debugLogger.error('integration', 'SpotifyConnect', msg, err, { deviceId });
           showToast(`Spotify Connect: ${msg}`);
           return;
         }
@@ -862,6 +868,9 @@ export default function App() {
               showToast(`Casting to ${device.name} via LAN CastV2`);
             })
             .catch((err) => {
+              debugLogger.error('integration', 'GoogleCast:CastV2', 'Failed to cast to LAN device', err, {
+                device: device.name,
+              });
               managerRef.current?.setVolume(
                 latestAudioVolRef.current.volume,
                 latestAudioVolRef.current.muted
@@ -1194,6 +1203,11 @@ export default function App() {
         onError: (msg) => {
           if (playbackRequestIdRef.current === requestId) {
             setIsPlaying(false);
+            debugLogger.error('playback', `Playback:${track.source}`, msg, undefined, {
+              trackTitle: track.title,
+              artist: track.artist,
+              source: track.source,
+            });
             showToast(msg);
           }
         },
@@ -1287,6 +1301,10 @@ export default function App() {
           if (options?.isInitialRestore) {
             showToast(`Restored "${track.title}" — press Play to resume`);
           } else if (err instanceof Error && err.message) {
+            debugLogger.error('playback', `Playback:${track.source}`, err.message, err, {
+              trackTitle: track.title,
+              source: track.source,
+            });
             showToast(err.message);
           }
         }
@@ -1330,6 +1348,7 @@ export default function App() {
         handleNextRef.current();
       },
       onError: (msg) => {
+        debugLogger.error('integration', 'GoogleCast', msg);
         showToast(msg);
       },
     });
@@ -2394,6 +2413,13 @@ export default function App() {
         const firstNewIndex = queue.length;
         setQueue(nextQueue);
 
+        debugLogger.implementation('LibraryImport', `Imported ${sortedAlbumTracks.length} track(s) across ${groupedNewAlbums.length} album(s)`, {
+          rootFolderName,
+          losslessCount,
+          lossyCount,
+          skippedCount: skippedFiles.length,
+        });
+
         showToast(
           groupedNewAlbums.length === 1 && sortedAlbumTracks.length === 1
             ? `Mounted "${sortedAlbumTracks[0].title}" · ${sortedAlbumTracks[0].bitrateKbps} kbps ${sortedAlbumTracks[0].format}`
@@ -2506,7 +2532,40 @@ export default function App() {
   }, [handleIngestAudioFiles]);
 
   useEffect(() => {
+    debugLogger.setContextProvider(() => {
+      const activeOutput = allOutputDevices.find((d) => d.id === activeOutputId);
+      return {
+        theme: settings.theme ?? 'default',
+        activeTrackSummary: `${currentTrack.title} — ${currentTrack.artist} (${currentTrack.source})`,
+        activeOutputSummary: activeOutput ? `${activeOutput.name} (${activeOutput.protocol})` : activeOutputId,
+        pocketbaseOnline,
+        spotifyConnected: Boolean(spotifyUser),
+        castConnected: castStatus.isConnected,
+        upnpStatus: upnpSocketStatus,
+      };
+    });
+    return () => debugLogger.setContextProvider(null);
+  }, [
+    activeOutputId,
+    allOutputDevices,
+    castStatus.isConnected,
+    currentTrack.artist,
+    currentTrack.source,
+    currentTrack.title,
+    pocketbaseOnline,
+    settings.theme,
+    spotifyUser,
+    upnpSocketStatus,
+  ]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        setIsDiagnosticsOpen((prev) => !prev);
+        return;
+      }
+
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         setIsSidebarExpanded((prev) => {
@@ -2970,6 +3029,7 @@ export default function App() {
                       window.history.pushState(null, '', '/visualizer-lab');
                       window.dispatchEvent(new Event('verlune:navigate'));
                     }}
+                    onOpenDiagnostics={() => setIsDiagnosticsOpen(true)}
                   />
                 )}
               </motion.div>
@@ -3040,6 +3100,11 @@ export default function App() {
         onRemoveItem={handleRemoveQueueItem}
         onClearUpcoming={handleClearUpcoming}
         onSaveQueueAsPlaylist={(name) => void handleSaveQueueAsPlaylist(name)}
+      />
+      <DiagnosticsModal
+        isOpen={isDiagnosticsOpen}
+        pocketbaseUrl={settings.pocketbaseUrl}
+        onClose={() => setIsDiagnosticsOpen(false)}
       />
       <Analytics />
     </div>

@@ -1,4 +1,5 @@
 import Hls from 'hls.js';
+import { debugLogger, sanitizeUrlForLog } from '../services/debugLogger';
 import type { Track } from '../types/media';
 import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
 
@@ -323,6 +324,11 @@ export class RadioAdapter implements PlaybackAdapter {
         hls.on(Hls.Events.ERROR, (_event, data) => {
           if (this.loadSequence !== expectedSeq || this.hlsInstance !== hls) return;
           if (data.fatal) {
+            debugLogger.warn('playback', 'RadioAdapter:HLS', `Fatal HLS error (${data.type}): ${data.details || 'unknown'}`, {
+              station: this.currentTrack?.title,
+              step,
+              url: sanitizeUrlForLog(rawHlsUrl),
+            });
             if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
               hls.recoverMediaError();
               return;
@@ -483,6 +489,13 @@ export class RadioAdapter implements PlaybackAdapter {
         return;
       }
     }
+
+    debugLogger.error('playback', 'RadioAdapter', `All stream relays exhausted for "${this.currentTrack?.title ?? 'station'}"`, undefined, {
+      station: this.currentTrack?.title,
+      candidatesAttempted: this.candidateUrls.length,
+      lastStep: this.fallbackStep,
+      lastUrl: sanitizeUrlForLog(currentRawUrl),
+    });
 
     this.callbacks?.onError(
       `Live stream unavailable for "${this.currentTrack?.title ?? 'station'}". Try another station.`

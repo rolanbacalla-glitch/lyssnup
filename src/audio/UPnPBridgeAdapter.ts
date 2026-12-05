@@ -1,4 +1,5 @@
 import { INITIAL_UPNP_SERVERS } from '../data/demoLibrary';
+import { debugLogger, sanitizeUrlForLog } from '../services/debugLogger';
 import type { Track, UPnPServer } from '../types/media';
 import type { LocalWebAudioAdapter } from './LocalWebAudioAdapter';
 import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
@@ -81,6 +82,9 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
       ws.onopen = () => {
         window.clearTimeout(timeout);
         this.socketStatus = 'connected';
+        debugLogger.implementation('UPnPBridgeAdapter', `Connected to UPnP WebSocket bridge`, {
+          url: sanitizeUrlForLog(url),
+        });
         ws.send(JSON.stringify({ type: 'DISCOVER_SERVERS' }));
         this.onDiscoveryChange?.(this.servers, 'connected', `Connected to UPnP bridge at ${url}`);
       };
@@ -95,14 +99,17 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
             this.servers = payload.servers;
             this.onDiscoveryChange?.(this.servers, 'connected', `Discovered ${payload.servers.length} UPnP server(s).`);
           }
-        } catch {
-          // Ignore malformed bridge frames
+        } catch (err) {
+          debugLogger.warn('integration', 'UPnPBridgeAdapter', 'Ignored malformed UPnP bridge frame', {
+            error: err instanceof Error ? err.message : String(err),
+          });
         }
       };
 
       ws.onerror = () => {
         window.clearTimeout(timeout);
         this.socketStatus = 'error';
+        debugLogger.warn('integration', 'UPnPBridgeAdapter', `No local UPnP bridge detected at ${sanitizeUrlForLog(url)}`);
         this.onDiscoveryChange?.(
           [],
           'error',
@@ -117,8 +124,9 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
           this.onDiscoveryChange?.([], 'disconnected', 'UPnP bridge connection closed.');
         }
       };
-    } catch {
+    } catch (err) {
       this.socketStatus = 'error';
+      debugLogger.error('integration', 'UPnPBridgeAdapter', `Invalid or blocked UPnP WebSocket URL (${sanitizeUrlForLog(url)})`, err);
       this.onDiscoveryChange?.(
         [],
         'error',

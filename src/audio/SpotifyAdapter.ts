@@ -1,3 +1,4 @@
+import { debugLogger } from '../services/debugLogger';
 import { spotifyService } from '../services/spotifyService';
 import type { Track } from '../types/media';
 import type { LocalWebAudioAdapter } from './LocalWebAudioAdapter';
@@ -379,12 +380,16 @@ export class SpotifyAdapter implements PlaybackAdapter {
           this.sdkReady = true;
           this.sdkDeviceId = device_id;
           this.sdkError = null;
+          debugLogger.implementation('SpotifyAdapter', 'Spotify Web Playback SDK ready', {
+            hasDeviceId: Boolean(device_id),
+          });
           this.emitStatus();
         });
 
         player.addListener('not_ready', () => {
           this.sdkReady = false;
           this.sdkDeviceId = null;
+          debugLogger.warn('integration', 'SpotifyAdapter', 'Spotify Web Playback SDK device went offline');
           this.emitStatus();
         });
 
@@ -394,22 +399,28 @@ export class SpotifyAdapter implements PlaybackAdapter {
             window.self !== window.top
               ? `Browser preview iframe restricted Spotify DRM (${message}). Open Verlune in a new tab or select a Spotify Connect device.`
               : `Spotify SDK initialization failed: ${message}`;
+          debugLogger.error('integration', 'SpotifyAdapter:init', this.sdkError);
           this.emitStatus();
         });
 
         player.addListener('authentication_error', ({ message }) => {
           this.sdkReady = false;
           this.sdkError = `Spotify authentication error: ${message}`;
+          debugLogger.error('integration', 'SpotifyAdapter:auth', this.sdkError);
           this.emitStatus();
         });
 
         player.addListener('account_error', ({ message }) => {
           this.sdkReady = false;
           this.sdkError = `Spotify Premium account required: ${message}`;
+          debugLogger.warn('integration', 'SpotifyAdapter:account', this.sdkError);
           this.emitStatus();
         });
 
         player.addListener('playback_error', ({ message }) => {
+          debugLogger.error('playback', 'SpotifyAdapter:playback', `Spotify playback error: ${message}`, undefined, {
+            trackUri: this.currentTrack?.spotifyUri,
+          });
           if (this.currentTrack?.spotifyUri) {
             this.callbacks?.onError(`Spotify playback error: ${message}`);
           }

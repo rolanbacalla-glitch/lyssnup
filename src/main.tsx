@@ -3,7 +3,9 @@ import { createRoot } from 'react-dom/client';
 import * as Sentry from '@sentry/react';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { StandaloneDiagnosticsPage } from './components/StandaloneDiagnosticsPage';
 import { VisualizerLabApp } from './components/visualizer-lab/VisualizerLabApp';
+import { debugLogger } from './services/debugLogger';
 import { handleBrowserOAuthCallbackIfPresent } from './services/spotifyService';
 import './index.css';
 
@@ -15,6 +17,10 @@ if (glitchtipDsn) {
   });
 }
 
+debugLogger.installGlobalDiagnostics();
+
+type RootRouteMode = 'player' | 'lab' | 'diagnostics';
+
 function isVisualizerLabRoute(): boolean {
   const path = window.location.pathname;
   if (path === '/visualizer-lab' || path === '/visualizer-lab/') {
@@ -24,33 +30,61 @@ function isVisualizerLabRoute(): boolean {
   return params.get('view') === 'visualizer-lab';
 }
 
+function isDiagnosticsRoute(): boolean {
+  const path = window.location.pathname;
+  if (path === '/diagnostics' || path === '/diagnostics/') {
+    return true;
+  }
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('view') === 'diagnostics') {
+    return true;
+  }
+  return window.location.hash === '#diagnostics';
+}
+
+function resolveRootRoute(): RootRouteMode {
+  if (isDiagnosticsRoute()) return 'diagnostics';
+  if (isVisualizerLabRoute()) return 'lab';
+  return 'player';
+}
+
+function navigateRootTo(path: string): void {
+  window.history.pushState(null, '', path);
+  window.dispatchEvent(new Event('verlune:navigate'));
+}
+
 function RootShell() {
-  const [inLab, setInLab] = useState<boolean>(() => isVisualizerLabRoute());
+  const [routeMode, setRouteMode] = useState<RootRouteMode>(() => resolveRootRoute());
 
   useEffect(() => {
+    (window as unknown as { __VERLUNE_APP_MOUNTED__?: boolean }).__VERLUNE_APP_MOUNTED__ = true;
     const syncRoute = () => {
-      setInLab(isVisualizerLabRoute());
+      setRouteMode(resolveRootRoute());
     };
     window.addEventListener('popstate', syncRoute);
+    window.addEventListener('hashchange', syncRoute);
     window.addEventListener('verlune:navigate', syncRoute);
     return () => {
       window.removeEventListener('popstate', syncRoute);
+      window.removeEventListener('hashchange', syncRoute);
       window.removeEventListener('verlune:navigate', syncRoute);
     };
   }, []);
 
-  if (inLab) {
-    return (
-      <VisualizerLabApp
-        onExitToPlayer={() => {
-          window.history.pushState(null, '', '/');
-          window.dispatchEvent(new Event('verlune:navigate'));
-        }}
-      />
-    );
+  // Rendered outside App and its ErrorBoundary so diagnostics work even when App crashes
+  if (routeMode === 'diagnostics') {
+    return <StandaloneDiagnosticsPage onExitToPlayer={() => navigateRootTo('/')} />;
   }
 
-  return <App />;
+  return (
+    <ErrorBoundary onOpenStandaloneDiagnostics={() => navigateRootTo('/diagnostics')}>
+      {routeMode === 'lab' ? (
+        <VisualizerLabApp onExitToPlayer={() => navigateRootTo('/')} />
+      ) : (
+        <App />
+      )}
+    </ErrorBoundary>
+  );
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -98,9 +132,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 if (!handleBrowserOAuthCallbackIfPresent()) {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <ErrorBoundary>
-        <RootShell />
-      </ErrorBoundary>
+      <RootShell />
     </StrictMode>
   );
 
