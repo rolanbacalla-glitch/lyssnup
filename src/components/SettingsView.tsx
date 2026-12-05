@@ -6,6 +6,7 @@ import {
   Disc3,
   Maximize2,
   Minimize2,
+  MonitorDown,
   RefreshCw,
   SlidersHorizontal,
   Speaker,
@@ -13,6 +14,7 @@ import {
   Volume2,
   Wifi,
 } from 'lucide-react';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import { debugLogger, useDebugLogs } from '../services/debugLogger';
 import type { GoogleCastStatus } from '../services/googleCastService';
 import type {
@@ -89,6 +91,7 @@ interface SettingsViewProps {
   onSignOut?: () => void;
   onOpenVisualizerLab?: () => void;
   onOpenDiagnostics?: () => void;
+  onOpenInstallPage?: () => void;
 }
 
 export function SettingsView({
@@ -112,7 +115,9 @@ export function SettingsView({
   onSignOut,
   onOpenVisualizerLab,
   onOpenDiagnostics,
+  onOpenInstallPage,
 }: SettingsViewProps) {
+  const { isInstallable, isInstalled, detectedOS, install } = usePWAInstall();
   const debugLogs = useDebugLogs();
   const diagCounts = debugLogs.reduce(
     (acc, item) => {
@@ -807,6 +812,51 @@ export function SettingsView({
               </kbd>{' '}
               Diagnostics
             </span>
+          </div>
+        </section>
+
+        {/* Desktop App Install (Windows & macOS) */}
+        <section className="tvos-glass rounded-3xl p-6 space-y-4 md:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <MonitorDown className="h-5 w-5 text-white shrink-0" />
+              <div className="min-w-0">
+                <h2 className="font-display text-lg font-semibold text-white">
+                  Desktop App for Windows &amp; macOS
+                </h2>
+                <p className="text-xs text-[#9CA3AF]">
+                  {isInstalled
+                    ? 'Verlune is running as an installed standalone desktop application.'
+                    : 'Install Verlune as a dedicated desktop window with Taskbar or Dock pinning, media keys, and hardware audio sink access.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {!isInstalled && isInstallable && (
+                <button
+                  type="button"
+                  onClick={() => void install()}
+                  className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <MonitorDown className="h-3.5 w-3.5" />
+                  <span>Install for {detectedOS === 'windows' ? 'Windows' : 'macOS'}</span>
+                </button>
+              )}
+              {onOpenInstallPage && (
+                <button
+                  type="button"
+                  onClick={onOpenInstallPage}
+                  className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                    !isInstalled && !isInstallable
+                      ? 'bg-white text-[#070709] hover:bg-white/90'
+                      : 'border border-white/15 bg-white/[0.06] text-white hover:bg-white/12'
+                  }`}
+                >
+                  <span>Open Install Page</span>
+                </button>
+              )}
+            </div>
           </div>
         </section>
 

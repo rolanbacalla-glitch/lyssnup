@@ -8,12 +8,14 @@ import {
   Library,
   ListMusic,
   Menu,
+  MonitorDown,
   Radio,
   Server,
   Settings,
   Speaker,
   X,
 } from 'lucide-react';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import { VerluneLogo } from './VerluneLogo';
 import type { NavTab } from '../types/media';
 
@@ -41,6 +43,7 @@ const SIDEBAR_ITEMS: {
   { id: 'upnp', label: 'UPnP Network', icon: Server },
   { id: 'streaming', label: 'Streaming', icon: AudioWaveform },
   { id: 'library', label: 'Library', icon: Library },
+  { id: 'install', label: 'Install App', icon: MonitorDown },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
@@ -75,13 +78,17 @@ export function SidebarNav({
   }, [isMobileOpen, onCloseMobile]);
 
   const reduceMotion = useReducedMotion();
+  const { isInstalled } = usePWAInstall();
 
   const renderLinks = (expanded: boolean, isMobile = false) => {
     const pillLayoutId = isMobile ? 'verlune-mobile-nav-pill' : 'verlune-desktop-nav-pill';
+    const visibleItems = SIDEBAR_ITEMS.filter(
+      (item) => !(item.id === 'install' && isInstalled)
+    );
 
     return (
       <nav aria-label="Main Sidebar Navigation" className="flex-1 px-3 py-3 space-y-2 overflow-y-auto no-scrollbar">
-        {SIDEBAR_ITEMS.map((item) => {
+        {visibleItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
 
@@ -201,7 +208,7 @@ export function SidebarNav({
         aria-label="Mobile navigation"
         className="verlune-floating-pill fixed inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-40 flex md:hidden items-center justify-around rounded-full border border-white/20 bg-white/[0.08] backdrop-blur-3xl shadow-[0_18px_48px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-1.5 py-1"
       >
-        {SIDEBAR_ITEMS.filter((item) => item.id !== 'settings').map((item) => {
+        {SIDEBAR_ITEMS.filter((item) => item.id !== 'settings' && item.id !== 'install').map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (

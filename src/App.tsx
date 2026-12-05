@@ -7,6 +7,7 @@ import type { SpotifyAdapterStatus } from './audio/SpotifyAdapter';
 import type { UPnPBridgeMode, UPnPSocketStatus } from './audio/UPnPBridgeAdapter';
 import { AmbientMeshBackground } from './components/AmbientMeshBackground';
 import { BottomControlDock } from './components/BottomControlDock';
+import { DesktopAppInstallView } from './components/DesktopAppInstallView';
 import { DiagnosticsModal } from './components/DiagnosticsModal';
 import { getInitialVisualizerMode, type VisualizerMode } from './components/FrequencyVisualizer';
 import { GlobalDropOverlay } from './components/GlobalDropOverlay';
@@ -147,15 +148,44 @@ export default function App() {
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const dragCounterRef = useRef(0);
 
-  const [activeTab, setActiveTab] = useState<NavTab>('listen-now');
+  const [activeTab, setActiveTab] = useState<NavTab>(() => {
+    if (typeof window !== 'undefined') {
+      const p = window.location.pathname;
+      const viewParam = new URLSearchParams(window.location.search).get('view');
+      if (p === '/install' || p === '/install/' || viewParam === 'install') {
+        return 'install';
+      }
+    }
+    return 'listen-now';
+  });
 
   useEffect(() => {
-    if (activeTab === 'listen-now') {
+    if (typeof window === 'undefined') return;
+    const isInstallPath = window.location.pathname === '/install' || window.location.pathname === '/install/';
+    if (activeTab === 'install' && !isInstallPath) {
+      window.history.pushState(null, '', '/install');
+    } else if (activeTab !== 'install' && isInstallPath) {
+      window.history.pushState(null, '', '/');
+    }
+    if (activeTab === 'listen-now' || activeTab === 'install') {
       window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
       document.documentElement.scrollTop = 0;
       document.body.scrollTop = 0;
     }
   }, [activeTab]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const p = window.location.pathname;
+      if (p === '/install' || p === '/install/') {
+        setActiveTab('install');
+      } else {
+        setActiveTab((prev) => (prev === 'install' ? 'listen-now' : prev));
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   const [catalogTracks, setCatalogTracks] = useState<Track[]>(ALL_CATALOG_TRACKS);
   const [queue, setQueue] = useState<Track[]>(restoredQueue);
   const [currentIndex, setCurrentIndex] = useState<number>(restoredIndex);
@@ -3144,6 +3174,13 @@ export default function App() {
                   />
                 )}
 
+                {activeTab === 'install' && (
+                  <DesktopAppInstallView
+                    onOpenPlayer={() => setActiveTab('listen-now')}
+                    onShowToast={showToast}
+                  />
+                )}
+
                 {activeTab === 'settings' && (
                   <SettingsView
                     settings={settings}
@@ -3216,6 +3253,7 @@ export default function App() {
                       window.dispatchEvent(new Event('verlune:navigate'));
                     }}
                     onOpenDiagnostics={() => setIsDiagnosticsOpen(true)}
+                    onOpenInstallPage={() => setActiveTab('install')}
                   />
                 )}
               </motion.div>

@@ -13,6 +13,7 @@ export type NavTab =
   | 'upnp'
   | 'streaming'
   | 'library'
+  | 'install'
   | 'settings';
 
 export interface ColorPalette {
