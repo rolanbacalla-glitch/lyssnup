@@ -1055,16 +1055,21 @@ export function FrequencyVisualizer({
   });
 
   const isVuDisabled = surfaceMode === 'deck-frame';
-  const availableModes = isVuDisabled
-    ? VISUALIZER_MODES.filter((m) => !isVuVisualizerMode(m.id))
-    : VISUALIZER_MODES;
+  const isLinearVuAllowed = surfaceMode === 'strip-compact';
+  const availableModes = VISUALIZER_MODES.filter((m) => {
+    if (isVuDisabled && isVuVisualizerMode(m.id)) return false;
+    if (!isLinearVuAllowed && m.id === 'linear-vu-optical') return false;
+    return true;
+  });
   const controlledIndex = mode ? VISUALIZER_MODES.findIndex((m) => m.id === mode) : -1;
   const modeIndex = controlledIndex >= 0 ? controlledIndex : localModeIndex;
   const rawMode = VISUALIZER_MODES[modeIndex] ?? VISUALIZER_MODES[0];
   const activeMode =
     isVuDisabled && isVuVisualizerMode(rawMode.id)
       ? (availableModes[0] ?? VISUALIZER_MODES[2])
-      : rawMode;
+      : !isLinearVuAllowed && rawMode.id === 'linear-vu-optical'
+        ? (availableModes.find((m) => m.id === 'analog-vu') ?? availableModes[0] ?? VISUALIZER_MODES[0])
+        : rawMode;
   const isStudioMode = isStudioVisualizerMode(activeMode.id);
   const effectivePalette = colorMode === 'hardware' ? HARDWARE_STUDIO_PALETTE : palette;
   const effectiveHeightMode =
@@ -1112,7 +1117,12 @@ export function FrequencyVisualizer({
 
   // Ballistic Damping Simulation Loop for Optical Linear VU (attack/release envelope + 2nd-order D'Arsonval inertia & bounce)
   useEffect(() => {
-    if (activeMode.id !== 'linear-vu-optical' || isVuDisabled || renderPart === 'controls-only') {
+    if (
+      activeMode.id !== 'linear-vu-optical' ||
+      !isLinearVuAllowed ||
+      isVuDisabled ||
+      renderPart === 'controls-only'
+    ) {
       return;
     }
     const canvas = opticalCanvasRef.current;
@@ -2872,7 +2882,7 @@ export function FrequencyVisualizer({
           ? 'h-[200px] w-full'
           : 'h-[156px] sm:h-[168px] lg:h-[178px] w-full';
 
-    if (activeMode.id === 'linear-vu-optical' && !isVuDisabled) {
+    if (activeMode.id === 'linear-vu-optical' && isLinearVuAllowed && !isVuDisabled) {
       return (
         <div
           className={

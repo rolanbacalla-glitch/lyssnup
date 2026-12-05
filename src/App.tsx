@@ -298,6 +298,11 @@ export default function App() {
     } catch {
       // Ignore storage errors
     }
+    if (savedSurface === 'deck-frame' && (activeVisualizerModeRef.current === 'analog-vu' || activeVisualizerModeRef.current === 'linear-vu-optical')) {
+      activeVisualizerModeRef.current = 'ferrofluid';
+    } else if (savedSurface !== 'strip-compact' && activeVisualizerModeRef.current === 'linear-vu-optical') {
+      activeVisualizerModeRef.current = 'analog-vu';
+    }
     return {
       theme: savedTheme,
       visualizerMode: activeVisualizerModeRef.current,
@@ -1925,54 +1930,73 @@ export default function App() {
 
   const handleUpdateSettings = useCallback(
     (patch: Partial<AudioSettings>) => {
-      if (patch.visualizerSensitivity !== undefined) {
-        const targetMode = patch.visualizerMode ?? activeVisualizerModeRef.current;
+      let normalizedPatch = patch;
+      if (patch.visualizerSurface !== undefined && patch.visualizerMode === undefined) {
+        const curMode = activeVisualizerModeRef.current;
+        if (
+          patch.visualizerSurface === 'deck-frame' &&
+          (curMode === 'analog-vu' || curMode === 'linear-vu-optical')
+        ) {
+          normalizedPatch = { ...patch, visualizerMode: 'ferrofluid' };
+        } else if (
+          patch.visualizerSurface !== 'strip-compact' &&
+          curMode === 'linear-vu-optical'
+        ) {
+          normalizedPatch = { ...patch, visualizerMode: 'analog-vu' };
+        }
+      }
+
+      if (normalizedPatch.visualizerSensitivity !== undefined) {
+        const targetMode = normalizedPatch.visualizerMode ?? activeVisualizerModeRef.current;
         const key =
           targetMode === 'analog-vu' || targetMode === 'linear-vu-optical'
             ? 'vu'
             : 'eq';
-        sensitivityByTypeRef.current[key] = patch.visualizerSensitivity;
+        sensitivityByTypeRef.current[key] = normalizedPatch.visualizerSensitivity;
       }
 
       let nextSensitivityPatch: Partial<AudioSettings> = {};
-      if (patch.visualizerMode !== undefined) {
-        activeVisualizerModeRef.current = patch.visualizerMode;
+      if (normalizedPatch.visualizerMode !== undefined) {
+        activeVisualizerModeRef.current = normalizedPatch.visualizerMode;
         try {
-          window.localStorage.setItem('lyssnup_visualizer_mode', patch.visualizerMode);
+          window.localStorage.setItem('lyssnup_visualizer_mode', normalizedPatch.visualizerMode);
         } catch {
           // Ignore storage errors
         }
-        if (patch.visualizerSensitivity === undefined) {
+        if (normalizedPatch.visualizerSensitivity === undefined) {
           nextSensitivityPatch = {
             visualizerSensitivity:
-              patch.visualizerMode === 'analog-vu' ||
-              patch.visualizerMode === 'linear-vu-optical'
+              normalizedPatch.visualizerMode === 'analog-vu' ||
+              normalizedPatch.visualizerMode === 'linear-vu-optical'
                 ? sensitivityByTypeRef.current.vu
                 : sensitivityByTypeRef.current.eq,
           };
         }
       }
 
-      if (patch.visualizerSurface !== undefined) {
-        try {
-          window.localStorage.setItem('lyssnup_visualizer_surface', patch.visualizerSurface);
-        } catch {
-          // Ignore storage errors
-        }
-      }
-
-      if (patch.visualizerColorMode !== undefined) {
+      if (normalizedPatch.visualizerSurface !== undefined) {
         try {
           window.localStorage.setItem(
-            'lyssnup_visualizer_color_mode',
-            patch.visualizerColorMode
+            'lyssnup_visualizer_surface',
+            normalizedPatch.visualizerSurface
           );
         } catch {
           // Ignore storage errors
         }
       }
 
-      setSettings((prev) => ({ ...prev, ...patch, ...nextSensitivityPatch }));
+      if (normalizedPatch.visualizerColorMode !== undefined) {
+        try {
+          window.localStorage.setItem(
+            'lyssnup_visualizer_color_mode',
+            normalizedPatch.visualizerColorMode
+          );
+        } catch {
+          // Ignore storage errors
+        }
+      }
+
+      setSettings((prev) => ({ ...prev, ...normalizedPatch, ...nextSensitivityPatch }));
       if (patch.preferredStreamingQuality) {
         const nextTier = patch.preferredStreamingQuality;
         setStreamingProviders((prev) =>

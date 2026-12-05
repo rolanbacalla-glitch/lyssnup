@@ -116,7 +116,7 @@ function getCardstockGrainCanvas(): HTMLCanvasElement | null {
 }
 
 function voltageRatioToLinearNorm(ratio: number): number {
-  return Math.max(0, Math.min(1.022, ratio / MAX_VOLTAGE_RATIO));
+  return Math.max(0, Math.min(1.032, ratio / MAX_VOLTAGE_RATIO));
 }
 
 function vuToLinearNorm(vu: number): number {
@@ -1151,16 +1151,25 @@ export function AnalogVuMeter({
       samplePeakDbfs: number,
       dt: number
     ) => {
-      // Stage 1: ANSI C16.5 / IEC 60268-17 RMS integration (asymmetric attack vs release)
-      const rmsTau = targetRatio > state.rmsRatio ? 0.042 : 0.072;
+      // Soft-knee limiting above +1.8 VU so hot masters stay expressive across 0..+3 VU
+      const kneeStart = 1.23;
+      const limitedRatio =
+        targetRatio <= kneeStart
+          ? targetRatio
+          : kneeStart + (targetRatio - kneeStart) / (1 + (targetRatio - kneeStart) * 2.5);
+
+      // Stage 1: Asymmetric attack / release envelope detector (copied from Optical Linear VU specs)
+      // Fast attack (55 ms) catches drum transients; smooth release (190 ms) simulates rectifier capacitor decay
+      const rmsTau = limitedRatio > state.rmsRatio ? 0.055 : 0.19;
       const alphaRms = 1 - Math.exp(-dt / rmsTau);
-      state.rmsRatio += (targetRatio - state.rmsRatio) * alphaRms;
+      state.rmsRatio += (limitedRatio - state.rmsRatio) * alphaRms;
 
       // Stage 2: 2nd-order D'Arsonval moving-coil spring-mass-damper ODE
-      // omega_n = 14.2 rad/s, asymmetric eddy-current damping -> ~295 ms rise to 99% & ~1.8% mechanical overshoot
-      const omegaN = 14.2;
+      // Underdamped on attack (zeta = 0.65, omega_n = 15.8) -> crisp throw with ~6.8% overshoot & natural settle
+      // Heavier eddy-current damping on release (zeta = 0.80, omega_n = 11.4) -> weighted analog return
       const isRising = state.rmsRatio > state.needlePos;
-      const zeta = isRising ? 0.77 : 0.87;
+      const omegaN = isRising ? 15.8 : 11.4;
+      const zeta = isRising ? 0.65 : 0.8;
       const subSteps = 4;
       const subDt = dt / subSteps;
       const maxPeg = MAX_VOLTAGE_RATIO * 1.032;
@@ -1172,26 +1181,34 @@ export function AnalogVuMeter({
         state.needleVel += accel * subDt;
         state.needlePos += state.needleVel * subDt;
 
-        // Soft rubberized mechanical peg stops at 0% and slightly past +3 VU
+        // Elastic mechanical stop rebound at 0% resting pin and +3 VU overload stop
         if (state.needlePos < 0) {
           state.needlePos = 0;
-          if (state.needleVel < 0) state.needleVel *= -0.14;
+          if (state.needleVel < 0) state.needleVel *= -0.22;
         } else if (state.needlePos > maxPeg) {
           state.needlePos = maxPeg;
-          if (state.needleVel > 0) state.needleVel *= -0.12;
+          if (state.needleVel > 0) state.needleVel *= -0.16;
         }
       }
 
-      // Convert physical needle deflection to VU dB so needle & numeric readout stay locked in sync
-      const vuDb = state.rmsRatio > 1e-6 ? 20 * Math.log10(state.rmsRatio) : -144;
-      state.currentVu = vuDb;
-
-      if (vuDb > state.maxVu && state.rmsRatio > 1e-4) {
-        state.maxVu = vuDb;
+      // Stage 3: Steady needle-locked dB display smoothing (85 ms) matching physical needle deflection
+      const needleVuDb = state.needlePos > 1e-4 ? 20 * Math.log10(state.needlePos) : -144;
+      if (needleVuDb <= -99.9 && state.currentVu <= -99.9) {
+        state.currentVu = -144;
+      } else {
+        const basePrevVu = state.currentVu <= -99.9 ? -38 : state.currentVu;
+        const targetVu = needleVuDb <= -99.9 ? -80 : needleVuDb;
+        const dbAlpha = 1 - Math.exp(-dt / 0.085);
+        const nextVu = basePrevVu + (targetVu - basePrevVu) * dbAlpha;
+        state.currentVu = needleVuDb <= -99.9 && nextVu <= -76 ? -144 : nextVu;
       }
 
-      // Overload (OL / PEAK) LED: lights on hot digital peak >= -0.5 dBFS or sustained > +2.6 VU
-      const isOverload = samplePeakDbfs >= -0.5 || vuDb > 2.6;
+      if (needleVuDb > state.maxVu && state.needlePos > 1e-4) {
+        state.maxVu = needleVuDb;
+      }
+
+      // Overload (OL / PEAK) LED: lights on hot digital peak >= -0.5 dBFS or sustained needle > +2.6 VU
+      const isOverload = samplePeakDbfs >= -0.5 || needleVuDb > 2.6;
       if (isOverload) {
         state.olGlow = 1;
       } else {
@@ -1308,16 +1325,10 @@ export function AnalogVuMeter({
       }
 
       if (compact) {
-        // Power-accurate stereo-to-mono RMS sum with gentle soft-knee above +2.0 VU
-        // so dynamic range breathes naturally from -20 VU through 0 VU and kisses +1..+2.5 VU on peaks
-        const rawMonoRatio = Math.sqrt(
+        // Power-accurate stereo-to-mono RMS sum; stepChannel applies Linear VU soft-knee & ballistics
+        const monoRatio = Math.sqrt(
           0.5 * (leftTargetRatio * leftTargetRatio + rightTargetRatio * rightTargetRatio)
         );
-        const kneeStart = 1.24; // ~+1.9 VU
-        const monoRatio =
-          rawMonoRatio <= kneeStart
-            ? rawMonoRatio
-            : kneeStart + (rawMonoRatio - kneeStart) / (1 + (rawMonoRatio - kneeStart) * 2.6);
         const monoPeakDbfs = Math.max(leftPeakDbfs, rightPeakDbfs);
         stepChannel(phys.left, monoRatio, monoPeakDbfs, dt);
 

@@ -429,7 +429,10 @@ export function SettingsView({
                               surface.id === 'deck-frame' &&
                                 (activeModeId === 'analog-vu' || activeModeId === 'linear-vu-optical')
                                 ? { visualizerSurface: surface.id, visualizerMode: 'ferrofluid' }
-                                : { visualizerSurface: surface.id }
+                                : surface.id !== 'strip-compact' &&
+                                    activeModeId === 'linear-vu-optical'
+                                  ? { visualizerSurface: surface.id, visualizerMode: 'analog-vu' }
+                                  : { visualizerSurface: surface.id }
                             )
                           }
                           className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
