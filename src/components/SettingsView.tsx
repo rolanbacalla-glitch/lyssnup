@@ -322,6 +322,39 @@ export function SettingsView({
                 ))}
               </div>
             </div>
+
+            <div className="space-y-2 border-t border-white/10 pt-4">
+              <div>
+                <p className="text-sm font-medium text-white">
+                  Prevent Screen Idle (Mobile &amp; Tablet)
+                </p>
+                <p className="text-xs text-[#9CA3AF]">
+                  Keeps phone and tablet screens awake while Verlune is visible; automatically releases when you switch apps or lock the device
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    { id: 'always', label: 'Always When Open' },
+                    { id: 'playing', label: 'While Playing' },
+                    { id: 'off', label: 'Off' },
+                  ] as const
+                ).map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => onUpdateSettings({ keepScreenAwake: option.id })}
+                    className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                      (settings.keepScreenAwake ?? 'always') === option.id
+                        ? 'bg-white text-[#070709]'
+                        : 'bg-white/[0.06] text-[#9CA3AF] hover:text-white'
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 

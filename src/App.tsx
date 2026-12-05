@@ -13,12 +13,14 @@ import { GlobalDropOverlay } from './components/GlobalDropOverlay';
 import { LibraryView } from './components/LibraryView';
 import { LiquidGlassFilter } from './components/LiquidGlassFilter';
 import { LiveRadioView, type RadioBrowserFilters } from './components/LiveRadioView';
+import { MobilePortraitLock } from './components/MobilePortraitLock';
 import { NowPlayingStage } from './components/NowPlayingStage';
 import { QueueDrawer } from './components/QueueDrawer';
 import { SettingsView } from './components/SettingsView';
 import { SidebarNav } from './components/SidebarNav';
 import { StreamingView } from './components/StreamingView';
 import { UPnPNetworkView } from './components/UPnPNetworkView';
+import { useMobileWakeLock } from './hooks/useMobileWakeLock';
 import {
   ALL_CATALOG_TRACKS,
   DEMO_TRACKS,
@@ -73,6 +75,7 @@ import type {
   RadioStation,
   RecentPlaybackItem,
   SavedPlaylist,
+  ScreenWakeLockMode,
   SkippedAudioFileReport,
   SpotifyDevice,
   SpotifyUserProfile,
@@ -279,6 +282,7 @@ export default function App() {
     let savedTheme: AudioSettings['theme'] = 'default';
     let savedSurface: AudioSettings['visualizerSurface'] = 'strip-compact';
     let savedColorMode: AudioSettings['visualizerColorMode'] = 'album';
+    let savedKeepScreenAwake: ScreenWakeLockMode = 'always';
     try {
       const stored = window.localStorage.getItem('lyssnup_theme');
       if (stored) savedTheme = stored as AudioSettings['theme'];
@@ -296,6 +300,14 @@ export default function App() {
       if (storedColor === 'album' || storedColor === 'hardware') {
         savedColorMode = storedColor;
       }
+      const storedWakeLock = window.localStorage.getItem('lyssnup_keep_screen_awake');
+      if (
+        storedWakeLock === 'always' ||
+        storedWakeLock === 'playing' ||
+        storedWakeLock === 'off'
+      ) {
+        savedKeepScreenAwake = storedWakeLock;
+      }
     } catch {
       // Ignore storage errors
     }
@@ -309,6 +321,7 @@ export default function App() {
       visualizerMode: activeVisualizerModeRef.current,
       visualizerSurface: savedSurface,
       visualizerColorMode: savedColorMode,
+      keepScreenAwake: savedKeepScreenAwake,
       crossfadeSeconds: 4,
       loudnessNormalization: true,
       preferredStreamingQuality: 'best',
@@ -322,6 +335,11 @@ export default function App() {
       upnpBridgeUrl: 'ws://localhost:8080/upnp',
       pocketbaseUrl: import.meta.env.VITE_POCKETBASE_URL || 'https://pb.rolanbacalla.online',
     };
+  });
+
+  useMobileWakeLock({
+    mode: settings.keepScreenAwake ?? 'always',
+    isPlaying,
   });
 
   useEffect(() => {
@@ -1997,6 +2015,17 @@ export default function App() {
         }
       }
 
+      if (normalizedPatch.keepScreenAwake !== undefined) {
+        try {
+          window.localStorage.setItem(
+            'lyssnup_keep_screen_awake',
+            normalizedPatch.keepScreenAwake
+          );
+        } catch {
+          // Ignore storage errors
+        }
+      }
+
       setSettings((prev) => ({ ...prev, ...normalizedPatch, ...nextSensitivityPatch }));
       if (patch.preferredStreamingQuality) {
         const nextTier = patch.preferredStreamingQuality;
@@ -2727,6 +2756,7 @@ export default function App() {
       />
 
       <LiquidGlassFilter enabled={(settings.theme ?? 'default') === 'glassmorphism'} />
+      <MobilePortraitLock theme={settings.theme} />
 
       <AmbientMeshBackground
         coverUrl={currentTrack.coverUrl}

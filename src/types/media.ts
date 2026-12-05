@@ -256,12 +256,15 @@ export type VisualizerSurfaceMode = 'strip-compact' | 'strip-standard' | 'strip-
 
 export type VisualizerColorMode = 'album' | 'hardware';
 
+export type ScreenWakeLockMode = 'always' | 'playing' | 'off';
+
 export interface AudioSettings {
   theme?: ThemePresetId;
   deckFinish?: VinylDeckFinish;
   visualizerMode?: VisualizerMode;
   visualizerSurface?: VisualizerSurfaceMode;
   visualizerColorMode?: VisualizerColorMode;
+  keepScreenAwake?: ScreenWakeLockMode;
   crossfadeSeconds: number;
   loudnessNormalization: boolean;
   preferredStreamingQuality: StreamingQualityTier;
