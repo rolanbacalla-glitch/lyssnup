@@ -3253,7 +3253,6 @@ export default function App() {
                       window.dispatchEvent(new Event('verlune:navigate'));
                     }}
                     onOpenDiagnostics={() => setIsDiagnosticsOpen(true)}
-                    onOpenInstallPage={() => setActiveTab('install')}
                   />
                 )}
               </motion.div>
