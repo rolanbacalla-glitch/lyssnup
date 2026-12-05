@@ -11,6 +11,7 @@ import { DiagnosticsModal } from './components/DiagnosticsModal';
 import { getInitialVisualizerMode, type VisualizerMode } from './components/FrequencyVisualizer';
 import { GlobalDropOverlay } from './components/GlobalDropOverlay';
 import { LibraryView } from './components/LibraryView';
+import { LiquidGlassFilter } from './components/LiquidGlassFilter';
 import { LiveRadioView, type RadioBrowserFilters } from './components/LiveRadioView';
 import { NowPlayingStage } from './components/NowPlayingStage';
 import { QueueDrawer } from './components/QueueDrawer';
@@ -2724,6 +2725,8 @@ export default function App() {
           }
         }}
       />
+
+      <LiquidGlassFilter enabled={(settings.theme ?? 'default') === 'glassmorphism'} />
 
       <AmbientMeshBackground
         coverUrl={currentTrack.coverUrl}

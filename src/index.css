@@ -189,6 +189,32 @@ html:not([data-theme]) .lyssn-ambient-vignette {
     background: rgba(15, 16, 22, 0.96);
   }
 
+  html[data-theme='glassmorphism'] .tvos-glass,
+  html[data-theme='glassmorphism'] .tvos-glass-elevated,
+  html[data-theme='glassmorphism'] .verlune-volume-glass,
+  html[data-theme='glassmorphism'] .verlune-floating-pill,
+  html[data-theme='glassmorphism'] .verlune-floating-popover,
+  html[data-theme='glassmorphism'] .verlune-glass-drawer,
+  html[data-theme='glassmorphism'] .verlune-glass-chrome,
+  html[data-theme='glassmorphism'] .verlune-chrome-btn,
+  html[data-theme='glassmorphism'] .verlune-floating-button,
+  html[data-theme='glassmorphism'] .verlune-glass-tooltip,
+  html[data-theme='iridescent-glass'] .tvos-glass,
+  html[data-theme='iridescent-glass'] .tvos-glass-elevated,
+  html[data-theme='iridescent-glass'] .verlune-volume-glass,
+  html[data-theme='iridescent-glass'] .verlune-floating-pill,
+  html[data-theme='iridescent-glass'] .verlune-floating-popover,
+  html[data-theme='iridescent-glass'] .verlune-glass-drawer,
+  html[data-theme='iridescent-glass'] .verlune-glass-chrome,
+  html[data-theme='iridescent-glass'] .verlune-chrome-btn,
+  html[data-theme='iridescent-glass'] .verlune-floating-button,
+  html[data-theme='iridescent-glass'] .verlune-glass-tooltip {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(15, 17, 24, 0.97) !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+  }
+
   html[data-theme='silver-hifi'] .tvos-glass,
   html[data-theme='silver-hifi'] .tvos-glass-elevated,
   html[data-theme='silver-hifi'] .verlune-volume-glass,
@@ -335,150 +361,347 @@ html:not([data-theme]) .verlune-volume-glass {
   border-color: rgba(255, 255, 255, 0.12);
 }
 
-/* 2. Liquid Glassmorphism */
+/* 2. Apple Liquid Glassmorphism (Optical Refraction, Directional Specular Rims & Adaptive Vibrancy) */
+html[data-theme='glassmorphism'] {
+  --lg-spot-x: 22%;
+  --lg-spot-y: 0%;
+}
+
 html[data-theme='glassmorphism'],
 html[data-theme='glassmorphism'] body {
-  background: radial-gradient(circle at 18% 15%, rgba(148, 163, 184, 0.04) 0%, transparent 45%),
-    radial-gradient(circle at 82% 80%, rgba(100, 116, 139, 0.03) 0%, transparent 48%),
-    #08080a;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(96, 165, 250, 0.08) 0%, transparent 44%),
+    radial-gradient(circle at 82% 84%, rgba(167, 139, 250, 0.06) 0%, transparent 48%),
+    #070910;
 }
 
 html[data-theme='glassmorphism'] .lyssn-ambient-canvas {
-  opacity: 0.56;
+  opacity: 0.82;
+  filter: saturate(1.26) contrast(1.06);
 }
 
 html[data-theme='glassmorphism'] .lyssn-ambient-vignette {
   background: radial-gradient(
     circle at 50% 38%,
-    rgba(8, 10, 14, 0.46) 0%,
-    rgba(8, 10, 14, 0.68) 62%,
-    rgba(8, 10, 14, 0.88) 100%
+    rgba(7, 10, 18, 0.24) 0%,
+    rgba(7, 10, 18, 0.50) 58%,
+    rgba(7, 9, 16, 0.78) 100%
   ) !important;
 }
 
-html[data-theme='glassmorphism'] .tvos-glass {
-  background: linear-gradient(135deg, rgba(16, 19, 28, 0.72) 0%, rgba(10, 12, 18, 0.78) 100%);
-  backdrop-filter: blur(44px) saturate(185%);
-  -webkit-backdrop-filter: blur(44px) saturate(185%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.11),
-    0 24px 60px -15px rgba(0, 0, 0, 0.76);
+/* Vibrant secondary typography so text stays crisp over translucent album refraction */
+html[data-theme='glassmorphism'] .text-\[\#9CA3AF\] {
+  color: rgba(219, 227, 240, 0.78) !important;
 }
 
-html[data-theme='glassmorphism'] .tvos-glass-elevated {
-  background: linear-gradient(
-    145deg,
-    rgba(18, 21, 31, 0.8) 0%,
-    rgba(11, 13, 20, 0.86) 52%,
-    rgba(15, 18, 27, 0.82) 100%
-  );
-  backdrop-filter: blur(56px) saturate(190%);
-  -webkit-backdrop-filter: blur(56px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+html[data-theme='glassmorphism'] .text-\[\#D1D5DB\] {
+  color: rgba(241, 245, 252, 0.92) !important;
+}
+
+/* Tier 4: Content Cards — Restrained Optical Glass (avoids muddy glass-on-glass stacking) */
+html[data-theme='glassmorphism'] .tvos-glass {
+  background:
+    radial-gradient(
+      125% 90% at var(--lg-spot-x, 22%) var(--lg-spot-y, 0%),
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0.03) 42%,
+      transparent 72%
+    ),
+    linear-gradient(
+      145deg,
+      rgba(26, 33, 52, 0.48) 0%,
+      rgba(13, 17, 28, 0.56) 54%,
+      rgba(18, 24, 38, 0.52) 100%
+    );
+  backdrop-filter: blur(26px) saturate(195%) brightness(1.06);
+  -webkit-backdrop-filter: blur(26px) saturate(195%) brightness(1.06);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.13),
-    0 28px 72px -12px rgba(0, 0, 0, 0.82);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.24),
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1px 0 0 rgba(191, 219, 254, 0.08),
+    0 20px 54px -14px rgba(0, 0, 0, 0.68);
+}
+
+html[data-theme='glassmorphism'] .tvos-glass-interactive:hover,
+html[data-theme='glassmorphism'] .tvos-glass-interactive:focus-visible {
+  background:
+    radial-gradient(
+      125% 90% at var(--lg-spot-x, 22%) var(--lg-spot-y, 0%),
+      rgba(255, 255, 255, 0.2) 0%,
+      rgba(255, 255, 255, 0.05) 45%,
+      transparent 75%
+    ),
+    linear-gradient(
+      145deg,
+      rgba(32, 41, 64, 0.54) 0%,
+      rgba(16, 21, 34, 0.62) 55%,
+      rgba(22, 30, 48, 0.58) 100%
+    );
+  border-color: rgba(255, 255, 255, 0.15) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.32),
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.11),
+    inset 0 -1px 0 0 rgba(147, 197, 253, 0.14),
+    0 24px 60px -12px rgba(0, 0, 0, 0.72);
+}
+
+/* Tier 2: Elevated Modals, Popouts & Volume Control Window */
+html[data-theme='glassmorphism'] .tvos-glass-elevated {
+  background:
+    radial-gradient(
+      125% 88% at var(--lg-spot-x, 22%) var(--lg-spot-y, 0%),
+      rgba(255, 255, 255, 0.19) 0%,
+      rgba(255, 255, 255, 0.04) 40%,
+      transparent 72%
+    ),
+    linear-gradient(
+      150deg,
+      rgba(24, 31, 48, 0.58) 0%,
+      rgba(13, 17, 27, 0.68) 54%,
+      rgba(18, 25, 40, 0.62) 100%
+    );
+  backdrop-filter: blur(32px) saturate(215%) contrast(1.04) brightness(1.07);
+  -webkit-backdrop-filter: blur(32px) saturate(215%) contrast(1.04) brightness(1.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.34),
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.11),
+    inset 0 -1px 0 0 rgba(147, 197, 253, 0.15),
+    0 28px 72px -12px rgba(0, 0, 0, 0.76);
 }
 
 html[data-theme='glassmorphism'] .verlune-volume-glass {
-  background: linear-gradient(
-    135deg,
-    rgba(20, 23, 34, 0.82) 0%,
-    rgba(12, 14, 21, 0.88) 55%,
-    rgba(16, 19, 28, 0.84) 100%
-  ) !important;
-  backdrop-filter: blur(52px) saturate(195%) !important;
-  -webkit-backdrop-filter: blur(52px) saturate(195%) !important;
-  border-color: rgba(255, 255, 255, 0.1) !important;
+  background:
+    radial-gradient(
+      120% 85% at var(--lg-spot-x, 22%) var(--lg-spot-y, 0%),
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.05) 38%,
+      transparent 70%
+    ),
+    linear-gradient(
+      150deg,
+      rgba(26, 34, 54, 0.52) 0%,
+      rgba(14, 18, 30, 0.64) 55%,
+      rgba(20, 28, 46, 0.58) 100%
+    ) !important;
+  backdrop-filter: blur(28px) saturate(220%) contrast(1.05) brightness(1.08) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(220%) contrast(1.05) brightness(1.08) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.14),
-    0 28px 72px -12px rgba(0, 0, 0, 0.8) !important;
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.38),
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.13),
+    inset 0 -1px 0 0 rgba(147, 197, 253, 0.18),
+    0 28px 72px -12px rgba(0, 0, 0, 0.74) !important;
 }
 
 html[data-theme='glassmorphism'] .verlune-modal-backdrop {
-  background-color: rgba(8, 10, 16, 0.68) !important;
-  backdrop-filter: blur(22px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
+  background-color: rgba(5, 8, 16, 0.52) !important;
+  backdrop-filter: blur(16px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
 }
 
 html[data-theme='glassmorphism'] .verlune-modal-footer {
-  background: rgba(12, 14, 21, 0.74) !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
+  background: rgba(13, 17, 28, 0.58) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08) !important;
 }
 
+/* Tier 3: Persistent Navigation Chrome & Drawers */
 html[data-theme='glassmorphism'] .verlune-glass-drawer,
 html[data-theme='glassmorphism'] .verlune-glass-chrome {
-  background: linear-gradient(
-    160deg,
-    rgba(15, 18, 26, 0.78) 0%,
-    rgba(10, 12, 18, 0.86) 60%,
-    rgba(14, 17, 25, 0.82) 100%
-  ) !important;
-  backdrop-filter: blur(48px) saturate(185%) !important;
-  -webkit-backdrop-filter: blur(48px) saturate(185%) !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
+  background:
+    radial-gradient(
+      140% 80% at var(--lg-spot-x, 22%) var(--lg-spot-y, 0%),
+      rgba(255, 255, 255, 0.13) 0%,
+      rgba(255, 255, 255, 0.03) 40%,
+      transparent 72%
+    ),
+    linear-gradient(
+      160deg,
+      rgba(20, 26, 42, 0.52) 0%,
+      rgba(11, 15, 24, 0.62) 60%,
+      rgba(16, 22, 36, 0.58) 100%
+    ) !important;
+  backdrop-filter: blur(28px) saturate(205%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(205%) brightness(1.06) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 0 rgba(191, 219, 254, 0.08),
+    0 14px 40px -10px rgba(0, 0, 0, 0.56) !important;
 }
 
+/* Tier 1: Clear & Regular Floating Capsule Controls + Dock */
 html[data-theme='glassmorphism'] .verlune-chrome-btn,
 html[data-theme='glassmorphism'] .verlune-floating-button {
-  background: rgba(18, 21, 30, 0.76) !important;
-  backdrop-filter: blur(36px) saturate(185%) !important;
-  -webkit-backdrop-filter: blur(36px) saturate(185%) !important;
-  border-color: rgba(255, 255, 255, 0.09) !important;
+  background:
+    radial-gradient(
+      120% 90% at 25% 0%,
+      rgba(255, 255, 255, 0.24) 0%,
+      rgba(255, 255, 255, 0.04) 48%,
+      transparent 75%
+    ),
+    linear-gradient(
+      155deg,
+      rgba(34, 44, 68, 0.44) 0%,
+      rgba(16, 22, 36, 0.56) 100%
+    ) !important;
+  backdrop-filter: blur(22px) saturate(210%) brightness(1.08) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(210%) brightness(1.08) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 0 rgba(191, 219, 254, 0.12),
+    0 8px 22px -6px rgba(0, 0, 0, 0.48) !important;
+}
+
+html[data-theme='glassmorphism'] .verlune-chrome-btn:hover,
+html[data-theme='glassmorphism'] .verlune-floating-button:hover {
+  background:
+    radial-gradient(
+      120% 90% at 25% 0%,
+      rgba(255, 255, 255, 0.32) 0%,
+      rgba(255, 255, 255, 0.08) 50%,
+      transparent 78%
+    ),
+    linear-gradient(
+      155deg,
+      rgba(44, 56, 86, 0.52) 0%,
+      rgba(20, 27, 44, 0.62) 100%
+    ) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
 }
 
 html[data-theme='glassmorphism'] .verlune-glass-tooltip {
-  background: linear-gradient(
-    135deg,
-    rgba(18, 21, 31, 0.88) 0%,
-    rgba(12, 14, 21, 0.92) 100%
-  ) !important;
-  backdrop-filter: blur(36px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(36px) saturate(180%) !important;
-  border-color: rgba(255, 255, 255, 0.1) !important;
+  background:
+    linear-gradient(
+      145deg,
+      rgba(28, 36, 56, 0.72) 0%,
+      rgba(15, 19, 30, 0.82) 100%
+    ) !important;
+  backdrop-filter: blur(26px) saturate(200%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(200%) brightness(1.06) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.3),
+    0 12px 30px -6px rgba(0, 0, 0, 0.62) !important;
 }
 
 html[data-theme='glassmorphism'] .verlune-floating-pill {
-  background: linear-gradient(
-    135deg,
-    rgba(17, 20, 30, 0.76) 0%,
-    rgba(11, 13, 20, 0.84) 55%,
-    rgba(15, 18, 27, 0.8) 100%
-  ) !important;
-  backdrop-filter: blur(48px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(48px) saturate(190%) !important;
-  border-color: rgba(255, 255, 255, 0.09) !important;
+  background:
+    radial-gradient(
+      120% 85% at var(--lg-spot-x, 22%) var(--lg-spot-y, 0%),
+      rgba(255, 255, 255, 0.24) 0%,
+      rgba(255, 255, 255, 0.05) 36%,
+      transparent 68%
+    ),
+    linear-gradient(
+      155deg,
+      rgba(255, 255, 255, 0.11) 0%,
+      rgba(20, 27, 44, 0.44) 40%,
+      rgba(12, 16, 28, 0.58) 100%
+    ) !important;
+  backdrop-filter: blur(22px) saturate(220%) contrast(1.05) brightness(1.09) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(220%) contrast(1.05) brightness(1.09) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.13),
-    0 22px 54px -12px rgba(0, 0, 0, 0.76) !important;
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.4),
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.14),
+    inset -1px 0 0 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1px 0 0 rgba(191, 219, 254, 0.18),
+    0 22px 54px -10px rgba(0, 0, 0, 0.68) !important;
+}
+
+html[data-theme='glassmorphism'] .verlune-mobile-nav-active {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.3) 0%,
+    rgba(191, 219, 254, 0.14) 100%
+  ) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.48),
+    inset 0 -1px 0 0 rgba(147, 197, 253, 0.22),
+    0 4px 14px rgba(0, 0, 0, 0.28) !important;
+}
+
+html[data-theme='glassmorphism'] .verlune-nav-capsule {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.08) 0%,
+    rgba(255, 255, 255, 0.03) 100%
+  ) !important;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 0 rgba(191, 219, 254, 0.09) !important;
 }
 
 html[data-theme='glassmorphism'] .verlune-floating-popover {
-  background: linear-gradient(
-    145deg,
-    rgba(19, 22, 33, 0.84) 0%,
-    rgba(11, 13, 20, 0.9) 58%,
-    rgba(16, 19, 28, 0.86) 100%
-  ) !important;
-  backdrop-filter: blur(52px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(52px) saturate(190%) !important;
-  border-color: rgba(255, 255, 255, 0.1) !important;
+  background:
+    radial-gradient(
+      120% 85% at var(--lg-spot-x, 22%) var(--lg-spot-y, 0%),
+      rgba(255, 255, 255, 0.2) 0%,
+      rgba(255, 255, 255, 0.04) 40%,
+      transparent 70%
+    ),
+    linear-gradient(
+      150deg,
+      rgba(25, 33, 52, 0.56) 0%,
+      rgba(13, 17, 28, 0.68) 58%,
+      rgba(18, 26, 42, 0.62) 100%
+    ) !important;
+  backdrop-filter: blur(28px) saturate(215%) contrast(1.05) brightness(1.07) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(215%) contrast(1.05) brightness(1.07) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.12),
-    0 24px 64px rgba(0, 0, 0, 0.82) !important;
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.36),
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.12),
+    inset 0 -1px 0 0 rgba(147, 197, 253, 0.16),
+    0 24px 64px rgba(0, 0, 0, 0.74) !important;
+}
+
+/* Progressive Chromium Optical Edge Refraction (URL displacement chained after soft blur) */
+html.verlune-liquid-refraction[data-theme='glassmorphism'] .verlune-floating-pill,
+html.verlune-liquid-refraction[data-theme='glassmorphism'] .verlune-volume-glass,
+html.verlune-liquid-refraction[data-theme='glassmorphism'] .verlune-floating-popover,
+html.verlune-liquid-refraction[data-theme='glassmorphism'] .verlune-floating-button {
+  backdrop-filter: blur(15px) saturate(225%) contrast(1.06) brightness(1.09) url(#verlune-liquid-lens-capsule) !important;
+}
+
+html.verlune-liquid-refraction[data-theme='glassmorphism'] .verlune-glass-chrome,
+html.verlune-liquid-refraction[data-theme='glassmorphism'] .verlune-glass-drawer,
+html.verlune-liquid-refraction[data-theme='glassmorphism'] .tvos-glass-elevated {
+  backdrop-filter: blur(22px) saturate(210%) contrast(1.04) brightness(1.07) url(#verlune-liquid-lens-chrome) !important;
+}
+
+html[data-theme='glassmorphism'] .verlune-scrub-track {
+  background-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+html[data-theme='glassmorphism'] .verlune-scrub-fill {
+  background: linear-gradient(90deg, rgba(224, 242, 254, 0.92), #ffffff) !important;
+  box-shadow: 0 0 10px rgba(147, 197, 253, 0.45);
+}
+
+html[data-theme='glassmorphism'] input[type='range'].lyssnup-slider::-webkit-slider-thumb {
+  background: #ffffff;
+  box-shadow:
+    0 1px 4px rgba(0, 0, 0, 0.4),
+    0 0 10px rgba(191, 219, 254, 0.65);
 }
 
 html[data-theme='glassmorphism'] [class*='border-white/1']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *),
 html[data-theme='glassmorphism'] [class*='border-white/2']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *),
 html[data-theme='glassmorphism'] [class*='border-white/3']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *),
 html[data-theme='glassmorphism'] [class*='border-white/[0.']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
-  border-color: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
 }
 html[data-theme='glassmorphism'] input:not([type='range']),
 html[data-theme='glassmorphism'] textarea,
 html[data-theme='glassmorphism'] select {
-  border-color: rgba(255, 255, 255, 0.13) !important;
+  background-color: rgba(11, 15, 25, 0.56) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
 }
 
 /* 3. Ambient Dark (Obsidian Tonal Elevation + Cyan Hi-Fi Accents) */

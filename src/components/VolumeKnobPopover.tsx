@@ -61,12 +61,12 @@ function getThemeStyles(): {
     case 'glassmorphism':
       return {
         accent: '#60A5FA',
-        accentCore: '#BFDBFE',
-        accentGlow: 'rgba(96, 165, 250, 0.55)',
+        accentCore: '#E0F2FE',
+        accentGlow: 'rgba(96, 165, 250, 0.6)',
         isLight: false,
-        popoutBg: 'verlune-volume-glass border-white/25 text-white',
+        popoutBg: 'verlune-volume-glass border-white/15 text-white',
         knobBg:
-          'linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, rgba(30, 36, 48, 0.68) 52%, rgba(15, 18, 26, 0.85) 100%)',
+          'radial-gradient(120% 90% at 28% 12%, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.04) 42%, transparent 72%), linear-gradient(155deg, rgba(48, 60, 88, 0.62) 0%, rgba(22, 29, 46, 0.72) 54%, rgba(12, 16, 28, 0.84) 100%)',
       };
     case 'studio-waveform':
       return {
@@ -450,7 +450,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                   background: themeStyles.knobBg,
                   boxShadow: themeStyles.isLight
                     ? '0 18px 36px rgba(0, 0, 0, 0.25), inset 0 1.5px 1px rgba(255, 255, 255, 0.8), inset 0 -1px 1px rgba(0, 0, 0, 0.15)'
-                    : '0 24px 44px rgba(0, 0, 0, 0.85), 0 8px 16px rgba(0, 0, 0, 0.6), inset 0 1.5px 1px rgba(255, 255, 255, 0.14), inset 0 -1px 1px rgba(0, 0, 0, 0.45)',
+                    : '0 24px 44px rgba(0, 0, 0, 0.82), 0 8px 16px rgba(0, 0, 0, 0.55), inset 0 1.5px 1px rgba(255, 255, 255, 0.24), inset 0 -1px 1px rgba(147, 197, 253, 0.14)',
                 }}
               >
                 <div

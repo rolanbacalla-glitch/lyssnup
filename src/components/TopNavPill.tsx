@@ -114,7 +114,7 @@ export function TopNavPill({
         {/* Zone 2: Center Interactive Navigation Pill with Shared Layout Transition & Active Scale Enlargement */}
         <nav
           aria-label="Primary Top Navigation Tabs"
-          className="hidden lg:flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.04] p-1"
+          className="verlune-nav-capsule hidden lg:flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.04] p-1"
         >
           {TOP_NAV_ITEMS.map((item) => {
             const Icon = item.icon;

@@ -39,8 +39,8 @@ const THEME_PRESETS: Array<{
   {
     id: 'glassmorphism',
     name: 'Liquid Glassmorphism',
-    subtitle: 'Translucent multi-layer frosted glass with specular catchlights',
-    swatches: ['#0B1020', '#60A5FA', '#F472B6'],
+    subtitle: 'Apple-inspired optical refraction, specular rims & vibrant dark glass',
+    swatches: ['#070910', '#60A5FA', '#E0F2FE'],
   },
   {
     id: 'ambient-dark',
