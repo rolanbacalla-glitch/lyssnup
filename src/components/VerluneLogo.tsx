@@ -12,7 +12,7 @@ export function VerluneLogo({
 }: VerluneLogoProps) {
   return (
     <span
-      className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ring-1 ring-white/30 shadow-[0_4px_14px_rgba(255,255,255,0.22)] ${className}`}
+      className={`verlune-logo relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ring-1 ring-white/30 shadow-[0_4px_14px_rgba(255,255,255,0.22)] ${className}`}
     >
       <img
         src={VERLUNE_LOGO_SRC}
