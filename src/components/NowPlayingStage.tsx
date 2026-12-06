@@ -587,7 +587,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.985 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[22px] bg-[#070709]"
+              className="lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[22px] bg-[#0A0B0F]"
             >
               <FrequencyVisualizer
                 analyser={analyser}

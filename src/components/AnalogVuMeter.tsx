@@ -1431,11 +1431,11 @@ export function AnalogVuMeter({
   if (compact) {
     return (
       <div
-        className="relative h-full w-full rounded-[8px] bg-gradient-to-b from-[#222328] via-[#15161A] to-[#0E0F12] p-[3px] border border-white/12 shadow-[0_10px_28px_rgba(0,0,0,0.62),inset_0_1px_0_rgba(255,255,255,0.08)] select-none"
+        className="lyssn-vu-strip relative h-full w-full rounded-[8px] bg-gradient-to-b from-[#23252A] via-[#15161A] to-[#0D0E11] p-[3px] border border-white/12 shadow-[0_10px_28px_rgba(0,0,0,0.68),inset_0_1px_0_rgba(255,255,255,0.09)] select-none"
         role="region"
         aria-label="Compact linear analog VU meter"
       >
-        <div className="relative h-full w-full overflow-hidden rounded-[5px] border border-black/80">
+        <div className="relative h-full w-full overflow-hidden rounded-[5px] border border-black/85 shadow-[inset_0_1px_5px_rgba(0,0,0,0.92)]">
           <canvas
             ref={leftCanvasRef}
             aria-label="Linear analog VU meter"
@@ -1461,7 +1461,7 @@ export function AnalogVuMeter({
 
   return (
     <div
-      className="h-full flex flex-col w-full rounded-xl bg-gradient-to-b from-[#17191E] via-[#101216] to-[#0B0C0F] p-1.5 sm:p-2 border border-white/12 shadow-[0_14px_34px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.08)] select-none"
+      className="lyssn-vu-strip h-full flex flex-col w-full rounded-xl bg-gradient-to-b from-[#202228] via-[#131419] to-[#0B0C0F] p-1.5 sm:p-2 border border-white/12 shadow-[0_14px_34px_rgba(0,0,0,0.58),inset_0_1px_0_rgba(255,255,255,0.08)] select-none"
       role="region"
       aria-label="Dual stereo analog VU meter"
     >

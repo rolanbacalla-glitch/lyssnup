@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { AudioWaveform, ChevronLeft, ChevronRight } from 'lucide-react';
 import { playbackTimeStore } from '../services/playbackTimeStore';
 import type {
@@ -932,7 +932,7 @@ export function FrequencyVisualizer({
   mode,
   surfaceMode = 'strip-compact',
   colorMode = 'album',
-  isLightSurface = false,
+  isLightSurface: _isLightSurface = false,
   renderPart = 'all',
   barCount = 44,
   sensitivity = 1,
@@ -1292,6 +1292,28 @@ export function FrequencyVisualizer({
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
+
+      // Consistent recessed smoked-glass display backdrop across all classic visualizers
+      const stageBg = ctx.createLinearGradient(0, 0, 0, height);
+      stageBg.addColorStop(0, '#0B0D12');
+      stageBg.addColorStop(0.5, '#0D1017');
+      stageBg.addColorStop(1, '#07080B');
+      ctx.fillStyle = stageBg;
+      ctx.fillRect(0, 0, width, height);
+
+      const ambientGlow = ctx.createRadialGradient(
+        width * 0.5,
+        height * 0.54,
+        4,
+        width * 0.5,
+        height * 0.54,
+        Math.max(width * 0.55, height * 0.95)
+      );
+      ambientGlow.addColorStop(0, hexToRgba(effectivePalette.primary, isPlaying ? 0.13 : 0.055));
+      ambientGlow.addColorStop(0.55, hexToRgba(effectivePalette.tertiary, isPlaying ? 0.055 : 0.02));
+      ambientGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = ambientGlow;
+      ctx.fillRect(0, 0, width, height);
 
       let hasSignal = false;
       const analyserLive = Boolean(analyser && analyser.context?.state !== 'closed');
@@ -1895,9 +1917,11 @@ export function FrequencyVisualizer({
 
         ctx.restore();
       } else if (activeMode.id === 'pill-spectrum') {
+        const padX = width < 400 ? 6 : 10;
+        const innerWidth = Math.max(20, width - padX * 2);
         const gap = width < 400 ? 3 : 3.5;
-        const barWidth = Math.max(2.5, (width - gap * (count - 1)) / count);
-        const usableHeight = isTall ? height * 0.68 : height - 10;
+        const barWidth = Math.max(2.5, (innerWidth - gap * (count - 1)) / count);
+        const usableHeight = isTall ? height * 0.68 : height - 14;
         const midY = height * 0.5;
 
         if (isTall) {
@@ -1916,7 +1940,7 @@ export function FrequencyVisualizer({
         for (let i = 0; i < count; i++) {
           const val = bars[i];
           const barHeight = Math.max(4, val * usableHeight);
-          const x = i * (barWidth + gap);
+          const x = padX + i * (barWidth + gap);
           const y = (height - barHeight) * 0.5;
 
           ctx.fillStyle = gradient;
@@ -2316,22 +2340,26 @@ export function FrequencyVisualizer({
           }
         }
       } else if (activeMode.id === 'pulse-matrix') {
-        const columns = Math.min(30, Math.max(16, Math.floor(width / 15)), count);
+        const padX = width < 400 ? 6 : 10;
+        const padY = isTall ? 8 : 6;
+        const innerWidth = Math.max(20, width - padX * 2);
+        const innerHeight = Math.max(16, height - padY * 2);
+        const columns = Math.min(30, Math.max(16, Math.floor(innerWidth / 15)), count);
         const colGap = width < 400 ? 3.5 : 4.5;
-        const colWidth = Math.max(5, (width - colGap * (columns - 1)) / columns);
-        const rows = Math.max(8, Math.round(height / 11));
+        const colWidth = Math.max(5, (innerWidth - colGap * (columns - 1)) / columns);
+        const rows = Math.max(8, Math.round(innerHeight / 11));
         const rowGap = 2.5;
-        const cellHeight = (height - rowGap * (rows - 1)) / rows;
+        const cellHeight = (innerHeight - rowGap * (rows - 1)) / rows;
 
         for (let c = 0; c < columns; c++) {
           const mappedIdx = Math.floor((c / columns) * count);
           const level = bars[mappedIdx];
           const peakRow = Math.min(rows - 1, Math.floor(peaks[mappedIdx] * rows));
           const activeRows = isPlaying ? Math.max(1, Math.round(level * rows)) : 0;
-          const x = c * (colWidth + colGap);
+          const x = padX + c * (colWidth + colGap);
 
           for (let r = 0; r < rows; r++) {
-            const y = height - (r + 1) * cellHeight - r * rowGap;
+            const y = height - padY - (r + 1) * cellHeight - r * rowGap;
             const isLit = r < activeRows;
             const isPeak = isPlaying && r === peakRow && peakRow >= activeRows;
 
@@ -2341,11 +2369,9 @@ export function FrequencyVisualizer({
             } else if (isPeak) {
               ctx.fillStyle = '#ffffff';
               ctx.globalAlpha = 0.92;
-            } else if (isTall) {
-              ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
-              ctx.globalAlpha = 1;
             } else {
-              continue;
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+              ctx.globalAlpha = 1;
             }
 
             ctx.beginPath();
@@ -2354,29 +2380,31 @@ export function FrequencyVisualizer({
           }
         }
       } else if (activeMode.id === 'spectrum-grid') {
-        const columns = Math.min(34, Math.max(18, Math.floor(width / 17)), count);
+        const padX = width < 400 ? 6 : 10;
+        const padBottom = isTall ? 8 : 5;
+        const innerWidth = Math.max(20, width - padX * 2);
+        const columns = Math.min(34, Math.max(18, Math.floor(innerWidth / 17)), count);
         const colGap = width < 400 ? 2.5 : 3;
-        const colWidth = Math.max(4, (width - colGap * (columns - 1)) / columns);
-        const topPad = 6;
-        const rows = Math.max(14, Math.round((height - topPad) / 6.5));
+        const colWidth = Math.max(4, (innerWidth - colGap * (columns - 1)) / columns);
+        const topPad = isTall ? 10 : 7;
+        const usableH = Math.max(16, height - topPad - padBottom);
+        const rows = Math.max(12, Math.round(usableH / 6.5));
         const rowGap = 1.4;
-        const cellHeight = (height - topPad - rowGap * (rows - 1)) / rows;
+        const cellHeight = (usableH - rowGap * (rows - 1)) / rows;
 
         if (isTall) {
           ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
           ctx.lineWidth = 1;
           ctx.beginPath();
           for (const frac of [0.25, 0.5, 0.75]) {
-            const ry = topPad + (height - topPad) * frac;
-            ctx.moveTo(0, ry);
-            ctx.lineTo(width, ry);
+            const ry = topPad + usableH * frac;
+            ctx.moveTo(padX, ry);
+            ctx.lineTo(width - padX, ry);
           }
           ctx.stroke();
         }
 
-        // 1. Segmented full-spectrum bars with ghost decay trail & upward peak flares
-
-        // 3. Segmented full-spectrum bars with ghost decay trail & upward peak flares
+        // Segmented full-spectrum bars with faint unlit grid matrix & upward peak flares
         for (let c = 0; c < columns; c++) {
           const p = c / Math.max(1, columns - 1);
           const bandPos = p * (count - 1);
@@ -2388,13 +2416,13 @@ export function FrequencyVisualizer({
 
           const activeRows = isPlaying ? Math.max(1, Math.round(level * rows)) : 1;
           const peakRow = isPlaying ? Math.min(rows - 1, Math.round(peakLevel * rows)) : 0;
-          const x = c * (colWidth + colGap);
+          const x = padX + c * (colWidth + colGap);
           const [r, g, b] = sampleSpectrumGridRgb(p);
 
           // Faint upward spectrum light ray shooting from peak columns
           if (isPlaying && activeRows >= 5) {
             const topRowIdx = Math.max(activeRows - 1, peakRow);
-            const rayStartY = height - (topRowIdx + 1) * cellHeight - topRowIdx * rowGap;
+            const rayStartY = height - padBottom - (topRowIdx + 1) * cellHeight - topRowIdx * rowGap;
             const rayLen = Math.min(rayStartY, 10 + level * 14);
             if (rayLen > 2) {
               const rayGrad = ctx.createLinearGradient(x, rayStartY, x, rayStartY - rayLen);
@@ -2414,10 +2442,9 @@ export function FrequencyVisualizer({
           const crownB = Math.min(255, b + 95);
 
           for (let row = 0; row < rows; row++) {
-            const y = height - (row + 1) * cellHeight - row * rowGap;
+            const y = height - padBottom - (row + 1) * cellHeight - row * rowGap;
             const isLit = row < activeRows;
             const isCrown = isPlaying && row === activeRows - 1;
-            const isGhostTrail = isPlaying && row >= activeRows && row < peakRow;
             const isPeakCap = isPlaying && row === peakRow && peakRow >= activeRows;
 
             if (isCrown) {
@@ -2431,6 +2458,10 @@ export function FrequencyVisualizer({
             } else if (isPeakCap) {
               ctx.fillStyle = `rgb(${crownR}, ${crownG}, ${crownB})`;
               ctx.globalAlpha = 0.84;
+              ctx.fillRect(x, y, colWidth, cellHeight);
+            } else {
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.032)';
+              ctx.globalAlpha = 1;
               ctx.fillRect(x, y, colWidth, cellHeight);
             }
           }
@@ -2844,6 +2875,27 @@ export function FrequencyVisualizer({
       }
 
       ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+
+      // Consistent smoked-glass edge vignette & top optical glass sheen matching Optical Linear VU
+      const leftEdge = ctx.createLinearGradient(0, 0, 12, 0);
+      leftEdge.addColorStop(0, 'rgba(0, 0, 0, 0.5)');
+      leftEdge.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = leftEdge;
+      ctx.fillRect(0, 0, 12, height);
+
+      const rightEdge = ctx.createLinearGradient(width - 12, 0, width, 0);
+      rightEdge.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      rightEdge.addColorStop(1, 'rgba(0, 0, 0, 0.5)');
+      ctx.fillStyle = rightEdge;
+      ctx.fillRect(width - 12, 0, 12, height);
+
+      const topSheen = ctx.createLinearGradient(0, 0, 0, height * 0.32);
+      topSheen.addColorStop(0, 'rgba(255, 255, 255, 0.042)');
+      topSheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = topSheen;
+      ctx.fillRect(0, 0, width, height * 0.32);
+
       animId = window.requestAnimationFrame(draw);
     };
 
@@ -2865,32 +2917,57 @@ export function FrequencyVisualizer({
   ]);
 
   const renderCanvasContent = () => {
+    const isCompactStrip = surfaceMode === 'strip-compact' && renderPart !== 'canvas-only';
     const stripHeightClass =
       renderPart === 'canvas-only'
         ? 'h-full w-full'
         : surfaceMode === 'strip-cinema'
           ? 'h-[200px] w-full'
-          : 'h-[156px] sm:h-[168px] lg:h-[178px] w-full';
+          : surfaceMode === 'strip-compact'
+            ? 'h-20 w-full'
+            : 'h-[156px] sm:h-[168px] lg:h-[178px] w-full';
 
-    if (activeMode.id === 'linear-vu-optical' && isLinearVuAllowed && !isVuDisabled) {
+    // Shared recessed hardware display bezel ensuring every visualizer sits in an identical dark-glass box
+    const wrapInDisplayBox = (content: ReactNode, ariaLabel: string) => {
+      if (renderPart === 'canvas-only') {
+        return <div className="relative h-full w-full overflow-hidden bg-[#0A0B0F]">{content}</div>;
+      }
+
+      if (isCompactStrip) {
+        return (
+          <div
+            className="lyssn-vu-strip relative h-20 w-full rounded-[8px] bg-gradient-to-b from-[#23252A] via-[#15161A] to-[#0D0E11] p-[3px] border border-white/12 shadow-[0_10px_28px_rgba(0,0,0,0.68),inset_0_1px_0_rgba(255,255,255,0.09)] select-none"
+            role="region"
+            aria-label={ariaLabel}
+          >
+            <div className="relative h-full w-full overflow-hidden rounded-[5px] border border-black/85 bg-[#0A0B0F] shadow-[inset_0_1px_5px_rgba(0,0,0,0.92)]">
+              {content}
+            </div>
+          </div>
+        );
+      }
+
       return (
         <div
-          className={
-            renderPart === 'canvas-only'
-              ? 'relative h-full w-full rounded-[8px] bg-gradient-to-b from-[#23252A] via-[#15161A] to-[#0D0E11] p-[3px] border border-white/12 shadow-[0_10px_28px_rgba(0,0,0,0.68),inset_0_1px_0_rgba(255,255,255,0.09)] select-none'
-              : 'h-20 w-full rounded-[8px] bg-gradient-to-b from-[#23252A] via-[#15161A] to-[#0D0E11] p-[3px] border border-white/12 shadow-[0_10px_28px_rgba(0,0,0,0.68),inset_0_1px_0_rgba(255,255,255,0.09)] select-none'
-          }
+          className={`lyssn-vu-strip relative ${stripHeightClass} rounded-xl bg-gradient-to-b from-[#202228] via-[#131419] to-[#0B0C0F] p-1.5 border border-white/12 shadow-[0_14px_34px_rgba(0,0,0,0.58),inset_0_1px_0_rgba(255,255,255,0.08)] select-none`}
           role="region"
-          aria-label="Optical luminous linear VU meter"
+          aria-label={ariaLabel}
         >
-          <div className="h-full w-full overflow-hidden rounded-[5px] border border-black/85 bg-[#0C0D10] shadow-[inset_0_1px_4px_rgba(0,0,0,0.9)]">
-            <canvas
-              ref={opticalCanvasRef}
-              aria-label="Optical luminous linear VU meter"
-              className="h-full w-full block"
-            />
+          <div className="relative h-full w-full overflow-hidden rounded-[8px] border border-black/85 bg-[#0A0B0F] shadow-[inset_0_2px_8px_rgba(0,0,0,0.92)]">
+            {content}
           </div>
         </div>
+      );
+    };
+
+    if (activeMode.id === 'linear-vu-optical' && isLinearVuAllowed && !isVuDisabled) {
+      return wrapInDisplayBox(
+        <canvas
+          ref={opticalCanvasRef}
+          aria-label="Optical luminous linear VU meter"
+          className="h-full w-full block"
+        />,
+        'Optical luminous linear VU meter'
       );
     }
 
@@ -2929,45 +3006,35 @@ export function FrequencyVisualizer({
       );
     }
 
-    const sizeClass =
-      renderPart === 'canvas-only'
-        ? 'h-full w-full block'
-        : surfaceMode === 'strip-cinema'
-          ? 'h-[200px] w-full block rounded-xl overflow-hidden border border-white/10'
-          : surfaceMode === 'strip-compact'
-            ? isStudioMode
-              ? 'h-20 w-full block rounded-xl overflow-hidden border border-white/10'
-              : 'h-20 w-full block'
-            : isStudioMode
-              ? 'h-[156px] sm:h-[168px] lg:h-[178px] w-full block rounded-xl overflow-hidden border border-white/10'
-              : 'h-[156px] sm:h-[168px] lg:h-[178px] w-full block';
-
     if (isStudioMode) {
       const studioProps = {
         getFrame: getPlayerAudioFrame,
         isPlaying,
         palette: effectivePalette,
-        isLightSurface,
+        // Keep dark smoked-glass recessed interior across all themes for visual consistency with VU & VFD boxes
+        isLightSurface: false,
         heightMode: effectiveHeightMode,
       } as const;
 
-      return (
-        <div className={sizeClass}>
+      return wrapInDisplayBox(
+        <div className="h-full w-full">
           {activeMode.id === 'ferrofluid' && <FerrofluidVisualizer {...studioProps} />}
           {activeMode.id === 'ridge-terrain' && <RidgeTerrainVisualizer {...studioProps} />}
           {activeMode.id === 'vfd-spectrum' && <VfdSpectrumVisualizer {...studioProps} />}
           {activeMode.id === 'crt-vectorscope' && <VectorscopeVisualizer {...studioProps} />}
           {activeMode.id === 'cymatic-vortex' && <CymaticParticlesVisualizer {...studioProps} />}
-        </div>
+        </div>,
+        `${activeMode.label} audio visualizer`
       );
     }
 
-    return (
+    return wrapInDisplayBox(
       <canvas
         ref={canvasRef}
         aria-label={`${activeMode.label} audio visualizer`}
-        className={sizeClass}
-      />
+        className="h-full w-full block"
+      />,
+      `${activeMode.label} audio visualizer`
     );
   };
 
