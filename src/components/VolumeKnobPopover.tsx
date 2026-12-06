@@ -346,6 +346,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
         aria-label={`Volume control (${volumeLabel})`}
         aria-expanded={isOpen}
         aria-pressed={!isMutedOrZero}
+        data-tap-feedback={variant === 'plain' ? 'true' : undefined}
         className={
           variant === 'plain'
             ? `verlune-dock-plain-icon inline-flex h-9 items-center gap-1.5 px-1.5 font-mono-tabular text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-lg ${

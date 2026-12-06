@@ -59,8 +59,8 @@ export function installTapGestureFeedback(): void {
       return null;
     }
 
-    // Skip items that already maintain a persistent enabled/disabled status
-    if (el.matches(STATEFUL_TOGGLE_SELECTOR)) {
+    // Skip items that already maintain a persistent enabled/disabled status unless explicitly opted in
+    if (el.dataset.tapFeedback !== 'true' && el.matches(STATEFUL_TOGGLE_SELECTOR)) {
       return null;
     }
 

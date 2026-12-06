@@ -361,6 +361,7 @@ export const HeroTransportControls = memo(function HeroTransportControls({
                 onVolumeChange={onVolumeChange}
                 onToggleMute={onToggleMute}
                 align="center"
+                variant="plain"
               />
             </div>
           )}
@@ -391,12 +392,13 @@ export const HeroTransportControls = memo(function HeroTransportControls({
               aria-label="Audio output zones and DAC routing"
               title="Audio Zones & DAC Routing"
               aria-expanded={showOutputMenu}
-              className={`flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+              data-tap-feedback="true"
+              className={`verlune-dock-plain-icon flex h-11 w-10 sm:h-10 sm:w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
                 showOutputMenu ||
                 (activeOutputId !== 'browser-webaudio' &&
                   activeOutputId !== 'google-cast-active-session')
-                  ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
-                  : 'bg-white/[0.08] border-white/20 text-white hover:bg-white/15'
+                  ? 'verlune-dock-plain-icon-active text-white'
+                  : 'text-[#9CA3AF] hover:text-white'
               }`}
             >
               <Speaker className="h-4 w-4" />

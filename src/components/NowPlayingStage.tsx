@@ -993,7 +993,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
           <span>Visualiser</span>
         </motion.button>
 
-        {/* Mobile Volume Pill */}
+        {/* Mobile Volume Icon (Plain — No Button Chrome) */}
         <div className="flex sm:hidden items-center shrink-0">
           <VolumeKnobPopover
             volume={volume}
@@ -1001,7 +1001,8 @@ export const NowPlayingStage = memo(function NowPlayingStage({
             onVolumeChange={onVolumeChange}
             onToggleMute={onToggleMute}
             align="center"
-            buttonClassName="h-11 px-3.5"
+            variant="plain"
+            buttonClassName="h-11 px-1.5"
           />
         </div>
 
@@ -1009,7 +1010,14 @@ export const NowPlayingStage = memo(function NowPlayingStage({
           type="button"
           onClick={() => setIsMobileOutputOpen(true)}
           aria-label="Select audio output"
-          className="flex sm:hidden h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-white/[0.08] text-white hover:bg-white/15 transition-colors"
+          data-tap-feedback="true"
+          className={`verlune-dock-plain-icon flex sm:hidden h-11 w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+            isMobileOutputOpen ||
+            (activeOutputId !== 'browser-webaudio' &&
+              activeOutputId !== 'google-cast-active-session')
+              ? 'verlune-dock-plain-icon-active text-white'
+              : 'text-[#D1D5DB] hover:text-white'
+          }`}
         >
           <Speaker className="h-4 w-4" />
         </button>
@@ -1246,10 +1254,11 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                       title={isLyricsOpen ? 'Hide synced lyrics' : 'Show synced lyrics'}
                       aria-label={isLyricsOpen ? 'Hide synced lyrics' : 'Show synced lyrics'}
                       aria-pressed={isLyricsOpen}
-                      className={`inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                      data-tap-feedback="true"
+                      className={`verlune-dock-plain-icon inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-lg transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                         isLyricsOpen
-                          ? 'bg-white text-[#070709] border-white shadow-[0_0_20px_rgba(255,255,255,0.35)]'
-                          : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                          ? 'verlune-dock-plain-icon-active text-white'
+                          : 'text-[#D1D5DB] hover:text-white'
                       }`}
                     >
                       <MicVocal className="h-4 w-4" />
@@ -1283,18 +1292,19 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                     <>
                       <motion.button
                         type="button"
-                        animate={{ scale: isFavoriteStation ? 1.07 : 1 }}
+                        animate={{ scale: isFavoriteStation ? 1.05 : 1 }}
                         whileTap={{ scale: 0.94 }}
                         transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                         onClick={onToggleFavoriteStation}
-                        className={`inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-3 sm:px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                        data-tap-feedback="true"
+                        className={`verlune-dock-plain-icon inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-lg px-1.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                           isFavoriteStation
-                            ? 'bg-rose-500/20 border-rose-400/40 text-white'
-                            : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                            ? 'verlune-dock-plain-icon-active text-white'
+                            : 'text-[#D1D5DB] hover:text-white'
                         }`}
                       >
                         <Heart
-                          className={`h-3.5 w-3.5 ${
+                          className={`h-4 w-4 ${
                             isFavoriteStation ? 'fill-rose-400 text-rose-400' : ''
                           }`}
                         />
@@ -1306,10 +1316,11 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                         whileTap={{ scale: 0.94 }}
                         onClick={onRefreshRadioMetadata}
                         disabled={isEnrichingMetadata}
-                        className="inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 px-3 sm:px-3.5 py-1.5 text-xs font-medium text-white/90 hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                        data-tap-feedback="true"
+                        className="verlune-dock-plain-icon inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-lg px-1.5 py-1 text-xs font-medium text-[#D1D5DB] hover:text-white transition-colors disabled:opacity-45 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                       >
                         <RefreshCw
-                          className={`h-3.5 w-3.5 ${
+                          className={`h-4 w-4 ${
                             isEnrichingMetadata ? 'animate-spin' : ''
                           }`}
                         />
