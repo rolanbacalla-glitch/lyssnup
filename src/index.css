@@ -386,123 +386,130 @@ html:not([data-theme]) .verlune-volume-glass {
 html[data-theme='glassmorphism'] {
   --lg-spot-x: 22%;
   --lg-spot-y: 0%;
+  --lg-pill-border-width: 0.75px;
 
-  /* 1:1 Convex Clear-Glass Pill / Button Optical System */
+  /* 1:1 Convex Clear-Glass Pill / Button Optical System — Delicate Balanced Opacity (Content stays 100%) */
   --lg-pill-bg:
-    radial-gradient(64% 60% at 18% 98%, rgba(235, 246, 255, 0.28) 0%, rgba(214, 234, 250, 0.09) 46%, transparent 76%),
-    radial-gradient(64% 60% at 82% 98%, rgba(235, 246, 255, 0.28) 0%, rgba(214, 234, 250, 0.09) 46%, transparent 76%),
-    radial-gradient(88% 44% at 50% 0%, rgba(255, 255, 255, 0.14) 0%, transparent 72%),
+    radial-gradient(64% 60% at 18% 98%, rgba(235, 246, 255, 0.13) 0%, rgba(214, 234, 250, 0.04) 46%, transparent 76%),
+    radial-gradient(64% 60% at 82% 98%, rgba(235, 246, 255, 0.13) 0%, rgba(214, 234, 250, 0.04) 46%, transparent 76%),
+    radial-gradient(88% 44% at 50% 0%, rgba(255, 255, 255, 0.07) 0%, transparent 72%),
     linear-gradient(
       180deg,
-      rgba(10, 20, 34, 0.28) 0%,
-      rgba(14, 26, 42, 0.13) 44%,
-      rgba(196, 222, 244, 0.12) 74%,
-      rgba(226, 242, 255, 0.30) 100%
+      rgba(10, 20, 34, 0.15) 0%,
+      rgba(14, 26, 42, 0.06) 44%,
+      rgba(196, 222, 244, 0.05) 74%,
+      rgba(226, 242, 255, 0.13) 100%
     );
   --lg-pill-bg-hover:
-    radial-gradient(64% 60% at 18% 98%, rgba(242, 250, 255, 0.36) 0%, rgba(220, 238, 252, 0.13) 48%, transparent 78%),
-    radial-gradient(64% 60% at 82% 98%, rgba(242, 250, 255, 0.36) 0%, rgba(220, 238, 252, 0.13) 48%, transparent 78%),
-    radial-gradient(88% 44% at 50% 0%, rgba(255, 255, 255, 0.22) 0%, transparent 74%),
+    radial-gradient(64% 60% at 18% 98%, rgba(242, 250, 255, 0.20) 0%, rgba(220, 238, 252, 0.07) 48%, transparent 78%),
+    radial-gradient(64% 60% at 82% 98%, rgba(242, 250, 255, 0.20) 0%, rgba(220, 238, 252, 0.07) 48%, transparent 78%),
+    radial-gradient(88% 44% at 50% 0%, rgba(255, 255, 255, 0.12) 0%, transparent 74%),
     linear-gradient(
       180deg,
-      rgba(14, 26, 44, 0.24) 0%,
-      rgba(20, 36, 56, 0.14) 44%,
-      rgba(208, 230, 248, 0.17) 74%,
-      rgba(238, 248, 255, 0.36) 100%
+      rgba(14, 26, 44, 0.15) 0%,
+      rgba(20, 36, 56, 0.08) 44%,
+      rgba(208, 230, 248, 0.09) 74%,
+      rgba(238, 248, 255, 0.19) 100%
     );
   --lg-pill-bg-active:
-    radial-gradient(70% 55% at 50% 100%, rgba(216, 236, 252, 0.20) 0%, transparent 75%),
+    radial-gradient(70% 55% at 50% 100%, rgba(216, 236, 252, 0.10) 0%, transparent 75%),
     linear-gradient(
       180deg,
-      rgba(6, 12, 22, 0.38) 0%,
-      rgba(12, 22, 36, 0.22) 52%,
-      rgba(196, 222, 244, 0.18) 100%
+      rgba(6, 12, 22, 0.24) 0%,
+      rgba(12, 22, 36, 0.13) 52%,
+      rgba(196, 222, 244, 0.10) 100%
     );
-  --lg-pill-border: rgba(4, 10, 18, 0.46);
-  --lg-pill-border-hover: rgba(8, 16, 28, 0.50);
+  --lg-pill-border: rgba(4, 10, 18, 0.28);
+  --lg-pill-border-hover: rgba(8, 16, 28, 0.34);
   --lg-pill-shadow:
-    inset 0 1.25px 0.6px 0 rgba(255, 255, 255, 0.80),
-    inset 0 5px 10px -5px rgba(0, 0, 0, 0.34),
-    inset 0 -1.5px 0.85px 0 rgba(255, 255, 255, 0.96),
-    inset 0 -4px 8px -2px rgba(226, 242, 255, 0.44),
-    inset 0 -11px 18px -8px rgba(208, 230, 248, 0.30),
-    inset 6px 0 10px -8px rgba(255, 255, 255, 0.24),
-    inset -6px 0 10px -8px rgba(255, 255, 255, 0.24),
-    0 10px 24px -6px rgba(0, 0, 0, 0.46),
-    0 3px 8px -2px rgba(0, 0, 0, 0.28);
+    inset 0 0.75px 0.35px 0 rgba(255, 255, 255, 0.42),
+    inset 0 4px 8px -5px rgba(0, 0, 0, 0.20),
+    inset 0 -0.95px 0.45px 0 rgba(255, 255, 255, 0.56),
+    inset 0 -3px 6px -2px rgba(226, 242, 255, 0.18),
+    inset 0 -9px 14px -8px rgba(208, 230, 248, 0.13),
+    inset 4px 0 8px -7px rgba(255, 255, 255, 0.12),
+    inset -4px 0 8px -7px rgba(255, 255, 255, 0.12),
+    0 6px 16px -6px rgba(0, 0, 0, 0.34),
+    0 2px 5px -2px rgba(0, 0, 0, 0.20);
   --lg-pill-shadow-hover:
-    inset 0 1.35px 0.65px 0 rgba(255, 255, 255, 0.90),
-    inset 0 5px 10px -5px rgba(0, 0, 0, 0.28),
-    inset 0 -1.65px 0.9px 0 rgba(255, 255, 255, 1),
-    inset 0 -4.5px 9px -2px rgba(235, 247, 255, 0.54),
-    inset 0 -12px 20px -8px rgba(220, 238, 252, 0.38),
-    inset 6px 0 11px -8px rgba(255, 255, 255, 0.32),
-    inset -6px 0 11px -8px rgba(255, 255, 255, 0.32),
-    0 13px 28px -6px rgba(0, 0, 0, 0.54),
-    0 4px 10px -2px rgba(0, 0, 0, 0.32);
+    inset 0 0.85px 0.4px 0 rgba(255, 255, 255, 0.56),
+    inset 0 4px 8px -5px rgba(0, 0, 0, 0.18),
+    inset 0 -1.05px 0.5px 0 rgba(255, 255, 255, 0.72),
+    inset 0 -3.5px 7px -2px rgba(235, 247, 255, 0.26),
+    inset 0 -10px 16px -8px rgba(220, 238, 252, 0.18),
+    inset 4px 0 9px -7px rgba(255, 255, 255, 0.18),
+    inset -4px 0 9px -7px rgba(255, 255, 255, 0.18),
+    0 9px 20px -6px rgba(0, 0, 0, 0.40),
+    0 3px 7px -2px rgba(0, 0, 0, 0.24);
   --lg-pill-shadow-active:
-    inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.52),
-    inset 0 4px 9px -2px rgba(0, 0, 0, 0.42),
-    inset 0 -1.25px 0.75px 0 rgba(255, 255, 255, 0.78),
-    inset 0 -6px 12px -6px rgba(208, 230, 248, 0.24),
-    0 4px 12px -4px rgba(0, 0, 0, 0.44);
+    inset 0 0.75px 0.35px 0 rgba(255, 255, 255, 0.30),
+    inset 0 3px 7px -2px rgba(0, 0, 0, 0.28),
+    inset 0 -0.85px 0.45px 0 rgba(255, 255, 255, 0.44),
+    inset 0 -5px 10px -6px rgba(208, 230, 248, 0.12),
+    0 3px 9px -4px rgba(0, 0, 0, 0.32);
 
-  /* Off-White Frosted Pearl Glass (gives white buttons/pills luminance headroom for vivid white rims & caustic glow) */
+  /* Off-White Frosted Pearl Glass — Airy 64–78% Frosted Fill with Crisp Hairline Specular Rims (Ink stays 100%) */
   --lg-light-pill-bg:
-    radial-gradient(64% 60% at 18% 98%, rgba(255, 255, 255, 0.86) 0%, rgba(255, 255, 255, 0.30) 48%, transparent 78%),
-    radial-gradient(64% 60% at 82% 98%, rgba(255, 255, 255, 0.86) 0%, rgba(255, 255, 255, 0.30) 48%, transparent 78%),
-    radial-gradient(88% 44% at 50% 0%, rgba(255, 255, 255, 0.44) 0%, transparent 72%),
+    radial-gradient(64% 60% at 18% 98%, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.14) 48%, transparent 78%),
+    radial-gradient(64% 60% at 82% 98%, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.14) 48%, transparent 78%),
+    radial-gradient(88% 44% at 50% 0%, rgba(255, 255, 255, 0.22) 0%, transparent 72%),
     linear-gradient(
       180deg,
-      rgba(194, 204, 218, 0.82) 0%,
-      rgba(210, 219, 232, 0.85) 44%,
-      rgba(226, 234, 244, 0.90) 74%,
-      rgba(242, 247, 253, 0.95) 100%
+      rgba(196, 206, 220, 0.64) 0%,
+      rgba(210, 219, 232, 0.68) 44%,
+      rgba(224, 232, 242, 0.74) 74%,
+      rgba(238, 244, 252, 0.80) 100%
     );
   --lg-light-pill-bg-hover:
-    radial-gradient(64% 60% at 18% 98%, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.38) 50%, transparent 78%),
-    radial-gradient(64% 60% at 82% 98%, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.38) 50%, transparent 78%),
-    radial-gradient(88% 44% at 50% 0%, rgba(255, 255, 255, 0.56) 0%, transparent 74%),
+    radial-gradient(64% 60% at 18% 98%, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.18) 50%, transparent 78%),
+    radial-gradient(64% 60% at 82% 98%, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.18) 50%, transparent 78%),
+    radial-gradient(88% 44% at 50% 0%, rgba(255, 255, 255, 0.30) 0%, transparent 74%),
     linear-gradient(
       180deg,
-      rgba(208, 217, 230, 0.88) 0%,
-      rgba(222, 230, 241, 0.90) 44%,
-      rgba(236, 242, 250, 0.93) 74%,
-      rgba(248, 251, 255, 0.97) 100%
+      rgba(208, 217, 230, 0.72) 0%,
+      rgba(220, 228, 240, 0.76) 44%,
+      rgba(234, 240, 248, 0.81) 74%,
+      rgba(246, 250, 255, 0.86) 100%
     );
   --lg-light-pill-bg-active:
     linear-gradient(
       180deg,
-      rgba(178, 190, 206, 0.84) 0%,
-      rgba(198, 208, 222, 0.86) 50%,
-      rgba(228, 235, 245, 0.92) 100%
+      rgba(180, 192, 208, 0.66) 0%,
+      rgba(198, 208, 222, 0.70) 50%,
+      rgba(226, 234, 244, 0.76) 100%
     );
-  --lg-light-pill-border: rgba(12, 20, 36, 0.34);
+  --lg-light-pill-border: rgba(12, 20, 36, 0.22);
   --lg-light-pill-shadow:
-    inset 0 1.5px 0.75px 0 rgba(255, 255, 255, 0.98),
-    inset 0 6px 12px -5px rgba(15, 23, 42, 0.22),
-    inset 0 -1.75px 0.9px 0 rgba(255, 255, 255, 1),
-    inset 0 -5px 10px -2px rgba(255, 255, 255, 0.88),
-    inset 0 -12px 20px -8px rgba(255, 255, 255, 0.60),
-    inset 6px 0 10px -8px rgba(255, 255, 255, 0.58),
-    inset -6px 0 10px -8px rgba(255, 255, 255, 0.58),
-    0 10px 26px -6px rgba(0, 0, 0, 0.48),
-    0 3px 10px -2px rgba(0, 0, 0, 0.26);
+    inset 0 0.85px 0.4px 0 rgba(255, 255, 255, 0.78),
+    inset 0 4px 9px -5px rgba(15, 23, 42, 0.14),
+    inset 0 -1px 0.5px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -4px 8px -3px rgba(255, 255, 255, 0.44),
+    inset 0 -9px 15px -8px rgba(255, 255, 255, 0.28),
+    inset 4px 0 8px -7px rgba(255, 255, 255, 0.32),
+    inset -4px 0 8px -7px rgba(255, 255, 255, 0.32),
+    0 7px 18px -6px rgba(0, 0, 0, 0.36),
+    0 2px 6px -2px rgba(0, 0, 0, 0.20);
   --lg-light-pill-shadow-hover:
-    inset 0 1.5px 0.8px 0 rgba(255, 255, 255, 1),
-    inset 0 5px 11px -5px rgba(15, 23, 42, 0.18),
-    inset 0 -1.85px 1px 0 rgba(255, 255, 255, 1),
-    inset 0 -5.5px 11px -2px rgba(255, 255, 255, 0.94),
-    inset 0 -13px 22px -8px rgba(255, 255, 255, 0.68),
-    inset 6px 0 11px -8px rgba(255, 255, 255, 0.66),
-    inset -6px 0 11px -8px rgba(255, 255, 255, 0.66),
-    0 14px 30px -6px rgba(0, 0, 0, 0.54),
-    0 4px 12px -2px rgba(0, 0, 0, 0.30);
+    inset 0 0.9px 0.45px 0 rgba(255, 255, 255, 0.88),
+    inset 0 4px 9px -5px rgba(15, 23, 42, 0.12),
+    inset 0 -1.1px 0.55px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -4.5px 9px -3px rgba(255, 255, 255, 0.54),
+    inset 0 -10px 17px -8px rgba(255, 255, 255, 0.36),
+    inset 4px 0 9px -7px rgba(255, 255, 255, 0.40),
+    inset -4px 0 9px -7px rgba(255, 255, 255, 0.40),
+    0 10px 22px -6px rgba(0, 0, 0, 0.42),
+    0 3px 8px -2px rgba(0, 0, 0, 0.22);
   --lg-light-pill-shadow-active:
-    inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.72),
-    inset 0 4px 9px -2px rgba(15, 23, 42, 0.28),
-    inset 0 -1.25px 0.75px 0 rgba(255, 255, 255, 0.88),
-    0 4px 12px -4px rgba(0, 0, 0, 0.40);
+    inset 0 0.75px 0.35px 0 rgba(255, 255, 255, 0.56),
+    inset 0 3px 7px -2px rgba(15, 23, 42, 0.20),
+    inset 0 -0.85px 0.45px 0 rgba(255, 255, 255, 0.74),
+    0 3px 9px -4px rgba(0, 0, 0, 0.30);
+}
+
+@media (min-resolution: 2dppx) {
+  html[data-theme='glassmorphism'] {
+    --lg-pill-border-width: 0.5px;
+  }
 }
 
 html[data-theme='glassmorphism'],
@@ -670,16 +677,16 @@ html[data-theme='glassmorphism'] .verlune-glass-chrome {
     0 14px 40px -10px rgba(0, 0, 0, 0.56) !important;
 }
 
-/* Tier 1: Clear Convex Lens Capsule Controls + Floating Dock (1:1 Reference Optics) */
+/* Tier 1: Clear Convex Lens Capsule Controls + Floating Dock (Delicate Balanced Optics) */
 html[data-theme='glassmorphism'] .verlune-chrome-btn,
 html[data-theme='glassmorphism'] .verlune-floating-button {
   background: var(--lg-pill-bg) !important;
-  backdrop-filter: blur(18px) saturate(190%) brightness(1.08) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(190%) brightness(1.08) !important;
-  border: 1px solid var(--lg-pill-border) !important;
+  backdrop-filter: blur(18px) saturate(185%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(185%) brightness(1.06) !important;
+  border: var(--lg-pill-border-width) solid var(--lg-pill-border) !important;
   box-shadow: var(--lg-pill-shadow) !important;
-  color: rgba(242, 247, 253, 0.96) !important;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  color: rgba(246, 249, 254, 0.98) !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
 }
 
 html[data-theme='glassmorphism'] .verlune-chrome-btn:hover,
@@ -712,32 +719,32 @@ html[data-theme='glassmorphism'] .verlune-glass-tooltip {
 
 html[data-theme='glassmorphism'] .verlune-floating-pill {
   background:
-    radial-gradient(58% 54% at 14% 100%, rgba(232, 245, 255, 0.22) 0%, transparent 74%),
-    radial-gradient(58% 54% at 86% 100%, rgba(232, 245, 255, 0.22) 0%, transparent 74%),
-    radial-gradient(90% 42% at 50% 0%, rgba(255, 255, 255, 0.14) 0%, transparent 70%),
+    radial-gradient(58% 54% at 14% 100%, rgba(232, 245, 255, 0.11) 0%, transparent 74%),
+    radial-gradient(58% 54% at 86% 100%, rgba(232, 245, 255, 0.11) 0%, transparent 74%),
+    radial-gradient(90% 42% at 50% 0%, rgba(255, 255, 255, 0.08) 0%, transparent 70%),
     linear-gradient(
       180deg,
-      rgba(10, 18, 32, 0.44) 0%,
-      rgba(13, 22, 38, 0.38) 52%,
-      rgba(24, 38, 58, 0.42) 82%,
-      rgba(196, 222, 244, 0.24) 100%
+      rgba(10, 18, 32, 0.28) 0%,
+      rgba(13, 22, 38, 0.24) 52%,
+      rgba(24, 38, 58, 0.26) 82%,
+      rgba(196, 222, 244, 0.13) 100%
     ) !important;
-  backdrop-filter: blur(22px) saturate(210%) contrast(1.04) brightness(1.08) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(210%) contrast(1.04) brightness(1.08) !important;
-  border: 1px solid rgba(4, 10, 18, 0.50) !important;
+  backdrop-filter: blur(22px) saturate(200%) contrast(1.03) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(200%) contrast(1.03) brightness(1.06) !important;
+  border: var(--lg-pill-border-width) solid rgba(4, 10, 18, 0.34) !important;
   box-shadow:
-    inset 0 1.25px 0.65px 0 rgba(255, 255, 255, 0.72),
-    inset 0 6px 12px -6px rgba(0, 0, 0, 0.34),
-    inset 0 -1.5px 0.85px 0 rgba(255, 255, 255, 0.88),
-    inset 0 -5px 12px -4px rgba(216, 236, 252, 0.32),
-    inset 8px 0 14px -10px rgba(255, 255, 255, 0.22),
-    inset -8px 0 14px -10px rgba(255, 255, 255, 0.22),
-    0 22px 54px -10px rgba(0, 0, 0, 0.68) !important;
+    inset 0 0.8px 0.4px 0 rgba(255, 255, 255, 0.44),
+    inset 0 5px 10px -6px rgba(0, 0, 0, 0.22),
+    inset 0 -1px 0.5px 0 rgba(255, 255, 255, 0.58),
+    inset 0 -4px 10px -4px rgba(216, 236, 252, 0.16),
+    inset 6px 0 12px -10px rgba(255, 255, 255, 0.12),
+    inset -6px 0 12px -10px rgba(255, 255, 255, 0.12),
+    0 16px 40px -10px rgba(0, 0, 0, 0.54) !important;
 }
 
 html[data-theme='glassmorphism'] .verlune-mobile-nav-active {
   background: var(--lg-pill-bg-hover) !important;
-  border: 1px solid var(--lg-pill-border) !important;
+  border: var(--lg-pill-border-width) solid var(--lg-pill-border) !important;
   box-shadow: var(--lg-pill-shadow) !important;
 }
 
@@ -745,16 +752,16 @@ html[data-theme='glassmorphism'] .verlune-nav-capsule {
   background:
     linear-gradient(
       180deg,
-      rgba(6, 12, 22, 0.42) 0%,
-      rgba(12, 20, 34, 0.30) 100%
+      rgba(6, 12, 22, 0.26) 0%,
+      rgba(12, 20, 34, 0.18) 100%
     ) !important;
   backdrop-filter: blur(16px) saturate(175%) !important;
   -webkit-backdrop-filter: blur(16px) saturate(175%) !important;
-  border: 1px solid rgba(4, 10, 18, 0.42) !important;
+  border: var(--lg-pill-border-width) solid rgba(4, 10, 18, 0.28) !important;
   box-shadow:
-    inset 0 2px 5px rgba(0, 0, 0, 0.36),
-    inset 0 -1px 0.5px rgba(255, 255, 255, 0.24),
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.14) !important;
+    inset 0 1.5px 4px rgba(0, 0, 0, 0.24),
+    inset 0 -0.75px 0.4px rgba(255, 255, 255, 0.15),
+    inset 0 0.75px 0.4px rgba(255, 255, 255, 0.09) !important;
 }
 
 html[data-theme='glassmorphism'] .verlune-floating-popover {
@@ -859,14 +866,14 @@ html[data-theme='glassmorphism'] :where(
   [class~='bg-[#12131a]']
 ):not([class~='bg-white']):not([role='switch']):not([role='switch'] *):not(.verlune-logo):not(.verlune-scrub-fill):not(.verlune-scrub-track):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
   background: var(--lg-pill-bg) !important;
-  backdrop-filter: blur(16px) saturate(185%) brightness(1.08) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(185%) brightness(1.08) !important;
+  backdrop-filter: blur(16px) saturate(180%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(180%) brightness(1.06) !important;
   border-style: solid !important;
-  border-width: 1px !important;
+  border-width: var(--lg-pill-border-width) !important;
   border-color: var(--lg-pill-border) !important;
   box-shadow: var(--lg-pill-shadow) !important;
-  color: rgba(242, 247, 253, 0.96);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  color: rgba(246, 249, 254, 0.98);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
   transition:
     background 180ms cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -952,11 +959,12 @@ html[data-theme='glassmorphism'] button.rounded-full:not([class~='bg-white']):no
   background: var(--lg-pill-bg) !important;
   backdrop-filter: blur(14px) saturate(180%) brightness(1.06) !important;
   -webkit-backdrop-filter: blur(14px) saturate(180%) brightness(1.06) !important;
+  border-width: var(--lg-pill-border-width) !important;
   border-color: var(--lg-pill-border) !important;
   box-shadow: var(--lg-pill-shadow) !important;
 }
 
-/* 1:1 Off-White Frosted Pearl Glass (Active & Primary White Buttons / Pills) */
+/* 1:1 Off-White Frosted Pearl Glass (Active & Primary White Buttons / Pills — 100% Solid Ink) */
 html[data-theme='glassmorphism'] :is(
   button[class~='bg-white'],
   a[class~='bg-white'],
@@ -968,14 +976,14 @@ html[data-theme='glassmorphism'] :is(
   nav span[class~='bg-white'].rounded-2xl
 ):not([role='switch']):not([role='switch'] *):not(.verlune-logo):not(.verlune-scrub-fill):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
   background: var(--lg-light-pill-bg) !important;
-  backdrop-filter: blur(18px) saturate(180%) brightness(1.06) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(180%) brightness(1.06) !important;
+  backdrop-filter: blur(18px) saturate(185%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(185%) brightness(1.06) !important;
   border-style: solid !important;
-  border-width: 1px !important;
+  border-width: var(--lg-pill-border-width) !important;
   border-color: var(--lg-light-pill-border) !important;
   box-shadow: var(--lg-light-pill-shadow) !important;
-  color: #090d16 !important;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+  color: #070a12 !important;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.38);
   transition:
     background 180ms cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -988,9 +996,9 @@ html[data-theme='glassmorphism'] :is(
   a[class~='bg-white']
 ):not([role='switch']):not(:disabled):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):hover {
   background: var(--lg-light-pill-bg-hover) !important;
-  border-color: rgba(12, 20, 36, 0.38) !important;
+  border-color: rgba(12, 20, 36, 0.28) !important;
   box-shadow: var(--lg-light-pill-shadow-hover) !important;
-  color: #070a12 !important;
+  color: #050810 !important;
 }
 
 html[data-theme='glassmorphism'] :is(
@@ -1001,7 +1009,7 @@ html[data-theme='glassmorphism'] :is(
   box-shadow: var(--lg-light-pill-shadow-active) !important;
 }
 
-/* Colored Semantic Accent Pills & Buttons (preserve hue while unifying convex specular rim + bottom caustic) */
+/* Colored Semantic Accent Pills & Buttons (preserve hue with delicate hairline specular rim + soft bottom caustic) */
 html[data-theme='glassmorphism'] :is(
   button.rounded-full[class*='bg-[#1DB954]'],
   a.rounded-full[class*='bg-[#1DB954]'],
@@ -1016,64 +1024,64 @@ html[data-theme='glassmorphism'] :is(
   span.rounded-full[class*='px-'][class*='bg-rose-']
 ):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *) {
   background-image:
-    radial-gradient(64% 58% at 18% 98%, rgba(255, 255, 255, 0.28) 0%, transparent 74%),
-    radial-gradient(64% 58% at 82% 98%, rgba(255, 255, 255, 0.28) 0%, transparent 74%),
+    radial-gradient(64% 58% at 18% 98%, rgba(255, 255, 255, 0.14) 0%, transparent 74%),
+    radial-gradient(64% 58% at 82% 98%, rgba(255, 255, 255, 0.14) 0%, transparent 74%),
     linear-gradient(
       180deg,
-      rgba(0, 0, 0, 0.12) 0%,
-      rgba(255, 255, 255, 0.04) 48%,
-      rgba(255, 255, 255, 0.22) 100%
+      rgba(0, 0, 0, 0.08) 0%,
+      rgba(255, 255, 255, 0.02) 48%,
+      rgba(255, 255, 255, 0.12) 100%
     ) !important;
-  backdrop-filter: blur(14px) saturate(185%) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(185%) !important;
+  backdrop-filter: blur(14px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(180%) !important;
   border-style: solid !important;
-  border-width: 1px !important;
-  border-color: rgba(4, 10, 18, 0.40) !important;
+  border-width: var(--lg-pill-border-width) !important;
+  border-color: rgba(4, 10, 18, 0.24) !important;
   box-shadow:
-    inset 0 1.25px 0.6px 0 rgba(255, 255, 255, 0.72),
-    inset 0 4px 8px -4px rgba(0, 0, 0, 0.24),
-    inset 0 -1.5px 0.8px 0 rgba(255, 255, 255, 0.86),
-    inset 0 -6px 12px -6px rgba(255, 255, 255, 0.34),
-    0 8px 20px -6px rgba(0, 0, 0, 0.42) !important;
+    inset 0 0.75px 0.35px 0 rgba(255, 255, 255, 0.42),
+    inset 0 3px 6px -4px rgba(0, 0, 0, 0.16),
+    inset 0 -0.95px 0.45px 0 rgba(255, 255, 255, 0.56),
+    inset 0 -5px 10px -6px rgba(255, 255, 255, 0.18),
+    0 5px 14px -6px rgba(0, 0, 0, 0.30) !important;
 }
 
-/* Segmented Pill Trough Tracks (recessed smoked glass so off-white active pill pops cleanly) */
+/* Segmented Pill Trough Tracks (delicate recessed smoked glass so off-white active pill pops cleanly) */
 html[data-theme='glassmorphism'] div.rounded-full[class*='p-1']:not(.verlune-floating-pill):not(.verlune-diagnostics-standalone *) {
   background: linear-gradient(
     180deg,
-    rgba(6, 12, 22, 0.42) 0%,
-    rgba(12, 20, 34, 0.30) 100%
+    rgba(6, 12, 22, 0.26) 0%,
+    rgba(12, 20, 34, 0.18) 100%
   ) !important;
   backdrop-filter: blur(16px) saturate(175%) !important;
   -webkit-backdrop-filter: blur(16px) saturate(175%) !important;
-  border: 1px solid rgba(4, 10, 18, 0.44) !important;
+  border: var(--lg-pill-border-width) solid rgba(4, 10, 18, 0.28) !important;
   box-shadow:
-    inset 0 2px 5px rgba(0, 0, 0, 0.36),
-    inset 0 -1px 0.5px rgba(255, 255, 255, 0.24),
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.14) !important;
+    inset 0 1.5px 4px rgba(0, 0, 0, 0.24),
+    inset 0 -0.75px 0.4px rgba(255, 255, 255, 0.15),
+    inset 0 0.75px 0.4px rgba(255, 255, 255, 0.09) !important;
 }
 
 /* Toggle Switches in Glassmorphism: Matching Off-White Pearl & Recessed Glass Track */
 html[data-theme='glassmorphism'] [role='switch'][aria-checked='false'] {
-  background: linear-gradient(180deg, rgba(6, 12, 22, 0.46) 0%, rgba(16, 26, 44, 0.36) 100%) !important;
-  border: 1px solid rgba(4, 10, 18, 0.48) !important;
+  background: linear-gradient(180deg, rgba(6, 12, 22, 0.32) 0%, rgba(16, 26, 44, 0.22) 100%) !important;
+  border: var(--lg-pill-border-width) solid rgba(4, 10, 18, 0.32) !important;
   box-shadow:
-    inset 0 2px 5px rgba(0, 0, 0, 0.42),
-    inset 0 -1px 0.6px rgba(255, 255, 255, 0.28) !important;
+    inset 0 1.5px 4px rgba(0, 0, 0, 0.30),
+    inset 0 -0.75px 0.4px rgba(255, 255, 255, 0.18) !important;
 }
 html[data-theme='glassmorphism'] [role='switch'][aria-checked='true'] {
   background: var(--lg-light-pill-bg) !important;
-  border: 1px solid var(--lg-light-pill-border) !important;
+  border: var(--lg-pill-border-width) solid var(--lg-light-pill-border) !important;
   box-shadow:
-    inset 0 1.25px 0.6px rgba(255, 255, 255, 0.96),
-    inset 0 -1.5px 0.8px rgba(255, 255, 255, 1),
-    0 6px 16px -4px rgba(0, 0, 0, 0.42) !important;
+    inset 0 0.8px 0.4px rgba(255, 255, 255, 0.78),
+    inset 0 -0.95px 0.45px rgba(255, 255, 255, 0.90),
+    0 4px 12px -4px rgba(0, 0, 0, 0.32) !important;
 }
 html[data-theme='glassmorphism'] [role='switch'] > span {
   box-shadow:
-    inset 0 1px 0.5px rgba(255, 255, 255, 0.85),
-    inset 0 -1px 0.5px rgba(255, 255, 255, 0.65),
-    0 2px 6px rgba(0, 0, 0, 0.38) !important;
+    inset 0 0.75px 0.35px rgba(255, 255, 255, 0.70),
+    inset 0 -0.75px 0.35px rgba(255, 255, 255, 0.48),
+    0 2px 5px rgba(0, 0, 0, 0.30) !important;
 }
 
 /* 3. Ambient Dark (Obsidian Tonal Elevation + Cyan Hi-Fi Accents) */
