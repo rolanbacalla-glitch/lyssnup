@@ -8,7 +8,6 @@ import { AmbientMeshBackground } from './components/AmbientMeshBackground';
 import { BottomControlDock } from './components/BottomControlDock';
 import { DesktopAppInstallView } from './components/DesktopAppInstallView';
 import { DiagnosticsModal } from './components/DiagnosticsModal';
-import { GlassOpacityComparisonPreview } from './components/GlassOpacityComparisonPreview';
 import { getInitialVisualizerMode, type VisualizerMode } from './components/FrequencyVisualizer';
 import { GlobalDropOverlay } from './components/GlobalDropOverlay';
 import { LibraryView } from './components/LibraryView';
@@ -209,7 +208,6 @@ export default function App() {
   const [repeat, setRepeat] = useState<'off' | 'all' | 'one'>('off');
   const [isQueueOpen, setIsQueueOpen] = useState<boolean>(false);
   const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState<boolean>(false);
-  const [showGlassOpacitySamples, setShowGlassOpacitySamples] = useState<boolean>(true);
   const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState<boolean>(() => {
     try {
@@ -3725,13 +3723,6 @@ export default function App() {
         pocketbaseUrl={settings.pocketbaseUrl}
         onClose={() => setIsDiagnosticsOpen(false)}
       />
-      {showGlassOpacitySamples && (
-        <GlassOpacityComparisonPreview
-          track={currentTrack}
-          fallbackCoverUrl={cobaltHorizonCover}
-          onClose={() => setShowGlassOpacitySamples(false)}
-        />
-      )}
       <Analytics />
     </div>
   );

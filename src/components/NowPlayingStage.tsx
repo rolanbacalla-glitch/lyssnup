@@ -756,6 +756,45 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                     aria-hidden="true"
                     className="lyssnup-vinyl-sheen pointer-events-none absolute inset-[2.2%] rounded-full mix-blend-screen opacity-90"
                   />
+
+                  {/* Stationary Precision-Machined Metallic Center Spindle (Dark Satin Steel / Bright Brushed Silver) */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 w-[8.6%] aspect-square flex items-center justify-center"
+                  >
+                    {/* Directional Cast Shadow on Album Label (Matches Overhead Tonearm Light Angle) */}
+                    <div className="verlune-vinyl-spindle-cast-shadow absolute inset-[-18%] rounded-full" />
+
+                    {/* Punched Record Center-Hole Recess */}
+                    <div
+                      className={`relative flex h-full w-full items-center justify-center rounded-full ${
+                        deckFinish === 'silver' || isLightSurface
+                          ? 'verlune-vinyl-spindle-hole-silver'
+                          : 'verlune-vinyl-spindle-hole'
+                      }`}
+                    >
+                      {/* Lathe-Turned Metallic Base Collar */}
+                      <div
+                        className={`relative flex h-[74%] w-[74%] items-center justify-center rounded-full ${
+                          deckFinish === 'silver' || isLightSurface
+                            ? 'verlune-vinyl-spindle-collar-silver'
+                            : 'verlune-vinyl-spindle-collar'
+                        }`}
+                      >
+                        {/* Raised Tapered Metallic Spindle Pin & Domed Crown */}
+                        <div
+                          className={`relative h-[64%] w-[64%] rounded-full ${
+                            deckFinish === 'silver' || isLightSurface
+                              ? 'verlune-vinyl-spindle-pin-silver'
+                              : 'verlune-vinyl-spindle-pin'
+                          }`}
+                        >
+                          {/* Pinpoint Overhead Specular Catchlight */}
+                          <div className="verlune-vinyl-spindle-tip absolute inset-[12%] rounded-full" />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
 
