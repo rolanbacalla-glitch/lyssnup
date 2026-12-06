@@ -993,7 +993,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
           <span>Visualiser</span>
         </motion.button>
 
-        {/* Mobile Volume Icon (Plain — No Button Chrome) */}
+        {/* Mobile Volume Ghost Pill (Invisible at rest — reveals pill tap gesture) */}
         <div className="flex sm:hidden items-center shrink-0">
           <VolumeKnobPopover
             volume={volume}
@@ -1001,8 +1001,8 @@ export const NowPlayingStage = memo(function NowPlayingStage({
             onVolumeChange={onVolumeChange}
             onToggleMute={onToggleMute}
             align="center"
-            variant="plain"
-            buttonClassName="h-11 px-1.5"
+            variant="ghost-pill"
+            buttonClassName="h-11 px-3.5"
           />
         </div>
 
@@ -1011,12 +1011,12 @@ export const NowPlayingStage = memo(function NowPlayingStage({
           onClick={() => setIsMobileOutputOpen(true)}
           aria-label="Select audio output"
           data-tap-feedback="true"
-          className={`verlune-dock-plain-icon flex sm:hidden h-11 w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+          className={`verlune-hero-ghost-pill flex sm:hidden h-11 w-11 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
             isMobileOutputOpen ||
             (activeOutputId !== 'browser-webaudio' &&
               activeOutputId !== 'google-cast-active-session')
-              ? 'verlune-dock-plain-icon-active text-white'
-              : 'text-[#D1D5DB] hover:text-white'
+              ? 'verlune-hero-ghost-pill-active text-white'
+              : 'text-white/85 hover:text-white'
           }`}
         >
           <Speaker className="h-4 w-4" />
@@ -1255,9 +1255,9 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                       aria-label={isLyricsOpen ? 'Hide synced lyrics' : 'Show synced lyrics'}
                       aria-pressed={isLyricsOpen}
                       data-tap-feedback="true"
-                      className={`verlune-dock-plain-icon inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-lg transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                      className={`verlune-hero-ghost-pill inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                         isLyricsOpen
-                          ? 'verlune-dock-plain-icon-active text-white'
+                          ? 'verlune-hero-ghost-pill-active text-white'
                           : 'text-[#D1D5DB] hover:text-white'
                       }`}
                     >
@@ -1297,14 +1297,14 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                         transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                         onClick={onToggleFavoriteStation}
                         data-tap-feedback="true"
-                        className={`verlune-dock-plain-icon inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-lg px-1.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                        className={`verlune-hero-ghost-pill inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-3 sm:px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                           isFavoriteStation
-                            ? 'verlune-dock-plain-icon-active text-white'
+                            ? 'verlune-hero-ghost-pill-active text-white'
                             : 'text-[#D1D5DB] hover:text-white'
                         }`}
                       >
                         <Heart
-                          className={`h-4 w-4 ${
+                          className={`h-3.5 w-3.5 ${
                             isFavoriteStation ? 'fill-rose-400 text-rose-400' : ''
                           }`}
                         />
@@ -1317,10 +1317,10 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                         onClick={onRefreshRadioMetadata}
                         disabled={isEnrichingMetadata}
                         data-tap-feedback="true"
-                        className="verlune-dock-plain-icon inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-lg px-1.5 py-1 text-xs font-medium text-[#D1D5DB] hover:text-white transition-colors disabled:opacity-45 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                        className="verlune-hero-ghost-pill inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-3 sm:px-3.5 py-1.5 text-xs font-medium text-white/90 hover:text-white transition-colors disabled:opacity-45 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                       >
                         <RefreshCw
-                          className={`h-4 w-4 ${
+                          className={`h-3.5 w-3.5 ${
                             isEnrichingMetadata ? 'animate-spin' : ''
                           }`}
                         />

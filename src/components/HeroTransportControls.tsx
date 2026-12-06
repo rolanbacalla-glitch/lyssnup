@@ -361,7 +361,7 @@ export const HeroTransportControls = memo(function HeroTransportControls({
                 onVolumeChange={onVolumeChange}
                 onToggleMute={onToggleMute}
                 align="center"
-                variant="plain"
+                variant="ghost-pill"
               />
             </div>
           )}
@@ -375,7 +375,7 @@ export const HeroTransportControls = memo(function HeroTransportControls({
                   showOutputMenu ||
                   (activeOutputId !== 'browser-webaudio' &&
                     activeOutputId !== 'google-cast-active-session')
-                    ? 1.1
+                    ? 1.06
                     : 1,
               }}
               whileHover={{
@@ -383,8 +383,8 @@ export const HeroTransportControls = memo(function HeroTransportControls({
                   showOutputMenu ||
                   (activeOutputId !== 'browser-webaudio' &&
                     activeOutputId !== 'google-cast-active-session')
-                    ? 1.12
-                    : 1.08,
+                    ? 1.08
+                    : 1.04,
               }}
               whileTap={{ scale: 0.92 }}
               transition={{ type: 'spring', stiffness: 420, damping: 24 }}
@@ -393,12 +393,12 @@ export const HeroTransportControls = memo(function HeroTransportControls({
               title="Audio Zones & DAC Routing"
               aria-expanded={showOutputMenu}
               data-tap-feedback="true"
-              className={`verlune-dock-plain-icon flex h-11 w-10 sm:h-10 sm:w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+              className={`verlune-hero-ghost-pill flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
                 showOutputMenu ||
                 (activeOutputId !== 'browser-webaudio' &&
                   activeOutputId !== 'google-cast-active-session')
-                  ? 'verlune-dock-plain-icon-active text-white'
-                  : 'text-[#9CA3AF] hover:text-white'
+                  ? 'verlune-hero-ghost-pill-active text-white'
+                  : 'text-white/85 hover:text-white'
               }`}
             >
               <Speaker className="h-4 w-4" />
@@ -406,17 +406,18 @@ export const HeroTransportControls = memo(function HeroTransportControls({
 
             <motion.button
               type="button"
-              animate={{ scale: isQueueOpen ? 1.1 : 1 }}
-              whileHover={{ scale: isQueueOpen ? 1.12 : 1.05 }}
+              animate={{ scale: isQueueOpen ? 1.06 : 1 }}
+              whileHover={{ scale: isQueueOpen ? 1.08 : 1.04 }}
               whileTap={{ scale: 0.94 }}
               transition={{ type: 'spring', stiffness: 420, damping: 24 }}
               onClick={onToggleQueue}
               aria-label="Toggle Up Next queue"
               aria-expanded={isQueueOpen}
-              className={`hidden sm:inline-flex h-11 sm:h-10 items-center gap-1.5 rounded-full border px-4 sm:px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+              data-tap-feedback="true"
+              className={`verlune-hero-ghost-pill hidden sm:inline-flex h-11 sm:h-10 items-center gap-1.5 rounded-full border px-4 sm:px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
                 isQueueOpen
-                  ? 'bg-white border-white text-[#070709] font-semibold shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
-                  : 'bg-white/[0.06] border-white/15 text-white/90 hover:bg-white/15'
+                  ? 'verlune-hero-ghost-pill-active text-white font-semibold'
+                  : 'text-white/90 hover:text-white'
               }`}
             >
               <ListMusic className="h-4 w-4" />
