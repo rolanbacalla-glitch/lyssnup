@@ -141,7 +141,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
               <Wifi className="h-3.5 w-3.5" />
               <span>
                 {mode === 'demo'
-                  ? 'Local & DLNA Active'
+                  ? 'Local Drive Mode'
                   : socketStatus === 'connected'
                     ? 'Bridge Connected'
                     : socketStatus === 'connecting'
@@ -152,7 +152,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
           </div>
           <p className="text-sm text-[#9CA3AF]">
             {statusMessage ||
-              'Mount any music folder from your computer drive into your Album library & UPnP browser with real binary bitrate and HD cover art analysis.'}
+              'Mount any local music folder into your Album library or connect a Live Node Bridge to browse real UPnP/DLNA servers on your network.'}
           </p>
         </div>
 
@@ -165,11 +165,11 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
           >
             <FolderPlus className="h-4 w-4" />
             <span>
-              {isImportingFolder ? 'Scanning Drive Folder...' : 'Mount Computer Folder'}
+              {isImportingFolder ? 'Scanning Drive Folder...' : 'Mount Local Folder'}
             </span>
           </button>
 
-          {/* Segmented Mode Switch: Demo Mode vs Live Node.js Bridge */}
+          {/* Segmented Mode Switch: Local Drive vs Live Node.js Bridge */}
           <div className="flex items-center gap-1 rounded-full bg-black/40 border border-white/10 p-1">
             <button
               type="button"
@@ -180,7 +180,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                   : 'text-[#9CA3AF] hover:text-white'
               }`}
             >
-              Demo / Local
+              Local Drive
             </button>
             <button
               type="button"
@@ -276,7 +276,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <p className="font-display text-base font-bold text-white">
-                  Mounted Computer Folder: {folderImportSummary.rootFolderName}
+                  Mounted Local Folder: {folderImportSummary.rootFolderName}
                 </p>
                 <span className="rounded-full bg-emerald-500/20 border border-emerald-400/35 px-2.5 py-0.5 font-mono-tabular text-[11px] font-semibold text-emerald-200">
                   {folderImportSummary.albumsDetected ?? activeServerAlbums.length} Albums ·{' '}
@@ -373,8 +373,8 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
             No UPnP Media Servers Discovered
           </h2>
           <p className="mx-auto max-w-md text-sm text-[#9CA3AF]">
-            Mount a local music folder directly from your computer drive or connect a local Node.js bridge at{' '}
-            <span className="font-mono-tabular text-white">{wsUrl}</span>.
+            Mount a local music folder from this device or connect a Live Node Bridge at{' '}
+            <span className="font-mono-tabular text-white">{wsUrl}</span> to discover real UPnP/DLNA servers.
           </p>
           <button
             type="button"
@@ -382,7 +382,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
             className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-[#070709] hover:bg-white/90"
           >
             <FolderPlus className="h-4 w-4" />
-            <span>Mount Computer Music Folder</span>
+            <span>Mount Local Music Folder</span>
           </button>
         </div>
       ) : (

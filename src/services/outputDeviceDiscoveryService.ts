@@ -97,7 +97,7 @@ function classifyHardwareDeviceLabel(label: string): {
     signalPathQuality: 'enhanced',
     signalPathSummary: `Source → 64-bit Float Web Audio DSP → ${label}`,
     exclusiveMode: false,
-    detail: 'Attached Computer Audio Output · Direct Hardware Sink',
+    detail: 'Attached Hardware Audio Output · Direct Sink',
   };
 }
 
@@ -158,7 +158,7 @@ export async function discoverAttachedHardwareOutputs(
         info.label && info.label.trim().length > 0
           ? info.label.trim()
           : sinkId === 'default'
-            ? 'System Default Audio Output (This Computer)'
+            ? 'This Device (System Default Output)'
             : `Attached Hardware Audio Output #${index + 1}`;
 
       const classified = classifyHardwareDeviceLabel(rawLabel);

@@ -276,7 +276,7 @@ export default function App() {
   const [upnpServers, setUpnpServers] = useState<UPnPServer[]>(INITIAL_UPNP_SERVERS);
   const [upnpSocketStatus, setUpnpSocketStatus] = useState<UPnPSocketStatus>('demo-ready');
   const [upnpStatusMessage, setUpnpStatusMessage] = useState<string>(
-    'Simulated local DLNA/UPnP media servers active.'
+    'Mount a local music folder or switch to Live Node Bridge to discover real UPnP/DLNA servers on your network.'
   );
   const [folderImportSummary, setFolderImportSummary] = useState<FolderImportSummary | null>(
     null
@@ -680,7 +680,6 @@ export default function App() {
       if (message) setUpnpStatusMessage(message);
       void pbRef.current?.syncUpnpDevices(servers);
     });
-    void pbRef.current?.syncUpnpDevices(INITIAL_UPNP_SERVERS);
     void spotifyService.getConfig().then(setSpotifyConfig).catch(() => undefined);
     void spotifyService.checkSession().then((user) => {
       if (user) applySpotifyConnectedUser(user);
@@ -788,23 +787,25 @@ export default function App() {
       pushUnique(custom);
     }
 
-    // 3. Discovered UPnP / DLNA Network Media Renderers
-    for (const srv of upnpServers) {
-      if (srv.id === 'upnp-local-drive') continue;
-      pushUnique({
-        id: `upnp-renderer-${srv.id}`,
-        name: srv.name,
-        category: 'upnp-dlna',
-        protocol: 'UPnP / DLNA Renderer',
-        detail: `${srv.model} · AVTransport Renderer`,
-        manufacturer: srv.manufacturer,
-        model: srv.model,
-        ipAddress: srv.ipAddress,
-        maxResolution: '24-bit / 192 kHz',
-        signalPathQuality: 'lossless',
-        signalPathSummary: `FLAC / PCM Source → UPnP AVTransport 2.0 → ${srv.name} (${srv.ipAddress})`,
-        isNetworkDiscovered: true,
-      });
+    // 3. Live-Discovered UPnP / DLNA Network Media Renderers (never include simulated demo servers)
+    if (upnpSocketStatus === 'connected') {
+      for (const srv of upnpServers) {
+        if (srv.id === 'upnp-local-drive') continue;
+        pushUnique({
+          id: `upnp-renderer-${srv.id}`,
+          name: srv.name,
+          category: 'upnp-dlna',
+          protocol: 'UPnP / DLNA Renderer',
+          detail: `${srv.model} · AVTransport Renderer`,
+          manufacturer: srv.manufacturer,
+          model: srv.model,
+          ipAddress: srv.ipAddress,
+          maxResolution: '24-bit / 192 kHz',
+          signalPathQuality: 'lossless',
+          signalPathSummary: `FLAC / PCM Source → UPnP AVTransport 2.0 → ${srv.name} (${srv.ipAddress})`,
+          isNetworkDiscovered: true,
+        });
+      }
     }
 
     // 3b. Live Spotify Connect Network Players
@@ -877,11 +878,6 @@ export default function App() {
       });
     }
 
-    // 4. Built-in Roon Ready RAAT, AirPlay 2, Chromecast, and Reference DAC Zones
-    for (const preset of OUTPUT_DEVICES.slice(1)) {
-      pushUnique(preset);
-    }
-
     return merged;
   }, [
     castStatus.deviceName,
@@ -894,6 +890,7 @@ export default function App() {
     spotifyDevices,
     spotifySdkStatus.sdkDeviceId,
     upnpServers,
+    upnpSocketStatus,
   ]);
 
   const handleDisconnectGoogleCast = useCallback(() => {

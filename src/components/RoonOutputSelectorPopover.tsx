@@ -81,8 +81,8 @@ const CATEGORY_ORDER: OutputDeviceCategory[] = [
 
 const CATEGORY_HEADERS: Record<OutputDeviceCategory, { title: string; subtitle: string }> = {
   'this-computer': {
-    title: 'Connected to This Computer',
-    subtitle: 'CoreAudio / WASAPI / Web Audio Direct Hardware Sinks',
+    title: 'This Device & Local Outputs',
+    subtitle: 'System Default & Browser-Detected Local Sinks',
   },
   'usb-dac': {
     title: 'USB DACs & Digital Audio Interfaces',
@@ -553,8 +553,21 @@ export function RoonOutputSelectorPopover({
           <div className="space-y-5">
             {groupedDevices.length === 0 ? (
               <div className="rounded-2xl border border-white/10 bg-white/[0.02] px-4 py-8 text-center text-sm text-[#9CA3AF]">
-                No audio zones match &ldquo;{searchQuery}&rdquo;. Click{' '}
-                <strong className="text-white">Scan Hardware</strong> or add a custom network endpoint below.
+                {searchQuery.trim() ? (
+                  <>
+                    No detected audio zones match &ldquo;{searchQuery.trim()}&rdquo;. Click{' '}
+                    <strong className="text-white">Scan Hardware</strong> or add a custom network endpoint below.
+                  </>
+                ) : (
+                  <>
+                    No{' '}
+                    <span className="text-white/90">
+                      {FILTER_TABS.find((t) => t.id === activeTab)?.label ?? 'matching'}
+                    </span>{' '}
+                    devices detected right now. Click{' '}
+                    <strong className="text-white">Scan Hardware</strong> or add a custom network endpoint below.
+                  </>
+                )}
               </div>
             ) : (
               groupedDevices.map((group) => {

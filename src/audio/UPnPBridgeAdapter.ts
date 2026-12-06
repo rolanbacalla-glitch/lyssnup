@@ -1,4 +1,3 @@
-import { INITIAL_UPNP_SERVERS } from '../data/demoLibrary';
 import { debugLogger, sanitizeUrlForLog } from '../services/debugLogger';
 import type { Track, UPnPServer } from '../types/media';
 import type { LocalWebAudioAdapter } from './LocalWebAudioAdapter';
@@ -16,7 +15,7 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
   private wsUrl = 'ws://localhost:8080/upnp';
   private socket: WebSocket | null = null;
   private socketStatus: UPnPSocketStatus = 'demo-ready';
-  private servers: UPnPServer[] = INITIAL_UPNP_SERVERS;
+  private servers: UPnPServer[] = [];
   private onDiscoveryChange?: (servers: UPnPServer[], status: UPnPSocketStatus, message?: string) => void;
   private onExternalVolumeChange?: (volume: number, muted: boolean) => void;
   private lastVolumeWriteAt = 0;
@@ -56,8 +55,12 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
     if (mode === 'demo') {
       this.disconnectSocket();
       this.socketStatus = 'demo-ready';
-      this.servers = INITIAL_UPNP_SERVERS;
-      this.onDiscoveryChange?.(this.servers, 'demo-ready', 'Simulated local DLNA/UPnP media servers active.');
+      this.servers = [];
+      this.onDiscoveryChange?.(
+        this.servers,
+        'demo-ready',
+        'Local folder mode active. Mount a music folder or switch to Live Node Bridge to discover real UPnP/DLNA servers.'
+      );
     } else {
       this.connectLiveBridge(this.wsUrl);
     }
@@ -153,8 +156,12 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
 
   refreshDiscovery(): void {
     if (this.mode === 'demo') {
-      this.servers = INITIAL_UPNP_SERVERS;
-      this.onDiscoveryChange?.(this.servers, 'demo-ready', 'Refreshed simulated DLNA servers.');
+      this.servers = [];
+      this.onDiscoveryChange?.(
+        this.servers,
+        'demo-ready',
+        'Switch to Live Node Bridge to scan your network for real UPnP/DLNA servers, or mount a local folder.'
+      );
       return;
     }
 
