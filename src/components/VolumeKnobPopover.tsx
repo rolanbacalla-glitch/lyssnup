@@ -124,7 +124,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
-  const dragStartRef = useRef<{ lastAngle: number; currentVol: number } | null>(null);
+  const dragStartRef = useRef<{ lastAngle: number; currentVol: number; startVol: number } | null>(null);
   const commitTimerRef = useRef<number | null>(null);
   const prevSyncedRef = useRef<{ volume: number; muted: boolean }>({ volume, muted });
 
@@ -259,6 +259,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
     dragStartRef.current = {
       lastAngle: getPointerAngle(e.clientX, e.clientY, e.currentTarget),
       currentVol: effectiveVolume,
+      startVol: effectiveVolume,
     };
   };
 
@@ -283,7 +284,11 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
     if (isDragging) {
       e.currentTarget.releasePointerCapture(e.pointerId);
       setIsDragging(false);
-      if (draftVolume !== null) {
+      if (
+        draftVolume !== null &&
+        dragStartRef.current &&
+        Math.abs(draftVolume - dragStartRef.current.startVol) > 0.001
+      ) {
         scheduleVolumeCommit(draftVolume, true);
       }
       setDraftVolume(null);

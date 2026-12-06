@@ -908,8 +908,8 @@ export class SpotifyAdapter implements PlaybackAdapter {
       try {
         if (this.sdkPlayer && this.sdkReady && (!this.preferredDeviceId || this.preferredDeviceId === this.sdkDeviceId)) {
           await this.sdkPlayer.pause();
-        } else {
-          await spotifyService.pausePlayback(this.preferredDeviceId ?? undefined);
+        } else if (this.preferredDeviceId) {
+          await spotifyService.pausePlayback(this.preferredDeviceId);
         }
       } catch {
         // Ignore pause error on track switch

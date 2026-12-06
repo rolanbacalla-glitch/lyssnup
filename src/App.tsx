@@ -1663,7 +1663,10 @@ export default function App() {
       if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
 
       const isCasting = Boolean(castManagerRef.current?.getStatus().isConnected);
-      manager.setVolume(volume, isCasting ? true : muted);
+      manager.setVolume(
+        latestAudioVolRef.current.volume,
+        isCasting ? true : latestAudioVolRef.current.muted
+      );
       if (seekStart > 0 && !track.isLiveRadio) {
         manager.seek(seekStart);
       }
@@ -1684,7 +1687,7 @@ export default function App() {
             const usesHtmlMedia = Boolean(track.isLiveRadio || track.objectUrl || track.streamUrl);
             if (usesHtmlMedia) {
               // Start buffering/playing immediately under user gesture while muted, then unmute 0.7s after animation starts
-              manager.setVolume(volume, true);
+              manager.setVolume(latestAudioVolRef.current.volume, true);
               await manager.play();
               if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
                 setIsLeadInPending(false);
@@ -1750,7 +1753,7 @@ export default function App() {
         setIsPlaying(false);
       }
     },
-    [muted, patchTrackInQueue, showToast, volume]
+    [patchTrackInQueue, showToast]
   );
 
   // Initialize Google Cast Web Sender SDK & sync remote Cast player events
@@ -1808,6 +1811,8 @@ export default function App() {
     };
   }, [showToast]);
 
+  const hasCompletedRemoteRestoreRef = useRef(false);
+
   const syncPocketBase = useCallback(
     async (customUrl?: string) => {
       const repo = pbRef.current;
@@ -1835,14 +1840,20 @@ export default function App() {
         }
       }
 
+      // Only restore remote playback state ONCE during initial startup before the user starts playing.
+      // Never reload or restart an active track when syncing PocketBase later (e.g. volume, login, or settings).
       if (
+        !hasCompletedRemoteRestoreRef.current &&
         online &&
         playbackRequestIdRef.current === startReqId &&
+        startReqId <= 1 &&
+        !latestSnapshotRef.current.wasPlaying &&
         remotePlayback &&
         (!initialPlaybackRef.current ||
           new Date(remotePlayback.updatedAt).getTime() >
             new Date(initialPlaybackRef.current.updatedAt).getTime())
       ) {
+        hasCompletedRemoteRestoreRef.current = true;
         initialPlaybackRef.current = remotePlayback;
         setQueue(remotePlayback.queue);
         setVolume(remotePlayback.volume);
@@ -1857,6 +1868,8 @@ export default function App() {
           remotePlayback.currentTime,
           { isInitialRestore: true }
         );
+      } else if (online) {
+        hasCompletedRemoteRestoreRef.current = true;
       }
     },
     [loadAndPlayIndex]
@@ -1927,6 +1940,7 @@ export default function App() {
       countryCode,
       updatedAt: new Date().toISOString(),
     };
+    initialPlaybackRef.current = snapshot;
     void pbRef.current?.savePlaybackState(snapshot);
   }, [queue, currentIndex, isPlaying, volume, muted, countryCode]);
 
