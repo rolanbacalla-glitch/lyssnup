@@ -117,10 +117,18 @@ const SidebarLinksList = memo(function SidebarLinksList({
 
   useEffect(() => {
     const navEl = navRef.current;
-    if (!navEl || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => measureActive());
-    ro.observe(navEl);
-    return () => ro.disconnect();
+    const ro =
+      navEl && typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => measureActive())
+        : null;
+    if (navEl && ro) ro.observe(navEl);
+    window.addEventListener('resize', measureActive, { passive: true });
+    window.addEventListener('orientationchange', measureActive, { passive: true });
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measureActive);
+      window.removeEventListener('orientationchange', measureActive);
+    };
   }, [measureActive]);
 
   return (
@@ -250,6 +258,16 @@ export const SidebarNav = memo(function SidebarNav({
     }
   }, [isExpanded]);
 
+  useEffect(() => {
+    const clearTip = () => setCollapsedTooltip(null);
+    window.addEventListener('resize', clearTip, { passive: true });
+    window.addEventListener('scroll', clearTip, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener('resize', clearTip);
+      window.removeEventListener('scroll', clearTip, true);
+    };
+  }, []);
+
   const showCollapsedTooltip = useCallback(
     (label: string, el: HTMLElement) => {
       if (isExpanded) return;
@@ -309,10 +327,18 @@ export const SidebarNav = memo(function SidebarNav({
 
   useEffect(() => {
     const navEl = mobileBottomNavRef.current;
-    if (!navEl || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => measureMobilePill());
-    ro.observe(navEl);
-    return () => ro.disconnect();
+    const ro =
+      navEl && typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => measureMobilePill())
+        : null;
+    if (navEl && ro) ro.observe(navEl);
+    window.addEventListener('resize', measureMobilePill, { passive: true });
+    window.addEventListener('orientationchange', measureMobilePill, { passive: true });
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measureMobilePill);
+      window.removeEventListener('orientationchange', measureMobilePill);
+    };
   }, [measureMobilePill]);
 
   return (

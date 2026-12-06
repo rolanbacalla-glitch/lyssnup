@@ -129,8 +129,8 @@ export function DesktopAppInstallView({
 
       {/* Hero Split: Value Proposition + Dynamic Windows / macOS Window Preview */}
       <section className="tvos-glass rounded-3xl p-6 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-[1.12fr_0.88fr] gap-8 items-stretch">
-        <div className="flex flex-col justify-between gap-6">
-          <div className="space-y-4">
+        <div className="flex flex-col justify-between gap-6 min-w-0">
+          <div className="space-y-4 pr-12 md:pr-0">
             <div className="flex flex-wrap items-center gap-2 text-xs text-[#9CA3AF] font-medium">
               <span>Desktop App</span>
               <span aria-hidden="true">·</span>

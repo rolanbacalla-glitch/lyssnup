@@ -393,7 +393,7 @@ export const LiveRadioView = memo(function LiveRadioView({
       {/* Header & Primary Discovery Controls */}
       <div className="tvos-glass flex flex-col gap-4 sm:gap-5 rounded-2xl sm:rounded-3xl p-5 sm:p-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 pr-12 md:pr-0 min-w-0">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
                 Live Radio · {getCountryName(countryCode)}
@@ -408,15 +408,15 @@ export const LiveRadioView = memo(function LiveRadioView({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <form onSubmit={handleImmediateSearchSubmit} className="relative">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <form onSubmit={handleImmediateSearchSubmit} className="relative w-full sm:w-auto max-w-full">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
               <input
                 type="search"
                 value={draftQuery}
                 onChange={(e) => setDraftQuery(e.target.value)}
                 placeholder="Search any station, genre, country..."
-                className="w-56 sm:w-72 rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm text-white placeholder-[#9CA3AF] focus:border-white/35 focus:outline-none"
+                className="w-full sm:w-72 rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm text-white placeholder-[#9CA3AF] focus:border-white/35 focus:outline-none"
               />
               {draftQuery && (
                 <button
@@ -433,13 +433,13 @@ export const LiveRadioView = memo(function LiveRadioView({
               )}
             </form>
 
-            <div className="relative flex items-center">
+            <div className="relative flex items-center max-w-full">
               <Globe className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#9CA3AF]" />
               <select
                 aria-label="Select country or region"
                 value={countryCode}
                 onChange={(e) => onCountryChange(e.target.value)}
-                className="appearance-none rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm font-medium text-white focus:border-white/35 focus:outline-none cursor-pointer"
+                className="max-w-full appearance-none rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm font-medium text-white focus:border-white/35 focus:outline-none cursor-pointer"
               >
                 {COUNTRY_OPTIONS.map((c) => (
                   <option key={c.code} value={c.code} className="bg-[#0b0c10] text-white">

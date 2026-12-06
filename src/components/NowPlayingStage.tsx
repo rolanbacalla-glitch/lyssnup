@@ -1131,7 +1131,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
       </button>
 
       {showQualityMenu && (
-        <div className="tvos-glass-elevated absolute left-0 top-[calc(100%+8px)] z-30 w-64 rounded-2xl p-2 text-left shadow-2xl">
+        <div className="tvos-glass-elevated absolute left-0 top-[calc(100%+8px)] z-30 w-64 max-w-[calc(100vw-2rem)] rounded-2xl p-2 text-left shadow-2xl">
           <p className="px-2.5 py-1.5 text-[11px] font-medium text-[#9CA3AF]">
             Stream Quality
           </p>
@@ -1178,29 +1178,29 @@ export const NowPlayingStage = memo(function NowPlayingStage({
 
   return (
     <div className="mx-auto max-w-[1320px] px-3.5 sm:px-6 pt-3 sm:pt-6 pb-8 sm:pb-12 space-y-10 sm:space-y-16">
-      {/* Unified Radio-Station Template Now Playing Stage (Consistent Across All Sources) */}
+      {/* Unified Radio-Station Template Now Playing Stage (Container-Responsive Across All Widths & Sidebar States) */}
       <section
         aria-label="Now Playing"
-        className="mx-auto max-w-[1100px] lg:min-h-[480px] flex flex-col justify-center"
+        className="@container/stage mx-auto max-w-[1120px] @min-[860px]/stage:min-h-[460px] flex flex-col justify-center"
       >
         <motion.div
           key={currentTrack.id}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ type: 'spring', stiffness: 260, damping: 28 }}
-          className="flex w-full flex-col lg:flex-row items-stretch lg:items-start gap-3.5 sm:gap-7 lg:gap-14"
+          className="flex w-full flex-col @min-[860px]/stage:flex-row items-stretch @min-[860px]/stage:items-start gap-4 sm:gap-7 @min-[860px]/stage:gap-8 @min-[1040px]/stage:gap-12"
         >
           {/* Focal Top-Down Hi-Fi Turntable Deck or Plain Static Album Cover + Vinyl Deck / EQ Pills */}
-          {/* On mobile: order-2 sits directly above Playback Controls (order-3); on desktop: left column */}
-          <div className="order-2 lg:order-none w-full max-w-[260px] sm:max-w-[360px] lg:w-[428px] lg:max-w-[428px] shrink-0 mx-auto lg:mx-0 lg:pt-12">
-            {artworkNode('max-w-[260px] sm:max-w-[360px] lg:w-[428px] lg:max-w-[428px]')}
+          {/* Stacked (<860px stage): order-2 sits directly above Playback Controls (order-3); 2-col (>=860px): left column */}
+          <div className="order-2 @min-[860px]/stage:order-none w-full max-w-[260px] sm:max-w-[340px] @min-[860px]/stage:w-[330px] @min-[860px]/stage:max-w-[330px] @min-[1040px]/stage:w-[400px] @min-[1040px]/stage:max-w-[400px] @min-[1100px]/stage:w-[428px] @min-[1100px]/stage:max-w-[428px] shrink-0 mx-auto @min-[860px]/stage:mx-0 @min-[860px]/stage:pt-6 @min-[1040px]/stage:pt-10">
+            {artworkNode('max-w-[260px] sm:max-w-[340px] @min-[860px]/stage:w-[330px] @min-[860px]/stage:max-w-[330px] @min-[1040px]/stage:w-[400px] @min-[1040px]/stage:max-w-[400px] @min-[1100px]/stage:w-[428px] @min-[1100px]/stage:max-w-[428px]')}
           </div>
 
-          {/* Right Column on Desktop; Flat Ordered Blocks on Mobile (`contents lg:flex`) */}
-          <div className="contents lg:flex lg:flex-1 lg:min-w-0 lg:flex-col lg:gap-5 text-left">
-            {/* Mobile Order 1: Track Header (Broadcast / Format Status, Station Anchor & On-Air Metadata) */}
-            <div className="order-1 lg:order-1 space-y-2.5 sm:space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Right Column on Wide Stage; Flat Ordered Blocks on Narrow/Stacked Stage (`contents @min-[860px]/stage:flex`) */}
+          <div className="contents @min-[860px]/stage:flex @min-[860px]/stage:flex-1 @min-[860px]/stage:min-w-0 @min-[860px]/stage:flex-col @min-[860px]/stage:gap-5 text-left">
+            {/* Stacked Order 1: Track Header (Broadcast / Format Status, Station Anchor & On-Air Metadata) */}
+            <div className="order-1 @min-[860px]/stage:order-1 min-w-0 space-y-2.5 sm:space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 pr-12 md:pr-0">
                 <div className="flex flex-wrap items-center justify-start gap-2 text-xs text-[#D1D5DB]">
                   {currentTrack.isLiveRadio ? (
                     <>
@@ -1413,8 +1413,8 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               )}
             </div>
 
-            {/* Mobile Order 3: Integrated Hero Playback Transport; sits below Visualiser on tablet landscape / desktop */}
-            <div className="order-3 md:landscape:order-4 lg:order-3">
+            {/* Stacked Order 3: Integrated Hero Playback Transport; 2-Col Order 3 below Visualiser */}
+            <div className="order-3 @min-[860px]/stage:order-3 min-w-0">
               <HeroTransportControls
                 currentTrack={currentTrack}
                 isPlaying={isPlaying}
@@ -1447,7 +1447,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               />
             </div>
 
-            {/* Mobile Order 4: Integrated 60fps Frequency Visualizer Below Playback Controls (Toggled via EQ Pill) */}
+            {/* Stacked Order 4: Integrated 60fps Frequency Visualizer; 2-Col Order 2 above Transport */}
             <AnimatePresence initial={false}>
               {isEqEnabled && (
                 <motion.div
@@ -1456,7 +1456,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                   animate={{ opacity: 1, height: 'auto' }}
                   exit={{ opacity: 0, height: 0 }}
                   transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                  className="order-4 md:landscape:order-3 lg:order-2 overflow-hidden pt-0.5"
+                  className="order-4 @min-[860px]/stage:order-2 min-w-0 overflow-hidden pt-0.5"
                 >
                   <FrequencyVisualizer
                     analyser={analyser}
@@ -1482,8 +1482,8 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               )}
             </AnimatePresence>
 
-            {/* Mobile Order 5: Borderless Hairline Ecosystem & Metadata Strip */}
-            <div className="order-5 lg:order-4 space-y-3.5 border-t border-white/10 pt-4 sm:pt-5 text-left text-xs">
+            {/* Stacked Order 5: Borderless Hairline Ecosystem & Metadata Strip */}
+            <div className="order-5 @min-[860px]/stage:order-4 min-w-0 space-y-3.5 border-t border-white/10 pt-4 sm:pt-5 text-left text-xs">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 {currentTrack.isLiveRadio ? (
                   <>
@@ -1632,7 +1632,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
             Stations and tracks you listen to will appear here so you can resume any previous source with one click.
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
             {recentItems.slice(0, 8).map((item) => {
               const { track, playedAt, progressSeconds } = item;
               const isCurrent = track.id === currentTrack.id;

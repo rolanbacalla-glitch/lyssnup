@@ -181,7 +181,7 @@ export const LibraryView = memo(function LibraryView({
     <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
       {/* Header + Folder / File Import Controls */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
+        <div className="pr-12 md:pr-0 min-w-0">
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
             Unified Library &amp; Local Drive Albums
           </h1>
@@ -190,15 +190,15 @@ export const LibraryView = memo(function LibraryView({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <div className="relative w-full sm:w-auto max-w-full">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search albums, artists, tracks..."
-              className="w-52 sm:w-64 rounded-full bg-white/[0.06] border border-white/15 pl-10 pr-4 py-2 text-sm text-white placeholder-[#9CA3AF] focus:border-white/35 focus:outline-none"
+              className="w-full sm:w-64 rounded-full bg-white/[0.06] border border-white/15 pl-10 pr-4 py-2 text-sm text-white placeholder-[#9CA3AF] focus:border-white/35 focus:outline-none"
             />
           </div>
 

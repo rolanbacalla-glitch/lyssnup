@@ -84,7 +84,7 @@ const DockMobileProgressHairline = memo(function DockMobileProgressHairline({
   return (
     <div
       aria-hidden="true"
-      className="verlune-scrub-track sm:hidden absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-white/10 overflow-hidden"
+      className="verlune-scrub-track @min-[520px]/dock:hidden absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-white/10 overflow-hidden"
     >
       <div
         className="verlune-scrub-fill h-full bg-white transition-[width] duration-150"
@@ -124,8 +124,8 @@ const DockProgressStrip = memo(function DockProgressStrip({
   };
 
   return (
-    <div className="hidden sm:flex items-center gap-3">
-      <span className="font-mono-tabular text-[11px] text-[#9CA3AF] w-10 text-right">
+    <div className="hidden @min-[520px]/dock:flex items-center gap-3">
+      <span className="font-mono-tabular text-[11px] text-[#9CA3AF] w-10 text-right shrink-0">
         {formatTime(currentTime)}
       </span>
 
@@ -238,14 +238,14 @@ export const BottomControlDock = memo(function BottomControlDock({
         isSidebarExpanded ? 'md:pl-[264px]' : 'md:pl-[96px]'
       }`}
     >
-      <div className="pointer-events-auto relative mx-auto max-w-[1160px]">
+      <div className="@container/dock pointer-events-auto relative mx-auto max-w-[1160px]">
         {/* Quality Selector Popover */}
         {showQualityMenu && hasMultipleQualities && (
           <motion.div
             initial={{ opacity: 0, y: 10, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ type: 'spring', stiffness: 320, damping: 26 }}
-            className="verlune-floating-popover absolute right-14 bottom-[calc(100%+14px)] w-72 rounded-3xl bg-[#070709]/95 backdrop-blur-2xl border border-white/15 p-4 shadow-[0_24px_64px_rgba(0,0,0,0.9)]"
+            className="verlune-floating-popover absolute right-2 sm:right-6 bottom-[calc(100%+14px)] w-72 max-w-[calc(100vw-1.5rem)] rounded-3xl bg-[#070709]/95 backdrop-blur-2xl border border-white/15 p-4 shadow-[0_24px_64px_rgba(0,0,0,0.9)]"
           >
             <div className="flex items-center justify-between pb-3 border-b border-white/10">
               <span className="font-display text-sm font-semibold text-white">
@@ -308,9 +308,9 @@ export const BottomControlDock = memo(function BottomControlDock({
           )}
         </AnimatePresence>
 
-        {/* Apple Music Liquid Glass Floating Pill on mobile (<sm), full dock on desktop */}
-        <div className="verlune-floating-pill relative overflow-hidden flex flex-col gap-2 sm:gap-2.5 rounded-full sm:rounded-[28px] bg-white/[0.08] sm:bg-[#070709]/95 backdrop-blur-3xl sm:backdrop-blur-2xl border border-white/20 sm:border-white/15 shadow-[0_18px_48px_rgba(0,0,0,0.75),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-3.5 py-2 sm:px-6 sm:py-3.5">
-          {/* Sleek bottom edge progress hairline on mobile (<sm) */}
+        {/* Container-Responsive Floating Pill: compact mobile mini-pill -> medium dock -> full 3-column desktop dock */}
+        <div className="verlune-floating-pill relative overflow-hidden flex flex-col gap-2 @min-[520px]/dock:gap-2.5 rounded-full @min-[520px]/dock:rounded-[28px] bg-white/[0.08] @min-[520px]/dock:bg-[#070709]/95 backdrop-blur-3xl @min-[520px]/dock:backdrop-blur-2xl border border-white/20 @min-[520px]/dock:border-white/15 shadow-[0_18px_48px_rgba(0,0,0,0.75),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-3.5 py-2 @min-[520px]/dock:px-5 @min-[760px]/dock:px-6 @min-[520px]/dock:py-3.5">
+          {/* Sleek bottom edge progress hairline when in compact mini-pill mode */}
           {!isLiveRadio && (
             <DockMobileProgressHairline
               duration={duration}
@@ -319,12 +319,12 @@ export const BottomControlDock = memo(function BottomControlDock({
             />
           )}
 
-          <div className="flex items-center justify-between gap-2.5 sm:gap-4">
+          <div className="flex items-center justify-between gap-2 @min-[520px]/dock:gap-3 @min-[760px]/dock:gap-4 min-w-0">
             {/* Active Track Mini Info */}
             <button
               type="button"
               onClick={onOpenNowPlaying}
-              className="flex min-w-0 flex-1 items-center gap-3 text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-xl"
+              className="flex min-w-0 flex-1 items-center gap-2.5 @min-[520px]/dock:gap-3 text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-xl"
             >
               <img
                 key={currentTrack.coverUrl}
@@ -340,9 +340,9 @@ export const BottomControlDock = memo(function BottomControlDock({
                     currentTrack.radioStation?.tags
                   );
                 }}
-                className="h-10 w-10 sm:h-11 sm:w-11 shrink-0 rounded-xl object-cover border border-white/15 transition-transform duration-200 group-hover:scale-105"
+                className="h-10 w-10 @min-[520px]/dock:h-11 @min-[520px]/dock:w-11 shrink-0 rounded-xl object-cover border border-white/15 transition-transform duration-200 group-hover:scale-105"
               />
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="font-display text-sm font-semibold text-white truncate">
                   {displayTitle}
                 </p>
@@ -358,7 +358,7 @@ export const BottomControlDock = memo(function BottomControlDock({
 
             {/* Center Transport Controls */}
             {/* When listening to Live Radio, only Play/Stop is valid; Shuffle, Previous, Next & Repeat remain visible as greyed-out outline icons and cannot be enabled */}
-            <div className="flex items-center gap-1 sm:gap-4 shrink-0">
+            <div className="flex items-center gap-1 @min-[520px]/dock:gap-1.5 @min-[760px]/dock:gap-2.5 @min-[920px]/dock:gap-4 shrink-0">
               <motion.button
                 type="button"
                 disabled={isLiveRadio}
@@ -382,7 +382,7 @@ export const BottomControlDock = memo(function BottomControlDock({
                 }
                 aria-label="Toggle shuffle"
                 aria-pressed={!isLiveRadio && shuffle}
-                className={`hidden sm:flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                className={`hidden @min-[760px]/dock:flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isLiveRadio
                     ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
                     : shuffle
@@ -413,7 +413,7 @@ export const BottomControlDock = memo(function BottomControlDock({
                     : 'Previous track'
                 }
                 aria-label="Previous track"
-                className={`hidden sm:flex h-10 w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                className={`hidden @min-[520px]/dock:flex h-9 w-9 @min-[760px]/dock:h-10 @min-[760px]/dock:w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isLiveRadio
                     ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
                     : 'text-white/85 hover:bg-white/[0.08] hover:text-white'
@@ -428,14 +428,14 @@ export const BottomControlDock = memo(function BottomControlDock({
 
               <motion.button
                 type="button"
-                animate={{ scale: isPlaying ? 1.08 : 1 }}
-                whileHover={{ scale: isPlaying ? 1.12 : 1.06 }}
+                animate={{ scale: isPlaying ? 1.06 : 1 }}
+                whileHover={{ scale: isPlaying ? 1.1 : 1.05 }}
                 whileTap={{ scale: 0.92 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={onTogglePlay}
                 aria-label={isPlaying ? (isLiveRadio ? 'Stop radio stream' : 'Pause') : 'Play'}
                 title={isPlaying ? (isLiveRadio ? 'Stop live stream' : 'Pause') : 'Play'}
-                className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#070709] shadow-[0_6px_22px_rgba(255,255,255,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="flex h-10 w-10 @min-[520px]/dock:h-11 @min-[520px]/dock:w-11 items-center justify-center rounded-full bg-white text-[#070709] shadow-[0_6px_22px_rgba(255,255,255,0.28)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white shrink-0"
               >
                 {isPlaying ? (
                   <Pause className="h-5 w-5 fill-current" />
@@ -464,7 +464,7 @@ export const BottomControlDock = memo(function BottomControlDock({
                     : 'Next track'
                 }
                 aria-label="Next track"
-                className={`${isLiveRadio ? 'hidden sm:flex' : 'flex'} h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                className={`${isLiveRadio ? 'hidden @min-[520px]/dock:flex' : 'flex'} h-10 w-10 @min-[520px]/dock:h-9 @min-[520px]/dock:w-9 @min-[760px]/dock:h-10 @min-[760px]/dock:w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isLiveRadio
                     ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
                     : 'text-white/85 hover:bg-white/[0.08] hover:text-white'
@@ -499,7 +499,7 @@ export const BottomControlDock = memo(function BottomControlDock({
                     : `Repeat mode: ${repeat}`
                 }
                 aria-label={`Repeat mode: ${repeat}`}
-                className={`hidden sm:flex relative h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                className={`hidden @min-[760px]/dock:flex relative h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isLiveRadio
                     ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
                     : repeat !== 'off'
@@ -515,7 +515,7 @@ export const BottomControlDock = memo(function BottomControlDock({
             </div>
 
             {/* Right Controls: Volume, Quality, AirPlay/Cast, Unified Queue */}
-            <div className="flex sm:flex-1 items-center justify-end gap-1.5 sm:gap-2.5 shrink-0">
+            <div className="flex @min-[920px]/dock:flex-1 items-center justify-end gap-1 @min-[520px]/dock:gap-1.5 @min-[760px]/dock:gap-2.5 shrink-0">
               <VolumeKnobPopover
                 volume={volume}
                 muted={muted}
@@ -537,7 +537,7 @@ export const BottomControlDock = memo(function BottomControlDock({
                     setShowOutputMenu(false);
                   }}
                   aria-label="Change streaming quality"
-                  className={`hidden sm:inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 font-mono-tabular text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                  className={`hidden @min-[920px]/dock:inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 font-mono-tabular text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                     showQualityMenu
                       ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
                       : 'bg-white/[0.08] text-white/90 hover:bg-white/15'
@@ -586,7 +586,7 @@ export const BottomControlDock = memo(function BottomControlDock({
                           ? `Casting to ${castStatus?.deviceName || 'Google Cast'} — Tap to stop casting`
                           : 'Tap to cast to a Google Cast device'
                     }
-                    className={`verlune-dock-plain-icon hidden sm:flex h-9 w-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                    className={`verlune-dock-plain-icon hidden @min-[760px]/dock:flex h-9 w-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                       isCastDisabled
                         ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
                         : isCastActive
@@ -626,7 +626,7 @@ export const BottomControlDock = memo(function BottomControlDock({
                 }}
                 aria-label="Audio output zones and DAC routing"
                 title="Audio Zones & DAC Routing"
-                className={`verlune-dock-plain-icon hidden sm:flex h-9 w-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                className={`verlune-dock-plain-icon hidden @min-[520px]/dock:flex h-9 w-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   showOutputMenu ||
                   (activeOutputId !== 'browser-webaudio' &&
                     activeOutputId !== 'google-cast-active-session')
@@ -645,7 +645,7 @@ export const BottomControlDock = memo(function BottomControlDock({
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={onToggleQueue}
                 aria-label="Toggle Up Next queue"
-                className={`verlune-dock-plain-icon hidden sm:inline-flex h-9 items-center gap-1.5 rounded-lg px-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                className={`verlune-dock-plain-icon hidden @min-[520px]/dock:inline-flex h-9 items-center gap-1.5 rounded-lg px-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isQueueOpen
                     ? 'verlune-dock-plain-icon-active text-white font-semibold'
                     : 'text-[#9CA3AF] hover:text-white'
@@ -657,9 +657,9 @@ export const BottomControlDock = memo(function BottomControlDock({
             </div>
           </div>
 
-          {/* Bottom Row (sm+): Interactive Scrub Bar OR Calm Live Radio Info */}
+          {/* Bottom Row (when dock >= 520px): Interactive Scrub Bar OR Calm Live Radio Info */}
           {isLiveRadio ? (
-            <div className="hidden sm:flex items-center justify-center gap-2 py-0.5 text-[11px] font-mono-tabular text-[#9CA3AF]">
+            <div className="hidden @min-[520px]/dock:flex items-center justify-center gap-2 py-0.5 text-[11px] font-mono-tabular text-[#9CA3AF]">
               <span className={isPlaying ? 'text-white/80 font-medium' : 'text-[#9CA3AF]'}>
                 {isPlaying ? 'On Air' : 'Paused'}
               </span>

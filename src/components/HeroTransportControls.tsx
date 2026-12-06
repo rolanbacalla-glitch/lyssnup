@@ -185,13 +185,13 @@ export const HeroTransportControls = memo(function HeroTransportControls({
       <div
         className={`flex flex-col gap-3.5 ${
           compact
-            ? 'sm:flex-row sm:flex-wrap sm:items-center sm:justify-between'
-            : 'sm:flex-row sm:flex-wrap sm:items-center sm:justify-between'
+            ? 'sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4 sm:gap-y-3'
+            : 'sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4 sm:gap-y-3'
         }`}
       >
         {/* Primary Playback Cluster (>= 44px touch targets on mobile) */}
         {/* When listening to Live Radio, only Play/Stop is valid; Shuffle, Previous, Next & Repeat remain visible as greyed-out outline icons and cannot be enabled */}
-        <div className="flex w-full sm:w-auto items-center justify-between sm:justify-start gap-1.5 sm:gap-2.5">
+        <div className="flex w-full sm:w-auto items-center justify-between sm:justify-start gap-1 sm:gap-2.5 shrink-0">
           <motion.button
             type="button"
             disabled={isLiveRadio}

@@ -132,7 +132,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
     <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
       {/* Header & Local Drive Folder Mount / Bridge Controls */}
       <div className="tvos-glass flex flex-col lg:flex-row lg:items-center justify-between gap-6 rounded-3xl p-6">
-        <div className="space-y-1.5">
+        <div className="space-y-1.5 pr-12 md:pr-0 min-w-0">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
               UPnP &amp; Local Drive Media Servers

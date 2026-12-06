@@ -181,7 +181,7 @@ export const StreamingView = memo(function StreamingView({
 
   return (
     <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
-      <div className="space-y-1.5">
+      <div className="space-y-1.5 pr-12 md:pr-0">
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
           Streaming Integrations
         </h1>
@@ -365,7 +365,7 @@ export const StreamingView = memo(function StreamingView({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 sm:gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 sm:gap-5">
           {UPCOMING_ECOSYSTEM_SERVICES.map((svc) => (
             <div
               key={svc.id}

@@ -138,7 +138,7 @@ export const SettingsView = memo(function SettingsView({
 
   return (
     <div className="mx-auto max-w-[1040px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
-      <div className="space-y-1.5">
+      <div className="space-y-1.5 pr-12 md:pr-0">
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
           Audio, PocketBase &amp; Spatial Settings
         </h1>

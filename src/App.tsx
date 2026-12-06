@@ -211,12 +211,34 @@ export default function App() {
   const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState<boolean>(() => {
     try {
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        return false;
+      }
       return window.localStorage.getItem('lyssnup_sidebar_expanded') === 'true';
     } catch {
       return false;
     }
   });
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
+
+  // Keep sidebar & drawer state synchronized cleanly across window resizes & orientation changes
+  useEffect(() => {
+    const handleViewportResize = () => {
+      const w = window.innerWidth;
+      if (w >= 768) {
+        setIsMobileSidebarOpen(false);
+      }
+      if (w >= 768 && w < 1024) {
+        setIsSidebarExpanded(false);
+      }
+    };
+    window.addEventListener('resize', handleViewportResize, { passive: true });
+    window.addEventListener('orientationchange', handleViewportResize, { passive: true });
+    return () => {
+      window.removeEventListener('resize', handleViewportResize);
+      window.removeEventListener('orientationchange', handleViewportResize);
+    };
+  }, []);
 
   const [activeOutputId, setActiveOutputId] = useState<string>(OUTPUT_DEVICES[0].id);
   const [hardwareOutputs, setHardwareOutputs] = useState<OutputDevice[]>([]);
@@ -3310,8 +3332,8 @@ export default function App() {
       <GlobalDropOverlay visible={isDraggingFile} />
 
       {toastMessage && (
-        <div className="pointer-events-none fixed top-16 md:top-6 right-4 sm:right-6 z-50">
-          <div className="tvos-glass-elevated rounded-full px-4 py-2 text-xs font-medium text-white shadow-xl">
+        <div className="pointer-events-none fixed top-[max(0.75rem,calc(env(safe-area-inset-top)+0.5rem))] left-1/2 -translate-x-1/2 md:left-auto md:translate-x-0 md:top-6 md:right-6 z-50 max-w-[calc(100vw-8.5rem)] md:max-w-md">
+          <div className="tvos-glass-elevated rounded-full px-4 py-2 text-xs font-medium text-white shadow-xl truncate">
             {toastMessage}
           </div>
         </div>
