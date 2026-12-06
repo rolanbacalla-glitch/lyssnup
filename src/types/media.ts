@@ -68,6 +68,15 @@ export interface QualityOption {
   streamUrl?: string;
 }
 
+export interface TrackLoudnessPoint {
+  /** Timestamp in seconds from track start */
+  t: number;
+  /** Integrated/segment RMS loudness in dBFS (typically -45..0) */
+  db: number;
+  /** Local transient peak loudness in dBFS (typically -45..0) */
+  peakDb: number;
+}
+
 export interface TrackAudioProfile {
   tempo: number;
   energy: number;
@@ -77,7 +86,12 @@ export interface TrackAudioProfile {
   speechiness: number;
   valence: number;
   loudnessDb: number;
-  source: 'reccobeats' | 'deezer' | 'heuristic';
+  dynamicRangeDb?: number;
+  genre?: string;
+  trackKey?: string;
+  /** Optional time-aligned loudness curve from Spotify Audio Analysis */
+  timeline?: TrackLoudnessPoint[];
+  source: 'spotify-analysis' | 'reccobeats' | 'deezer' | 'itunes' | 'heuristic';
 }
 
 export interface Track {

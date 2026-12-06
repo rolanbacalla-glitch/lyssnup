@@ -254,6 +254,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
         echoCancellation: false,
         noiseSuppression: false,
         autoGainControl: false,
+        channelCount: 2,
       },
       preferCurrentTab: true,
       selfBrowserSurface: 'include',
@@ -295,8 +296,12 @@ export class SpotifyAdapter implements PlaybackAdapter {
     const analyser = this.tabCaptureCtx.createAnalyser();
     analyser.fftSize = 2048;
     analyser.smoothingTimeConstant = 0.32;
-    // Connect only to analyser (never destination) so tab audio never doubles/echoes
+    // Attach a zero-gain sink so Chromium always pulls the AnalyserNode + downstream stereo splitter without any echo
+    const silentSink = this.tabCaptureCtx.createGain();
+    silentSink.gain.value = 0;
     source.connect(analyser);
+    analyser.connect(silentSink);
+    silentSink.connect(this.tabCaptureCtx.destination);
 
     this.tabCaptureStream = audioOnlyStream;
     this.tabCaptureSource = source;
@@ -484,6 +489,9 @@ export class SpotifyAdapter implements PlaybackAdapter {
                 : state.duration > 0
                   ? Math.max(1, Math.round(state.duration / 1000))
                   : this.currentTrack?.duration || 180;
+            const parsedSpotifyId =
+              activeTrack.id ||
+              (activeUri.startsWith('spotify:track:') ? activeUri.split(':')[2] : undefined);
             this.callbacks?.onMetadataUpdate?.({
               title: activeTrack.name,
               artist: artistStr,
@@ -491,6 +499,8 @@ export class SpotifyAdapter implements PlaybackAdapter {
               coverUrl: coverStr,
               duration: durSec,
               spotifyUri: activeUri,
+              spotifyId: parsedSpotifyId,
+              audioProfile: undefined,
             });
           }
 
@@ -744,6 +754,9 @@ export class SpotifyAdapter implements PlaybackAdapter {
 
             if (isContext && snap.currentTrack && snap.trackUri && snap.trackUri !== this.liveContextTrackUri) {
               this.liveContextTrackUri = snap.trackUri;
+              const parsedSpotifyId =
+                snap.currentTrack.spotifyId ||
+                (snap.trackUri.startsWith('spotify:track:') ? snap.trackUri.split(':')[2] : undefined);
               this.callbacks?.onMetadataUpdate?.({
                 title: snap.currentTrack.title,
                 artist: snap.currentTrack.artist,
@@ -751,7 +764,9 @@ export class SpotifyAdapter implements PlaybackAdapter {
                 coverUrl: snap.currentTrack.coverUrl,
                 duration: snap.currentTrack.duration,
                 spotifyUri: snap.trackUri,
+                spotifyId: parsedSpotifyId,
                 spotifyArtistId: snap.currentTrack.spotifyArtistId,
+                audioProfile: undefined,
               });
             }
 
@@ -821,9 +836,10 @@ export class SpotifyAdapter implements PlaybackAdapter {
       if (!this.isDeviceNotFoundError(err)) throw err;
     }
 
-    // Retry local Web Playback SDK after short delay (Spotify backend registration lag after ready event)
+    // Retry the exact target device after short delay (handles Spotify backend registration lag).
+    // NEVER silently fall back to an unselected Spotify Connect network speaker!
     if (target.isLocalSdk) {
-      for (const delayMs of [500, 900]) {
+      for (const delayMs of [500, 950]) {
         await new Promise<void>((r) => window.setTimeout(r, delayMs));
         try {
           await spotifyService.transferPlayback(target.deviceId, false).catch(() => undefined);
@@ -833,33 +849,18 @@ export class SpotifyAdapter implements PlaybackAdapter {
           if (!this.isDeviceNotFoundError(retryErr)) throw retryErr;
         }
       }
-    }
-
-    // Fallback: clear stale preferredDeviceId and resolve an online, non-restricted device
-    if (!target.isLocalSdk && this.preferredDeviceId === target.deviceId) {
-      this.preferredDeviceId = null;
-      this.emitStatus();
-    }
-
-    const devices = await spotifyService.getDevices().catch(() => []);
-    const fallback =
-      devices.find((d) => d.id && d.id !== target.deviceId && d.is_active && !d.is_restricted) ||
-      devices.find((d) => d.id && d.id !== target.deviceId && !d.is_restricted) ||
-      (this.sdkReady && this.sdkDeviceId && this.sdkDeviceId !== target.deviceId
-        ? { id: this.sdkDeviceId }
-        : null);
-
-    if (fallback?.id) {
-      await spotifyService.playOnDevice({ deviceId: fallback.id, ...playParams });
-      return;
+      throw new Error(
+        'Verlune browser player is still connecting to Spotify. Press Play again in a moment, or choose a speaker from the Output menu.'
+      );
     }
 
     throw new Error(
-      'Spotify device not found or offline. Ensure your target Spotify Connect device is awake, or select Verlune Spatial Player.'
+      'The selected Spotify Connect speaker is offline or asleep. Wake it up or choose another speaker from the Output menu.'
     );
   }
 
   private async resolveTargetDeviceId(): Promise<{ deviceId: string; isLocalSdk: boolean }> {
+    // 1. If the user explicitly selected a speaker via the Output menu, honor ONLY that device.
     if (this.preferredDeviceId) {
       if (this.preferredDeviceId === this.sdkDeviceId && this.sdkReady) {
         return { deviceId: this.preferredDeviceId, isLocalSdk: true };
@@ -867,32 +868,25 @@ export class SpotifyAdapter implements PlaybackAdapter {
       return { deviceId: this.preferredDeviceId, isLocalSdk: false };
     }
 
+    // 2. Otherwise (default "This Computer" / local playback), use ONLY the local browser SDK.
+    // NEVER auto-discover or auto-stream to unselected Spotify Connect speakers on the network.
     if (this.sdkReady && this.sdkDeviceId) {
       return { deviceId: this.sdkDeviceId, isLocalSdk: true };
     }
 
-    // Attempt SDK init briefly if configured
     if (this.sdkConfigured && !this.sdkError) {
       await Promise.race([
         this.ensureSdkInitialized(),
-        new Promise<void>((r) => window.setTimeout(r, 2000)),
+        new Promise<void>((r) => window.setTimeout(r, 4000)),
       ]);
       if (this.sdkReady && this.sdkDeviceId) {
         return { deviceId: this.sdkDeviceId, isLocalSdk: true };
       }
     }
 
-    // Fallback: look for an active or available Spotify Connect device
-    const devices = await spotifyService.getDevices();
-    const chosen = devices.find((d) => d.is_active && !d.is_restricted) ||
-      devices.find((d) => !d.is_restricted);
-    if (chosen?.id) {
-      return { deviceId: chosen.id, isLocalSdk: chosen.id === this.sdkDeviceId };
-    }
-
     throw new Error(
       this.sdkError ||
-        'No active Spotify playback device found. Open Verlune in a new browser tab or open Spotify on your phone/desktop.'
+        'Spotify browser player is not ready on this device. Open Verlune in a supported browser tab or select a speaker via the Speaker icon.'
     );
   }
 
@@ -1026,8 +1020,8 @@ export class SpotifyAdapter implements PlaybackAdapter {
       typeof this.sdkPlayer.nextTrack === 'function'
     ) {
       await this.sdkPlayer.nextTrack();
-    } else {
-      await spotifyService.skipNext(this.preferredDeviceId ?? this.sdkDeviceId ?? undefined);
+    } else if (this.preferredDeviceId) {
+      await spotifyService.skipNext(this.preferredDeviceId);
     }
   }
 
@@ -1040,8 +1034,8 @@ export class SpotifyAdapter implements PlaybackAdapter {
       typeof this.sdkPlayer.previousTrack === 'function'
     ) {
       await this.sdkPlayer.previousTrack();
-    } else {
-      await spotifyService.skipPrevious(this.preferredDeviceId ?? this.sdkDeviceId ?? undefined);
+    } else if (this.preferredDeviceId) {
+      await spotifyService.skipPrevious(this.preferredDeviceId);
     }
   }
 
@@ -1061,9 +1055,9 @@ export class SpotifyAdapter implements PlaybackAdapter {
       (!this.preferredDeviceId || this.preferredDeviceId === this.sdkDeviceId)
     ) {
       void this.sdkPlayer.pause().catch(() => undefined);
-    } else {
+    } else if (this.preferredDeviceId) {
       void spotifyService
-        .pausePlayback(this.preferredDeviceId ?? this.sdkDeviceId ?? undefined)
+        .pausePlayback(this.preferredDeviceId)
         .catch(() => undefined);
     }
   }
@@ -1080,9 +1074,9 @@ export class SpotifyAdapter implements PlaybackAdapter {
         (!this.preferredDeviceId || this.preferredDeviceId === this.sdkDeviceId)
       ) {
         void this.sdkPlayer.pause().catch(() => undefined);
-      } else {
+      } else if (this.preferredDeviceId) {
         void spotifyService
-          .pausePlayback(this.preferredDeviceId ?? this.sdkDeviceId ?? undefined)
+          .pausePlayback(this.preferredDeviceId)
           .catch(() => undefined);
       }
     }
@@ -1113,9 +1107,9 @@ export class SpotifyAdapter implements PlaybackAdapter {
         (!this.preferredDeviceId || this.preferredDeviceId === this.sdkDeviceId)
       ) {
         void this.sdkPlayer.seek(ms).catch(() => undefined);
-      } else {
+      } else if (this.preferredDeviceId) {
         void spotifyService
-          .seekPlayback(ms, this.preferredDeviceId ?? this.sdkDeviceId ?? undefined)
+          .seekPlayback(ms, this.preferredDeviceId)
           .catch(() => undefined);
       }
     }

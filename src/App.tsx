@@ -70,7 +70,10 @@ import {
   networkVolumeSyncService,
   type DiscoveredLanOutputDevice,
 } from './services/networkVolumeSyncService';
-import { fetchTrackAudioProfile } from './services/trackAudioProfileService';
+import {
+  fetchTrackAudioProfile,
+  getTrackAudioProfileKey,
+} from './services/trackAudioProfileService';
 import type {
   AudioSettings,
   ColorPalette,
@@ -581,9 +584,9 @@ export default function App() {
         setActiveOutputId(`spotify-connect-${deviceId}`);
       }
 
-      if (spotifyUser && (currentTrack.source === 'spotify' || !isLocalSdk)) {
+      if (spotifyUser && currentTrack.source === 'spotify') {
         try {
-          const shouldPlay = isPlaying && currentTrack.source === 'spotify';
+          const shouldPlay = isPlaying;
           await spotifyService.transferPlayback(deviceId, shouldPlay);
           window.setTimeout(() => {
             void handleRefreshSpotifyDevices();
@@ -1030,9 +1033,11 @@ export default function App() {
         return;
       }
 
-      // If switching away from an active Spotify Connect player back to local/USB DAC
-      if (activeOutputId.startsWith('spotify-connect-') && spotifySdkStatus.sdkDeviceId) {
-        void handleSelectSpotifyDevice(spotifySdkStatus.sdkDeviceId);
+      // If switching away from an active Spotify Connect player back to local/USB DAC,
+      // ALWAYS clear preferredDeviceId even if local SDK hasn't initialized yet so no
+      // external network speaker stays silently targeted.
+      if (activeOutputId.startsWith('spotify-connect-')) {
+        void handleSelectSpotifyDevice(spotifySdkStatus.sdkDeviceId || null);
       }
 
       setActiveOutputId(id);
@@ -1434,15 +1439,54 @@ export default function App() {
       void enrichActiveRadioOrTrack(currentTrack);
     }
 
-    if (currentTrack.source === 'spotify' && (!currentTrack.audioProfile || currentTrack.spotifyContextUri)) {
-      const targetTrackId = currentTrack.id;
-      void fetchTrackAudioProfile(currentTrack).then((audioProfile) => {
-        patchTrackInQueue(targetTrackId, { audioProfile });
-      });
-    }
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentTrack.id, currentTrack.spotifyUri, currentTrack.radioStation?.bbcServiceId]);
+
+  // Fetch calibrated track audio profile (tempo, loudnessDb, acousticness, optional Spotify timeline)
+  // for all streaming sources so VU meters & visualizers accurately match the track when DRM/CORS blocks PCM.
+  useEffect(() => {
+    const isStreamingSource =
+      currentTrack.source === 'spotify' ||
+      currentTrack.source === 'apple-music' ||
+      currentTrack.source === 'deezer' ||
+      currentTrack.source === 'amazon-music' ||
+      currentTrack.source === 'radio' ||
+      Boolean(currentTrack.isLiveRadio);
+
+    if (!isStreamingSource) return;
+
+    const resolvedKey = getTrackAudioProfileKey(currentTrack);
+
+    if (currentTrack.audioProfile?.trackKey === resolvedKey) {
+      return;
+    }
+
+    let cancelled = false;
+    const targetTrackId = currentTrack.id;
+    const trackSnapshot = currentTrack;
+
+    void fetchTrackAudioProfile(trackSnapshot).then((audioProfile) => {
+      if (cancelled) return;
+      if (currentTrackRef.current.id !== targetTrackId) return;
+      patchTrackInQueue(targetTrackId, { audioProfile });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    currentTrack.id,
+    currentTrack.source,
+    currentTrack.isLiveRadio,
+    currentTrack.spotifyId,
+    currentTrack.spotifyUri,
+    currentTrack.liveTrackTitle,
+    currentTrack.liveTrackArtist,
+    currentTrack.title,
+    currentTrack.artist,
+  ]);
 
   const handleNextRef = useRef<() => void>(() => {});
   const playbackRequestIdRef = useRef(0);

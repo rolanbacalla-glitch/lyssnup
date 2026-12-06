@@ -602,6 +602,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                 barCount={visualizerBars}
                 sensitivity={visualizerSensitivity}
                 trackDuration={duration}
+                trackKey={`${currentTrack.id}:${currentTrack.spotifyUri ?? ''}:${currentTrack.liveTrackTitle ?? ''}`}
                 audioProfile={currentTrack.audioProfile}
               />
             </motion.div>
@@ -1459,6 +1460,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                     barCount={visualizerBars}
                     sensitivity={visualizerSensitivity}
                     trackDuration={duration}
+                    trackKey={`${currentTrack.id}:${currentTrack.spotifyUri ?? ''}:${currentTrack.liveTrackTitle ?? ''}`}
                     audioProfile={currentTrack.audioProfile}
                     canSyncLiveAudio={canSyncLiveAudio}
                     isLiveAudioSynced={isLiveAudioSynced}

@@ -678,7 +678,9 @@ export class RadioAdapter implements PlaybackAdapter {
         /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
       if (isMobile) {
         // Keep native <audio> pipeline on mobile so OS screen-lock/standby does not suspend AudioContext
+        el.volume = this.muted ? 0 : this.volume;
         this.corsRestricted = true;
+        this.onGraphChange?.();
         return;
       }
 

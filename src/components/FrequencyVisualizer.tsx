@@ -8,6 +8,7 @@ import type {
   VisualizerMode,
   VisualizerSurfaceMode,
 } from '../types/media';
+import { computeTrackSyncedVuSample } from '../utils/trackVuModel';
 import { AnalogVuMeter } from './AnalogVuMeter';
 import { CymaticParticlesVisualizer } from './visualizer-lab/CymaticParticlesVisualizer';
 import { FerrofluidVisualizer } from './visualizer-lab/FerrofluidVisualizer';
@@ -915,6 +916,7 @@ interface FrequencyVisualizerProps {
   sensitivity?: number;
   trackTime?: number;
   trackDuration?: number;
+  trackKey?: string;
   audioProfile?: TrackAudioProfile | null;
   canSyncLiveAudio?: boolean;
   isLiveAudioSynced?: boolean;
@@ -936,6 +938,7 @@ export function FrequencyVisualizer({
   sensitivity = 1,
   trackTime = 0,
   trackDuration = 0,
+  trackKey,
   audioProfile,
   canSyncLiveAudio = false,
   isLiveAudioSynced = false,
@@ -1177,36 +1180,13 @@ export function FrequencyVisualizer({
           0,
           clockAnchorRef.current.baseTime + (now - clockAnchorRef.current.basePerf) * 0.001
         );
-        const bpm = Math.max(54, Math.min(190, audioProfile?.tempo ?? 116));
-        const energy = audioProfile?.energy ?? 0.68;
-        const dance = audioProfile?.danceability ?? 0.62;
-        const loudnessDb = audioProfile?.loudnessDb ?? -10.5;
-        const baseDbfs = Math.max(-23, Math.min(-9.5, loudnessDb - 3.5));
-
-        const beatPhase = (playbackSec * bpm) / 60;
-        const beatInBar = Math.floor(beatPhase) % 4;
-        const beatFrac = beatPhase - Math.floor(beatPhase);
-        const barIdx = Math.floor(beatPhase / 4) % 16;
-
-        const sectionEnv =
-          barIdx < 4 ? 0.78 : barIdx === 7 ? 0.56 : barIdx < 13 ? 1.04 : 0.84;
-        const kickWeight = beatInBar === 0 ? 1.0 : beatInBar === 2 ? 0.82 : 0.45;
-        const kickPulse =
-          Math.exp(-beatFrac * 5.8) * kickWeight * (0.28 + dance * 0.34);
-        const snarePhase = (beatPhase + 1) % 2;
-        const snarePulse =
-          Math.exp(-snarePhase * 7.2) * (0.22 + energy * 0.32);
-        const vocalFlow =
-          0.68 +
-          0.18 * Math.sin(playbackSec * 1.15) +
-          0.11 * Math.cos(playbackSec * 2.65 + 0.7) +
-          0.07 * Math.sin(playbackSec * 4.3);
-
-        const simRms =
-          Math.pow(10, baseDbfs / 20) *
-          sectionEnv *
-          Math.max(0.24, vocalFlow * 0.74 + kickPulse + snarePulse * 0.65) *
-          sensScale;
+        const sample = computeTrackSyncedVuSample({
+          playbackSec,
+          trackDuration,
+          audioProfile,
+        });
+        const monoRms = Math.sqrt(0.5 * (sample.rmsL * sample.rmsL + sample.rmsR * sample.rmsR));
+        const simRms = monoRms * sensScale;
         rawRatio = simRms / OPTICAL_REF_LINEAR;
       }
 
@@ -1282,7 +1262,7 @@ export function FrequencyVisualizer({
 
     animId = window.requestAnimationFrame(drawOpticalFrame);
     return () => window.cancelAnimationFrame(animId);
-  }, [activeMode.id, isVuDisabled, renderPart, analyser, isPlaying, useOrganicFallback, sensitivity, audioProfile]);
+  }, [activeMode.id, isVuDisabled, renderPart, analyser, isPlaying, useOrganicFallback, sensitivity, trackDuration, audioProfile]);
 
   useEffect(() => {
     if (isVuVisualizerMode(activeMode.id) || isStudioMode || renderPart === 'controls-only') return;
@@ -2923,6 +2903,8 @@ export function FrequencyVisualizer({
             useOrganicFallback={useOrganicFallback}
             sensitivity={sensitivity}
             trackTime={trackTime}
+            trackDuration={trackDuration}
+            trackKey={trackKey}
             audioProfile={audioProfile}
             compact
           />
@@ -2939,6 +2921,8 @@ export function FrequencyVisualizer({
             useOrganicFallback={useOrganicFallback}
             sensitivity={sensitivity}
             trackTime={trackTime}
+            trackDuration={trackDuration}
+            trackKey={trackKey}
             audioProfile={audioProfile}
           />
         </div>
@@ -3030,8 +3014,12 @@ export function FrequencyVisualizer({
               aria-pressed={isLiveAudioSynced}
               title={
                 isLiveAudioSynced
-                  ? 'Real-time tab audio FFT connected — click to stop'
-                  : 'Spotify DRM blocks direct frequency access — click to capture this browser tab audio for true real-time FFT EQ'
+                  ? isVuVisualizerMode(activeMode.id)
+                    ? 'Real-time stereo tab audio VU connected — click to stop'
+                    : 'Real-time tab audio FFT connected — click to stop'
+                  : isVuVisualizerMode(activeMode.id)
+                    ? 'Spotify DRM blocks direct audio access — click to capture this browser tab audio for true real-time stereo VU metering'
+                    : 'Spotify DRM blocks direct frequency access — click to capture this browser tab audio for true real-time FFT EQ'
               }
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                 isLiveAudioSynced
@@ -3040,7 +3028,15 @@ export function FrequencyVisualizer({
               }`}
             >
               <AudioWaveform className="h-3 w-3" />
-              <span>{isLiveAudioSynced ? 'Live FFT On' : 'Sync Live FFT'}</span>
+              <span>
+                {isVuVisualizerMode(activeMode.id)
+                  ? isLiveAudioSynced
+                    ? 'Live VU On'
+                    : 'Sync Live VU'
+                  : isLiveAudioSynced
+                    ? 'Live FFT On'
+                    : 'Sync Live FFT'}
+              </span>
             </button>
           )}
 

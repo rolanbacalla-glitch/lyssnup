@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Lightbulb, Link2, RotateCcw, Unlink2 } from 'lucide-react';
+import { playbackTimeStore } from '../services/playbackTimeStore';
 import type { TrackAudioProfile } from '../types/media';
+import { computeTrackSyncedVuSample } from '../utils/trackVuModel';
 
 export interface AnalogVuMeterProps {
   analyser: AnalyserNode | null;
@@ -8,6 +10,8 @@ export interface AnalogVuMeterProps {
   useOrganicFallback: boolean;
   sensitivity?: number;
   trackTime?: number;
+  trackDuration?: number;
+  trackKey?: string;
   audioProfile?: TrackAudioProfile | null;
   compact?: boolean;
 }
@@ -965,6 +969,8 @@ export function AnalogVuMeter({
   useOrganicFallback,
   sensitivity = 1,
   trackTime = 0,
+  trackDuration = 0,
+  trackKey,
   audioProfile,
   compact = false,
 }: AnalogVuMeterProps) {
@@ -1028,16 +1034,33 @@ export function AnalogVuMeter({
   });
 
   const clockAnchorRef = useRef<{ baseTime: number; basePerf: number }>({
-    baseTime: trackTime,
+    baseTime: trackTime || playbackTimeStore.getSnapshot(),
     basePerf: typeof performance !== 'undefined' ? performance.now() : 0,
   });
 
   useEffect(() => {
     clockAnchorRef.current = {
-      baseTime: trackTime,
+      baseTime: trackTime || playbackTimeStore.getSnapshot(),
       basePerf: performance.now(),
     };
   }, [trackTime, isPlaying]);
+
+  useEffect(() => {
+    return playbackTimeStore.subscribe(() => {
+      clockAnchorRef.current = {
+        baseTime: playbackTimeStore.getSnapshot(),
+        basePerf: performance.now(),
+      };
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!trackKey) return;
+    physicsRef.current.left.maxVu = -144;
+    physicsRef.current.right.maxVu = -144;
+    setReadoutLeft((prev) => ({ ...prev, max: '-144.0' }));
+    setReadoutRight((prev) => ({ ...prev, max: '-144.0' }));
+  }, [trackKey]);
 
   // Tap true Left & Right channels from the active AnalyserNode without disturbing destination output
   useEffect(() => {
@@ -1238,7 +1261,7 @@ export function AnalogVuMeter({
       const canReadLivePcm =
         isPlaying &&
         !useOrganicFallback &&
-        Boolean(stereoPair && analyser && analyser.context?.state !== 'closed');
+        Boolean(analyser && analyser.context?.state !== 'closed');
 
       let gotLiveAudio = false;
       if (canReadLivePcm && stereoPair) {
@@ -1272,56 +1295,49 @@ export function AnalogVuMeter({
         }
       }
 
+      // Direct mono fallback if ChannelSplitter hasn't pulled samples yet on some browsers/streams
+      if (!gotLiveAudio && canReadLivePcm && analyser) {
+        analyser.getFloatTimeDomainData(leftBuf);
+        let sumSq = 0;
+        let peak = 0;
+        for (let i = 0; i < leftBuf.length; i++) {
+          const s = leftBuf[i];
+          sumSq += s * s;
+          const a = Math.abs(s);
+          if (a > peak) peak = a;
+        }
+        if (peak > 1e-5) {
+          gotLiveAudio = true;
+          const rms = Math.sqrt(sumSq / leftBuf.length);
+          const rmsL = rms * leftGain;
+          const rmsR = rms * rightGain;
+          leftTargetRatio = rmsL / refLinear;
+          rightTargetRatio = rmsR / refLinear;
+          leftPeakDbfs = peak * leftGain > 1e-7 ? 20 * Math.log10(peak * leftGain) : -144;
+          rightPeakDbfs = peak * rightGain > 1e-7 ? 20 * Math.log10(peak * rightGain) : -144;
+        }
+      }
+
       if (!gotLiveAudio && isPlaying && useOrganicFallback) {
-        // Musical phrase + transient RMS simulation synced to track BPM, energy & loudnessDb when DRM blocks PCM
+        // Track-matched musical loudness & dynamic envelope synced to real playback position
         const playbackSec = Math.max(
           0,
           clockAnchorRef.current.baseTime + (now - clockAnchorRef.current.basePerf) * 0.001
         );
-        const bpm = Math.max(54, Math.min(190, audioProfile?.tempo ?? 116));
-        const energy = audioProfile?.energy ?? 0.68;
-        const dance = audioProfile?.danceability ?? 0.62;
-        const loudnessDb = audioProfile?.loudnessDb ?? -10.5;
-        const baseDbfs = Math.max(-23, Math.min(-9.5, loudnessDb - 3.5));
-
-        const beatPhase = (playbackSec * bpm) / 60;
-        const beatInBar = Math.floor(beatPhase) % 4;
-        const beatFrac = beatPhase - Math.floor(beatPhase);
-        const barIdx = Math.floor(beatPhase / 4) % 16;
-
-        // Verse / pre-chorus breath / chorus musical envelope
-        const sectionEnv =
-          barIdx < 4 ? 0.78 : barIdx === 7 ? 0.56 : barIdx < 13 ? 1.04 : 0.84;
-
-        const kickWeight = beatInBar === 0 ? 1.0 : beatInBar === 2 ? 0.82 : 0.45;
-        const kickPulse =
-          Math.exp(-beatFrac * 5.8) * kickWeight * (0.28 + dance * 0.34);
-
-        const snarePhase = (beatPhase + 1) % 2;
-        const snarePulse =
-          Math.exp(-snarePhase * 7.2) * (0.22 + energy * 0.32);
-
-        const vocalFlow =
-          0.68 +
-          0.18 * Math.sin(playbackSec * 1.15) +
-          0.11 * Math.cos(playbackSec * 2.65 + 0.7) +
-          0.07 * Math.sin(playbackSec * 4.3);
-
-        // Stereo width decorrelation between L and R channels
-        const stereoPanL = 0.94 + 0.13 * Math.sin(playbackSec * 2.9 + 0.4);
-        const stereoPanR = 0.94 + 0.13 * Math.sin(playbackSec * 2.55 + 1.9);
-
-        const simRmsBase =
-          Math.pow(10, baseDbfs / 20) *
-          sectionEnv *
-          Math.max(0.24, vocalFlow * 0.74 + kickPulse + snarePulse * 0.65);
-        const simRmsL = simRmsBase * stereoPanL * leftGain;
-        const simRmsR = simRmsBase * stereoPanR * rightGain;
+        const sample = computeTrackSyncedVuSample({
+          playbackSec,
+          trackDuration,
+          audioProfile,
+        });
+        const simRmsL = sample.rmsL * leftGain;
+        const simRmsR = sample.rmsR * rightGain;
+        const simPeakL = sample.peakL * leftGain;
+        const simPeakR = sample.peakR * rightGain;
 
         leftTargetRatio = simRmsL / refLinear;
         rightTargetRatio = simRmsR / refLinear;
-        leftPeakDbfs = simRmsL > 1e-6 ? 20 * Math.log10(simRmsL * 2.2) : -144;
-        rightPeakDbfs = simRmsR > 1e-6 ? 20 * Math.log10(simRmsR * 2.2) : -144;
+        leftPeakDbfs = simPeakL > 1e-6 ? 20 * Math.log10(simPeakL) : -144;
+        rightPeakDbfs = simPeakR > 1e-6 ? 20 * Math.log10(simPeakR) : -144;
       }
 
       if (compact) {
@@ -1410,7 +1426,7 @@ export function AnalogVuMeter({
 
     animId = window.requestAnimationFrame(drawFrame);
     return () => window.cancelAnimationFrame(animId);
-  }, [analyser, isPlaying, useOrganicFallback, sensitivity, audioProfile, trimLeftDb, trimRightDb, refCalibration, compact]);
+  }, [analyser, isPlaying, useOrganicFallback, sensitivity, trackDuration, audioProfile, trimLeftDb, trimRightDb, refCalibration, compact]);
 
   if (compact) {
     return (

@@ -406,9 +406,10 @@ export class GoogleCastManager {
     try {
       const context = framework.CastContext.getInstance();
       const appId = chromeCast.media.DEFAULT_MEDIA_RECEIVER_APP_ID || 'CC1AD845';
+      const autoJoinPolicies = chromeCast.AutoJoinPolicy as unknown as Record<string, string>;
       context.setOptions({
         receiverApplicationId: appId,
-        autoJoinPolicy: chromeCast.AutoJoinPolicy.TAB_AND_ORIGIN_SCOPED,
+        autoJoinPolicy: (autoJoinPolicies.PAGE_SCOPED || 'page_scoped') as typeof chromeCast.AutoJoinPolicy.TAB_AND_ORIGIN_SCOPED,
         resumeSavedSession: false,
       });
 

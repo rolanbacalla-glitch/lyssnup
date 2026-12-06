@@ -1761,6 +1761,73 @@ class SpotifyService {
       body: JSON.stringify({ deviceId, play }),
     });
   }
+
+  async getTrackAudioAnalysis(trackId: string): Promise<{
+    tempo?: number;
+    loudnessDb?: number;
+    timeline: Array<{ t: number; db: number; peakDb: number }>;
+  } | null> {
+    if (!SPOTIFY_ID_RE.test(trackId)) return null;
+    try {
+      if (await this.isBrowserMode()) {
+        const res = await directSpotifyFetch(`/audio-analysis/${encodeURIComponent(trackId)}`);
+        if (!res.ok) return null;
+        const raw = (await res.json().catch(() => null)) as {
+          track?: { tempo?: number; loudness?: number; duration?: number };
+          segments?: Array<{ start?: number; loudness_start?: number; loudness_max?: number }>;
+        } | null;
+        const segments = Array.isArray(raw?.segments) ? raw.segments : [];
+        if (segments.length < 4) return null;
+        const minStepSec = segments.length > 600 ? (raw?.track?.duration || 240) / 600 : 0.18;
+        const timeline: Array<{ t: number; db: number; peakDb: number }> = [];
+        let lastT = -1;
+        for (const seg of segments) {
+          const t = typeof seg.start === 'number' && Number.isFinite(seg.start) ? seg.start : -1;
+          if (t < 0) continue;
+          if (lastT >= 0 && t - lastT < minStepSec) continue;
+          const db =
+            typeof seg.loudness_start === 'number' && Number.isFinite(seg.loudness_start)
+              ? Math.max(-60, Math.min(0, seg.loudness_start))
+              : -24;
+          const peakDb =
+            typeof seg.loudness_max === 'number' && Number.isFinite(seg.loudness_max)
+              ? Math.max(db, Math.min(0, seg.loudness_max))
+              : db;
+          timeline.push({
+            t: Math.round(t * 100) / 100,
+            db: Math.round(db * 10) / 10,
+            peakDb: Math.round(peakDb * 10) / 10,
+          });
+          lastT = t;
+        }
+        return timeline.length >= 4
+          ? { tempo: raw?.track?.tempo, loudnessDb: raw?.track?.loudness, timeline }
+          : null;
+      }
+
+      const res = await fetch(`/api/spotify/audio-analysis/${encodeURIComponent(trackId)}`, {
+        credentials: 'include',
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return null;
+      const data = (await res.json().catch(() => null)) as {
+        available?: boolean;
+        tempo?: number;
+        loudnessDb?: number;
+        timeline?: Array<{ t: number; db: number; peakDb: number }>;
+      } | null;
+      if (!data?.available || !Array.isArray(data.timeline) || data.timeline.length < 4) {
+        return null;
+      }
+      return {
+        tempo: data.tempo,
+        loudnessDb: data.loudnessDb,
+        timeline: data.timeline,
+      };
+    } catch {
+      return null;
+    }
+  }
 }
 
 export function getBrowserSpotifySessionTokens(): {

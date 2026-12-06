@@ -1118,6 +1118,69 @@ export function createSpotifyRouter(): Router {
     }
   });
 
+  // Compact track loudness timeline from Spotify Audio Analysis (returns 404/403 gracefully if restricted)
+  router.get('/audio-analysis/:id', async (req, res) => {
+    const session = requireSession(req, res);
+    if (!session) return;
+    const trackId = String(req.params.id || '').trim();
+    if (!/^[a-zA-Z0-9]{1,64}$/.test(trackId)) {
+      res.status(400).json({ error: 'Invalid Spotify track ID' });
+      return;
+    }
+    try {
+      const apiRes = await spotifyApiFetch(
+        session,
+        `/audio-analysis/${encodeURIComponent(trackId)}`
+      );
+      if (!apiRes.ok) {
+        res.status(apiRes.status).json({ available: false });
+        return;
+      }
+      const raw = (await apiRes.json().catch(() => null)) as {
+        track?: { tempo?: number; loudness?: number; duration?: number };
+        segments?: Array<{
+          start?: number;
+          loudness_start?: number;
+          loudness_max?: number;
+        }>;
+      } | null;
+
+      const segments = Array.isArray(raw?.segments) ? raw.segments : [];
+      // Downsample to <= ~600 points (~0.35s resolution) to keep payload tiny & fast
+      const minStepSec = segments.length > 600 ? (raw?.track?.duration || 240) / 600 : 0.18;
+      const timeline: Array<{ t: number; db: number; peakDb: number }> = [];
+      let lastT = -1;
+      for (const seg of segments) {
+        const t = typeof seg.start === 'number' && Number.isFinite(seg.start) ? seg.start : -1;
+        if (t < 0) continue;
+        if (lastT >= 0 && t - lastT < minStepSec) continue;
+        const db =
+          typeof seg.loudness_start === 'number' && Number.isFinite(seg.loudness_start)
+            ? Math.max(-60, Math.min(0, seg.loudness_start))
+            : -24;
+        const peakDb =
+          typeof seg.loudness_max === 'number' && Number.isFinite(seg.loudness_max)
+            ? Math.max(db, Math.min(0, seg.loudness_max))
+            : db;
+        timeline.push({
+          t: Math.round(t * 100) / 100,
+          db: Math.round(db * 10) / 10,
+          peakDb: Math.round(peakDb * 10) / 10,
+        });
+        lastT = t;
+      }
+
+      res.status(200).json({
+        available: timeline.length >= 4,
+        tempo: raw?.track?.tempo,
+        loudnessDb: raw?.track?.loudness,
+        timeline,
+      });
+    } catch {
+      res.status(502).json({ available: false });
+    }
+  });
+
   // Start / Resume playback on target device
   router.put('/player/play', async (req, res) => {
     const session = requireSession(req, res);
