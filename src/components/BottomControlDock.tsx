@@ -522,6 +522,7 @@ export const BottomControlDock = memo(function BottomControlDock({
                 onVolumeChange={onVolumeChange}
                 onToggleMute={onToggleMute}
                 align="right"
+                variant="plain"
               />
 
               {hasMultipleQualities && (
@@ -585,12 +586,12 @@ export const BottomControlDock = memo(function BottomControlDock({
                           ? `Casting to ${castStatus?.deviceName || 'Google Cast'} — Tap to stop casting`
                           : 'Tap to cast to a Google Cast device'
                     }
-                    className={`hidden sm:flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                    className={`verlune-dock-plain-icon hidden sm:flex h-9 w-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                       isCastDisabled
-                        ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
+                        ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
                         : isCastActive
-                          ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
-                          : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
+                          ? 'verlune-dock-plain-icon-active text-white'
+                          : 'text-[#9CA3AF] hover:text-white'
                     }`}
                   >
                     <Cast className="h-4 w-4" />
@@ -625,12 +626,12 @@ export const BottomControlDock = memo(function BottomControlDock({
                 }}
                 aria-label="Audio output zones and DAC routing"
                 title="Audio Zones & DAC Routing"
-                className={`hidden sm:flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                className={`verlune-dock-plain-icon hidden sm:flex h-9 w-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   showOutputMenu ||
                   (activeOutputId !== 'browser-webaudio' &&
                     activeOutputId !== 'google-cast-active-session')
-                    ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
-                    : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
+                    ? 'verlune-dock-plain-icon-active text-white'
+                    : 'text-[#9CA3AF] hover:text-white'
                 }`}
               >
                 <Speaker className="h-4 w-4" />
@@ -644,10 +645,10 @@ export const BottomControlDock = memo(function BottomControlDock({
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={onToggleQueue}
                 aria-label="Toggle Up Next queue"
-                className={`hidden sm:inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                className={`verlune-dock-plain-icon hidden sm:inline-flex h-9 items-center gap-1.5 rounded-lg px-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isQueueOpen
-                    ? 'bg-white text-[#070709] font-semibold shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
-                    : 'bg-white/[0.08] text-white/90 hover:bg-white/15'
+                    ? 'verlune-dock-plain-icon-active text-white font-semibold'
+                    : 'text-[#9CA3AF] hover:text-white'
                 }`}
               >
                 <ListMusic className="h-4 w-4" />

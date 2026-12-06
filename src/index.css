@@ -1734,3 +1734,64 @@ html[data-theme='studio-waveform'] input[type='range'].lyssnup-slider::-webkit-s
   box-shadow: 0 0 10px rgba(255, 85, 0, 0.55);
 }
 
+/* Playback Pill Plain Icons (Volume, Cast, Speaker, Playlist) — Zero Button Chrome Across All Themes */
+.verlune-dock-plain-icon,
+.verlune-dock-plain-icon:hover,
+.verlune-dock-plain-icon:active,
+.verlune-dock-plain-icon:disabled {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  text-shadow: none !important;
+}
+
+.verlune-dock-plain-icon.verlune-dock-plain-icon-active {
+  color: #ffffff !important;
+  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.38));
+}
+
+.verlune-dock-plain-icon.verlune-dock-plain-icon-disabled {
+  color: rgba(255, 255, 255, 0.28) !important;
+}
+
+html[data-theme='glassmorphism'] .verlune-dock-plain-icon.verlune-dock-plain-icon-active {
+  color: #93c5fd !important;
+  filter: drop-shadow(0 0 7px rgba(147, 197, 253, 0.5));
+}
+
+html[data-theme='ambient-dark'] .verlune-dock-plain-icon.verlune-dock-plain-icon-active {
+  color: #2ce2ce !important;
+  filter: drop-shadow(0 0 7px rgba(44, 226, 206, 0.45));
+}
+
+html[data-theme='iridescent-glass'] .verlune-dock-plain-icon.verlune-dock-plain-icon-active {
+  color: #c4b5fd !important;
+  filter: drop-shadow(0 0 7px rgba(196, 181, 253, 0.48));
+}
+
+html[data-theme='studio-waveform'] .verlune-dock-plain-icon.verlune-dock-plain-icon-active {
+  color: #ff5500 !important;
+  filter: drop-shadow(0 0 7px rgba(255, 85, 0, 0.48));
+}
+
+html[data-theme='silver-hifi'] .verlune-dock-plain-icon {
+  color: #475569 !important;
+}
+
+html[data-theme='silver-hifi'] .verlune-dock-plain-icon:hover:not(:disabled) {
+  color: #0f172a !important;
+}
+
+html[data-theme='silver-hifi'] .verlune-dock-plain-icon.verlune-dock-plain-icon-active {
+  color: #2563eb !important;
+  filter: drop-shadow(0 0 5px rgba(37, 99, 235, 0.28));
+}
+
+html[data-theme='silver-hifi'] .verlune-dock-plain-icon.verlune-dock-plain-icon-disabled {
+  color: rgba(15, 23, 42, 0.28) !important;
+}

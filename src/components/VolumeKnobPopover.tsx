@@ -12,6 +12,8 @@ interface VolumeKnobPopoverProps {
   align?: 'left' | 'right' | 'center';
   /** Optional extra class for the trigger button */
   buttonClassName?: string;
+  /** Visual variant: 'pill' (default button chrome) or 'plain' (bare icon without button chrome) */
+  variant?: 'pill' | 'plain';
 }
 
 const TOTAL_DOTS = 29;
@@ -110,6 +112,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
   onToggleMute,
   align = 'right',
   buttonClassName = '',
+  variant = 'pill',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -343,15 +346,25 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
         aria-label={`Volume control (${volumeLabel})`}
         aria-expanded={isOpen}
         aria-pressed={!isMutedOrZero}
-        className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 font-mono-tabular text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-          isOpen
-            ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
-            : isMutedOrZero
-              ? 'bg-white/5 text-[#9CA3AF] border border-white/10 hover:bg-white/10 hover:text-white'
-              : 'bg-white/10 text-[#E5E7EB] border border-white/12 hover:bg-white/15 hover:text-white'
-        } ${buttonClassName}`}
+        className={
+          variant === 'plain'
+            ? `verlune-dock-plain-icon inline-flex h-9 items-center gap-1.5 px-1.5 font-mono-tabular text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-lg ${
+                isOpen
+                  ? 'verlune-dock-plain-icon-active text-white'
+                  : isMutedOrZero
+                    ? 'text-[#9CA3AF] hover:text-white'
+                    : 'text-[#E5E7EB] hover:text-white'
+              } ${buttonClassName}`
+            : `inline-flex h-9 items-center gap-1.5 rounded-full px-3 font-mono-tabular text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                isOpen
+                  ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
+                  : isMutedOrZero
+                    ? 'bg-white/5 text-[#9CA3AF] border border-white/10 hover:bg-white/10 hover:text-white'
+                    : 'bg-white/10 text-[#E5E7EB] border border-white/12 hover:bg-white/15 hover:text-white'
+              } ${buttonClassName}`
+        }
       >
-        <VolumeIcon className="h-3.5 w-3.5 shrink-0 transition-transform duration-150" />
+        <VolumeIcon className="h-4 w-4 shrink-0 transition-transform duration-150" />
         <span>{volumeLabel}</span>
       </motion.button>
 
