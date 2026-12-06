@@ -7,6 +7,7 @@ import { StandaloneDiagnosticsPage } from './components/StandaloneDiagnosticsPag
 import { VisualizerLabApp } from './components/visualizer-lab/VisualizerLabApp';
 import { debugLogger } from './services/debugLogger';
 import { handleBrowserOAuthCallbackIfPresent } from './services/spotifyService';
+import { installTapGestureFeedback } from './utils/tapGestureFeedback';
 import './index.css';
 
 const glitchtipDsn = import.meta.env.VITE_GLITCHTIP_DSN;
@@ -18,6 +19,7 @@ if (glitchtipDsn) {
 }
 
 debugLogger.installGlobalDiagnostics();
+installTapGestureFeedback();
 
 type RootRouteMode = 'player' | 'lab' | 'diagnostics';
 

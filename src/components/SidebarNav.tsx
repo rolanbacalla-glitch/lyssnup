@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Disc3,
@@ -51,6 +52,12 @@ interface VerticalIndicatorState {
   ready: boolean;
 }
 
+interface CollapsedTooltipState {
+  label: string;
+  top: number;
+  left: number;
+}
+
 const SidebarLinksList = memo(function SidebarLinksList({
   activeTab,
   expanded,
@@ -59,6 +66,7 @@ const SidebarLinksList = memo(function SidebarLinksList({
   reduceMotion,
   onSelectTab,
   onCloseMobile,
+  onTooltipChange,
 }: {
   activeTab: NavTab;
   expanded: boolean;
@@ -67,6 +75,7 @@ const SidebarLinksList = memo(function SidebarLinksList({
   reduceMotion: boolean;
   onSelectTab: (tab: NavTab) => void;
   onCloseMobile: () => void;
+  onTooltipChange?: (next: CollapsedTooltipState | null) => void;
 }) {
   const navRef = useRef<HTMLElement | null>(null);
   const buttonRefs = useRef<Map<NavTab, HTMLButtonElement>>(new Map());
@@ -118,7 +127,7 @@ const SidebarLinksList = memo(function SidebarLinksList({
     <nav
       ref={navRef}
       aria-label="Main Sidebar Navigation"
-      className="relative flex-1 px-3 py-3 space-y-2 overflow-y-auto no-scrollbar"
+      className="relative flex-1 px-3 py-3 space-y-2 overflow-y-auto overflow-x-hidden touch-pan-y no-scrollbar"
     >
       {/* Scroll-invariant local sliding highlight pill (immune to window.scrollY changes) */}
       {indicator.ready && (
@@ -128,8 +137,6 @@ const SidebarLinksList = memo(function SidebarLinksList({
           animate={{
             y: indicator.top,
             height: indicator.height,
-            scale: expanded ? 1.045 : 1.09,
-            x: expanded ? 3 : 0,
           }}
           transition={
             reduceMotion
@@ -143,6 +150,16 @@ const SidebarLinksList = memo(function SidebarLinksList({
       {visibleItems.map((item) => {
         const Icon = item.icon;
         const isActive = activeTab === item.id;
+
+        const showTooltip = (el: HTMLElement) => {
+          if (expanded || !onTooltipChange) return;
+          const rect = el.getBoundingClientRect();
+          onTooltipChange({
+            label: item.label,
+            top: rect.top + rect.height / 2,
+            left: rect.right + 12,
+          });
+        };
 
         return (
           <motion.button
@@ -158,15 +175,16 @@ const SidebarLinksList = memo(function SidebarLinksList({
             aria-current={isActive ? 'page' : undefined}
             aria-label={!expanded ? item.label : undefined}
             onClick={() => {
+              onTooltipChange?.(null);
               onSelectTab(item.id);
               if (isMobile) onCloseMobile();
             }}
-            animate={{
-              scale: isActive ? (expanded ? 1.045 : 1.09) : 1,
-              x: isActive && expanded ? 3 : 0,
-            }}
+            onMouseEnter={(e) => showTooltip(e.currentTarget)}
+            onMouseLeave={() => onTooltipChange?.(null)}
+            onFocus={(e) => showTooltip(e.currentTarget)}
+            onBlur={() => onTooltipChange?.(null)}
             whileHover={{
-              scale: isActive ? (expanded ? 1.055 : 1.1) : 1.025,
+              scale: isActive ? 1.01 : 1.015,
             }}
             whileTap={{ scale: 0.96 }}
             transition={{
@@ -183,7 +201,7 @@ const SidebarLinksList = memo(function SidebarLinksList({
           >
             <motion.span
               animate={{
-                scale: isActive ? 1.12 : 1,
+                scale: isActive ? 1.1 : 1,
               }}
               transition={{ type: 'spring', stiffness: 450, damping: 24 }}
               className="relative z-10 flex items-center justify-center shrink-0"
@@ -193,16 +211,6 @@ const SidebarLinksList = memo(function SidebarLinksList({
 
             {expanded && (
               <span className="relative z-10 whitespace-nowrap truncate">
-                {item.label}
-              </span>
-            )}
-
-            {/* Accessible floating tooltip when collapsed to icon rail */}
-            {!expanded && (
-              <span
-                role="tooltip"
-                className="verlune-glass-tooltip pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap rounded-xl bg-[#0e0f15] border border-white/15 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
-              >
                 {item.label}
               </span>
             )}
@@ -234,6 +242,26 @@ export const SidebarNav = memo(function SidebarNav({
     width: 0,
     ready: false,
   });
+  const [collapsedTooltip, setCollapsedTooltip] = useState<CollapsedTooltipState | null>(null);
+
+  useEffect(() => {
+    if (isExpanded) {
+      setCollapsedTooltip(null);
+    }
+  }, [isExpanded]);
+
+  const showCollapsedTooltip = useCallback(
+    (label: string, el: HTMLElement) => {
+      if (isExpanded) return;
+      const rect = el.getBoundingClientRect();
+      setCollapsedTooltip({
+        label,
+        top: rect.top + rect.height / 2,
+        left: rect.right + 12,
+      });
+    },
+    [isExpanded]
+  );
 
   useEffect(() => {
     if (activeTab !== 'settings') {
@@ -324,7 +352,7 @@ export const SidebarNav = memo(function SidebarNav({
       <nav
         ref={mobileBottomNavRef}
         aria-label="Mobile navigation"
-        className="verlune-floating-pill fixed inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-40 flex md:hidden items-center justify-around rounded-full border border-white/20 bg-white/[0.08] backdrop-blur-3xl shadow-[0_18px_48px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-1.5 py-1"
+        className="verlune-floating-pill fixed inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-40 flex md:hidden items-center justify-around overflow-x-hidden rounded-full border border-white/20 bg-white/[0.08] backdrop-blur-3xl shadow-[0_18px_48px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-1.5 py-1"
       >
         {mobilePill.ready && (
           <motion.span
@@ -425,22 +453,29 @@ export const SidebarNav = memo(function SidebarNav({
       <aside
         id="verlune-sidebar"
         aria-label="Primary Sidebar"
-        className={`verlune-glass-chrome hidden md:flex fixed left-0 top-0 bottom-0 h-dvh pt-[env(safe-area-inset-top)] z-30 flex-col border-r border-white/15 bg-[#070709]/95 backdrop-blur-2xl transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`verlune-glass-chrome hidden md:flex fixed left-0 top-0 bottom-0 h-dvh pt-[env(safe-area-inset-top)] z-30 flex-col overflow-x-hidden overflow-y-hidden touch-pan-y border-r border-white/15 bg-[#070709]/95 backdrop-blur-2xl transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
           isExpanded ? 'w-60' : 'w-[76px]'
         }`}
       >
         {/* Top Sidebar Brand Button -> Opens / Closes Sidebar Menu */}
         <div
-          className={`flex items-center border-b border-white/10 px-3 py-4 ${
+          className={`flex items-center border-b border-white/10 px-3 py-4 overflow-x-hidden ${
             isExpanded ? 'justify-start' : 'justify-center'
           }`}
         >
           <motion.button
             type="button"
-            whileHover={{ scale: 1.03 }}
+            whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.95 }}
             transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-            onClick={onToggleExpand}
+            onClick={() => {
+              setCollapsedTooltip(null);
+              onToggleExpand();
+            }}
+            onMouseEnter={(e) => showCollapsedTooltip('Open Sidebar (⌘B)', e.currentTarget)}
+            onMouseLeave={() => setCollapsedTooltip(null)}
+            onFocus={(e) => showCollapsedTooltip('Open Sidebar (⌘B)', e.currentTarget)}
+            onBlur={() => setCollapsedTooltip(null)}
             aria-expanded={isExpanded}
             aria-controls="verlune-sidebar"
             aria-label={isExpanded ? 'Collapse sidebar menu' : 'Expand sidebar menu'}
@@ -449,16 +484,8 @@ export const SidebarNav = memo(function SidebarNav({
               isExpanded ? 'w-full justify-start' : 'justify-center'
             }`}
           >
-            <VerluneLogo className="h-8 w-8" />
+            <VerluneLogo className="h-8 w-8 shrink-0" />
             {isExpanded && <span className="truncate whitespace-nowrap">Verlune</span>}
-            {!isExpanded && (
-              <span
-                role="tooltip"
-                className="verlune-glass-tooltip pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap rounded-xl bg-[#0e0f15] border border-white/15 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
-              >
-                Open Sidebar (⌘B)
-              </span>
-            )}
           </motion.button>
         </div>
 
@@ -471,23 +498,30 @@ export const SidebarNav = memo(function SidebarNav({
           reduceMotion={reduceMotion}
           onSelectTab={onSelectTab}
           onCloseMobile={onCloseMobile}
+          onTooltipChange={setCollapsedTooltip}
         />
 
         {/* Bottom Actions: Queue Toggle + Add Audio */}
-        <div className="border-t border-white/10 p-3 space-y-2">
+        <div className="border-t border-white/10 p-3 space-y-2 overflow-x-hidden">
           <motion.button
             type="button"
-            animate={{
-              scale: isQueueOpen ? (isExpanded ? 1.04 : 1.09) : 1,
-            }}
-            whileHover={{
-              scale: isQueueOpen ? (isExpanded ? 1.05 : 1.1) : 1.03,
-            }}
+            whileHover={{ scale: 1.015 }}
             whileTap={{ scale: 0.95 }}
             transition={{ type: 'spring', stiffness: 420, damping: 26 }}
             aria-pressed={isQueueOpen}
             aria-label={!isExpanded ? `Up Next Queue (${queueCount})` : undefined}
-            onClick={onToggleQueue}
+            onClick={() => {
+              setCollapsedTooltip(null);
+              onToggleQueue();
+            }}
+            onMouseEnter={(e) =>
+              showCollapsedTooltip(`Up Next Queue (${queueCount})`, e.currentTarget)
+            }
+            onMouseLeave={() => setCollapsedTooltip(null)}
+            onFocus={(e) =>
+              showCollapsedTooltip(`Up Next Queue (${queueCount})`, e.currentTarget)
+            }
+            onBlur={() => setCollapsedTooltip(null)}
             className={`group relative flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
               isQueueOpen
                 ? 'border-white bg-white text-[#070709] font-semibold shadow-[0_6px_20px_rgba(255,255,255,0.26)]'
@@ -510,7 +544,7 @@ export const SidebarNav = memo(function SidebarNav({
               </span>
             ) : (
               <span
-                className={`absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 font-mono-tabular text-[10px] font-bold ${
+                className={`absolute top-0.5 right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 font-mono-tabular text-[10px] font-bold ${
                   isQueueOpen
                     ? 'bg-[#070709] text-white border border-white'
                     : 'bg-white text-[#070709]'
@@ -519,38 +553,28 @@ export const SidebarNav = memo(function SidebarNav({
                 {queueCount}
               </span>
             )}
-
-            {!isExpanded && (
-              <span
-                role="tooltip"
-                className="verlune-glass-tooltip pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap rounded-xl bg-[#0e0f15] border border-white/15 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
-              >
-                Up Next Queue ({queueCount})
-              </span>
-            )}
           </motion.button>
 
           <motion.button
             type="button"
-            whileHover={{ scale: 1.03 }}
+            whileHover={{ scale: 1.015 }}
             whileTap={{ scale: 0.95 }}
             transition={{ type: 'spring', stiffness: 420, damping: 26 }}
             aria-label={!isExpanded ? 'Add Local Audio' : undefined}
-            onClick={onTriggerFilePicker}
+            onClick={() => {
+              setCollapsedTooltip(null);
+              onTriggerFilePicker();
+            }}
+            onMouseEnter={(e) => showCollapsedTooltip('Add Audio', e.currentTarget)}
+            onMouseLeave={() => setCollapsedTooltip(null)}
+            onFocus={(e) => showCollapsedTooltip('Add Audio', e.currentTarget)}
+            onBlur={() => setCollapsedTooltip(null)}
             className={`group relative flex w-full items-center gap-3 rounded-2xl border border-white/20 bg-white px-3 py-2.5 text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
               isExpanded ? 'justify-start' : 'justify-center'
             }`}
           >
             <FolderPlus className="h-[18px] w-[18px] shrink-0" />
             {isExpanded && <span className="whitespace-nowrap truncate">Add Audio</span>}
-            {!isExpanded && (
-              <span
-                role="tooltip"
-                className="verlune-glass-tooltip pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap rounded-xl bg-[#0e0f15] border border-white/15 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
-              >
-                Add Audio
-              </span>
-            )}
           </motion.button>
 
           {isExpanded && (
@@ -563,6 +587,24 @@ export const SidebarNav = memo(function SidebarNav({
           )}
         </div>
       </aside>
+
+      {/* Portal tooltip for collapsed desktop rail — never inflates sidebar horizontal scroll */}
+      {!isExpanded &&
+        collapsedTooltip &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <span
+            role="tooltip"
+            style={{
+              top: collapsedTooltip.top,
+              left: collapsedTooltip.left,
+            }}
+            className="verlune-glass-tooltip pointer-events-none fixed -translate-y-1/2 z-[120] whitespace-nowrap rounded-xl bg-[#0e0f15] border border-white/15 px-3 py-1.5 text-xs font-medium text-white shadow-xl"
+          >
+            {collapsedTooltip.label}
+          </span>,
+          document.body
+        )}
 
       {/* Flex-row spacer matching fixed sidebar width so main content never slides underneath */}
       <div
@@ -591,7 +633,7 @@ export const SidebarNav = memo(function SidebarNav({
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', stiffness: 340, damping: 32 }}
-              className="verlune-glass-drawer relative z-10 flex h-full w-68 max-w-[82vw] flex-col border-r border-white/15 bg-[#070709]/98 backdrop-blur-2xl shadow-2xl"
+              className="verlune-glass-drawer relative z-10 flex h-full w-68 max-w-[82vw] flex-col overflow-x-hidden overflow-y-hidden touch-pan-y border-r border-white/15 bg-[#070709]/98 backdrop-blur-2xl shadow-2xl"
             >
               <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
                 <div className="inline-flex items-center gap-2.5">
