@@ -21,6 +21,57 @@ const START_ANGLE = -135; // degrees (0 = top/12 o'clock)
 const END_ANGLE = 135;
 const SWEEP_ANGLE = END_ANGLE - START_ANGLE; // 270 deg
 
+// Hearing-safety & EN 50332 / WHO aligned volume zones:
+// 0-70%: Safe (Theme CTA) | 71-85%: Caution (Amber Warning) | 86-100%: High Risk (Red Unsafe)
+const SAFE_VOLUME_MAX = 0.7;
+const WARNING_VOLUME_MAX = 0.85;
+
+type VolumeSafetyZone = 'safe' | 'warning' | 'unsafe';
+
+function getVolumeZone(level: number): VolumeSafetyZone {
+  if (level > WARNING_VOLUME_MAX + 0.001) return 'unsafe';
+  if (level > SAFE_VOLUME_MAX + 0.001) return 'warning';
+  return 'safe';
+}
+
+function getZoneLighting(
+  zone: VolumeSafetyZone,
+  themeStyles: {
+    accent: string;
+    accentCore: string;
+    accentGlow: string;
+    isLight: boolean;
+  }
+): {
+  color: string;
+  core: string;
+  glow: string;
+  haloId: string;
+} {
+  if (zone === 'unsafe') {
+    return {
+      color: themeStyles.isLight ? '#DC2626' : '#EF4444',
+      core: '#FEE2E2',
+      glow: themeStyles.isLight ? 'rgba(220, 38, 38, 0.52)' : 'rgba(239, 68, 68, 0.68)',
+      haloId: 'lyssn-led-halo-unsafe',
+    };
+  }
+  if (zone === 'warning') {
+    return {
+      color: themeStyles.isLight ? '#D97706' : '#F59E0B',
+      core: '#FEF3C7',
+      glow: themeStyles.isLight ? 'rgba(217, 119, 6, 0.5)' : 'rgba(245, 158, 11, 0.64)',
+      haloId: 'lyssn-led-halo-warning',
+    };
+  }
+  return {
+    color: themeStyles.accent,
+    core: themeStyles.accentCore,
+    glow: themeStyles.accentGlow,
+    haloId: 'lyssn-led-halo-safe',
+  };
+}
+
 function getThemeStyles(): {
   accent: string;
   accentCore: string;
@@ -324,6 +375,8 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
 
   const isMutedOrZero = muted || effectiveVolume <= 0.001;
   const themeStyles = getThemeStyles();
+  const activeZone: VolumeSafetyZone = isMutedOrZero ? 'safe' : getVolumeZone(effectiveVolume);
+  const activeLighting = getZoneLighting(activeZone, themeStyles);
   const VolumeIcon = isMutedOrZero
     ? VolumeX
     : effectiveVolume < 0.3
@@ -437,14 +490,49 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                       <feMergeNode in="SourceGraphic" />
                     </feMerge>
                   </filter>
-                  <radialGradient id="lyssn-led-halo" cx="50%" cy="50%" r="50%">
+                  <radialGradient id="lyssn-led-halo-safe" cx="50%" cy="50%" r="50%">
                     <stop offset="0%" stopColor={themeStyles.accent} stopOpacity="0.6" />
                     <stop offset="45%" stopColor={themeStyles.accent} stopOpacity="0.22" />
                     <stop offset="100%" stopColor={themeStyles.accent} stopOpacity="0" />
                   </radialGradient>
+                  <radialGradient id="lyssn-led-halo-warning" cx="50%" cy="50%" r="50%">
+                    <stop
+                      offset="0%"
+                      stopColor={themeStyles.isLight ? '#D97706' : '#F59E0B'}
+                      stopOpacity="0.62"
+                    />
+                    <stop
+                      offset="45%"
+                      stopColor={themeStyles.isLight ? '#D97706' : '#F59E0B'}
+                      stopOpacity="0.24"
+                    />
+                    <stop
+                      offset="100%"
+                      stopColor={themeStyles.isLight ? '#D97706' : '#F59E0B'}
+                      stopOpacity="0"
+                    />
+                  </radialGradient>
+                  <radialGradient id="lyssn-led-halo-unsafe" cx="50%" cy="50%" r="50%">
+                    <stop
+                      offset="0%"
+                      stopColor={themeStyles.isLight ? '#DC2626' : '#EF4444'}
+                      stopOpacity="0.66"
+                    />
+                    <stop
+                      offset="45%"
+                      stopColor={themeStyles.isLight ? '#DC2626' : '#EF4444'}
+                      stopOpacity="0.26"
+                    />
+                    <stop
+                      offset="100%"
+                      stopColor={themeStyles.isLight ? '#DC2626' : '#EF4444'}
+                      stopOpacity="0"
+                    />
+                  </radialGradient>
                 </defs>
                 {Array.from({ length: TOTAL_DOTS }).map((_, idx) => {
-                  const angleDeg = START_ANGLE + (idx / (TOTAL_DOTS - 1)) * SWEEP_ANGLE;
+                  const dotFraction = idx / (TOTAL_DOTS - 1);
+                  const angleDeg = START_ANGLE + dotFraction * SWEEP_ANGLE;
                   const angleRad = ((angleDeg - 90) * Math.PI) / 180;
                   const radius = 88;
                   const cx = 100 + radius * Math.cos(angleRad);
@@ -465,22 +553,25 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                     );
                   }
 
+                  const dotZone = getVolumeZone(dotFraction);
+                  const dotLight = getZoneLighting(dotZone, themeStyles);
+
                   return (
                     <g key={idx}>
-                      <circle cx={cx} cy={cy} r={6.2} fill="url(#lyssn-led-halo)" />
+                      <circle cx={cx} cy={cy} r={6.2} fill={`url(#${dotLight.haloId})`} />
                       <circle
                         cx={cx}
                         cy={cy}
                         r={2.25}
                         filter="url(#lyssn-led-glow)"
-                        fill={themeStyles.accent}
+                        fill={dotLight.color}
                       />
                       <circle
                         cx={cx - 0.35}
                         cy={cy - 0.35}
                         r={0.9}
-                        fill={themeStyles.accentCore}
-                        opacity={themeStyles.isLight ? 0.85 : 0.9}
+                        fill={dotLight.core}
+                        opacity={themeStyles.isLight ? 0.85 : 0.92}
                       />
                     </g>
                   );
@@ -507,10 +598,14 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                   }}
                 >
                   <span
-                    className="mt-4 h-4 w-1.5 rounded-full"
+                    className="mt-4 h-4 w-1.5 rounded-full transition-[background-color,box-shadow] duration-200"
                     style={{
-                      backgroundColor: themeStyles.accent,
-                      boxShadow: `0 0 8px ${themeStyles.accentGlow}`,
+                      backgroundColor: isMutedOrZero
+                        ? themeStyles.isLight
+                          ? 'rgba(15, 23, 42, 0.28)'
+                          : 'rgba(255, 255, 255, 0.22)'
+                        : activeLighting.color,
+                      boxShadow: isMutedOrZero ? 'none' : `0 0 9px ${activeLighting.glow}`,
                     }}
                   />
                 </div>
@@ -523,8 +618,18 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                 Volume
               </span>
               <span
-                className={`font-mono-tabular text-base font-semibold ${
-                  themeStyles.isLight ? 'text-[#111827]' : 'text-white'
+                className={`font-mono-tabular text-base font-semibold transition-colors duration-200 ${
+                  activeZone === 'unsafe'
+                    ? themeStyles.isLight
+                      ? 'text-[#DC2626]'
+                      : 'text-[#F87171]'
+                    : activeZone === 'warning'
+                      ? themeStyles.isLight
+                        ? 'text-[#D97706]'
+                        : 'text-[#FBBF24]'
+                      : themeStyles.isLight
+                        ? 'text-[#111827]'
+                        : 'text-white'
                 }`}
               >
                 {formatVolumeLevel(effectiveVolume, muted)}

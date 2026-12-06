@@ -757,41 +757,32 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                     className="lyssnup-vinyl-sheen pointer-events-none absolute inset-[2.2%] rounded-full mix-blend-screen opacity-90"
                   />
 
-                  {/* Stationary Precision-Machined Metallic Center Spindle (Dark Satin Steel / Bright Brushed Silver) */}
+                  {/* Stationary Precision-Machined Metallic Center Spindle — True IEC 60098 Scale (~7.18mm / 301.6mm LP) */}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 w-[8.6%] aspect-square flex items-center justify-center"
+                    className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 w-[2.85%] min-w-[7.5px] aspect-square flex items-center justify-center"
                   >
-                    {/* Directional Cast Shadow on Album Label (Matches Overhead Tonearm Light Angle) */}
+                    {/* Tapered Vertical Pin Cast Shadow on Label (Matches Overhead Tonearm Light Angle) */}
                     <div className="verlune-vinyl-spindle-cast-shadow absolute inset-[-18%] rounded-full" />
 
-                    {/* Punched Record Center-Hole Recess */}
+                    {/* Tight Record Center-Hole Clearance Seam (~7.24mm hole around 7.18mm spindle) */}
                     <div
-                      className={`relative flex h-full w-full items-center justify-center rounded-full ${
+                      className={`relative flex h-full w-full items-center justify-center rounded-full p-[9%] ${
                         deckFinish === 'silver' || isLightSurface
                           ? 'verlune-vinyl-spindle-hole-silver'
                           : 'verlune-vinyl-spindle-hole'
                       }`}
                     >
-                      {/* Lathe-Turned Metallic Base Collar */}
+                      {/* Solid Lathe-Turned Cylindrical Metallic Spindle Pin & Chamfered Dome Crown */}
                       <div
-                        className={`relative flex h-[74%] w-[74%] items-center justify-center rounded-full ${
+                        className={`relative h-full w-full rounded-full ${
                           deckFinish === 'silver' || isLightSurface
-                            ? 'verlune-vinyl-spindle-collar-silver'
-                            : 'verlune-vinyl-spindle-collar'
+                            ? 'verlune-vinyl-spindle-pin-silver'
+                            : 'verlune-vinyl-spindle-pin'
                         }`}
                       >
-                        {/* Raised Tapered Metallic Spindle Pin & Domed Crown */}
-                        <div
-                          className={`relative h-[64%] w-[64%] rounded-full ${
-                            deckFinish === 'silver' || isLightSurface
-                              ? 'verlune-vinyl-spindle-pin-silver'
-                              : 'verlune-vinyl-spindle-pin'
-                          }`}
-                        >
-                          {/* Pinpoint Overhead Specular Catchlight */}
-                          <div className="verlune-vinyl-spindle-tip absolute inset-[12%] rounded-full" />
-                        </div>
+                        {/* Pinpoint Overhead Specular Catchlight on Tapered Tip */}
+                        <div className="verlune-vinyl-spindle-tip absolute inset-[14%] rounded-full" />
                       </div>
                     </div>
                   </div>
