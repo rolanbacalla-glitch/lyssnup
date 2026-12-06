@@ -1361,71 +1361,18 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                 </div>
               </div>
 
-              {/* Primary Display Typography & Unboxed Metadata */}
+              {/* Primary Display Typography & Unboxed Station Anchor / Track Title */}
               {currentTrack.isLiveRadio ? (
-                <div className="space-y-2.5 sm:space-y-3">
-                  <div className="space-y-1">
-                    <h1 className="font-display text-2xl sm:text-4xl lg:text-[3rem] font-bold leading-[1.12] tracking-[-0.03em] text-white text-balance">
-                      {stationDisplayName}
-                    </h1>
+                <div className="space-y-1">
+                  <h1 className="font-display text-2xl sm:text-4xl lg:text-[3rem] font-bold leading-[1.12] tracking-[-0.03em] text-white text-balance">
+                    {stationDisplayName}
+                  </h1>
 
-                    {stationSubLine && (
-                      <p className="text-xs sm:text-sm tracking-wide text-[#9CA3AF] capitalize truncate">
-                        {stationSubLine}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Clean Unboxed "Now Playing" / "On Air Show" Slot Directly Beneath Station Brand & Genres */}
-                  {isTrackLiveState ? (
-                    <div className="border-t border-white/10 pt-2.5 sm:pt-3 space-y-1">
-                      <p className="text-[11px] font-medium text-[#9CA3AF]">
-                        Now Playing
-                      </p>
-                      <p className="font-display text-lg sm:text-2xl font-semibold text-white leading-snug text-balance">
-                        {currentTrack.liveTrackTitle}
-                      </p>
-                      {(currentTrack.liveTrackArtist ||
-                        resolvedTrackAlbum ||
-                        resolvedTrackYear) && (
-                        <p className="text-sm sm:text-base text-white/80 truncate">
-                          {currentTrack.liveTrackArtist && (
-                            <span className="font-medium text-white/90">
-                              {currentTrack.liveTrackArtist}
-                            </span>
-                          )}
-                          {(resolvedTrackAlbum || resolvedTrackYear) && (
-                            <>
-                              {currentTrack.liveTrackArtist && (
-                                <span className="mx-1.5 text-white/30" aria-hidden="true">
-                                  ·
-                                </span>
-                              )}
-                              <span className="text-[#9CA3AF]">
-                                {[resolvedTrackAlbum, resolvedTrackYear]
-                                  .filter(Boolean)
-                                  .join(' · ')}
-                              </span>
-                            </>
-                          )}
-                        </p>
-                      )}
-                    </div>
-                  ) : isShowLiveState ? (
-                    <div className="border-t border-white/10 pt-2.5 sm:pt-3 space-y-1">
-                      <p className="text-[11px] font-medium text-[#9CA3AF]">
-                        On Air Show
-                      </p>
-                      <p className="font-display text-lg sm:text-xl font-semibold text-white leading-snug text-balance">
-                        {currentTrack.liveShowName}
-                      </p>
-                      {currentTrack.livePresenter && (
-                        <p className="text-sm text-[#9CA3AF] truncate">
-                          {currentTrack.livePresenter}
-                        </p>
-                      )}
-                    </div>
-                  ) : null}
+                  {stationSubLine && (
+                    <p className="text-xs sm:text-sm tracking-wide text-[#9CA3AF] capitalize truncate">
+                      {stationSubLine}
+                    </p>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-1 sm:space-y-2">
@@ -1443,8 +1390,63 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               )}
             </div>
 
-            {/* Stacked Order 3: Integrated Hero Playback Transport; 2-Col Order 3 below Visualiser */}
-            <div className="order-3 @min-[860px]/stage:order-3 min-w-0">
+            {/* Mobile Portrait Order 3 (directly below Vinyl Deck / Album Artwork); >=640px & 2-Col Order 1 (directly below Station Brand & Genres) */}
+            {currentTrack.isLiveRadio && (isTrackLiveState || isShowLiveState) && (
+              <div className="order-3 sm:order-1 @min-[860px]/stage:order-1 min-w-0 sm:-mt-4 @min-[860px]/stage:-mt-2 border-t border-white/10 pt-3 space-y-1">
+                {isTrackLiveState ? (
+                  <>
+                    <p className="text-[11px] font-medium text-[#9CA3AF]">
+                      Now Playing
+                    </p>
+                    <p className="font-display text-lg sm:text-2xl font-semibold text-white leading-snug text-balance">
+                      {currentTrack.liveTrackTitle}
+                    </p>
+                    {(currentTrack.liveTrackArtist ||
+                      resolvedTrackAlbum ||
+                      resolvedTrackYear) && (
+                      <p className="text-sm sm:text-base text-white/80 truncate">
+                        {currentTrack.liveTrackArtist && (
+                          <span className="font-medium text-white/90">
+                            {currentTrack.liveTrackArtist}
+                          </span>
+                        )}
+                        {(resolvedTrackAlbum || resolvedTrackYear) && (
+                          <>
+                            {currentTrack.liveTrackArtist && (
+                              <span className="mx-1.5 text-white/30" aria-hidden="true">
+                                ·
+                              </span>
+                            )}
+                            <span className="text-[#9CA3AF]">
+                              {[resolvedTrackAlbum, resolvedTrackYear]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </span>
+                          </>
+                        )}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <p className="text-[11px] font-medium text-[#9CA3AF]">
+                      On Air Show
+                    </p>
+                    <p className="font-display text-lg sm:text-xl font-semibold text-white leading-snug text-balance">
+                      {currentTrack.liveShowName}
+                    </p>
+                    {currentTrack.livePresenter && (
+                      <p className="text-sm text-[#9CA3AF] truncate">
+                        {currentTrack.livePresenter}
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Stacked Order 4: Integrated Hero Playback Transport; 2-Col Order 3 below Visualiser */}
+            <div className="order-4 @min-[860px]/stage:order-3 min-w-0">
               <HeroTransportControls
                 currentTrack={currentTrack}
                 isPlaying={isPlaying}
@@ -1477,7 +1479,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               />
             </div>
 
-            {/* Stacked Order 4: Integrated 60fps Frequency Visualizer; 2-Col Order 2 above Transport */}
+            {/* Stacked Order 5: Integrated 60fps Frequency Visualizer; 2-Col Order 2 above Transport */}
             <AnimatePresence initial={false}>
               {isEqEnabled && (
                 <motion.div
@@ -1486,7 +1488,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                   animate={{ opacity: 1, height: 'auto' }}
                   exit={{ opacity: 0, height: 0 }}
                   transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                  className="order-4 @min-[860px]/stage:order-2 min-w-0 overflow-hidden pt-0.5"
+                  className="order-5 @min-[860px]/stage:order-2 min-w-0 overflow-hidden pt-0.5"
                 >
                   <FrequencyVisualizer
                     analyser={analyser}
@@ -1512,8 +1514,8 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               )}
             </AnimatePresence>
 
-            {/* Stacked Order 5: Borderless Hairline Ecosystem & Metadata Strip */}
-            <div className="order-5 @min-[860px]/stage:order-4 min-w-0 space-y-3.5 border-t border-white/10 pt-4 sm:pt-5 text-left text-xs">
+            {/* Stacked Order 6: Borderless Hairline Ecosystem & Metadata Strip */}
+            <div className="order-6 @min-[860px]/stage:order-4 min-w-0 space-y-3.5 border-t border-white/10 pt-4 sm:pt-5 text-left text-xs">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 {currentTrack.isLiveRadio ? (
                   <>
