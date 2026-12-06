@@ -1,8 +1,6 @@
-import { memo, useEffect, useRef } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
-  AudioWaveform,
-  Cast,
   Disc3,
   FolderPlus,
   Library,
@@ -10,9 +8,9 @@ import {
   Menu,
   MonitorDown,
   Radio,
+  AudioWaveform,
   Server,
   Settings,
-  Speaker,
   X,
 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
@@ -47,6 +45,174 @@ const SIDEBAR_ITEMS: {
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
+interface VerticalIndicatorState {
+  top: number;
+  height: number;
+  ready: boolean;
+}
+
+const SidebarLinksList = memo(function SidebarLinksList({
+  activeTab,
+  expanded,
+  isMobile,
+  isInstalled,
+  reduceMotion,
+  onSelectTab,
+  onCloseMobile,
+}: {
+  activeTab: NavTab;
+  expanded: boolean;
+  isMobile: boolean;
+  isInstalled: boolean;
+  reduceMotion: boolean;
+  onSelectTab: (tab: NavTab) => void;
+  onCloseMobile: () => void;
+}) {
+  const navRef = useRef<HTMLElement | null>(null);
+  const buttonRefs = useRef<Map<NavTab, HTMLButtonElement>>(new Map());
+  const [indicator, setIndicator] = useState<VerticalIndicatorState>({
+    top: 0,
+    height: 40,
+    ready: false,
+  });
+
+  const visibleItems = SIDEBAR_ITEMS.filter(
+    (item) => !(item.id === 'install' && isInstalled)
+  );
+
+  const measureActive = useCallback(() => {
+    const activeBtn = buttonRefs.current.get(activeTab);
+    if (!activeBtn) {
+      setIndicator((prev) => (prev.ready ? { ...prev, ready: false } : prev));
+      return;
+    }
+    const nextTop = activeBtn.offsetTop;
+    const nextHeight = activeBtn.offsetHeight;
+    setIndicator((prev) => {
+      if (
+        prev.ready &&
+        Math.abs(prev.top - nextTop) < 0.5 &&
+        Math.abs(prev.height - nextHeight) < 0.5
+      ) {
+        return prev;
+      }
+      return { top: nextTop, height: nextHeight, ready: true };
+    });
+  }, [activeTab]);
+
+  useLayoutEffect(() => {
+    measureActive();
+    const raf = window.requestAnimationFrame(measureActive);
+    return () => window.cancelAnimationFrame(raf);
+  }, [measureActive, expanded, isInstalled, isMobile]);
+
+  useEffect(() => {
+    const navEl = navRef.current;
+    if (!navEl || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => measureActive());
+    ro.observe(navEl);
+    return () => ro.disconnect();
+  }, [measureActive]);
+
+  return (
+    <nav
+      ref={navRef}
+      aria-label="Main Sidebar Navigation"
+      className="relative flex-1 px-3 py-3 space-y-2 overflow-y-auto no-scrollbar"
+    >
+      {/* Scroll-invariant local sliding highlight pill (immune to window.scrollY changes) */}
+      {indicator.ready && (
+        <motion.span
+          aria-hidden="true"
+          initial={false}
+          animate={{
+            y: indicator.top,
+            height: indicator.height,
+            scale: expanded ? 1.045 : 1.09,
+            x: expanded ? 3 : 0,
+          }}
+          transition={
+            reduceMotion
+              ? { duration: 0 }
+              : { type: 'spring', stiffness: 440, damping: 32, mass: 0.85 }
+          }
+          className="pointer-events-none absolute left-3 right-3 top-0 rounded-2xl bg-white shadow-[0_8px_24px_rgba(255,255,255,0.24)]"
+        />
+      )}
+
+      {visibleItems.map((item) => {
+        const Icon = item.icon;
+        const isActive = activeTab === item.id;
+
+        return (
+          <motion.button
+            key={item.id}
+            ref={(el) => {
+              if (el) {
+                buttonRefs.current.set(item.id, el);
+              } else {
+                buttonRefs.current.delete(item.id);
+              }
+            }}
+            type="button"
+            aria-current={isActive ? 'page' : undefined}
+            aria-label={!expanded ? item.label : undefined}
+            onClick={() => {
+              onSelectTab(item.id);
+              if (isMobile) onCloseMobile();
+            }}
+            animate={{
+              scale: isActive ? (expanded ? 1.045 : 1.09) : 1,
+              x: isActive && expanded ? 3 : 0,
+            }}
+            whileHover={{
+              scale: isActive ? (expanded ? 1.055 : 1.1) : 1.025,
+            }}
+            whileTap={{ scale: 0.96 }}
+            transition={{
+              type: 'spring',
+              stiffness: 420,
+              damping: 28,
+              mass: 0.8,
+            }}
+            className={`group relative z-10 flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+              isActive
+                ? 'text-[#070709] font-semibold'
+                : 'text-white/70 hover:bg-white/[0.07] hover:text-white'
+            } ${expanded ? 'justify-start' : 'justify-center'}`}
+          >
+            <motion.span
+              animate={{
+                scale: isActive ? 1.12 : 1,
+              }}
+              transition={{ type: 'spring', stiffness: 450, damping: 24 }}
+              className="relative z-10 flex items-center justify-center shrink-0"
+            >
+              <Icon className="h-[18px] w-[18px] shrink-0" />
+            </motion.span>
+
+            {expanded && (
+              <span className="relative z-10 whitespace-nowrap truncate">
+                {item.label}
+              </span>
+            )}
+
+            {/* Accessible floating tooltip when collapsed to icon rail */}
+            {!expanded && (
+              <span
+                role="tooltip"
+                className="verlune-glass-tooltip pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap rounded-xl bg-[#0e0f15] border border-white/15 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+              >
+                {item.label}
+              </span>
+            )}
+          </motion.button>
+        );
+      })}
+    </nav>
+  );
+});
+
 export const SidebarNav = memo(function SidebarNav({
   activeTab,
   isExpanded,
@@ -61,6 +227,13 @@ export const SidebarNav = memo(function SidebarNav({
   onTriggerFilePicker,
 }: SidebarNavProps) {
   const prevTabRef = useRef<NavTab>('listen-now');
+  const mobileBottomNavRef = useRef<HTMLElement | null>(null);
+  const mobileBottomBtnRefs = useRef<Map<NavTab, HTMLButtonElement>>(new Map());
+  const [mobilePill, setMobilePill] = useState<{ left: number; width: number; ready: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+  });
 
   useEffect(() => {
     if (activeTab !== 'settings') {
@@ -77,97 +250,42 @@ export const SidebarNav = memo(function SidebarNav({
     return () => window.removeEventListener('keydown', onKey);
   }, [isMobileOpen, onCloseMobile]);
 
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = Boolean(useReducedMotion());
   const { isInstalled } = usePWAInstall();
 
-  const renderLinks = (expanded: boolean, isMobile = false) => {
-    const pillLayoutId = isMobile ? 'verlune-mobile-nav-pill' : 'verlune-desktop-nav-pill';
-    const visibleItems = SIDEBAR_ITEMS.filter(
-      (item) => !(item.id === 'install' && isInstalled)
-    );
+  const measureMobilePill = useCallback(() => {
+    const activeBtn = mobileBottomBtnRefs.current.get(activeTab);
+    if (!activeBtn) {
+      setMobilePill((prev) => (prev.ready ? { ...prev, ready: false } : prev));
+      return;
+    }
+    const nextLeft = activeBtn.offsetLeft;
+    const nextWidth = activeBtn.offsetWidth;
+    setMobilePill((prev) => {
+      if (
+        prev.ready &&
+        Math.abs(prev.left - nextLeft) < 0.5 &&
+        Math.abs(prev.width - nextWidth) < 0.5
+      ) {
+        return prev;
+      }
+      return { left: nextLeft, width: nextWidth, ready: true };
+    });
+  }, [activeTab]);
 
-    return (
-      <nav aria-label="Main Sidebar Navigation" className="flex-1 px-3 py-3 space-y-2 overflow-y-auto no-scrollbar">
-        {visibleItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeTab === item.id;
+  useLayoutEffect(() => {
+    measureMobilePill();
+    const raf = window.requestAnimationFrame(measureMobilePill);
+    return () => window.cancelAnimationFrame(raf);
+  }, [measureMobilePill]);
 
-          return (
-            <motion.button
-              key={item.id}
-              type="button"
-              aria-current={isActive ? 'page' : undefined}
-              aria-label={!expanded ? item.label : undefined}
-              onClick={() => {
-                onSelectTab(item.id);
-                if (isMobile) onCloseMobile();
-              }}
-              animate={{
-                scale: isActive ? (expanded ? 1.045 : 1.09) : 1,
-                x: isActive && expanded ? 3 : 0,
-              }}
-              whileHover={{
-                scale: isActive ? (expanded ? 1.055 : 1.1) : 1.025,
-              }}
-              whileTap={{ scale: 0.96 }}
-              transition={{
-                type: 'spring',
-                stiffness: 420,
-                damping: 28,
-                mass: 0.8,
-              }}
-              className={`group relative flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-                isActive
-                  ? 'text-[#070709] font-semibold'
-                  : 'text-white/70 hover:bg-white/[0.07] hover:text-white'
-              } ${expanded ? 'justify-start' : 'justify-center'}`}
-            >
-              {/* Shared Layout Sliding Active Indicator Pill */}
-              {isActive && (
-                <motion.span
-                  layoutId={pillLayoutId}
-                  aria-hidden="true"
-                  transition={{
-                    type: 'spring',
-                    stiffness: 440,
-                    damping: 32,
-                    mass: 0.85,
-                  }}
-                  className="absolute inset-0 rounded-2xl bg-white shadow-[0_8px_24px_rgba(255,255,255,0.24)]"
-                />
-              )}
-
-              <motion.span
-                animate={{
-                  scale: isActive ? 1.12 : 1,
-                }}
-                transition={{ type: 'spring', stiffness: 450, damping: 24 }}
-                className="relative z-10 flex items-center justify-center shrink-0"
-              >
-                <Icon className="h-[18px] w-[18px] shrink-0" />
-              </motion.span>
-
-              {expanded && (
-                <span className="relative z-10 whitespace-nowrap truncate">
-                  {item.label}
-                </span>
-              )}
-
-              {/* Accessible floating tooltip when collapsed to icon rail */}
-              {!expanded && (
-                <span
-                  role="tooltip"
-                  className="verlune-glass-tooltip pointer-events-none absolute left-[calc(100%+12px)] top-1/2 -translate-y-1/2 z-50 whitespace-nowrap rounded-xl bg-[#0e0f15] border border-white/15 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
-                >
-                  {item.label}
-                </span>
-              )}
-            </motion.button>
-          );
-        })}
-      </nav>
-    );
-  };
+  useEffect(() => {
+    const navEl = mobileBottomNavRef.current;
+    if (!navEl || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => measureMobilePill());
+    ro.observe(navEl);
+    return () => ro.disconnect();
+  }, [measureMobilePill]);
 
   return (
     <>
@@ -204,40 +322,52 @@ export const SidebarNav = memo(function SidebarNav({
 
       {/* Mobile-Only Apple Music Liquid Glass Floating 5-Tab Bottom Pill */}
       <nav
+        ref={mobileBottomNavRef}
         aria-label="Mobile navigation"
         className="verlune-floating-pill fixed inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-40 flex md:hidden items-center justify-around rounded-full border border-white/20 bg-white/[0.08] backdrop-blur-3xl shadow-[0_18px_48px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-1.5 py-1"
       >
+        {mobilePill.ready && (
+          <motion.span
+            aria-hidden="true"
+            initial={false}
+            animate={{
+              x: mobilePill.left,
+              width: mobilePill.width,
+            }}
+            transition={
+              reduceMotion
+                ? { duration: 0 }
+                : { type: 'spring', stiffness: 440, damping: 32, mass: 0.85 }
+            }
+            className="verlune-mobile-nav-active pointer-events-none absolute left-0 top-1 bottom-1 rounded-full bg-white/[0.16] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.25)]"
+          />
+        )}
         {SIDEBAR_ITEMS.filter((item) => item.id !== 'settings' && item.id !== 'install').map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (
             <motion.button
               key={item.id}
+              ref={(el) => {
+                if (el) {
+                  mobileBottomBtnRefs.current.set(item.id, el);
+                } else {
+                  mobileBottomBtnRefs.current.delete(item.id);
+                }
+              }}
               type="button"
               onClick={() => onSelectTab(item.id)}
               whileTap={{ scale: 0.94 }}
               transition={{ type: 'spring', stiffness: 420, damping: 28, mass: 0.8 }}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-[9px] font-medium tracking-tight transition-colors duration-200 ${
+              className={`relative z-10 flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-[9px] font-medium tracking-tight transition-colors duration-200 ${
                 isActive ? 'text-white' : 'text-[#9CA3AF] hover:text-white'
               }`}
             >
-              {/* Shared-layout sliding active pill (same spring as desktop/top nav) */}
-              {isActive && (
-                <motion.span
-                  layoutId="verlune-mobile-bottom-nav-pill"
-                  aria-hidden="true"
-                  transition={
-                    reduceMotion
-                      ? { duration: 0 }
-                      : { type: 'spring', stiffness: 440, damping: 32, mass: 0.85 }
-                  }
-                  className="verlune-mobile-nav-active absolute inset-0 rounded-full bg-white/[0.16] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.25)]"
-                />
-              )}
               <Icon className={`relative h-5 w-5 ${isActive ? 'stroke-[1.9]' : 'stroke-[1.5]'}`} />
               <span className="relative truncate leading-none">{item.id === 'upnp' ? 'UPnP' : item.label}</span>
-            </motion.button>          );
+            </motion.button>
+          );
         })}
       </nav>
 
@@ -333,7 +463,15 @@ export const SidebarNav = memo(function SidebarNav({
         </div>
 
         {/* Navigation Links */}
-        {renderLinks(isExpanded)}
+        <SidebarLinksList
+          activeTab={activeTab}
+          expanded={isExpanded}
+          isMobile={false}
+          isInstalled={isInstalled}
+          reduceMotion={reduceMotion}
+          onSelectTab={onSelectTab}
+          onCloseMobile={onCloseMobile}
+        />
 
         {/* Bottom Actions: Queue Toggle + Add Audio */}
         <div className="border-t border-white/10 p-3 space-y-2">
@@ -472,7 +610,15 @@ export const SidebarNav = memo(function SidebarNav({
                 </button>
               </div>
 
-              {renderLinks(true, true)}
+              <SidebarLinksList
+                activeTab={activeTab}
+                expanded={true}
+                isMobile={true}
+                isInstalled={isInstalled}
+                reduceMotion={reduceMotion}
+                onSelectTab={onSelectTab}
+                onCloseMobile={onCloseMobile}
+              />
 
               <div className="border-t border-white/10 p-3 space-y-2">
                 <button

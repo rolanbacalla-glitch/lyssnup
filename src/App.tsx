@@ -175,11 +175,9 @@ export default function App() {
     } else if (activeTab !== 'install' && isInstallPath) {
       window.history.pushState(null, '', '/');
     }
-    if (activeTab === 'listen-now' || activeTab === 'install') {
-      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-      document.documentElement.scrollTop = 0;
-      document.body.scrollTop = 0;
-    }
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
   }, [activeTab]);
 
   useEffect(() => {
@@ -1661,6 +1659,9 @@ export default function App() {
                 stillCasting ? true : latestAudioVolRef.current.muted
               );
               setIsLeadInPending(false);
+            } else if (track.source === 'spotify') {
+              await manager.play();
+              setIsLeadInPending(false);
             } else {
               await new Promise((resolve) => setTimeout(resolve, 700));
               if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
@@ -2067,6 +2068,9 @@ export default function App() {
             latestAudioVolRef.current.volume,
             stillCasting ? true : latestAudioVolRef.current.muted
           );
+          setIsLeadInPending(false);
+        } else if (currentTrack.source === 'spotify') {
+          await manager.play();
           setIsLeadInPending(false);
         } else {
           await new Promise((resolve) => setTimeout(resolve, 700));
@@ -3267,9 +3271,6 @@ export default function App() {
           queueCount={queue.length}
           onSelectTab={(tab) => {
             setActiveTab(tab);
-            if (tab === 'listen-now') {
-              window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
-            }
           }}
           onToggleExpand={() => {
             setIsSidebarExpanded((prev) => {

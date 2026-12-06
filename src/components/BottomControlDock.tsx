@@ -106,10 +106,22 @@ const DockProgressStrip = memo(function DockProgressStrip({
   onSeek: (seconds: number) => void;
 }) {
   const storeTime = usePlaybackTime();
-  const currentTime = externalTime ?? storeTime;
+  const [dragValue, setDragValue] = useState<number | null>(null);
+  const isPointerDraggingRef = useRef(false);
+  const liveTime = externalTime ?? storeTime;
+  const currentTime = dragValue ?? liveTime;
   const safeDuration = Math.max(1, duration || fallbackDuration);
   const progressPct = Math.min(100, Math.max(0, (currentTime / safeDuration) * 100));
   const remaining = Math.max(0, safeDuration - currentTime);
+
+  const commitDrag = (targetVal?: number) => {
+    isPointerDraggingRef.current = false;
+    const finalTime = targetVal ?? dragValue;
+    setDragValue(null);
+    if (finalTime !== null) {
+      onSeek(finalTime);
+    }
+  };
 
   return (
     <div className="hidden sm:flex items-center gap-3">
@@ -131,7 +143,23 @@ const DockProgressStrip = memo(function DockProgressStrip({
           max={safeDuration}
           step={0.1}
           value={Math.min(currentTime, safeDuration)}
-          onChange={(e) => onSeek(Number.parseFloat(e.target.value))}
+          onPointerDown={() => {
+            isPointerDraggingRef.current = true;
+          }}
+          onPointerUp={(e) => {
+            commitDrag(Number.parseFloat(e.currentTarget.value));
+          }}
+          onPointerCancel={() => {
+            commitDrag();
+          }}
+          onChange={(e) => {
+            const val = Number.parseFloat(e.target.value);
+            if (isPointerDraggingRef.current) {
+              setDragValue(val);
+            } else {
+              onSeek(val);
+            }
+          }}
           className="lyssnup-slider absolute inset-0 w-full"
         />
       </div>

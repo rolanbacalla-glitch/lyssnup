@@ -152,6 +152,10 @@ export class SpotifyAdapter implements PlaybackAdapter {
   private lastStateTimestamp = 0;
   private endedEmittedForTrack = false;
   private liveContextTrackUri: string | null = null;
+  private ignoreStateSyncUntil = 0;
+  private startupGraceUntil = 0;
+  private isLocalSdkActive = false;
+  private lastSdkStateSyncAt = 0;
   private tickTimer: number | null = null;
   private pollTimer: number | null = null;
   private loadSequence = 0;
@@ -428,17 +432,47 @@ export class SpotifyAdapter implements PlaybackAdapter {
         });
 
         player.addListener('player_state_changed', (state) => {
-          if (!state || !this.isSpotifyTarget(this.currentTrack)) return;
+          if (!this.isSpotifyTarget(this.currentTrack)) return;
+
+          if (!state) {
+            // Some browsers emit a null state when single-track playback finishes and clears
+            const durMs = this.lastDurationMs || (this.currentTrack?.duration || 0) * 1000;
+            if (
+              this.hasStartedCurrentTrack &&
+              !this.endedEmittedForTrack &&
+              !this.userPaused &&
+              durMs > 3000 &&
+              this.lastPositionMs >= Math.max(1500, durMs - 3000)
+            ) {
+              this.handleTrackCompleted(durMs);
+            }
+            return;
+          }
+
           const activeTrack = state.track_window?.current_track;
           const activeUri = activeTrack?.uri;
           const isContextPlayback = Boolean(this.currentTrack?.spotifyContextUri);
 
           if (!isContextPlayback && activeUri && this.currentTrack?.spotifyUri && activeUri !== this.currentTrack.spotifyUri) {
+            // If Spotify auto-advanced past a queued single track at the end of playback, treat as ended
+            const durMs = this.lastDurationMs || (this.currentTrack?.duration || 0) * 1000;
+            if (
+              this.hasStartedCurrentTrack &&
+              !this.endedEmittedForTrack &&
+              !this.userPaused &&
+              durMs > 3000 &&
+              this.lastPositionMs >= Math.max(1500, durMs - 3500)
+            ) {
+              this.handleTrackCompleted(durMs);
+            }
             return;
           }
 
+          let contextTrackChanged = false;
           if (isContextPlayback && activeTrack?.name && activeUri && activeUri !== this.liveContextTrackUri) {
+            contextTrackChanged = Boolean(this.liveContextTrackUri);
             this.liveContextTrackUri = activeUri;
+            this.endedEmittedForTrack = false;
             const artistStr =
               activeTrack.artists?.map((a) => a.name).filter(Boolean).join(', ') ||
               this.currentTrack?.artist ||
@@ -460,30 +494,51 @@ export class SpotifyAdapter implements PlaybackAdapter {
             });
           }
 
-          const prevPos = this.lastPositionMs;
+          const now = performance.now();
+          const prevPos = contextTrackChanged ? 0 : this.lastPositionMs;
           const prevPlaying = this.isPlaying;
-          this.lastPositionMs = state.position;
-          this.lastDurationMs = state.duration || activeTrack?.duration_ms || this.lastDurationMs;
-          this.lastStateTimestamp = performance.now();
+          const nextDurationMs = state.duration || activeTrack?.duration_ms || this.lastDurationMs;
+          if (nextDurationMs > 0) {
+            this.lastDurationMs = nextDurationMs;
+            this.callbacks?.onDurationChange(nextDurationMs / 1000);
+          }
+
+          // During transient startup buffering, ignore initial { paused: true, position: 0 } frames
+          if (
+            state.paused &&
+            state.position === 0 &&
+            prevPos === 0 &&
+            now < this.startupGraceUntil
+          ) {
+            return;
+          }
+
+          // Ignore stale position snapshots immediately after a manual seek
+          if (now >= this.ignoreStateSyncUntil || !state.paused) {
+            this.lastPositionMs = state.position;
+            this.lastStateTimestamp = now;
+            this.lastSdkStateSyncAt = now;
+            this.callbacks?.onTimeUpdate(state.position / 1000);
+          }
+
           this.isPlaying = !state.paused;
 
-          if (this.lastDurationMs > 0) {
-            this.callbacks?.onDurationChange(this.lastDurationMs / 1000);
-          }
-          this.callbacks?.onTimeUpdate(state.position / 1000);
+          const durMs = this.lastDurationMs || (this.currentTrack?.duration || 0) * 1000;
+          const pausedAtStartReset = state.paused && state.position === 0 && prevPos > 1500;
+          const pausedAtTrackTail =
+            state.paused &&
+            durMs > 4000 &&
+            state.position >= durMs - 1800 &&
+            prevPos > 1500;
 
           const endedNow =
             !this.endedEmittedForTrack &&
             !this.userPaused &&
-            state.paused &&
-            state.position === 0 &&
-            prevPos > 1500;
+            !contextTrackChanged &&
+            (pausedAtStartReset || pausedAtTrackTail);
 
           if (endedNow) {
-            this.endedEmittedForTrack = true;
-            this.isPlaying = false;
-            this.stopTimers();
-            this.callbacks?.onEnded();
+            this.handleTrackCompleted(durMs);
           } else if (
             prevPlaying !== this.isPlaying &&
             (this.hasStartedCurrentTrack || this.isPlaying)
@@ -537,43 +592,155 @@ export class SpotifyAdapter implements PlaybackAdapter {
     }
   }
 
+  private handleTrackCompleted(durMs: number): void {
+    if (this.endedEmittedForTrack) return;
+    this.endedEmittedForTrack = true;
+    this.isPlaying = false;
+    this.hasStartedCurrentTrack = false;
+    this.stopTimers();
+    if (durMs > 0) {
+      this.lastPositionMs = durMs;
+      this.callbacks?.onTimeUpdate(durMs / 1000);
+    }
+    this.lastPositionMs = 0;
+    this.callbacks?.onEnded();
+  }
+
+  private async syncLocalSdkState(): Promise<void> {
+    if (!this.sdkPlayer || !this.sdkReady || !this.isSpotifyTarget(this.currentTrack)) return;
+    const now = performance.now();
+    if (now < this.ignoreStateSyncUntil) return;
+
+    const state = await this.sdkPlayer.getCurrentState().catch(() => null);
+    if (!this.isSpotifyTarget(this.currentTrack)) return;
+
+    const durMs = this.lastDurationMs || (this.currentTrack?.duration || 0) * 1000;
+    if (!state) {
+      if (
+        this.hasStartedCurrentTrack &&
+        !this.endedEmittedForTrack &&
+        !this.userPaused &&
+        durMs > 3000 &&
+        this.lastPositionMs >= Math.max(1500, durMs - 2500)
+      ) {
+        this.handleTrackCompleted(durMs);
+      }
+      return;
+    }
+
+    const activeUri = state.track_window?.current_track?.uri;
+    const isContextPlayback = Boolean(this.currentTrack?.spotifyContextUri);
+    if (!isContextPlayback && activeUri && this.currentTrack?.spotifyUri && activeUri !== this.currentTrack.spotifyUri) {
+      return;
+    }
+
+    const activeDur = state.duration || state.track_window?.current_track?.duration_ms || 0;
+    if (activeDur > 0 && Math.abs(activeDur - this.lastDurationMs) > 250) {
+      this.lastDurationMs = activeDur;
+      this.callbacks?.onDurationChange(activeDur / 1000);
+    }
+
+    const resolvedDur = this.lastDurationMs || durMs;
+    const prevPos = this.lastPositionMs;
+
+    if (state.paused && !this.userPaused && !this.endedEmittedForTrack) {
+      if (now < this.startupGraceUntil && state.position === 0 && prevPos < 1500) {
+        return;
+      }
+      const atResetEnd = state.position === 0 && prevPos > 1500;
+      const atTailEnd = resolvedDur > 4000 && state.position >= resolvedDur - 1800 && prevPos > 1500;
+      if (atResetEnd || atTailEnd) {
+        this.handleTrackCompleted(resolvedDur);
+        return;
+      }
+    }
+
+    this.lastPositionMs = state.position;
+    this.lastStateTimestamp = performance.now();
+    this.isPlaying = !state.paused;
+    this.callbacks?.onTimeUpdate(state.position / 1000);
+  }
+
   private startProgressTimers(useConnectPolling: boolean): void {
     this.stopTimers();
+    this.isLocalSdkActive = !useConnectPolling;
     this.lastStateTimestamp = performance.now();
+    this.lastSdkStateSyncAt = 0;
 
     this.tickTimer = window.setInterval(() => {
       if (!this.isPlaying || !this.isSpotifyTarget(this.currentTrack)) return;
       const now = performance.now();
       const elapsed = now - this.lastStateTimestamp;
       this.lastStateTimestamp = now;
-      this.lastPositionMs += elapsed;
 
-      const durMs = this.lastDurationMs || (this.currentTrack?.duration || 0) * 1000;
-      if (durMs > 0 && this.lastPositionMs >= durMs) {
-        this.lastPositionMs = durMs;
-        this.callbacks?.onTimeUpdate(durMs / 1000);
-        if (!this.endedEmittedForTrack) {
-          this.endedEmittedForTrack = true;
-          this.isPlaying = false;
-          this.stopTimers();
-          this.callbacks?.onEnded();
-        }
-        return;
+      // Avoid running timer ahead of Spotify during initial startup buffering window
+      if (this.lastPositionMs === 0 && now < this.startupGraceUntil && elapsed < 900) {
+        // Wait briefly for real playback start before advancing from 0
+      } else {
+        this.lastPositionMs += elapsed;
       }
 
-      this.callbacks?.onTimeUpdate(this.lastPositionMs / 1000);
+      const durMs = this.lastDurationMs || (this.currentTrack?.duration || 0) * 1000;
+      const clampedMs = durMs > 0 ? Math.min(durMs, this.lastPositionMs) : this.lastPositionMs;
+      this.callbacks?.onTimeUpdate(clampedMs / 1000);
+
+      // Periodically reconcile with local Spotify Web Playback SDK so progress never drifts ahead
+      // and never prematurely cuts off the end of a track.
+      if (this.isLocalSdkActive && this.sdkPlayer && this.sdkReady) {
+        const nearEnd = durMs > 0 && clampedMs >= Math.max(0, durMs - 5000);
+        const syncInterval = nearEnd ? 400 : 1200;
+        if (now - this.lastSdkStateSyncAt >= syncInterval) {
+          this.lastSdkStateSyncAt = now;
+          void this.syncLocalSdkState();
+        }
+      }
     }, 250);
 
     if (useConnectPolling) {
+      let lastPollAt = 0;
       this.pollTimer = window.setInterval(() => {
-        if (!this.isPlaying || !this.isSpotifyTarget(this.currentTrack)) return;
+        if (!this.isSpotifyTarget(this.currentTrack) || this.endedEmittedForTrack) return;
+        const now = performance.now();
+        if (now < this.ignoreStateSyncUntil) return;
+
+        const durMs = this.lastDurationMs || (this.currentTrack?.duration || 0) * 1000;
+        const nearEnd = durMs > 0 && this.lastPositionMs >= Math.max(0, durMs - 6000);
+        const minInterval = nearEnd ? 800 : 2200;
+        if (now - lastPollAt < minInterval) return;
+        lastPollAt = now;
+
         const expectedUri = this.currentTrack?.spotifyUri;
         const isContext = Boolean(this.currentTrack?.spotifyContextUri);
         void spotifyService
           .getPlaybackState()
           .then((snap) => {
-            if (!snap.active) return;
-            if (!isContext && expectedUri && snap.trackUri !== expectedUri) return;
+            if (!this.isSpotifyTarget(this.currentTrack) || this.endedEmittedForTrack) return;
+            if (performance.now() < this.ignoreStateSyncUntil) return;
+
+            const activeDur = snap.durationMs || durMs;
+            if (!snap.active) {
+              if (
+                this.hasStartedCurrentTrack &&
+                !this.userPaused &&
+                activeDur > 3000 &&
+                this.lastPositionMs >= Math.max(1500, activeDur - 3500)
+              ) {
+                this.handleTrackCompleted(activeDur);
+              }
+              return;
+            }
+
+            if (!isContext && expectedUri && snap.trackUri !== expectedUri) {
+              if (
+                this.hasStartedCurrentTrack &&
+                !this.userPaused &&
+                activeDur > 3000 &&
+                this.lastPositionMs >= Math.max(1500, activeDur - 4000)
+              ) {
+                this.handleTrackCompleted(activeDur);
+              }
+              return;
+            }
 
             if (isContext && snap.currentTrack && snap.trackUri && snap.trackUri !== this.liveContextTrackUri) {
               this.liveContextTrackUri = snap.trackUri;
@@ -588,12 +755,28 @@ export class SpotifyAdapter implements PlaybackAdapter {
               });
             }
 
-            this.lastPositionMs = snap.progressMs;
-            this.lastStateTimestamp = performance.now();
             if (snap.durationMs > 0) {
               this.lastDurationMs = snap.durationMs;
               this.callbacks?.onDurationChange(snap.durationMs / 1000);
             }
+
+            const prevPos = this.lastPositionMs;
+            const resolvedDur = snap.durationMs || durMs;
+            if (
+              !snap.isPlaying &&
+              !this.userPaused &&
+              this.hasStartedCurrentTrack &&
+              ((snap.progressMs === 0 && prevPos > 1500) ||
+                (resolvedDur > 4000 && snap.progressMs >= resolvedDur - 1800 && prevPos > 1500))
+            ) {
+              this.handleTrackCompleted(resolvedDur);
+              return;
+            }
+
+            this.lastPositionMs = snap.progressMs;
+            this.lastStateTimestamp = performance.now();
+            this.callbacks?.onTimeUpdate(snap.progressMs / 1000);
+
             if (snap.isPlaying !== this.isPlaying) {
               this.isPlaying = snap.isPlaying;
               this.callbacks?.onPlayStateChange?.(snap.isPlaying);
@@ -613,7 +796,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
             }
           })
           .catch(() => undefined);
-      }, 2500);
+      }, 450);
     }
   }
 
@@ -768,9 +951,17 @@ export class SpotifyAdapter implements PlaybackAdapter {
     const seq = this.loadSequence;
     const track = this.currentTrack;
     this.userPaused = false;
+    this.endedEmittedForTrack = false;
+    this.startupGraceUntil = performance.now() + 2600;
 
     const { deviceId, isLocalSdk } = await this.resolveTargetDeviceId();
     if (this.loadSequence !== seq) return;
+
+    const durMs = this.lastDurationMs || track.duration * 1000;
+    if (durMs > 0 && this.lastPositionMs >= durMs - 1000) {
+      this.lastPositionMs = 0;
+      this.hasStartedCurrentTrack = false;
+    }
 
     if (isLocalSdk && this.sdkPlayer) {
       try {
@@ -822,6 +1013,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
 
     if (this.loadSequence !== seq) return;
     this.isPlaying = true;
+    this.startupGraceUntil = performance.now() + 2200;
     this.startProgressTimers(!isLocalSdk);
   }
 
@@ -906,9 +1098,12 @@ export class SpotifyAdapter implements PlaybackAdapter {
     }
 
     const durSec = this.getDuration() || this.currentTrack.duration;
-    const ms = Math.max(0, Math.min(durSec * 1000, Math.floor(seconds * 1000)));
+    const clampedSec = Math.max(0, Math.min(durSec, seconds));
+    const ms = Math.max(0, Math.floor(clampedSec * 1000));
+    this.endedEmittedForTrack = false;
     this.lastPositionMs = ms;
     this.lastStateTimestamp = performance.now();
+    this.ignoreStateSyncUntil = performance.now() + 900;
     this.callbacks?.onTimeUpdate(ms / 1000);
 
     if (this.hasStartedCurrentTrack) {
