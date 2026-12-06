@@ -534,58 +534,58 @@ html[data-theme='glassmorphism'] {
     inset 0 -0.85px 0.45px 0 rgba(255, 255, 255, 0.20),
     0 3px 9px -4px rgba(0, 0, 0, 0.20);
 
-  /* Off-White Frosted Pearl Glass (Enabled / Active Buttons & Pills) — 40% Frosted Pearl with Crisp Hairline Specular Rims (Content stays 100%) */
+  /* Off-White Frosted Pearl Glass (Enabled / Active Buttons & Pills) — 50% Frosted Pearl for Crisp Dark Ink Legibility */
   --lg-light-pill-bg:
-    radial-gradient(64% 60% at 18% 98%, rgba(255, 255, 255, 0.220) 0%, rgba(255, 255, 255, 0.088) 48%, transparent 78%),
-    radial-gradient(64% 60% at 82% 98%, rgba(255, 255, 255, 0.220) 0%, rgba(255, 255, 255, 0.088) 48%, transparent 78%),
-    radial-gradient(88% 44% at 50% 0%, rgba(255, 255, 255, 0.128) 0%, transparent 72%),
+    radial-gradient(64% 60% at 18% 98%, rgba(255, 255, 255, 0.320) 0%, rgba(255, 255, 255, 0.120) 48%, transparent 78%),
+    radial-gradient(64% 60% at 82% 98%, rgba(255, 255, 255, 0.320) 0%, rgba(255, 255, 255, 0.120) 48%, transparent 78%),
+    radial-gradient(88% 44% at 50% 0%, rgba(255, 255, 255, 0.180) 0%, transparent 72%),
     linear-gradient(
       180deg,
-      rgba(198, 208, 222, 0.336) 0%,
-      rgba(212, 221, 234, 0.368) 44%,
-      rgba(226, 234, 244, 0.392) 74%,
-      rgba(240, 246, 254, 0.424) 100%
+      rgba(206, 215, 228, 0.460) 0%,
+      rgba(218, 226, 238, 0.500) 44%,
+      rgba(232, 238, 248, 0.540) 74%,
+      rgba(244, 249, 255, 0.580) 100%
     );
   --lg-light-pill-bg-hover:
-    radial-gradient(64% 60% at 18% 98%, rgba(255, 255, 255, 0.275) 0%, rgba(255, 255, 255, 0.110) 50%, transparent 78%),
-    radial-gradient(64% 60% at 82% 98%, rgba(255, 255, 255, 0.275) 0%, rgba(255, 255, 255, 0.110) 50%, transparent 78%),
-    radial-gradient(88% 44% at 50% 0%, rgba(255, 255, 255, 0.160) 0%, transparent 74%),
+    radial-gradient(64% 60% at 18% 98%, rgba(255, 255, 255, 0.380) 0%, rgba(255, 255, 255, 0.150) 50%, transparent 78%),
+    radial-gradient(64% 60% at 82% 98%, rgba(255, 255, 255, 0.380) 0%, rgba(255, 255, 255, 0.150) 50%, transparent 78%),
+    radial-gradient(88% 44% at 50% 0%, rgba(255, 255, 255, 0.220) 0%, transparent 74%),
     linear-gradient(
       180deg,
-      rgba(208, 217, 230, 0.405) 0%,
-      rgba(220, 228, 240, 0.440) 44%,
-      rgba(234, 240, 248, 0.468) 74%,
-      rgba(246, 250, 255, 0.500) 100%
+      rgba(214, 222, 234, 0.540) 0%,
+      rgba(226, 233, 244, 0.580) 44%,
+      rgba(238, 244, 252, 0.610) 74%,
+      rgba(248, 251, 255, 0.650) 100%
     );
   --lg-light-pill-bg-active:
     linear-gradient(
       180deg,
-      rgba(180, 192, 208, 0.360) 0%,
-      rgba(198, 208, 222, 0.390) 50%,
-      rgba(226, 234, 244, 0.430) 100%
+      rgba(190, 200, 216, 0.480) 0%,
+      rgba(206, 215, 228, 0.520) 50%,
+      rgba(232, 238, 248, 0.560) 100%
     );
-  --lg-light-pill-border: rgba(255, 255, 255, 0.284);
+  --lg-light-pill-border: rgba(255, 255, 255, 0.340);
   --lg-light-pill-shadow:
-    inset 0 0.85px 0.4px 0 rgba(255, 255, 255, 0.560),
-    inset 0 4px 9px -5px rgba(15, 23, 42, 0.144),
-    inset 0 -1px 0.5px 0 rgba(255, 255, 255, 0.660),
-    inset 0 -4px 8px -3px rgba(255, 255, 255, 0.340),
-    inset 4px 0 8px -7px rgba(255, 255, 255, 0.220),
-    inset -4px 0 8px -7px rgba(255, 255, 255, 0.220),
-    0 7px 18px -6px rgba(0, 0, 0, 0.324);
+    inset 0 0.85px 0.4px 0 rgba(255, 255, 255, 0.660),
+    inset 0 4px 9px -5px rgba(15, 23, 42, 0.150),
+    inset 0 -1px 0.5px 0 rgba(255, 255, 255, 0.780),
+    inset 0 -4px 8px -3px rgba(255, 255, 255, 0.420),
+    inset 4px 0 8px -7px rgba(255, 255, 255, 0.280),
+    inset -4px 0 8px -7px rgba(255, 255, 255, 0.280),
+    0 7px 18px -6px rgba(0, 0, 0, 0.360);
   --lg-light-pill-shadow-hover:
-    inset 0 0.9px 0.45px 0 rgba(255, 255, 255, 0.680),
+    inset 0 0.9px 0.45px 0 rgba(255, 255, 255, 0.780),
     inset 0 4px 9px -5px rgba(15, 23, 42, 0.140),
-    inset 0 -1.1px 0.55px 0 rgba(255, 255, 255, 0.780),
-    inset 0 -4.5px 9px -3px rgba(255, 255, 255, 0.420),
-    inset 4px 0 9px -7px rgba(255, 255, 255, 0.280),
-    inset -4px 0 9px -7px rgba(255, 255, 255, 0.280),
-    0 9px 22px -6px rgba(0, 0, 0, 0.380);
+    inset 0 -1.1px 0.55px 0 rgba(255, 255, 255, 0.880),
+    inset 0 -4.5px 9px -3px rgba(255, 255, 255, 0.500),
+    inset 4px 0 9px -7px rgba(255, 255, 255, 0.340),
+    inset -4px 0 9px -7px rgba(255, 255, 255, 0.340),
+    0 9px 22px -6px rgba(0, 0, 0, 0.400);
   --lg-light-pill-shadow-active:
-    inset 0 0.75px 0.35px 0 rgba(255, 255, 255, 0.440),
+    inset 0 0.75px 0.35px 0 rgba(255, 255, 255, 0.520),
     inset 0 3px 7px -2px rgba(15, 23, 42, 0.180),
-    inset 0 -0.85px 0.45px 0 rgba(255, 255, 255, 0.540),
-    0 3px 9px -4px rgba(0, 0, 0, 0.280);
+    inset 0 -0.85px 0.45px 0 rgba(255, 255, 255, 0.640),
+    0 3px 9px -4px rgba(0, 0, 0, 0.300);
 }
 
 @media (min-resolution: 2dppx) {
