@@ -375,13 +375,25 @@ export function StandaloneDiagnosticsPage({
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 sm:px-8 py-5 gap-4">
         {/* Controls & Filters */}
         <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1 rounded-xl bg-black/35 border border-white/10 p-1">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+            <div className="grid w-full grid-cols-3 sm:inline-flex sm:w-auto items-center gap-1 rounded-xl bg-black/35 border border-white/10 p-1">
               {(
                 [
-                  { id: 'client', label: `Client Events (${counts.total})` },
-                  { id: 'server', label: `Server Relay (${serverData?.entryCount ?? 0})` },
-                  { id: 'system', label: 'Runtime & Self-Check' },
+                  {
+                    id: 'client',
+                    shortLabel: `Client (${counts.total})`,
+                    fullLabel: `Client Events (${counts.total})`,
+                  },
+                  {
+                    id: 'server',
+                    shortLabel: `Server (${serverData?.entryCount ?? 0})`,
+                    fullLabel: `Server Relay (${serverData?.entryCount ?? 0})`,
+                  },
+                  {
+                    id: 'system',
+                    shortLabel: 'Self-Check',
+                    fullLabel: 'Runtime & Self-Check',
+                  },
                 ] as const
               ).map((tab) => {
                 const active = activeTab === tab.id;
@@ -390,20 +402,21 @@ export function StandaloneDiagnosticsPage({
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    className={`flex items-center justify-center rounded-lg px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs font-medium transition-colors whitespace-nowrap min-w-0 truncate ${
                       active
                         ? 'bg-white text-[#070709] font-semibold'
                         : 'text-[#9CA3AF] hover:text-white'
                     }`}
                   >
-                    {tab.label}
+                    <span className="sm:hidden truncate">{tab.shortLabel}</span>
+                    <span className="hidden sm:inline">{tab.fullLabel}</span>
                   </button>
                 );
               })}
             </div>
 
             {activeTab !== 'system' && (
-              <div className="relative flex-1 min-w-[200px] max-w-xs">
+              <div className="relative w-full sm:flex-1 sm:min-w-[200px] sm:max-w-xs">
                 <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#9CA3AF]" />
                 <input
                   type="text"
