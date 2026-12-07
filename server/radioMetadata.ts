@@ -182,8 +182,8 @@ export function extractStreamTitleField(rawMeta: string): string {
     rawMeta.match(/StreamTitle\s*=\s*'([^']*(?:''[^']*)*)'/i) ??
     rawMeta.match(/StreamTitle\s*=\s*"([^"]*)"/i) ??
     rawMeta.match(/StreamTitle\s*=\s*([^;]+)/i);
-  if (match?.[1]) {
-    return match[1].replace(/''/g, "'").trim();
+  if (match) {
+    return (match[1] ?? '').replace(/''/g, "'").trim();
   }
   return rawMeta.trim();
 }
