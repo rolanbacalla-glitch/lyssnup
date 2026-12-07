@@ -37,7 +37,16 @@ interface StagedCastMediaEntry {
 const CAST_MEDIA_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 const MAX_CAST_MEDIA_ENTRIES = 16;
 const MAX_CAST_MEDIA_BYTES = 180 * 1024 * 1024; // 180 MB
+const MAX_TOTAL_CAST_MEDIA_BYTES = 256 * 1024 * 1024; // 256 MB global cap
 const stagedCastMediaStore = new Map<string, StagedCastMediaEntry>();
+
+function getTotalStagedCastMediaBytes(): number {
+  let total = 0;
+  for (const entry of stagedCastMediaStore.values()) {
+    total += entry.buffer.byteLength;
+  }
+  return total;
+}
 
 function pruneStagedCastMedia(): void {
   const now = Date.now();
@@ -46,7 +55,10 @@ function pruneStagedCastMedia(): void {
       stagedCastMediaStore.delete(key);
     }
   }
-  while (stagedCastMediaStore.size >= MAX_CAST_MEDIA_ENTRIES) {
+  while (
+    stagedCastMediaStore.size >= MAX_CAST_MEDIA_ENTRIES ||
+    getTotalStagedCastMediaBytes() > MAX_TOTAL_CAST_MEDIA_BYTES
+  ) {
     const oldestKey = stagedCastMediaStore.keys().next().value;
     if (!oldestKey) break;
     stagedCastMediaStore.delete(oldestKey);
@@ -667,7 +679,43 @@ async function createAppServer() {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+    next();
+  });
   app.use(express.json({ limit: '64kb' }));
+
+  const apiRateWindowMs = 60 * 1000;
+  const apiRateMax = 300;
+  const apiRateHits = new Map<string, { count: number; resetAt: number }>();
+  app.use('/api', (req, res, next) => {
+    const now = Date.now();
+    const key = (req.ip || req.socket.remoteAddress || 'unknown').replace(/^::ffff:/i, '');
+    const entry = apiRateHits.get(key);
+    if (!entry || now >= entry.resetAt) {
+      apiRateHits.set(key, { count: 1, resetAt: now + apiRateWindowMs });
+      next();
+      return;
+    }
+    entry.count += 1;
+    if (entry.count > apiRateMax) {
+      res.status(429).json({ error: 'Too many requests, please try again later.' });
+      return;
+    }
+    next();
+  });
+
+  const requireLanOrLoopback: express.RequestHandler = (req, res, next) => {
+    const remoteIp = (req.ip || req.socket.remoteAddress || '').replace(/^::ffff:/i, '');
+    if (remoteIp && isPrivateOrBlockedIp(remoteIp)) {
+      next();
+      return;
+    }
+    res.status(403).json({ error: 'Forbidden: LAN or loopback access required' });
+  };
 
   // Observe /api/* failures automatically into the sanitized server diagnostic ring buffer
   app.use('/api', (req, res, next) => {
@@ -696,7 +744,7 @@ async function createAppServer() {
     next();
   });
 
-  app.get('/api/diagnostics', (req, res) => {
+  app.get('/api/diagnostics', requireLanOrLoopback, (req, res) => {
     const format = typeof req.query.format === 'string' ? req.query.format.toLowerCase() : 'json';
     if (format === 'text' || format === 'txt' || format === 'markdown' || format === 'md') {
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -708,6 +756,7 @@ async function createAppServer() {
 
   app.post(
     '/api/diagnostics/report',
+    requireLanOrLoopback,
     express.text({ type: 'text/plain', limit: '64kb' }),
     (req, res) => {
       const validated = validateClientDiagnosticPayload(req.body);
@@ -723,7 +772,7 @@ async function createAppServer() {
     }
   );
 
-  app.delete('/api/diagnostics', (_req, res) => {
+  app.delete('/api/diagnostics', requireLanOrLoopback, (_req, res) => {
     clearServerDiagnostics();
     recordServerDiagnostic({
       severity: 'info',
@@ -1720,6 +1769,7 @@ async function createAppServer() {
   // exposes an HTTPS byte-range-capable stream with CORS headers that Cast devices can fetch directly.
   app.post(
     '/api/cast-media',
+    requireLanOrLoopback,
     express.raw({
       type: () => true,
       limit: '180mb',
@@ -1814,13 +1864,13 @@ async function createAppServer() {
     res.end(entry.buffer);
   });
 
-  app.use('/api/network-volume', createNetworkVolumeRouter());
+  app.use('/api/network-volume', requireLanOrLoopback, createNetworkVolumeRouter());
   registerRadioMetadataRoutes(app, assertSafeExternalStreamUrl);
 
   // Server-side LAN Chromecast discovery & CastV2 control (works in any browser when server runs on the LAN)
   let activeCastV2Client: { close: () => void } | null = null;
 
-  app.get('/api/cast/devices', async (_req, res) => {
+  app.get('/api/cast/devices', requireLanOrLoopback, async (_req, res) => {
     try {
       const bonjourMod = (await import('bonjour-service')) as unknown as {
         Bonjour?: new () => {
@@ -1896,7 +1946,7 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/cast/play', express.json(), async (req, res) => {
+  app.post('/api/cast/play', requireLanOrLoopback, express.json(), async (req, res) => {
     const body = (req.body || {}) as {
       host?: string;
       port?: number;
@@ -2010,7 +2060,7 @@ async function createAppServer() {
     }
   });
 
-  app.post('/api/cast/stop', (_req, res) => {
+  app.post('/api/cast/stop', requireLanOrLoopback, (_req, res) => {
     if (activeCastV2Client) {
       try {
         activeCastV2Client.close();
