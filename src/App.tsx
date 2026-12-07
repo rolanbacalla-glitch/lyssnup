@@ -1427,6 +1427,8 @@ export default function App() {
       liveMetaDebounceRef.current = null;
     }
 
+    if (!isPlaying) return undefined;
+
     if (currentTrack.isLiveRadio) {
       const targetTrack = currentTrack;
       resolveStationBaseArtwork(targetTrack);
@@ -1494,7 +1496,7 @@ export default function App() {
 
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentTrack.id, currentTrack.spotifyUri, currentTrack.radioStation?.bbcServiceId]);
+  }, [currentTrack.id, currentTrack.spotifyUri, currentTrack.radioStation?.bbcServiceId, isPlaying]);
 
   // Fetch calibrated track audio profile (tempo, loudnessDb, acousticness, optional Spotify timeline)
   // for all streaming sources so VU meters & visualizers accurately match the track when DRM/CORS blocks PCM.
@@ -1917,7 +1919,7 @@ export default function App() {
         void loadAndPlayIndex(
           remotePlayback.currentIndex,
           remotePlayback.queue,
-          remotePlayback.wasPlaying,
+          false,
           remotePlayback.currentTime,
           { isInitialRestore: true }
         );
@@ -1943,7 +1945,7 @@ export default function App() {
     const startQueue = initialPlayback?.queue ?? DEMO_TRACKS;
     const startIndex = initialPlayback?.currentIndex ?? 0;
     const startSeek = initialPlayback?.currentTime ?? 0;
-    const shouldAutoResume = Boolean(initialPlayback?.wasPlaying);
+    const shouldAutoResume = false;
 
     void loadAndPlayIndex(startIndex, startQueue, shouldAutoResume, startSeek, {
       isInitialRestore: Boolean(initialPlayback),
@@ -1958,7 +1960,7 @@ export default function App() {
     currentTime: initialPlayback?.currentTime ?? 0,
     volume: initialPlayback?.volume ?? 0.8,
     muted: initialPlayback?.muted ?? false,
-    wasPlaying: Boolean(initialPlayback?.wasPlaying),
+    wasPlaying: false,
     countryCode,
     updatedAt: new Date().toISOString(),
   });
