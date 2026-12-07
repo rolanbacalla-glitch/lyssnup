@@ -52,7 +52,7 @@ const THEME_PRESETS: Array<{
   {
     id: 'iridescent-glass',
     name: 'Iridescent Frosted Glass',
-    subtitle: 'Multi-stop blurred glow & 20px frosted glass',
+    subtitle: 'Smoked translucent frost with iridescent prism edges',
     swatches: ['#0E0E10', '#A78BFA', '#22D3EE'],
   },
   {

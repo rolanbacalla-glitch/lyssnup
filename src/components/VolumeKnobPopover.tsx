@@ -105,11 +105,11 @@ function getThemeStyles(): {
       return {
         accent: '#A78BFA',
         accentCore: '#DDD6FE',
-        accentGlow: 'rgba(167, 139, 250, 0.55)',
+        accentGlow: 'rgba(167, 139, 250, 0.58)',
         isLight: false,
-        popoutBg: 'verlune-volume-glass border-white/20 text-white',
+        popoutBg: 'verlune-volume-glass border-white/15 text-white',
         knobBg:
-          'linear-gradient(155deg, rgba(167, 139, 250, 0.2) 0%, rgba(36, 33, 48, 0.72) 55%, rgba(20, 18, 28, 0.86) 100%)',
+          'radial-gradient(120% 90% at 28% 12%, rgba(255, 255, 255, 0.24) 0%, rgba(221, 214, 254, 0.05) 42%, transparent 72%), linear-gradient(155deg, rgba(44, 38, 68, 0.56) 0%, rgba(20, 21, 34, 0.68) 54%, rgba(14, 16, 26, 0.80) 100%)',
       };
     case 'glassmorphism':
       return {
