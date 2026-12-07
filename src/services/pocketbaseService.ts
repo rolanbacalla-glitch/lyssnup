@@ -598,7 +598,7 @@ export class PocketBaseRepository {
   }
 
   private getAllowedGoogleEmails(): string[] {
-    const raw = String(import.meta.env.VITE_ALLOWED_GOOGLE_EMAILS || 'rolan.bacalla@gmail.com');
+    const raw = String(import.meta.env.VITE_ALLOWED_GOOGLE_EMAILS || '');
     return raw
       .split(',')
       .map((item) => item.trim().toLowerCase())

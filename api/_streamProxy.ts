@@ -1,3 +1,6 @@
+import dns from 'node:dns/promises';
+import net from 'node:net';
+
 const MAX_REDIRECTS = 8;
 
 function isPrivateOrBlockedIpLiteral(ip: string): boolean {
@@ -39,7 +42,7 @@ function isPrivateOrBlockedIpLiteral(ip: string): boolean {
   return false;
 }
 
-export function validateExternalStreamUrl(rawUrl: string): URL {
+export async function validateExternalStreamUrl(rawUrl: string): Promise<URL> {
   if (!rawUrl || rawUrl.length > 2048) {
     throw new Error('Invalid stream URL');
   }
@@ -62,6 +65,18 @@ export function validateExternalStreamUrl(rawUrl: string): URL {
     isPrivateOrBlockedIpLiteral(hostname)
   ) {
     throw new Error('Restricted hostname');
+  }
+
+  if (net.isIP(hostname) === 0) {
+    const records = await dns.lookup(hostname, { all: true });
+    if (!records || records.length === 0) {
+      throw new Error('Unable to resolve stream host');
+    }
+    for (const record of records) {
+      if (isPrivateOrBlockedIpLiteral(record.address)) {
+        throw new Error('Stream host resolved to a restricted network address');
+      }
+    }
   }
 
   return parsed;
@@ -211,7 +226,7 @@ export async function fetchValidatedEdgeStream(
   let currentUrl = initialUrl;
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const safeUrl = validateExternalStreamUrl(currentUrl);
+    const safeUrl = await validateExternalStreamUrl(currentUrl);
     let res = await fetch(safeUrl.toString(), {
       method: 'GET',
       redirect: 'manual',

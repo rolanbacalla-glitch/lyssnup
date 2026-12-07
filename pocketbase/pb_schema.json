@@ -29,7 +29,7 @@
     "listRule": "@request.auth.id != \"\" && user = @request.auth.id",
     "viewRule": "@request.auth.id != \"\" && user = @request.auth.id",
     "createRule": "@request.auth.id != \"\" && @request.data.user = @request.auth.id",
-    "updateRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "updateRule": "@request.auth.id != \"\" && user = @request.auth.id && (@request.data.user:isset = false || @request.data.user = @request.auth.id)",
     "deleteRule": "@request.auth.id != \"\" && user = @request.auth.id"
   },
   {
@@ -66,7 +66,7 @@
     "listRule": "@request.auth.id != \"\" && user = @request.auth.id",
     "viewRule": "@request.auth.id != \"\" && user = @request.auth.id",
     "createRule": "@request.auth.id != \"\" && @request.data.user = @request.auth.id",
-    "updateRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "updateRule": "@request.auth.id != \"\" && user = @request.auth.id && (@request.data.user:isset = false || @request.data.user = @request.auth.id)",
     "deleteRule": "@request.auth.id != \"\" && user = @request.auth.id"
   },
   {
@@ -92,7 +92,7 @@
     "listRule": "@request.auth.id != \"\" && user = @request.auth.id",
     "viewRule": "@request.auth.id != \"\" && user = @request.auth.id",
     "createRule": "@request.auth.id != \"\" && @request.data.user = @request.auth.id",
-    "updateRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "updateRule": "@request.auth.id != \"\" && user = @request.auth.id && (@request.data.user:isset = false || @request.data.user = @request.auth.id)",
     "deleteRule": "@request.auth.id != \"\" && user = @request.auth.id"
   },
   {
@@ -121,7 +121,7 @@
     "listRule": "@request.auth.id != \"\" && user = @request.auth.id",
     "viewRule": "@request.auth.id != \"\" && user = @request.auth.id",
     "createRule": "@request.auth.id != \"\" && @request.data.user = @request.auth.id",
-    "updateRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "updateRule": "@request.auth.id != \"\" && user = @request.auth.id && (@request.data.user:isset = false || @request.data.user = @request.auth.id)",
     "deleteRule": "@request.auth.id != \"\" && user = @request.auth.id"
   },
   {
@@ -152,7 +152,7 @@
     "listRule": "@request.auth.id != \"\" && user = @request.auth.id",
     "viewRule": "@request.auth.id != \"\" && user = @request.auth.id",
     "createRule": "@request.auth.id != \"\" && @request.data.user = @request.auth.id",
-    "updateRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "updateRule": "@request.auth.id != \"\" && user = @request.auth.id && (@request.data.user:isset = false || @request.data.user = @request.auth.id)",
     "deleteRule": "@request.auth.id != \"\" && user = @request.auth.id"
   },
   {
@@ -180,7 +180,7 @@
     "listRule": "@request.auth.id != \"\" && user = @request.auth.id",
     "viewRule": "@request.auth.id != \"\" && user = @request.auth.id",
     "createRule": "@request.auth.id != \"\" && @request.data.user = @request.auth.id",
-    "updateRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "updateRule": "@request.auth.id != \"\" && user = @request.auth.id && (@request.data.user:isset = false || @request.data.user = @request.auth.id)",
     "deleteRule": "@request.auth.id != \"\" && user = @request.auth.id"
   }
 ]
