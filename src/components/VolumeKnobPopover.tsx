@@ -541,15 +541,31 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
 
                   if (!isLit) {
                     return (
-                      <circle
-                        key={idx}
-                        cx={cx}
-                        cy={cy}
-                        r={1.35}
-                        fill={themeStyles.isLight ? 'rgba(15, 23, 42, 0.2)' : '#0a0a0c'}
-                        stroke={themeStyles.isLight ? 'rgba(255, 255, 255, 0.55)' : 'rgba(255, 255, 255, 0.06)'}
-                        strokeWidth={0.4}
-                      />
+                      <g key={idx}>
+                        {/* Recessed LED bezel/socket */}
+                        <circle
+                          cx={cx}
+                          cy={cy}
+                          r={2.05}
+                          fill={themeStyles.isLight ? 'rgba(15, 23, 42, 0.14)' : 'rgba(0, 0, 0, 0.55)'}
+                        />
+                        {/* Physical unlit LED bead */}
+                        <circle
+                          cx={cx}
+                          cy={cy}
+                          r={1.55}
+                          fill={themeStyles.isLight ? 'rgba(30, 41, 59, 0.38)' : '#1a1b20'}
+                          stroke={themeStyles.isLight ? 'rgba(255, 255, 255, 0.5)' : 'rgba(255, 255, 255, 0.16)'}
+                          strokeWidth={0.45}
+                        />
+                        {/* Subtle top-left specular highlight so unlit LEDs read as 3D objects */}
+                        <circle
+                          cx={cx - 0.45}
+                          cy={cy - 0.45}
+                          r={0.48}
+                          fill={themeStyles.isLight ? 'rgba(255, 255, 255, 0.7)' : 'rgba(255, 255, 255, 0.28)'}
+                        />
+                      </g>
                     );
                   }
 
@@ -558,20 +574,20 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
 
                   return (
                     <g key={idx}>
-                      <circle cx={cx} cy={cy} r={6.2} fill={`url(#${dotLight.haloId})`} />
+                      <circle cx={cx} cy={cy} r={8.5} fill={`url(#${dotLight.haloId})`} />
                       <circle
                         cx={cx}
                         cy={cy}
-                        r={2.25}
+                        r={2.3}
                         filter="url(#lyssn-led-glow)"
                         fill={dotLight.color}
                       />
                       <circle
-                        cx={cx - 0.35}
-                        cy={cy - 0.35}
-                        r={0.9}
-                        fill={dotLight.core}
-                        opacity={themeStyles.isLight ? 0.85 : 0.92}
+                        cx={cx}
+                        cy={cy}
+                        r={1.15}
+                        fill="#FFFFFF"
+                        opacity={themeStyles.isLight ? 0.9 : 0.96}
                       />
                     </g>
                   );
