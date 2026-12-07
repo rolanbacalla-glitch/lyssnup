@@ -1,4 +1,4 @@
-import Hls from 'hls.js';
+import type HlsType from 'hls.js';
 import { debugLogger, sanitizeUrlForLog } from '../services/debugLogger';
 import type { Track } from '../types/media';
 import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
@@ -73,7 +73,7 @@ export class RadioAdapter implements PlaybackAdapter {
   readonly label = 'Live Radio Stream';
 
   private audioEl: HTMLAudioElement | null = null;
-  private hlsInstance: Hls | null = null;
+  private hlsInstance: HlsType | null = null;
   private audioCtx: AudioContext | null = null;
   private mediaSource: MediaElementAudioSourceNode | null = null;
   private mediaSourceElement: HTMLAudioElement | null = null;
@@ -337,12 +337,21 @@ export class RadioAdapter implements PlaybackAdapter {
     return null;
   }
 
-  private startHlsPlayback(
+  private async startHlsPlayback(
     rawHlsUrl: string,
     expectedSeq: number,
     autoPlay: boolean,
     step: 'hls-proxy' | 'hls-direct' = 'hls-proxy'
   ): Promise<void> {
+    if (this.loadSequence !== expectedSeq) {
+      return;
+    }
+
+    const { default: Hls } = await import('hls.js');
+    if (this.loadSequence !== expectedSeq) {
+      return;
+    }
+
     return new Promise((resolve, reject) => {
       if (this.loadSequence !== expectedSeq) {
         resolve();

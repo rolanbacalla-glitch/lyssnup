@@ -2053,8 +2053,30 @@ async function createAppServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.join(__dirname, 'dist');
-    app.use(express.static(distDir));
+    const aistudioAssetsSegment = `${path.sep}aistudio${path.sep}`;
+    app.use(
+      express.static(distDir, {
+        etag: true,
+        lastModified: true,
+        setHeaders: (res, filePath) => {
+          if (
+            filePath.endsWith(`${path.sep}index.html`) ||
+            filePath.endsWith(`${path.sep}sw.js`)
+          ) {
+            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+          } else if (
+            filePath.includes(`${path.sep}assets${path.sep}`) &&
+            !filePath.includes(aistudioAssetsSegment)
+          ) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+          }
+        },
+      })
+    );
     app.get('/{*splat}', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

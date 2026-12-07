@@ -1,5 +1,4 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import * as Sentry from '@sentry/react';
 import {
   debugLogger,
   type ServerDiagnosticsResponse,
@@ -44,9 +43,17 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     debugLogger.crash('ErrorBoundary', `${error.name}: ${error.message}`, error, {
       componentStack: info.componentStack ?? undefined,
     });
-    Sentry.captureException(error, {
-      contexts: { react: { componentStack: info.componentStack } },
-    });
+    if (import.meta.env.VITE_GLITCHTIP_DSN) {
+      void import('@sentry/react')
+        .then((Sentry) => {
+          Sentry.captureException(error, {
+            contexts: { react: { componentStack: info.componentStack } },
+          });
+        })
+        .catch(() => {
+          // Ignore Sentry forwarding failure
+        });
+    }
   }
 
   componentDidMount(): void {

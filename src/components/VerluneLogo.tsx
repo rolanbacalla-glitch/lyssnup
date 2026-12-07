@@ -1,5 +1,4 @@
-const VERLUNE_LOGO_SRC =
-  '/assets/aistudio/Requesting_music_media_player_va__f34a9f24_a92e6ce2.jpg';
+const VERLUNE_LOGO_SRC = '/verlune-logo.webp';
 
 interface VerluneLogoProps {
   className?: string;
@@ -17,8 +16,11 @@ export function VerluneLogo({
       <img
         src={VERLUNE_LOGO_SRC}
         alt={alt}
+        width={40}
+        height={40}
+        decoding="async"
         draggable={false}
-        className="h-full w-full object-cover object-center scale-[1.52] select-none"
+        className="h-full w-full object-cover object-center scale-[1.03] select-none"
       />
     </span>
   );

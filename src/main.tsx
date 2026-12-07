@@ -1,20 +1,30 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { lazy, StrictMode, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import * as Sentry from '@sentry/react';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { StandaloneDiagnosticsPage } from './components/StandaloneDiagnosticsPage';
-import { VisualizerLabApp } from './components/visualizer-lab/VisualizerLabApp';
 import { debugLogger } from './services/debugLogger';
+
+const StandaloneDiagnosticsPage = lazy(() =>
+  import('./components/StandaloneDiagnosticsPage').then((m) => ({
+    default: m.StandaloneDiagnosticsPage,
+  }))
+);
+const VisualizerLabApp = lazy(() =>
+  import('./components/visualizer-lab/VisualizerLabApp').then((m) => ({
+    default: m.VisualizerLabApp,
+  }))
+);
 import { handleBrowserOAuthCallbackIfPresent } from './services/spotifyService';
 import { installTapGestureFeedback } from './utils/tapGestureFeedback';
 import './index.css';
 
 const glitchtipDsn = import.meta.env.VITE_GLITCHTIP_DSN;
 if (glitchtipDsn) {
-  Sentry.init({
-    dsn: glitchtipDsn,
-    environment: import.meta.env.MODE,
+  void import('@sentry/react').then((Sentry) => {
+    Sentry.init({
+      dsn: glitchtipDsn,
+      environment: import.meta.env.MODE,
+    });
   });
 }
 
@@ -75,13 +85,19 @@ function RootShell() {
 
   // Rendered outside App and its ErrorBoundary so diagnostics work even when App crashes
   if (routeMode === 'diagnostics') {
-    return <StandaloneDiagnosticsPage onExitToPlayer={() => navigateRootTo('/')} />;
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#070709]" />}>
+        <StandaloneDiagnosticsPage onExitToPlayer={() => navigateRootTo('/')} />
+      </Suspense>
+    );
   }
 
   return (
     <ErrorBoundary onOpenStandaloneDiagnostics={() => navigateRootTo('/diagnostics')}>
       {routeMode === 'lab' ? (
-        <VisualizerLabApp onExitToPlayer={() => navigateRootTo('/')} />
+        <Suspense fallback={<div className="min-h-screen bg-[#070709]" />}>
+          <VisualizerLabApp onExitToPlayer={() => navigateRootTo('/')} />
+        </Suspense>
       ) : (
         <App />
       )}

@@ -14,4 +14,39 @@ export default defineConfig({
     port: 3000,
     allowedHosts: true,
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-react',
+              test: /node_modules\/(react|react-dom|scheduler)\//,
+              priority: 25,
+            },
+            {
+              name: 'vendor-motion',
+              test: /node_modules\/framer-motion\//,
+              priority: 20,
+            },
+            {
+              name: 'vendor-icons',
+              test: /node_modules\/lucide-react\//,
+              priority: 20,
+            },
+            {
+              name: 'vendor-pocketbase',
+              test: /node_modules\/pocketbase\//,
+              priority: 20,
+            },
+            {
+              name: 'vendor-sentry',
+              test: /node_modules\/@sentry\//,
+              priority: 20,
+            },
+          ],
+        },
+      },
+    },
+  },
 });

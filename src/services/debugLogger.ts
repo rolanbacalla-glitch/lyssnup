@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react';
-import * as Sentry from '@sentry/react';
 
 export type DebugSeverity = 'fatal' | 'error' | 'warn' | 'info';
 
@@ -471,14 +470,19 @@ class DebugLoggerService {
     context?: Record<string, unknown>
   ): DebugLogEntry | null {
     if (error instanceof Error && import.meta.env.VITE_GLITCHTIP_DSN) {
-      try {
-        Sentry.captureException(error, {
-          tags: { source, category },
-          extra: context ? (sanitizeUnknown(context) as Record<string, unknown>) : undefined,
+      const sanitizedExtra = context
+        ? (sanitizeUnknown(context) as Record<string, unknown>)
+        : undefined;
+      void import('@sentry/react')
+        .then((Sentry) => {
+          Sentry.captureException(error, {
+            tags: { source, category },
+            extra: sanitizedExtra,
+          });
+        })
+        .catch(() => {
+          // Ignore Sentry forwarding failure
         });
-      } catch {
-        // Ignore Sentry forwarding failure
-      }
     }
     return this.log({
       severity: 'error',

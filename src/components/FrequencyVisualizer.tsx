@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, type ReactNode, useEffect, useRef, useState } from 'react';
 import { AudioWaveform, ChevronLeft, ChevronRight } from 'lucide-react';
 import { playbackTimeStore } from '../services/playbackTimeStore';
 import type {
@@ -9,13 +9,36 @@ import type {
   VisualizerSurfaceMode,
 } from '../types/media';
 import { computeTrackSyncedVuSample } from '../utils/trackVuModel';
-import { AnalogVuMeter } from './AnalogVuMeter';
-import { CymaticParticlesVisualizer } from './visualizer-lab/CymaticParticlesVisualizer';
-import { FerrofluidVisualizer } from './visualizer-lab/FerrofluidVisualizer';
 import { usePlayerAudioFrameGetter } from './visualizer-lab/playerAudioBridge';
-import { RidgeTerrainVisualizer } from './visualizer-lab/RidgeTerrainVisualizer';
-import { VectorscopeVisualizer } from './visualizer-lab/VectorscopeVisualizer';
-import { VfdSpectrumVisualizer } from './visualizer-lab/VfdSpectrumVisualizer';
+
+const AnalogVuMeter = lazy(() =>
+  import('./AnalogVuMeter').then((m) => ({ default: m.AnalogVuMeter }))
+);
+const CymaticParticlesVisualizer = lazy(() =>
+  import('./visualizer-lab/CymaticParticlesVisualizer').then((m) => ({
+    default: m.CymaticParticlesVisualizer,
+  }))
+);
+const FerrofluidVisualizer = lazy(() =>
+  import('./visualizer-lab/FerrofluidVisualizer').then((m) => ({
+    default: m.FerrofluidVisualizer,
+  }))
+);
+const RidgeTerrainVisualizer = lazy(() =>
+  import('./visualizer-lab/RidgeTerrainVisualizer').then((m) => ({
+    default: m.RidgeTerrainVisualizer,
+  }))
+);
+const VectorscopeVisualizer = lazy(() =>
+  import('./visualizer-lab/VectorscopeVisualizer').then((m) => ({
+    default: m.VectorscopeVisualizer,
+  }))
+);
+const VfdSpectrumVisualizer = lazy(() =>
+  import('./visualizer-lab/VfdSpectrumVisualizer').then((m) => ({
+    default: m.VfdSpectrumVisualizer,
+  }))
+);
 
 export type { VisualizerMode };
 
@@ -2974,17 +2997,19 @@ export function FrequencyVisualizer({
     if (activeMode.id === 'analog-vu' && surfaceMode === 'strip-compact') {
       return (
         <div className="h-20 w-full">
-          <AnalogVuMeter
-            analyser={analyser}
-            isPlaying={isPlaying}
-            useOrganicFallback={useOrganicFallback}
-            sensitivity={sensitivity}
-            trackTime={trackTime}
-            trackDuration={trackDuration}
-            trackKey={trackKey}
-            audioProfile={audioProfile}
-            compact
-          />
+          <Suspense fallback={null}>
+            <AnalogVuMeter
+              analyser={analyser}
+              isPlaying={isPlaying}
+              useOrganicFallback={useOrganicFallback}
+              sensitivity={sensitivity}
+              trackTime={trackTime}
+              trackDuration={trackDuration}
+              trackKey={trackKey}
+              audioProfile={audioProfile}
+              compact
+            />
+          </Suspense>
         </div>
       );
     }
@@ -2992,16 +3017,18 @@ export function FrequencyVisualizer({
     if (activeMode.id === 'analog-vu' && !isVuDisabled) {
       return (
         <div className={`hidden md:block ${stripHeightClass}`}>
-          <AnalogVuMeter
-            analyser={analyser}
-            isPlaying={isPlaying}
-            useOrganicFallback={useOrganicFallback}
-            sensitivity={sensitivity}
-            trackTime={trackTime}
-            trackDuration={trackDuration}
-            trackKey={trackKey}
-            audioProfile={audioProfile}
-          />
+          <Suspense fallback={null}>
+            <AnalogVuMeter
+              analyser={analyser}
+              isPlaying={isPlaying}
+              useOrganicFallback={useOrganicFallback}
+              sensitivity={sensitivity}
+              trackTime={trackTime}
+              trackDuration={trackDuration}
+              trackKey={trackKey}
+              audioProfile={audioProfile}
+            />
+          </Suspense>
         </div>
       );
     }
@@ -3018,11 +3045,13 @@ export function FrequencyVisualizer({
 
       return wrapInDisplayBox(
         <div className="h-full w-full">
-          {activeMode.id === 'ferrofluid' && <FerrofluidVisualizer {...studioProps} />}
-          {activeMode.id === 'ridge-terrain' && <RidgeTerrainVisualizer {...studioProps} />}
-          {activeMode.id === 'vfd-spectrum' && <VfdSpectrumVisualizer {...studioProps} />}
-          {activeMode.id === 'crt-vectorscope' && <VectorscopeVisualizer {...studioProps} />}
-          {activeMode.id === 'cymatic-vortex' && <CymaticParticlesVisualizer {...studioProps} />}
+          <Suspense fallback={null}>
+            {activeMode.id === 'ferrofluid' && <FerrofluidVisualizer {...studioProps} />}
+            {activeMode.id === 'ridge-terrain' && <RidgeTerrainVisualizer {...studioProps} />}
+            {activeMode.id === 'vfd-spectrum' && <VfdSpectrumVisualizer {...studioProps} />}
+            {activeMode.id === 'crt-vectorscope' && <VectorscopeVisualizer {...studioProps} />}
+            {activeMode.id === 'cymatic-vortex' && <CymaticParticlesVisualizer {...studioProps} />}
+          </Suspense>
         </div>,
         `${activeMode.label} audio visualizer`
       );

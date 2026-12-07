@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { VolumeKnobPopover } from './VolumeKnobPopover';
 import {
@@ -46,7 +46,10 @@ import { formatTime, parseLRC } from '../utils/lrcParser';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
 import { FrequencyVisualizer, type VisualizerMode } from './FrequencyVisualizer';
 import { HeroTransportControls } from './HeroTransportControls';
-import { SyncedLyricsPanel } from './SyncedLyricsPanel';
+
+const SyncedLyricsPanel = lazy(() =>
+  import('./SyncedLyricsPanel').then((m) => ({ default: m.SyncedLyricsPanel }))
+);
 
 export type ArtworkDisplayMode = 'turntable' | 'plain';
 
@@ -1595,11 +1598,13 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                 >
                   <X className="h-4 w-4" />
                 </button>
-                <SyncedLyricsPanel
-                  track={currentTrack}
-                  onSeek={onSeek}
-                  onUpdateLrc={(lrc) => onUpdateTrackLrc(currentTrack.id, lrc)}
-                />
+                <Suspense fallback={null}>
+                  <SyncedLyricsPanel
+                    track={currentTrack}
+                    onSeek={onSeek}
+                    onUpdateLrc={(lrc) => onUpdateTrackLrc(currentTrack.id, lrc)}
+                  />
+                </Suspense>
               </div>
             </motion.div>
           )}

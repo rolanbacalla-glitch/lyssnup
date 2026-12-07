@@ -1,9 +1,9 @@
-import obsidianTideCover from '../assets/images/album_obsidian_tide_1795936403854.jpg';
-import solarDriftCover from '../assets/images/album_solar_drift_1795936404957.jpg';
-import velvetEchoCover from '../assets/images/album_velvet_echo_1795936402823.jpg';
-import emeraldStaticCover from '../assets/images/album_emerald_static_1795936405736.jpg';
-import quartzNocturneCover from '../assets/images/album_quartz_nocturne_1795936406231.jpg';
-import cobaltHorizonCover from '../assets/images/album_cobalt_horizon_1795936405558.jpg';
+import obsidianTideCover from '../assets/images/album_obsidian_tide_1795936403854.webp';
+import solarDriftCover from '../assets/images/album_solar_drift_1795936404957.webp';
+import velvetEchoCover from '../assets/images/album_velvet_echo_1795936402823.webp';
+import emeraldStaticCover from '../assets/images/album_emerald_static_1795936405736.webp';
+import quartzNocturneCover from '../assets/images/album_quartz_nocturne_1795936406231.webp';
+import cobaltHorizonCover from '../assets/images/album_cobalt_horizon_1795936405558.webp';
 
 import type {
   OutputDevice,

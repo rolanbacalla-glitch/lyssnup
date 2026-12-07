@@ -1,25 +1,49 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Analytics } from '@vercel/analytics/react';
-import cobaltHorizonCover from './assets/images/album_cobalt_horizon_1795936405558.jpg';
+import cobaltHorizonCover from './assets/images/album_cobalt_horizon_1795936405558.webp';
 import { PlaybackManager } from './audio/PlaybackManager';
 import type { SpotifyAdapterStatus } from './audio/SpotifyAdapter';
 import type { UPnPBridgeMode, UPnPSocketStatus } from './audio/UPnPBridgeAdapter';
 import { AmbientMeshBackground } from './components/AmbientMeshBackground';
 import { BottomControlDock } from './components/BottomControlDock';
-import { DesktopAppInstallView } from './components/DesktopAppInstallView';
-import { DiagnosticsModal } from './components/DiagnosticsModal';
 import { getInitialVisualizerMode, type VisualizerMode } from './components/FrequencyVisualizer';
 import { GlobalDropOverlay } from './components/GlobalDropOverlay';
-import { LibraryView } from './components/LibraryView';
 import { LiquidGlassFilter } from './components/LiquidGlassFilter';
-import { LiveRadioView, type RadioBrowserFilters } from './components/LiveRadioView';
+import type { RadioBrowserFilters } from './components/LiveRadioView';
 import { MobilePortraitLock } from './components/MobilePortraitLock';
 import { NowPlayingStage } from './components/NowPlayingStage';
-import { QueueDrawer } from './components/QueueDrawer';
-import { SettingsView } from './components/SettingsView';
 import { SidebarNav } from './components/SidebarNav';
-import { StreamingView } from './components/StreamingView';
-import { UPnPNetworkView } from './components/UPnPNetworkView';
+
+const DesktopAppInstallView = lazy(() =>
+  import('./components/DesktopAppInstallView').then((m) => ({
+    default: m.DesktopAppInstallView,
+  }))
+);
+const DiagnosticsModal = lazy(() =>
+  import('./components/DiagnosticsModal').then((m) => ({
+    default: m.DiagnosticsModal,
+  }))
+);
+const LibraryView = lazy(() =>
+  import('./components/LibraryView').then((m) => ({ default: m.LibraryView }))
+);
+const LiveRadioView = lazy(() =>
+  import('./components/LiveRadioView').then((m) => ({ default: m.LiveRadioView }))
+);
+const QueueDrawer = lazy(() =>
+  import('./components/QueueDrawer').then((m) => ({ default: m.QueueDrawer }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+const StreamingView = lazy(() =>
+  import('./components/StreamingView').then((m) => ({ default: m.StreamingView }))
+);
+const UPnPNetworkView = lazy(() =>
+  import('./components/UPnPNetworkView').then((m) => ({
+    default: m.UPnPNetworkView,
+  }))
+);
 import { useMobileWakeLock } from './hooks/useMobileWakeLock';
 import {
   ALL_CATALOG_TRACKS,
@@ -207,8 +231,18 @@ export default function App() {
   const [shuffle, setShuffle] = useState<boolean>(false);
   const [repeat, setRepeat] = useState<'off' | 'all' | 'one'>('off');
   const [isQueueOpen, setIsQueueOpen] = useState<boolean>(false);
+  const [hasOpenedQueue, setHasOpenedQueue] = useState<boolean>(false);
   const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState<boolean>(false);
+  const [hasOpenedDiagnostics, setHasOpenedDiagnostics] = useState<boolean>(false);
   const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (isQueueOpen) setHasOpenedQueue(true);
+  }, [isQueueOpen]);
+
+  useEffect(() => {
+    if (isDiagnosticsOpen) setHasOpenedDiagnostics(true);
+  }, [isDiagnosticsOpen]);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState<boolean>(() => {
     try {
       if (typeof window !== 'undefined' && window.innerWidth < 1024) {
@@ -3467,7 +3501,15 @@ export default function App() {
                   />
                 )}
 
-                {activeTab === 'live-radio' && (
+                {activeTab !== 'listen-now' && (
+                  <Suspense
+                    fallback={
+                      <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-8 text-xs text-[#9CA3AF]">
+                        Loading view…
+                      </div>
+                    }
+                  >
+                    {activeTab === 'live-radio' && (
                   <LiveRadioView
                     countryCode={countryCode}
                     stations={radioStations}
@@ -3651,6 +3693,8 @@ export default function App() {
                     onOpenDiagnostics={() => setIsDiagnosticsOpen(true)}
                   />
                 )}
+                  </Suspense>
+                )}
             </div>
           </main>
 
@@ -3707,22 +3751,30 @@ export default function App() {
         />
       )}
 
-      <QueueDrawer
-        isOpen={isQueueOpen}
-        queue={queue}
-        currentIndex={currentIndex}
-        onClose={() => setIsQueueOpen(false)}
-        onSelectIndex={(idx) => void loadAndPlayIndex(idx, queue, true)}
-        onMoveItem={handleMoveQueueItem}
-        onRemoveItem={handleRemoveQueueItem}
-        onClearUpcoming={handleClearUpcoming}
-        onSaveQueueAsPlaylist={(name) => void handleSaveQueueAsPlaylist(name)}
-      />
-      <DiagnosticsModal
-        isOpen={isDiagnosticsOpen}
-        pocketbaseUrl={settings.pocketbaseUrl}
-        onClose={() => setIsDiagnosticsOpen(false)}
-      />
+      {hasOpenedQueue && (
+        <Suspense fallback={null}>
+          <QueueDrawer
+            isOpen={isQueueOpen}
+            queue={queue}
+            currentIndex={currentIndex}
+            onClose={() => setIsQueueOpen(false)}
+            onSelectIndex={(idx) => void loadAndPlayIndex(idx, queue, true)}
+            onMoveItem={handleMoveQueueItem}
+            onRemoveItem={handleRemoveQueueItem}
+            onClearUpcoming={handleClearUpcoming}
+            onSaveQueueAsPlaylist={(name) => void handleSaveQueueAsPlaylist(name)}
+          />
+        </Suspense>
+      )}
+      {hasOpenedDiagnostics && (
+        <Suspense fallback={null}>
+          <DiagnosticsModal
+            isOpen={isDiagnosticsOpen}
+            pocketbaseUrl={settings.pocketbaseUrl}
+            onClose={() => setIsDiagnosticsOpen(false)}
+          />
+        </Suspense>
+      )}
       <Analytics />
     </div>
   );
