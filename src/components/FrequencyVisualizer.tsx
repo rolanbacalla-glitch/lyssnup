@@ -1,5 +1,6 @@
 import { lazy, Suspense, type ReactNode, useEffect, useRef, useState } from 'react';
 import { AudioWaveform, ChevronLeft, ChevronRight } from 'lucide-react';
+import { liveAudioBridge } from '../services/liveAudioBridge';
 import { playbackTimeStore } from '../services/playbackTimeStore';
 import type {
   ColorPalette,
@@ -1198,6 +1199,19 @@ export function FrequencyVisualizer({
         }
       }
 
+      if (!gotLiveSignal && isPlaying && !useOrganicFallback) {
+        const bridgeFrame = liveAudioBridge.getLatestFrame();
+        if (bridgeFrame) {
+          const monoRms = Math.sqrt(
+            0.5 * (bridgeFrame.rmsL * bridgeFrame.rmsL + bridgeFrame.rmsR * bridgeFrame.rmsR)
+          );
+          if (monoRms > 1e-5) {
+            gotLiveSignal = true;
+            rawRatio = (monoRms * sensScale) / OPTICAL_REF_LINEAR;
+          }
+        }
+      }
+
       if (!gotLiveSignal && isPlaying && useOrganicFallback) {
         const playbackSec = Math.max(
           0,
@@ -1339,8 +1353,16 @@ export function FrequencyVisualizer({
       ctx.fillRect(0, 0, width, height);
 
       let hasSignal = false;
-      const analyserLive = Boolean(analyser && analyser.context?.state !== 'closed');
-      if (analyserLive && analyser && isPlaying && !useOrganicFallback) {
+      const bridgeFrame =
+        isPlaying && !useOrganicFallback && !analyser ? liveAudioBridge.getLatestFrame() : null;
+      const analyserLive = Boolean(
+        (analyser && analyser.context?.state !== 'closed') || bridgeFrame
+      );
+      const effectiveNyquist = bridgeFrame
+        ? (bridgeFrame.sampleRate || 48000) / 2
+        : nyquist;
+
+      if (analyser && analyser.context?.state !== 'closed' && isPlaying && !useOrganicFallback) {
         analyser.getByteFrequencyData(freqArray);
         analyser.getByteTimeDomainData(waveArray);
         let peakByte = 0;
@@ -1354,6 +1376,20 @@ export function FrequencyVisualizer({
             break;
           }
         }
+      } else if (bridgeFrame && bridgeFrame.freq.length > 0) {
+        const copyLen = Math.min(bufferLength, bridgeFrame.freq.length);
+        let peakByte = 0;
+        let peakWave = 0;
+        for (let i = 0; i < copyLen; i++) {
+          const fv = bridgeFrame.freq[i] ?? 0;
+          const wv = bridgeFrame.wave[i] ?? 128;
+          freqArray[i] = fv;
+          waveArray[i] = wv;
+          if (fv > peakByte) peakByte = fv;
+          const wDev = Math.abs(wv - 128);
+          if (wDev > peakWave) peakWave = wDev;
+        }
+        hasSignal = peakByte > 8 || peakWave > 2;
       }
 
       // Responsive density: prevent overcrowded hairline bars on narrow phones
@@ -1369,13 +1405,13 @@ export function FrequencyVisualizer({
       // Adapt upper frequency ceiling smoothly to active audio bandwidth (1.8 kHz - 11.5 kHz)
       // Full-spectrum tracks/radio stay at ~11.5 kHz; narrowband voices/synths never leave half the EQ empty
       const minFreq = 45;
-      const absoluteMaxFreq = Math.min(11500, nyquist * 0.85);
-      if (isPlaying && hasSignal && analyser) {
+      const absoluteMaxFreq = Math.min(11500, effectiveNyquist * 0.85);
+      if (isPlaying && hasSignal && (analyser || bridgeFrame)) {
         const maxScanBin = Math.min(
           bufferLength - 1,
-          Math.floor((absoluteMaxFreq / nyquist) * bufferLength)
+          Math.floor((absoluteMaxFreq / effectiveNyquist) * bufferLength)
         );
-        let highestActiveBin = Math.floor((1800 / nyquist) * bufferLength);
+        let highestActiveBin = Math.floor((1800 / effectiveNyquist) * bufferLength);
         for (let b = maxScanBin; b > highestActiveBin; b--) {
           if (freqArray[b] >= 26) {
             highestActiveBin = b;
@@ -1384,7 +1420,7 @@ export function FrequencyVisualizer({
         }
         const detectedMaxFreq = Math.min(
           absoluteMaxFreq,
-          Math.max(1800, (highestActiveBin / bufferLength) * nyquist * 1.02)
+          Math.max(1800, (highestActiveBin / bufferLength) * effectiveNyquist * 1.02)
         );
         const rate = detectedMaxFreq > effectiveMaxFreqRef.current ? 0.14 : 0.05;
         effectiveMaxFreqRef.current += (detectedMaxFreq - effectiveMaxFreqRef.current) * rate;
@@ -1396,12 +1432,12 @@ export function FrequencyVisualizer({
       let framePeak = 0.12;
       let frameMin = 1;
 
-      if (isPlaying && hasSignal && analyser) {
+      if (isPlaying && hasSignal && (analyser || bridgeFrame)) {
         for (let i = 0; i < count; i++) {
           const fLow = minFreq * Math.pow(maxFreq / minFreq, i / count);
           const fHigh = minFreq * Math.pow(maxFreq / minFreq, (i + 1) / count);
-          const bLowF = (fLow / nyquist) * bufferLength;
-          const bHighF = (fHigh / nyquist) * bufferLength;
+          const bLowF = (fLow / effectiveNyquist) * bufferLength;
+          const bHighF = (fHigh / effectiveNyquist) * bufferLength;
 
           let sampleVal = 0;
           if (bHighF - bLowF <= 1.25) {
@@ -1504,7 +1540,7 @@ export function FrequencyVisualizer({
 
         if (isPlaying) {
           if (analyserLive && !useOrganicFallback) {
-            if (hasSignal && analyser) {
+            if (hasSignal && (analyser || bridgeFrame)) {
               const denom = Math.max(0.2, dynamicCeiling - noiseFloor);
               const normalized = Math.max(0, ((rawBands[i] - noiseFloor) / denom) * sensitivity);
               // Smooth soft-knee curve keeps quiet harmonics lively without flat-topping bass peaks

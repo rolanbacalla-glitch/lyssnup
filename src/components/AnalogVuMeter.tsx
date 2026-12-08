@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Lightbulb, Link2, RotateCcw, Unlink2 } from 'lucide-react';
+import { liveAudioBridge } from '../services/liveAudioBridge';
 import { playbackTimeStore } from '../services/playbackTimeStore';
 import type { TrackAudioProfile } from '../types/media';
 import { computeTrackSyncedVuSample } from '../utils/trackVuModel';
@@ -1315,6 +1316,24 @@ export function AnalogVuMeter({
           rightTargetRatio = rmsR / refLinear;
           leftPeakDbfs = peak * leftGain > 1e-7 ? 20 * Math.log10(peak * leftGain) : -144;
           rightPeakDbfs = peak * rightGain > 1e-7 ? 20 * Math.log10(peak * rightGain) : -144;
+        }
+      }
+
+      if (!gotLiveAudio && isPlaying && !useOrganicFallback) {
+        const bridgeFrame = liveAudioBridge.getLatestFrame();
+        if (bridgeFrame) {
+          gotLiveAudio = true;
+          const sensDbOffset = 20 * Math.log10(Math.max(0.01, sensScale));
+          leftTargetRatio = (bridgeFrame.rmsL * leftGain) / refLinear;
+          rightTargetRatio = (bridgeFrame.rmsR * rightGain) / refLinear;
+          leftPeakDbfs =
+            bridgeFrame.peakDbfsL > -135
+              ? Math.min(0, bridgeFrame.peakDbfsL + trimLeftDb + sensDbOffset)
+              : -144;
+          rightPeakDbfs =
+            bridgeFrame.peakDbfsR > -135
+              ? Math.min(0, bridgeFrame.peakDbfsR + trimRightDb + sensDbOffset)
+              : -144;
         }
       }
 

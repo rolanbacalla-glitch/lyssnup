@@ -26,6 +26,7 @@ import {
   publishRadioMetadata,
   registerRadioMetadataRoutes,
 } from './server/radioMetadata.ts';
+import { buildCompanionExtensionZip } from './server/companionExtensionZip.ts';
 
 interface StagedCastMediaEntry {
   id: string;
@@ -2070,6 +2071,26 @@ async function createAppServer() {
       activeCastV2Client = null;
     }
     res.json({ ok: true });
+  });
+
+  app.get('/api/companion-extension.zip', async (_req, res) => {
+    try {
+      const zipBuf = await buildCompanionExtensionZip(__dirname);
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader(
+        'Content-Disposition',
+        'attachment; filename="verlune-audio-bridge.zip"'
+      );
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(zipBuf);
+    } catch (err) {
+      res.status(500).json({
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Unable to package companion Chrome extension',
+      });
+    }
   });
 
   app.use(

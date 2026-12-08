@@ -686,7 +686,7 @@ export default function App() {
       const active = await manager.toggleSpotifyLiveAudioSync();
       showToast(
         active
-          ? 'Live tab audio FFT connected to EQ'
+          ? 'Live audio connected to VU & FFT'
           : 'Switched back to track-synced EQ'
       );
     } catch (err) {

@@ -1,4 +1,5 @@
 import { debugLogger } from '../services/debugLogger';
+import { liveAudioBridge } from '../services/liveAudioBridge';
 import { spotifyService } from '../services/spotifyService';
 import type { Track } from '../types/media';
 import type { LocalWebAudioAdapter } from './LocalWebAudioAdapter';
@@ -164,9 +165,20 @@ export class SpotifyAdapter implements PlaybackAdapter {
   private tabCaptureStream: MediaStream | null = null;
   private tabCaptureSource: MediaStreamAudioSourceNode | null = null;
   private tabCaptureAnalyser: AnalyserNode | null = null;
+  private unsubBridge: (() => void) | null = null;
+  private lastBridgeActive = false;
 
   constructor(sharedAudio: LocalWebAudioAdapter) {
     this.sharedAudio = sharedAudio;
+    this.lastBridgeActive = liveAudioBridge.isBridgeCaptureActive();
+    this.unsubBridge = liveAudioBridge.subscribe((status) => {
+      const changed = status.captureActive !== this.lastBridgeActive;
+      this.lastBridgeActive = status.captureActive;
+      this.emitStatus();
+      if (changed) {
+        this.onGraphChange?.();
+      }
+    });
   }
 
   setStatusListener(listener: ((status: SpotifyAdapterStatus) => void) | null): void {
@@ -183,12 +195,15 @@ export class SpotifyAdapter implements PlaybackAdapter {
   isTabCaptureSupported(): boolean {
     return (
       typeof window !== 'undefined' &&
-      typeof navigator !== 'undefined' &&
-      typeof navigator.mediaDevices?.getDisplayMedia === 'function'
+      (liveAudioBridge.isExtensionInstalled() ||
+        liveAudioBridge.isDesktopWrapper() ||
+        (typeof navigator !== 'undefined' &&
+          typeof navigator.mediaDevices?.getDisplayMedia === 'function'))
     );
   }
 
   isTabCaptureActive(): boolean {
+    if (liveAudioBridge.isBridgeCaptureActive()) return true;
     if (!this.tabCaptureAnalyser || !this.tabCaptureStream) return false;
     return this.tabCaptureStream.getAudioTracks().some((t) => t.readyState === 'live');
   }
@@ -245,6 +260,27 @@ export class SpotifyAdapter implements PlaybackAdapter {
     }
     if (this.isTabCaptureActive()) {
       return true;
+    }
+
+    // Prefer silent Chrome Extension MV3 tabCapture (zero sharing bar) when installed outside desktop wrapper
+    if (!liveAudioBridge.isDesktopWrapper() && liveAudioBridge.isExtensionInstalled()) {
+      const bridgeResult = await liveAudioBridge.requestStart();
+      if (bridgeResult.ok) {
+        this.emitStatus();
+        this.onGraphChange?.();
+        return true;
+      }
+      if (bridgeResult.reason === 'needs-gesture') {
+        const gestureErr = new Error(
+          bridgeResult.message ||
+            'Press Alt+Shift+V (or click Verlune Live Audio Bridge in ⋮ → Extensions) to enable Live VU silently without a sharing bar.'
+        );
+        gestureErr.name = 'BridgeGestureRequired';
+        throw gestureErr;
+      }
+      if (bridgeResult.reason === 'error') {
+        throw new Error(bridgeResult.message || 'Unable to start companion audio bridge capture.');
+      }
     }
 
     const constraints = {
@@ -321,6 +357,10 @@ export class SpotifyAdapter implements PlaybackAdapter {
   }
 
   private stopTabAudioCaptureInternal(notify: boolean): void {
+    const hadBridge = liveAudioBridge.isBridgeCaptureActive();
+    if (hadBridge) {
+      liveAudioBridge.requestStop();
+    }
     if (this.tabCaptureSource) {
       try {
         this.tabCaptureSource.disconnect();
@@ -342,7 +382,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
     const hadAnalyser = Boolean(this.tabCaptureAnalyser);
     this.tabCaptureAnalyser = null;
 
-    if (notify && hadAnalyser) {
+    if (notify && (hadAnalyser || hadBridge)) {
       this.emitStatus();
       this.onGraphChange?.();
     }
@@ -1162,6 +1202,10 @@ export class SpotifyAdapter implements PlaybackAdapter {
   }
 
   dispose(): void {
+    if (this.unsubBridge) {
+      this.unsubBridge();
+      this.unsubBridge = null;
+    }
     this.stopTabAudioCaptureInternal(false);
     if (this.tabCaptureCtx && this.tabCaptureCtx.state !== 'closed') {
       void this.tabCaptureCtx.close().catch(() => undefined);

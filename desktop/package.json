@@ -1,0 +1,13 @@
+{
+  "name": "verlune-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone desktop player wrapper for Verlune with silent OS loopback Live VU/FFT capture.",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^33.2.0"
+  }
+}

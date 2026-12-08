@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { liveAudioBridge } from '../../services/liveAudioBridge';
 import { playbackTimeStore } from '../../services/playbackTimeStore';
 import type { TrackAudioProfile } from '../../types/media';
 import type { LabAudioFrame } from './types';
@@ -161,10 +162,14 @@ export function usePlayerAudioFrameGetter(options: PlayerAudioBridgeOptions): ()
       ? Math.max(0, clockAnchorRef.current.baseTime + (now - clockAnchorRef.current.basePerf) * 0.001)
       : Math.max(0, clockAnchorRef.current.baseTime);
 
-    const analyserLive = Boolean(analyser && analyser.context?.state !== 'closed');
+    const bridgeFrame =
+      isPlaying && !useOrganicFallback && !analyser ? liveAudioBridge.getLatestFrame() : null;
+    const analyserLive = Boolean(
+      (analyser && analyser.context?.state !== 'closed') || bridgeFrame
+    );
     let hasLiveSignal = false;
 
-    if (isPlaying && !useOrganicFallback && analyserLive && analyser) {
+    if (isPlaying && !useOrganicFallback && analyser && analyser.context?.state !== 'closed') {
       const binCount = analyser.frequencyBinCount;
       if (state.freqBytes.length !== binCount) {
         state.freqBytes = new Uint8Array(new ArrayBuffer(binCount));
@@ -200,6 +205,31 @@ export function usePlayerAudioFrameGetter(options: PlayerAudioBridgeOptions): ()
         if (dev > peakWave) peakWave = dev;
       }
       hasLiveSignal = peakByte > 6 || peakWave > 2;
+    } else if (bridgeFrame && bridgeFrame.freq.length > 0) {
+      const binCount = bridgeFrame.freq.length;
+      if (state.freqBytes.length !== binCount) {
+        state.freqBytes = new Uint8Array(new ArrayBuffer(binCount));
+      }
+      const wLen = Math.max(1, bridgeFrame.wave.length);
+      if (state.waveLBytes.length !== wLen) {
+        state.waveLBytes = new Uint8Array(new ArrayBuffer(wLen));
+        state.waveRBytes = new Uint8Array(new ArrayBuffer(wLen));
+      }
+      let peakByte = 0;
+      let peakWave = 0;
+      for (let i = 0; i < binCount; i++) {
+        const fv = bridgeFrame.freq[i] ?? 0;
+        state.freqBytes[i] = fv;
+        if (fv > peakByte) peakByte = fv;
+      }
+      for (let i = 0; i < wLen; i++) {
+        const wv = bridgeFrame.wave[i] ?? 128;
+        state.waveLBytes[i] = wv;
+        state.waveRBytes[i] = wv;
+        const dev = Math.abs(wv - 128);
+        if (dev > peakWave) peakWave = dev;
+      }
+      hasLiveSignal = peakByte > 6 || peakWave > 2;
     }
 
     const bands = state.bands;
@@ -220,8 +250,10 @@ export function usePlayerAudioFrameGetter(options: PlayerAudioBridgeOptions): ()
       state.smoothedMid *= 0.88;
       state.smoothedTreble *= 0.88;
       state.beatPulse *= 0.82;
-    } else if (analyserLive && !useOrganicFallback && hasLiveSignal && analyser) {
-      const sampleRate = analyser.context.sampleRate || 48000;
+    } else if (analyserLive && !useOrganicFallback && hasLiveSignal && (analyser || bridgeFrame)) {
+      const sampleRate = analyser
+        ? analyser.context.sampleRate || 48000
+        : bridgeFrame?.sampleRate || 48000;
       const nyquist = sampleRate * 0.5;
       const binCount = state.freqBytes.length;
       const minFreq = 36;
