@@ -1498,11 +1498,15 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               {isEqEnabled && (
                 <motion.div
                   key="eq-visualizer-panel"
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  exit={{ opacity: 0, height: 0 }}
+                  initial={{ opacity: 0, height: 0, overflow: 'hidden' }}
+                  animate={{
+                    opacity: 1,
+                    height: 'auto',
+                    transitionEnd: { overflow: 'visible' },
+                  }}
+                  exit={{ opacity: 0, height: 0, overflow: 'hidden' }}
                   transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                  className="order-5 @min-[860px]/stage:order-2 min-w-0 overflow-hidden pt-0.5"
+                  className="order-5 @min-[860px]/stage:order-2 min-w-0 pt-0.5"
                 >
                   <FrequencyVisualizer
                     analyser={analyser}
