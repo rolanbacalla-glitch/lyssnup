@@ -3070,7 +3070,7 @@ export function FrequencyVisualizer({
             onClick={() => stepMode(-1)}
             aria-label="Previous visualizer effect"
             title="Previous visualizer effect"
-            className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-white/85 hover:bg-white/15 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-white border border-white text-[#070709] hover:bg-white/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
@@ -3084,7 +3084,7 @@ export function FrequencyVisualizer({
             onClick={() => stepMode(1)}
             aria-label="Next visualizer effect"
             title="Next visualizer effect"
-            className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-white/85 hover:bg-white/15 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            className="flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-white border border-white text-[#070709] hover:bg-white/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
           >
             <ChevronRight className="h-3.5 w-3.5" />
           </button>

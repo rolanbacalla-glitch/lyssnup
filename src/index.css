@@ -603,66 +603,66 @@ html[data-theme='glassmorphism'] {
     inset 0 2px 5px -2px rgba(4, 8, 16, 0.36),
     0 4px 12px -6px rgba(4, 8, 16, 0.28);
 
-  /* 1:1 Optical Crystal Lens Glass — 40% Translucent Body & Hair-Thin Rim (Enabled & Primary Buttons / Pills) */
+  /* 1:1 Optical Crystal Lens Glass — 60% Translucent Body & Borderless Rim (Enabled & Primary Buttons / Pills) */
   --lg-light-pill-border-width: 0.5px;
   --lg-light-pill-bg:
     radial-gradient(
       154% 146% at 118% 168%,
       transparent 0%,
       transparent 98.8%,
-      rgba(255, 255, 255, 0.28) 100.2%,
-      rgba(255, 255, 255, 0.16) 114%,
-      rgba(255, 255, 255, 0.06) 142%
+      rgba(255, 255, 255, 0.36) 100.2%,
+      rgba(255, 255, 255, 0.22) 114%,
+      rgba(255, 255, 255, 0.10) 142%
     ),
     radial-gradient(
       85% 42% at 50% 102%,
-      rgba(255, 255, 255, 0.22) 0%,
-      rgba(236, 242, 252, 0.06) 48%,
+      rgba(255, 255, 255, 0.28) 0%,
+      rgba(236, 242, 252, 0.08) 48%,
       transparent 80%
     ),
     linear-gradient(
       148deg,
-      rgba(226, 234, 246, 0.42) 0%,
-      rgba(200, 210, 226, 0.38) 46%,
-      rgba(176, 188, 208, 0.35) 76%,
-      rgba(208, 218, 234, 0.40) 100%
+      rgba(228, 236, 248, 0.62) 0%,
+      rgba(204, 214, 230, 0.58) 46%,
+      rgba(182, 194, 212, 0.56) 76%,
+      rgba(212, 222, 236, 0.60) 100%
     );
   --lg-light-pill-bg-hover:
     radial-gradient(
       154% 146% at 118% 168%,
       transparent 0%,
       transparent 98.8%,
-      rgba(255, 255, 255, 0.34) 100.2%,
-      rgba(255, 255, 255, 0.20) 114%,
-      rgba(255, 255, 255, 0.09) 142%
+      rgba(255, 255, 255, 0.44) 100.2%,
+      rgba(255, 255, 255, 0.26) 114%,
+      rgba(255, 255, 255, 0.14) 142%
     ),
     radial-gradient(
       88% 44% at 50% 102%,
-      rgba(255, 255, 255, 0.28) 0%,
-      rgba(240, 246, 255, 0.09) 50%,
+      rgba(255, 255, 255, 0.34) 0%,
+      rgba(240, 246, 255, 0.12) 50%,
       transparent 82%
     ),
     linear-gradient(
       148deg,
-      rgba(234, 240, 250, 0.48) 0%,
-      rgba(210, 220, 236, 0.44) 46%,
-      rgba(188, 198, 216, 0.40) 76%,
-      rgba(218, 226, 240, 0.46) 100%
+      rgba(236, 242, 252, 0.68) 0%,
+      rgba(214, 224, 238, 0.64) 46%,
+      rgba(194, 204, 222, 0.62) 76%,
+      rgba(222, 230, 244, 0.66) 100%
     );
   --lg-light-pill-bg-active:
     radial-gradient(
       154% 146% at 118% 168%,
       transparent 0%,
       transparent 98.8%,
-      rgba(255, 255, 255, 0.20) 100.2%,
-      rgba(255, 255, 255, 0.10) 116%,
-      rgba(255, 255, 255, 0.03) 142%
+      rgba(255, 255, 255, 0.26) 100.2%,
+      rgba(255, 255, 255, 0.14) 116%,
+      rgba(255, 255, 255, 0.05) 142%
     ),
     linear-gradient(
       148deg,
-      rgba(204, 214, 230, 0.36) 0%,
-      rgba(176, 186, 204, 0.32) 60%,
-      rgba(196, 206, 224, 0.36) 100%
+      rgba(208, 218, 234, 0.56) 0%,
+      rgba(182, 192, 210, 0.52) 60%,
+      rgba(200, 210, 226, 0.56) 100%
     );
   --lg-light-pill-border: transparent;
   --lg-light-pill-shadow:
@@ -1143,8 +1143,8 @@ html[data-theme='glassmorphism'] :is(
   border-width: var(--lg-light-pill-border-width) !important;
   border-color: var(--lg-light-pill-border) !important;
   box-shadow: var(--lg-light-pill-shadow) !important;
-  color: rgba(255, 255, 255, 0.98) !important;
-  text-shadow: 0 1px 3px rgba(0, 8, 18, 0.52);
+  color: #070a12 !important;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.30);
   transition:
     background 180ms cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -1152,24 +1152,9 @@ html[data-theme='glassmorphism'] :is(
     transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-html[data-theme='glassmorphism'] :is(
-  button[class~='bg-white'],
-  button[class~='bg-white/90'],
-  button[class~='bg-white/95'],
-  a[class~='bg-white'],
-  a[class~='bg-white/90'],
-  label[class~='bg-white']
-):not([role='switch']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *) > svg {
-  filter: drop-shadow(0 1px 2px rgba(0, 8, 18, 0.44));
-}
-
 html[data-theme='glassmorphism'] nav button[aria-current='page'] {
-  color: rgba(255, 255, 255, 0.98) !important;
-  text-shadow: 0 1px 3px rgba(0, 8, 18, 0.52);
-}
-
-html[data-theme='glassmorphism'] nav button[aria-current='page'] svg {
-  filter: drop-shadow(0 1px 2px rgba(0, 8, 18, 0.44));
+  color: #070a12 !important;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.30);
 }
 
 html[data-theme='glassmorphism'] :is(
@@ -1183,7 +1168,7 @@ html[data-theme='glassmorphism'] :is(
   background: var(--lg-light-pill-bg-hover) !important;
   border-color: transparent !important;
   box-shadow: var(--lg-light-pill-shadow-hover) !important;
-  color: #ffffff !important;
+  color: #050810 !important;
 }
 
 html[data-theme='glassmorphism'] :is(
