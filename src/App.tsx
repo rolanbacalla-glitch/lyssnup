@@ -47,13 +47,14 @@ const UPnPNetworkView = lazyWithRetry(() =>
 );
 import { useMobileWakeLock } from './hooks/useMobileWakeLock';
 import {
-  ALL_CATALOG_TRACKS,
-  DEMO_TRACKS,
+  IDLE_EMPTY_TRACK,
+  IDLE_EMPTY_TRACK_ID,
   INITIAL_STREAMING_PROVIDERS,
   INITIAL_UPNP_SERVERS,
   OUTPUT_DEVICES,
   PROVIDER_QUALITY_OPTIONS,
   pickQualityOption,
+  sanitizeRestoredQueue,
 } from './data/demoLibrary';
 import { fetchArtistAndTrackContext } from './services/contextualInfoService';
 import { detectPreferredCountryCode } from './services/localeService';
@@ -177,9 +178,12 @@ export default function App() {
     playbackTimeStore.reset(initialPlaybackRef.current?.currentTime ?? 0);
   }
   const initialPlayback = initialPlaybackRef.current;
-  const restoredQueue = initialPlayback?.queue ?? DEMO_TRACKS;
-  const restoredIndex = initialPlayback?.currentIndex ?? 0;
-  const restoredTrack = restoredQueue[restoredIndex] ?? DEMO_TRACKS[0];
+  const restoredQueue = sanitizeRestoredQueue(initialPlayback?.queue);
+  const restoredIndex =
+    restoredQueue.length > 0
+      ? Math.min(Math.max(0, initialPlayback?.currentIndex ?? 0), restoredQueue.length - 1)
+      : 0;
+  const restoredTrack = restoredQueue[restoredIndex] ?? IDLE_EMPTY_TRACK;
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
@@ -221,7 +225,7 @@ export default function App() {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
-  const [catalogTracks, setCatalogTracks] = useState<Track[]>(ALL_CATALOG_TRACKS);
+  const [catalogTracks, setCatalogTracks] = useState<Track[]>([]);
   const [queue, setQueue] = useState<Track[]>(restoredQueue);
   const [currentIndex, setCurrentIndex] = useState<number>(restoredIndex);
 
@@ -490,7 +494,7 @@ export default function App() {
     }
   }, [settings.theme]);
 
-  const currentTrack = queue[currentIndex] ?? DEMO_TRACKS[0];
+  const currentTrack = queue[currentIndex] ?? IDLE_EMPTY_TRACK;
   const [ambientPalette, setAmbientPalette] = useState<ColorPalette>(currentTrack.palette);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [, setAudioGraphVersion] = useState<number>(0);
@@ -593,7 +597,7 @@ export default function App() {
           p.id === 'spotify'
             ? {
                 ...p,
-                status: user ? 'connected' : 'demo',
+                status: user ? 'connected' : 'disconnected',
                 accountLabel: user
                   ? `${user.displayName} (${
                       user.product === 'premium' || sdkReadyNow
@@ -602,7 +606,7 @@ export default function App() {
                           ? 'Free'
                           : 'Connected'
                     })`
-                  : 'Demo Connect Active',
+                  : 'Not Signed In',
               }
             : p
         )
@@ -1540,6 +1544,7 @@ export default function App() {
     }
 
     if (
+      currentTrack.id !== IDLE_EMPTY_TRACK_ID &&
       !currentTrack.isLiveRadio &&
       (currentTrack.source === 'local' ||
         currentTrack.source === 'upnp' ||
@@ -1967,20 +1972,31 @@ export default function App() {
             new Date(initialPlaybackRef.current.updatedAt).getTime())
       ) {
         hasCompletedRemoteRestoreRef.current = true;
-        initialPlaybackRef.current = remotePlayback;
-        setQueue(remotePlayback.queue);
+        const sanitizedRemoteQueue = sanitizeRestoredQueue(remotePlayback.queue);
+        const sanitizedRemoteIndex =
+          sanitizedRemoteQueue.length > 0
+            ? Math.min(Math.max(0, remotePlayback.currentIndex), sanitizedRemoteQueue.length - 1)
+            : 0;
+        initialPlaybackRef.current = {
+          ...remotePlayback,
+          queue: sanitizedRemoteQueue,
+          currentIndex: sanitizedRemoteIndex,
+        };
+        setQueue(sanitizedRemoteQueue);
         setVolume(remotePlayback.volume);
         setMuted(remotePlayback.muted);
         if (remotePlayback.countryCode) {
           setCountryCode(remotePlayback.countryCode);
         }
-        void loadAndPlayIndex(
-          remotePlayback.currentIndex,
-          remotePlayback.queue,
-          false,
-          remotePlayback.currentTime,
-          { isInitialRestore: true }
-        );
+        if (sanitizedRemoteQueue.length > 0) {
+          void loadAndPlayIndex(
+            sanitizedRemoteIndex,
+            sanitizedRemoteQueue,
+            false,
+            remotePlayback.currentTime,
+            { isInitialRestore: true }
+          );
+        }
       } else if (online) {
         hasCompletedRemoteRestoreRef.current = true;
       }
@@ -2000,8 +2016,12 @@ export default function App() {
   }, [authUser?.id, syncPocketBase]);
 
   useEffect(() => {
-    const startQueue = initialPlayback?.queue ?? DEMO_TRACKS;
-    const startIndex = initialPlayback?.currentIndex ?? 0;
+    const startQueue = sanitizeRestoredQueue(initialPlayback?.queue);
+    if (startQueue.length === 0) return;
+    const startIndex = Math.min(
+      Math.max(0, initialPlayback?.currentIndex ?? 0),
+      startQueue.length - 1
+    );
     const startSeek = initialPlayback?.currentTime ?? 0;
     const shouldAutoResume = false;
 
@@ -2201,6 +2221,10 @@ export default function App() {
       setIsLeadInPending(false);
       setIsPlaying(false);
     } else {
+      if (queue.length === 0 || currentTrack.id === IDLE_EMPTY_TRACK_ID) {
+        showToast('Choose a radio station, Spotify track, or local file to start listening');
+        return;
+      }
       const requestId = ++playbackRequestIdRef.current;
       const startPos = playbackTimeStore.getSnapshot();
       try {
@@ -3637,8 +3661,6 @@ export default function App() {
                 {activeTab === 'streaming' && (
                   <StreamingView
                     providers={streamingProviders}
-                    catalogTracks={catalogTracks}
-                    currentTrackId={currentTrack.id}
                     spotifyUser={spotifyUser}
                     spotifyConfig={spotifyConfig}
                     spotifySdkStatus={spotifySdkStatus}
@@ -3652,8 +3674,6 @@ export default function App() {
                     }}
                     onUpdateProvider={handleUpdateProvider}
                     onChangeProviderQuality={handleChangeProviderQuality}
-                    onPlayTrack={handlePlayTrack}
-                    onAddToQueue={handleAddToQueue}
                   />
                 )}
 
@@ -3783,7 +3803,9 @@ export default function App() {
 
           <footer
             className={`px-6 pt-4 text-center ${
-              activeTab === 'listen-now' ? 'pb-24 md:pb-10' : 'pb-44 md:pb-40'
+              activeTab === 'listen-now' || queue.length === 0
+                ? 'pb-24 md:pb-10'
+                : 'pb-44 md:pb-40'
             }`}
           >
             <p className="text-xs text-[#9CA3AF]">
@@ -3793,7 +3815,7 @@ export default function App() {
         </div>
       </div>
 
-      {activeTab !== 'listen-now' && (
+      {activeTab !== 'listen-now' && queue.length > 0 && currentTrack.id !== IDLE_EMPTY_TRACK_ID && (
         <BottomControlDock
           currentTrack={currentTrack}
           isPlaying={isPlaying}

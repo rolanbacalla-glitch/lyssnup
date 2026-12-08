@@ -819,6 +819,14 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   }, [currentTrack.id, currentTrack.spotifyUri, currentTrack.liveTrackTitle]);
 
   useEffect(() => {
+    if (currentTrack.id === 'verlune-idle') {
+      setSimilarStations([]);
+      setPrimaryRadioTag('');
+      setArtistContext(null);
+      setIsLoadingContext(false);
+      return;
+    }
+
     let cancelled = false;
     setIsLoadingContext(true);
 

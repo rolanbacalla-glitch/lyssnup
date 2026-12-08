@@ -398,10 +398,6 @@ export const LibraryView = memo(function LibraryView({
               { id: 'local', label: 'Local Drive Collection', icon: HardDrive },
               { id: 'upnp', label: 'UPnP Network', icon: Disc3 },
               { id: 'spotify', label: 'Spotify', brand: 'spotify' },
-              { id: 'apple-music', label: 'Apple Music', brand: 'apple-music' },
-              { id: 'deezer', label: 'Deezer', brand: 'deezer' },
-              { id: 'amazon-music', label: 'Amazon Music', brand: 'amazon-music' },
-              { id: 'streaming', label: 'All Streaming', icon: Sparkles },
             ] as {
               id: SourceFilter;
               label: string;
