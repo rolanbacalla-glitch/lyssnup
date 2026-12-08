@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { VolumeKnobPopover } from './VolumeKnobPopover';
 import {
@@ -180,32 +180,154 @@ function cleanStationTags(tags?: string[], country?: string, countryCode?: strin
   });
 }
 
+// Turntable SVG geometry constants (viewBox 0 0 400 356)
+// Platter center (spindle): (163, 178), vinyl disc outer radius: ~137.3, album label radius: ~72.8
+// Tonearm pivot: (336, 64), headshell offset: (0, 137) rotated +21deg, stylus tip local y: 42
+const TONEARM_PIVOT_X = 336;
+const TONEARM_PIVOT_Y = 64;
+const VINYL_SPINDLE_X = 163;
+const VINYL_SPINDLE_Y = 178;
+const HEADSHELL_ANGLE_RAD = (21 * Math.PI) / 180;
+const STYLUS_LOCAL_Y = 42;
+const STYLUS_X0 = -STYLUS_LOCAL_Y * Math.sin(HEADSHELL_ANGLE_RAD);
+const STYLUS_Y0 = 137 + STYLUS_LOCAL_Y * Math.cos(HEADSHELL_ANGLE_RAD);
+const PIVOT_TO_SPINDLE_DIST = Math.hypot(
+  VINYL_SPINDLE_X - TONEARM_PIVOT_X,
+  VINYL_SPINDLE_Y - TONEARM_PIVOT_Y
+);
+const EFFECTIVE_ARM_LENGTH = Math.hypot(STYLUS_X0, STYLUS_Y0);
+const TONEARM_BASE_ANGLE_DIFF_RAD =
+  Math.atan2(VINYL_SPINDLE_Y - TONEARM_PIVOT_Y, VINYL_SPINDLE_X - TONEARM_PIVOT_X) -
+  Math.atan2(STYLUS_Y0, STYLUS_X0);
+// Outer lead-in groove (just inside 137.3 vinyl edge) -> inner run-out groove (clears 72.8 center label)
+const VINYL_OUTER_GROOVE_RADIUS = 129;
+const VINYL_INNER_GROOVE_RADIUS = 80.5;
+
+function computeTonearmRotationDeg(progressRatio: number): number {
+  const clamped = Math.min(1, Math.max(0, progressRatio));
+  const targetRadius =
+    VINYL_OUTER_GROOVE_RADIUS -
+    clamped * (VINYL_OUTER_GROOVE_RADIUS - VINYL_INNER_GROOVE_RADIUS);
+  const cosAlpha = Math.max(
+    -1,
+    Math.min(
+      1,
+      (PIVOT_TO_SPINDLE_DIST * PIVOT_TO_SPINDLE_DIST +
+        EFFECTIVE_ARM_LENGTH * EFFECTIVE_ARM_LENGTH -
+        targetRadius * targetRadius) /
+        (2 * PIVOT_TO_SPINDLE_DIST * EFFECTIVE_ARM_LENGTH)
+    )
+  );
+  const angleRad = TONEARM_BASE_ANGLE_DIFF_RAD - Math.acos(cosAlpha);
+  return (angleRad * 180) / Math.PI;
+}
+
 const TurntableTonearmLayer = memo(function TurntableTonearmLayer({
+  trackKey,
   isPlaying,
   isLiveRadio,
   duration,
+  fallbackDuration,
   externalTime,
 }: {
+  trackKey: string;
   isPlaying: boolean;
   isLiveRadio: boolean;
   duration: number;
+  fallbackDuration: number;
   externalTime?: number;
 }) {
   const storeTime = usePlaybackTime();
   const currentTime = externalTime ?? storeTime;
-  const playbackProgressRatio =
-    !isLiveRadio && duration > 0
-      ? Math.min(1, Math.max(0, currentTime / duration))
-      : 0.35;
-  const tonearmRotationDeg = isPlaying ? 22.5 + playbackProgressRatio * 4.5 : 0;
+  const resolvedDuration = duration > 0 ? duration : fallbackDuration;
+  const hasKnownDuration = !isLiveRadio && resolvedDuration > 0;
+
+  const [engagedTrackKey, setEngagedTrackKey] = useState<string | null>(() =>
+    isPlaying || (hasKnownDuration && currentTime > 0.05) ? trackKey : null
+  );
+
+  const isEndedAtRunout =
+    !isPlaying &&
+    hasKnownDuration &&
+    currentTime >= Math.max(0.5, resolvedDuration - 0.15);
+
+  useEffect(() => {
+    if (isEndedAtRunout) {
+      setEngagedTrackKey((prev) => (prev === trackKey ? null : prev));
+      return;
+    }
+    if (isPlaying || (hasKnownDuration && currentTime > 0.05)) {
+      setEngagedTrackKey((prev) => (prev === trackKey ? prev : trackKey));
+    }
+  }, [currentTime, hasKnownDuration, isEndedAtRunout, isPlaying, trackKey]);
+
+  const isTrackEngaged = engagedTrackKey === trackKey;
+  const isOnVinyl =
+    !isEndedAtRunout &&
+    (isPlaying || isTrackEngaged || (hasKnownDuration && currentTime > 0.05));
+  const isCueLifted = !isPlaying && isOnVinyl;
+
+  const playbackProgressRatio = hasKnownDuration
+    ? Math.min(1, Math.max(0, currentTime / resolvedDuration))
+    : 0.35;
+  const tonearmRotationDeg = isOnVinyl
+    ? computeTonearmRotationDeg(playbackProgressRatio)
+    : 0;
+
+  const prevMotionRef = useRef<{
+    trackKey: string;
+    deg: number;
+    isPlaying: boolean;
+    isOnVinyl: boolean;
+    time: number;
+  } | null>(null);
+
+  const prevMotion = prevMotionRef.current;
+  let transformTransition = 'none';
+  if (prevMotion) {
+    const angleDelta = Math.abs(tonearmRotationDeg - prevMotion.deg);
+    const isSameTrack = prevMotion.trackKey === trackKey;
+    const isContinuousTracking =
+      isSameTrack &&
+      prevMotion.isPlaying &&
+      isPlaying &&
+      prevMotion.isOnVinyl &&
+      isOnVinyl &&
+      angleDelta < 1.2 &&
+      currentTime >= prevMotion.time - 0.35;
+    const isCueLiftToggle =
+      isSameTrack &&
+      prevMotion.isOnVinyl &&
+      isOnVinyl &&
+      prevMotion.isPlaying !== isPlaying &&
+      angleDelta < 1.2;
+
+    if (isContinuousTracking) {
+      transformTransition = 'transform 260ms linear';
+    } else if (isCueLiftToggle) {
+      transformTransition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+    } else {
+      transformTransition = 'transform 700ms cubic-bezier(0.22, 1, 0.36, 1)';
+    }
+  }
+
+  useEffect(() => {
+    prevMotionRef.current = {
+      trackKey,
+      deg: tonearmRotationDeg,
+      isPlaying,
+      isOnVinyl,
+      time: currentTime,
+    };
+  }, [currentTime, isOnVinyl, isPlaying, tonearmRotationDeg, trackKey]);
 
   return (
     <g
-      filter="url(#lyssnupTonearmShadow)"
+      filter={isCueLifted ? 'url(#lyssnupTonearmShadowLifted)' : 'url(#lyssnupTonearmShadow)'}
       style={{
         transformOrigin: '336px 64px',
-        transform: `rotate(${tonearmRotationDeg}deg)`,
-        transition: 'transform 700ms cubic-bezier(0.22, 1, 0.36, 1)',
+        transform: `rotate(${tonearmRotationDeg}deg) scale(${isCueLifted ? 1.018 : 1})`,
+        transition: transformTransition,
       }}
     >
       <g transform="translate(336, 64)">
@@ -910,6 +1032,11 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                   <filter id="lyssnupTonearmShadow" x="-30%" y="-30%" width="160%" height="160%">
                     <feDropShadow dx="-5" dy="10" stdDeviation="6" floodColor="#000000" floodOpacity="0.78" />
                   </filter>
+
+                  {/* Elevated Cast Shadow while Tonearm is Cue-Lifted (Paused over Groove) */}
+                  <filter id="lyssnupTonearmShadowLifted" x="-30%" y="-30%" width="160%" height="160%">
+                    <feDropShadow dx="-7" dy="14" stdDeviation="7.5" floodColor="#000000" floodOpacity="0.62" />
+                  </filter>
                 </defs>
 
                 {/* Stationary Tonearm Base Collar & Vertical Armrest Cradle (Top-Right, Aligned on x = 336) */}
@@ -954,9 +1081,11 @@ export const NowPlayingStage = memo(function NowPlayingStage({
 
                 {/* Pivoting Gimbal, Counterweight, Silver Arm Tube, Black Headshell & Red Cartridge */}
                 <TurntableTonearmLayer
+                  trackKey={`${currentTrack.id}:${currentTrack.spotifyUri ?? ''}`}
                   isPlaying={isPlaying}
                   isLiveRadio={Boolean(currentTrack.isLiveRadio)}
                   duration={duration}
+                  fallbackDuration={currentTrack.duration}
                   externalTime={currentTime}
                 />
               </svg>
