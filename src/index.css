@@ -496,60 +496,74 @@ html[data-theme='glassmorphism'] {
   --lg-spot-y: 0%;
   --lg-pill-border-width: 1px;
 
-  /* 1:1 Optical Crystal Glass Surface Tokens (Wedge-Free Top Meniscus & Crisp Hairline Rim) */
+  /* 1:1 Optical Crystal Glass Surface Tokens (Reflective Top Meniscus, Diagonal Sheen & Crisp Hairline Rim) */
   --lg-pill-bg:
     radial-gradient(
-      76% 36% at 50% 4%,
-      rgba(255, 255, 255, 0.22) 0%,
-      rgba(255, 255, 255, 0.07) 54%,
-      transparent 88%
+      84% 42% at 50% 0%,
+      rgba(255, 255, 255, 0.36) 0%,
+      rgba(255, 255, 255, 0.12) 48%,
+      transparent 86%
+    ),
+    radial-gradient(
+      70% 30% at 50% 100%,
+      rgba(210, 234, 255, 0.18) 0%,
+      transparent 82%
     ),
     linear-gradient(
-      158deg,
-      rgba(255, 255, 255, 0.09) 0%,
-      rgba(220, 234, 248, 0.04) 54%,
-      rgba(182, 208, 232, 0.06) 100%
+      142deg,
+      rgba(255, 255, 255, 0.18) 0%,
+      rgba(255, 255, 255, 0.04) 44%,
+      rgba(190, 222, 255, 0.03) 68%,
+      rgba(255, 255, 255, 0.13) 100%
     );
   --lg-pill-bg-hover:
     radial-gradient(
-      78% 38% at 50% 4%,
-      rgba(255, 255, 255, 0.28) 0%,
-      rgba(255, 255, 255, 0.10) 56%,
+      86% 44% at 50% 0%,
+      rgba(255, 255, 255, 0.48) 0%,
+      rgba(255, 255, 255, 0.17) 50%,
       transparent 88%
     ),
+    radial-gradient(
+      74% 34% at 50% 100%,
+      rgba(214, 238, 255, 0.24) 0%,
+      transparent 82%
+    ),
     linear-gradient(
-      158deg,
-      rgba(255, 255, 255, 0.13) 0%,
-      rgba(226, 240, 252, 0.065) 54%,
-      rgba(190, 214, 238, 0.085) 100%
+      142deg,
+      rgba(255, 255, 255, 0.25) 0%,
+      rgba(255, 255, 255, 0.07) 44%,
+      rgba(205, 232, 255, 0.06) 68%,
+      rgba(255, 255, 255, 0.18) 100%
     );
   --lg-pill-bg-active:
     radial-gradient(
       72% 34% at 50% 6%,
-      rgba(255, 255, 255, 0.16) 0%,
-      rgba(255, 255, 255, 0.04) 56%,
+      rgba(255, 255, 255, 0.20) 0%,
+      rgba(255, 255, 255, 0.05) 56%,
       transparent 88%
     ),
     linear-gradient(
       158deg,
-      rgba(24, 34, 48, 0.16) 0%,
-      rgba(16, 24, 36, 0.14) 100%
+      rgba(24, 34, 48, 0.22) 0%,
+      rgba(16, 24, 36, 0.18) 100%
     );
-  --lg-pill-border: rgba(255, 255, 255, 0.14);
-  --lg-pill-border-hover: rgba(255, 255, 255, 0.24);
+  --lg-pill-border: rgba(255, 255, 255, 0.24);
+  --lg-pill-border-hover: rgba(255, 255, 255, 0.38);
   --lg-pill-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.34),
-    inset 0 -1px 0 0 rgba(255, 255, 255, 0.16),
-    0 2px 6px rgba(0, 10, 20, 0.20),
-    0 8px 18px -6px rgba(0, 12, 22, 0.36);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.52),
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 0 rgba(205, 232, 255, 0.24),
+    0 2px 6px rgba(0, 10, 20, 0.22),
+    0 8px 18px -6px rgba(0, 12, 22, 0.38);
   --lg-pill-shadow-hover:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.44),
-    inset 0 -1px 0 0 rgba(255, 255, 255, 0.22),
-    0 3px 8px rgba(0, 10, 20, 0.24),
-    0 10px 22px -6px rgba(0, 12, 22, 0.42);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.64),
+    inset 1px 0 0 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 0 rgba(214, 238, 255, 0.32),
+    0 3px 10px rgba(0, 10, 20, 0.26),
+    0 10px 22px -6px rgba(0, 12, 22, 0.44);
   --lg-pill-shadow-active:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.24),
-    inset 0 2px 5px -2px rgba(6, 20, 32, 0.28),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
+    inset 0 2px 5px -2px rgba(6, 20, 32, 0.30),
     0 3px 9px -4px rgba(0, 10, 20, 0.32);
 
   /* Crystal Frosted Pearl Glass (Luminous Enabled & Primary White Buttons / Pills — High Contrast Dark Ink) */
@@ -911,8 +925,8 @@ html[data-theme='glassmorphism'] select {
   box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
 }
 
-/* Hero-Only Inactive / Toggle Crystal Lens Pills (Preserved Exclusively Inside .verlune-hero-stage) */
-html[data-theme='glassmorphism'] .verlune-hero-stage :where(
+/* Reflective Crystal Lens Buttons & Pills Across All Sections (GPU-Composited Specular Surface) */
+html[data-theme='glassmorphism'] :where(
   button.rounded-full,
   a.rounded-full,
   label.rounded-full,
@@ -921,9 +935,12 @@ html[data-theme='glassmorphism'] .verlune-hero-stage :where(
   label.rounded-lg,
   button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
   button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
+  button.verlune-chrome-btn,
   span.rounded-full[class*='px-'],
   span.rounded-lg[class*='px-']
 ):is(
+  .verlune-hero-ghost-pill,
+  .verlune-chrome-btn,
   [class~='bg-white/[0.02]'],
   [class~='bg-white/[0.03]'],
   [class~='bg-white/[0.04]'],
@@ -944,13 +961,12 @@ html[data-theme='glassmorphism'] .verlune-hero-stage :where(
   [class~='bg-white/15'],
   [class~='bg-white/20'],
   [class~='bg-black/40'],
+  [class~='bg-black/45'],
   [class~='bg-black/50'],
   [class~='bg-black/70'],
   [class~='bg-[#12131a]']
-):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([role='switch']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.verlune-logo):not(.verlune-scrub-fill):not(.verlune-scrub-track):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *) {
+):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([role='switch']):not([role='tab'][aria-label^='Select ']):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.verlune-logo):not(.verlune-scrub-fill):not(.verlune-scrub-track):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
   background: var(--lg-pill-bg) !important;
-  backdrop-filter: blur(10px) saturate(150%) brightness(1.06) !important;
-  -webkit-backdrop-filter: blur(10px) saturate(150%) brightness(1.06) !important;
   border-style: solid !important;
   border-width: var(--lg-pill-border-width) !important;
   border-color: var(--lg-pill-border) !important;
@@ -965,36 +981,130 @@ html[data-theme='glassmorphism'] .verlune-hero-stage :where(
     transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Genuine backdrop-filter blur kept on standalone Hero controls (outside scrolling card grids) */
 html[data-theme='glassmorphism'] .verlune-hero-stage :where(
   button.rounded-full,
+  a.rounded-full,
+  label.rounded-full,
   button.rounded-lg,
   button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left'])
-):is(:disabled, [aria-disabled='true']):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([role='switch']):not([role='tab']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *) {
+):is(
+  .verlune-hero-ghost-pill,
+  [class~='bg-white/[0.04]'],
+  [class~='bg-white/[0.06]'],
+  [class~='bg-white/[0.08]'],
+  [class~='bg-white/[0.1]'],
+  [class~='bg-white/[0.10]'],
+  [class~='bg-white/10'],
+  [class~='bg-white/15']
+):not([class~='bg-white']):not([role='switch']):not([role='tab'][aria-label^='Select ']):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *) {
+  backdrop-filter: blur(10px) saturate(150%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(150%) brightness(1.06) !important;
+}
+
+html[data-theme='glassmorphism'] :where(
+  button.rounded-full,
+  button.rounded-lg,
+  button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
+  button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
+  button.verlune-chrome-btn
+):is(:disabled, [aria-disabled='true']):is(
+  .verlune-hero-ghost-pill,
+  .verlune-chrome-btn,
+  [class~='bg-white/[0.04]'],
+  [class~='bg-white/[0.06]'],
+  [class~='bg-white/[0.08]'],
+  [class~='bg-white/[0.10]'],
+  [class~='bg-white/10'],
+  [class~='bg-white/15']
+):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([role='switch']):not([role='tab']):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *) {
   background: var(--lg-pill-bg) !important;
   border-style: solid !important;
   border-width: var(--lg-pill-border-width) !important;
-  border-color: rgba(255, 255, 255, 0.10) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
   box-shadow: var(--lg-pill-shadow) !important;
   color: rgba(255, 255, 255, 0.46) !important;
   opacity: 1 !important;
 }
 
-html[data-theme='glassmorphism'] .verlune-hero-stage :where(
+html[data-theme='glassmorphism'] :where(
   button.rounded-full,
   a.rounded-full,
-  button.rounded-lg
-):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([role='switch']):not(:disabled):not([aria-disabled='true']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):hover {
+  button.rounded-lg,
+  a.rounded-lg,
+  button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
+  button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
+  button.verlune-chrome-btn
+):is(
+  .verlune-hero-ghost-pill,
+  .verlune-chrome-btn,
+  [class~='bg-white/[0.02]'],
+  [class~='bg-white/[0.03]'],
+  [class~='bg-white/[0.04]'],
+  [class~='bg-white/[0.05]'],
+  [class~='bg-white/[0.06]'],
+  [class~='bg-white/[0.07]'],
+  [class~='bg-white/[0.08]'],
+  [class~='bg-white/[0.09]'],
+  [class~='bg-white/[0.1]'],
+  [class~='bg-white/[0.10]'],
+  [class~='bg-white/[0.12]'],
+  [class~='bg-white/[0.14]'],
+  [class~='bg-white/[0.15]'],
+  [class~='bg-white/[0.16]'],
+  [class~='bg-white/[0.18]'],
+  [class~='bg-white/5'],
+  [class~='bg-white/10'],
+  [class~='bg-white/15'],
+  [class~='bg-white/20'],
+  [class~='bg-black/40'],
+  [class~='bg-black/45'],
+  [class~='bg-black/50'],
+  [class~='bg-black/70'],
+  [class~='bg-[#12131a]']
+):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([role='switch']):not([role='tab'][aria-label^='Select ']):not(:disabled):not([aria-disabled='true']):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):hover {
   background: var(--lg-pill-bg-hover) !important;
   border-color: var(--lg-pill-border-hover) !important;
   box-shadow: var(--lg-pill-shadow-hover) !important;
   color: #ffffff;
 }
 
-html[data-theme='glassmorphism'] .verlune-hero-stage :where(
+html[data-theme='glassmorphism'] :where(
   button.rounded-full,
   a.rounded-full,
-  button.rounded-lg
-):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([role='switch']):not(:disabled):not([aria-disabled='true']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):active {
+  button.rounded-lg,
+  a.rounded-lg,
+  button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
+  button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
+  button.verlune-chrome-btn
+):is(
+  .verlune-hero-ghost-pill,
+  .verlune-chrome-btn,
+  [class~='bg-white/[0.02]'],
+  [class~='bg-white/[0.03]'],
+  [class~='bg-white/[0.04]'],
+  [class~='bg-white/[0.05]'],
+  [class~='bg-white/[0.06]'],
+  [class~='bg-white/[0.07]'],
+  [class~='bg-white/[0.08]'],
+  [class~='bg-white/[0.09]'],
+  [class~='bg-white/[0.1]'],
+  [class~='bg-white/[0.10]'],
+  [class~='bg-white/[0.12]'],
+  [class~='bg-white/[0.14]'],
+  [class~='bg-white/[0.15]'],
+  [class~='bg-white/[0.16]'],
+  [class~='bg-white/[0.18]'],
+  [class~='bg-white/5'],
+  [class~='bg-white/10'],
+  [class~='bg-white/15'],
+  [class~='bg-white/20'],
+  [class~='bg-black/40'],
+  [class~='bg-black/45'],
+  [class~='bg-black/50'],
+  [class~='bg-black/70'],
+  [class~='bg-[#12131a]']
+):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([role='switch']):not([role='tab'][aria-label^='Select ']):not(:disabled):not([aria-disabled='true']):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):active {
   background: var(--lg-pill-bg-active) !important;
   box-shadow: var(--lg-pill-shadow-active) !important;
 }
@@ -2429,11 +2539,11 @@ html[data-theme='silver-hifi'] .verlune-dock-plain-icon.verlune-dock-plain-icon-
 }
 
 /* ==========================================================================
-   Non-Hero Section Button Policy (All Themes):
-   Other than .verlune-hero-stage, remove resting inactive / disabled button chrome,
-   while preserving the crisp 'tap' gesture and enabled/primary button status.
+   Non-Hero Section Button Policy (Non-Glassmorphism Themes):
+   Other than .verlune-hero-stage (and Liquid Glassmorphism), remove resting inactive /
+   disabled button chrome while preserving the crisp 'tap' gesture and primary buttons.
    ========================================================================== */
-html body :where(
+html:not([data-theme='glassmorphism']) body :where(
   button.rounded-full,
   a.rounded-full,
   button.rounded-lg,
@@ -2452,7 +2562,7 @@ html body :where(
   text-shadow: none !important;
 }
 
-html:not([data-theme='silver-hifi']) body :where(
+html:not([data-theme='silver-hifi']):not([data-theme='glassmorphism']) body :where(
   button.rounded-full,
   a.rounded-full,
   button.rounded-lg,
@@ -2580,7 +2690,10 @@ html[data-theme='silver-hifi'] {
   }
 }
 
-[data-tap-status='pressed']:not(.verlune-dock-plain-icon):not(.verlune-hero-ghost-pill):not(.verlune-artwork-trigger) {
+:is(
+  [data-tap-status='pressed']:not(.verlune-dock-plain-icon):not(.verlune-hero-ghost-pill):not(.verlune-artwork-trigger),
+  html[data-theme='glassmorphism'] .verlune-hero-ghost-pill[data-tap-status='pressed']
+) {
   transform: scale(0.965) !important;
   filter: brightness(1.16) saturate(1.08);
   outline: 1.5px solid var(--verlune-tap-ring) !important;
@@ -2595,7 +2708,10 @@ html[data-theme='silver-hifi'] [data-tap-status='pressed']:not(.verlune-dock-pla
   filter: brightness(0.93) contrast(1.04);
 }
 
-[data-tap-status='confirmed']:not(.verlune-dock-plain-icon):not(.verlune-hero-ghost-pill):not(.verlune-artwork-trigger) {
+:is(
+  [data-tap-status='confirmed']:not(.verlune-dock-plain-icon):not(.verlune-hero-ghost-pill):not(.verlune-artwork-trigger),
+  html[data-theme='glassmorphism'] .verlune-hero-ghost-pill[data-tap-status='confirmed']
+) {
   animation: verlune-tap-confirm 260ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -2620,11 +2736,11 @@ html[data-theme='silver-hifi'] [data-tap-status='confirmed']:not(.verlune-dock-p
   animation: verlune-plain-icon-tap-confirm 260ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Hero Ghost Pill Controls + Non-Hero Unboxed Pills:
+/* Hero Ghost Pill Controls + Non-Hero Unboxed Pills (Non-Glassmorphism Themes):
    Invisible at rest, revealing crisp pill tap gesture on press & confirm */
-.verlune-hero-ghost-pill:not([data-tap-status]),
-.verlune-hero-ghost-pill:not([data-tap-status]):hover,
-.verlune-hero-ghost-pill:disabled {
+html:not([data-theme='glassmorphism']) .verlune-hero-ghost-pill:not([data-tap-status]),
+html:not([data-theme='glassmorphism']) .verlune-hero-ghost-pill:not([data-tap-status]):hover,
+html:not([data-theme='glassmorphism']) .verlune-hero-ghost-pill:disabled {
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
@@ -2682,8 +2798,8 @@ html[data-theme='silver-hifi'] .verlune-hero-ghost-pill.verlune-hero-ghost-pill-
   }
 }
 
-.verlune-hero-ghost-pill[data-tap-status='pressed'],
-html body :where(
+html:not([data-theme='glassmorphism']) .verlune-hero-ghost-pill[data-tap-status='pressed'],
+html:not([data-theme='glassmorphism']) body :where(
   button.rounded-full,
   a.rounded-full,
   button.rounded-lg,
@@ -2711,8 +2827,8 @@ html body :where(
     box-shadow 80ms ease !important;
 }
 
-.verlune-hero-ghost-pill[data-tap-status='confirmed'],
-html body :where(
+html:not([data-theme='glassmorphism']) .verlune-hero-ghost-pill[data-tap-status='confirmed'],
+html:not([data-theme='glassmorphism']) body :where(
   button.rounded-full,
   a.rounded-full,
   button.rounded-lg,
