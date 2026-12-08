@@ -23,7 +23,6 @@ import {
   fetchSimilarRadioStations,
   type ContextualArtistInfo,
 } from '../services/contextualInfoService';
-import { formatRadioMetadataSourceLabel } from '../services/metadataEnrichmentService';
 import { usePlaybackTime } from '../services/playbackTimeStore';
 import {
   stationToTrack,
@@ -556,9 +555,6 @@ export const NowPlayingStage = memo(function NowPlayingStage({
     currentTrack.liveTrackAlbum || artistContext?.releaseAlbum;
   const resolvedTrackYear =
     currentTrack.liveTrackYear || artistContext?.releaseYear;
-  const sourceBadgeLabel = currentTrack.liveMetadataSource
-    ? formatRadioMetadataSourceLabel(currentTrack.liveMetadataSource)
-    : '';
 
   const isDeckVisualizerActive =
     isEqEnabled &&
@@ -1250,6 +1246,21 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                         />
                         <span>{isPlaying ? 'On Air' : 'Paused'}</span>
                       </span>
+                      {(currentTrack.bitrateKbps || currentTrack.format) && (
+                        <>
+                          <span aria-hidden="true" className="text-white/30">
+                            ·
+                          </span>
+                          <span className="font-mono-tabular text-[#9CA3AF] whitespace-nowrap">
+                            {[
+                              currentTrack.bitrateKbps ? `${currentTrack.bitrateKbps} kbps` : null,
+                              currentTrack.format || null,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        </>
+                      )}
                       {hasMultipleQualities && (
                         <>
                           <span aria-hidden="true" className="text-white/25">
@@ -1517,64 +1528,6 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               )}
             </AnimatePresence>
 
-            {/* Stacked Order 6: Borderless Hairline Ecosystem & Metadata Strip */}
-            <div className="order-6 @min-[860px]/stage:order-4 min-w-0 space-y-3.5 border-t border-white/10 pt-4 sm:pt-5 text-left text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                {currentTrack.isLiveRadio ? (
-                  <>
-                    <div>
-                      <p className="text-[#9CA3AF]">Broadcast Stream</p>
-                      <p className="mt-1 font-mono-tabular text-sm font-medium text-white">
-                        {sourceBadgeLabel ||
-                          (station?.bbcServiceId ? 'BBC Live Feed' : 'Direct Stream')}
-                        {currentTrack.format ? ` · ${currentTrack.format}` : ''}
-                        {currentTrack.bitrateKbps ? ` · ${currentTrack.bitrateKbps} kbps` : ''}
-                      </p>
-                    </div>
-                    {(station?.country || station?.homepage) && (
-                      <div>
-                        <p className="text-[#9CA3AF]">
-                          {station?.country ? `Broadcaster · ${station.country}` : 'Broadcaster'}
-                        </p>
-                        {station?.homepage ? (
-                          <a
-                            href={station.homepage}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-white/90 hover:text-white underline decoration-white/30"
-                          >
-                            <Globe className="h-3.5 w-3.5" />
-                            <span>Station Site</span>
-                          </a>
-                        ) : (
-                          <p className="mt-1 text-sm font-medium text-white">
-                            {station?.name || currentTrack.title}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <div>
-                      <p className="text-[#9CA3AF]">Audio Format</p>
-                      <p className="mt-1 font-mono-tabular text-sm font-medium text-white">
-                        {currentTrack.format}
-                        {currentTrack.bitrateKbps
-                          ? ` · ${currentTrack.bitrateKbps} kbps`
-                          : ''}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[#9CA3AF]">Duration</p>
-                      <p className="mt-1 font-mono-tabular text-sm font-medium text-white">
-                        {formatTime(currentTrack.duration)}
-                      </p>
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
           </div>
         </motion.div>
 
@@ -1770,53 +1723,6 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                         </div>
                       )}
 
-                      <div
-                        aria-hidden="true"
-                        className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent"
-                      />
-
-                      <div className="absolute bottom-2.5 left-3 right-12 flex items-center gap-1.5 text-[11px] font-medium text-white/90">
-                        {isActivelyStreaming ? (
-                          <span
-                            aria-hidden="true"
-                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-white shadow-[0_0_6px_rgba(255,255,255,0.65)]"
-                          />
-                        ) : (
-                          <span
-                            aria-hidden="true"
-                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-white/30"
-                          />
-                        )}
-                        <span
-                          className={`truncate ${
-                            isActivelyStreaming ? 'text-white font-semibold' : 'text-white/70'
-                          }`}
-                        >
-                          {isCurrent
-                            ? isPlaying
-                              ? track.isLiveRadio
-                                ? 'Live · Now Playing'
-                                : 'Now Playing'
-                              : 'Paused'
-                            : track.isLiveRadio
-                              ? 'Radio Station · Stopped'
-                              : `${formatSourceLabel(track.source)} · Stopped`}
-                        </span>
-                      </div>
-
-                      <motion.span
-                        animate={{
-                          scale: isActivelyStreaming ? 1.08 : 1,
-                        }}
-                        transition={{ type: 'spring', stiffness: 380, damping: 24 }}
-                        className={`absolute bottom-2.5 right-2.5 flex h-8 w-8 items-center justify-center rounded-full shadow-lg transition-all ${
-                          isActivelyStreaming
-                            ? 'bg-rose-500 text-white opacity-100'
-                            : 'bg-white text-[#070709] opacity-85 group-hover:opacity-100'
-                        }`}
-                      >
-                        <Play className="h-3.5 w-3.5 fill-current translate-x-[1px]" />
-                      </motion.span>
                     </button>
 
                     <button
@@ -1863,16 +1769,6 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                           </>
                         )}
                       </p>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => onAddToQueue(track)}
-                      title="Add to Up Next queue"
-                      aria-label={`Add ${recentTitle} to queue`}
-                      className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#9CA3AF] hover:bg-white/15 hover:text-white active:scale-90 transition-[background-color,color,transform] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 </div>

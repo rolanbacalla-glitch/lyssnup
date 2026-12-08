@@ -357,18 +357,18 @@ export const BottomControlDock = memo(function BottomControlDock({
             </button>
 
             {/* Center Transport Controls */}
-            {/* When listening to Live Radio, only Play/Stop is valid; Shuffle, Previous, Next & Repeat remain visible as greyed-out outline icons and cannot be enabled */}
+            {/* Shuffle, Previous, Next & Repeat render as bare icons across all themes; Play/Pause remains the focal button */}
             <div className="flex items-center gap-1 @min-[520px]/dock:gap-1.5 @min-[760px]/dock:gap-2.5 @min-[920px]/dock:gap-4 shrink-0">
               <motion.button
                 type="button"
                 disabled={isLiveRadio}
                 aria-disabled={isLiveRadio}
                 animate={{
-                  scale: !isLiveRadio && shuffle ? 1.12 : 1,
+                  scale: !isLiveRadio && shuffle ? 1.1 : 1,
                   opacity: 1,
                 }}
                 whileHover={
-                  isLiveRadio ? undefined : { scale: shuffle ? 1.15 : 1.06 }
+                  isLiveRadio ? undefined : { scale: shuffle ? 1.14 : 1.08 }
                 }
                 whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
@@ -382,12 +382,12 @@ export const BottomControlDock = memo(function BottomControlDock({
                 }
                 aria-label="Toggle shuffle"
                 aria-pressed={!isLiveRadio && shuffle}
-                className={`hidden @min-[760px]/dock:flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                className={`verlune-dock-plain-icon hidden @min-[760px]/dock:flex h-9 w-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isLiveRadio
-                    ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
+                    ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
                     : shuffle
-                      ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
-                      : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
+                      ? 'verlune-dock-plain-icon-active text-white'
+                      : 'text-[#9CA3AF] hover:text-white'
                 }`}
               >
                 <Shuffle className="h-4 w-4 stroke-[1.75]" />
@@ -401,7 +401,7 @@ export const BottomControlDock = memo(function BottomControlDock({
                   scale: 1,
                   opacity: 1,
                 }}
-                whileHover={isLiveRadio ? undefined : { scale: 1.06 }}
+                whileHover={isLiveRadio ? undefined : { scale: 1.08 }}
                 whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={() => {
@@ -413,10 +413,10 @@ export const BottomControlDock = memo(function BottomControlDock({
                     : 'Previous track'
                 }
                 aria-label="Previous track"
-                className={`hidden @min-[520px]/dock:flex h-9 w-9 @min-[760px]/dock:h-10 @min-[760px]/dock:w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                className={`verlune-dock-plain-icon hidden @min-[520px]/dock:flex h-9 w-9 @min-[760px]/dock:h-10 @min-[760px]/dock:w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isLiveRadio
-                    ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
-                    : 'text-white/85 hover:bg-white/[0.08] hover:text-white'
+                    ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
+                    : 'text-white/85 hover:text-white'
                 }`}
               >
                 <SkipBack
@@ -452,7 +452,7 @@ export const BottomControlDock = memo(function BottomControlDock({
                   scale: 1,
                   opacity: 1,
                 }}
-                whileHover={isLiveRadio ? undefined : { scale: 1.06 }}
+                whileHover={isLiveRadio ? undefined : { scale: 1.08 }}
                 whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={() => {
@@ -464,10 +464,10 @@ export const BottomControlDock = memo(function BottomControlDock({
                     : 'Next track'
                 }
                 aria-label="Next track"
-                className={`${isLiveRadio ? 'hidden @min-[520px]/dock:flex' : 'flex'} h-10 w-10 @min-[520px]/dock:h-9 @min-[520px]/dock:w-9 @min-[760px]/dock:h-10 @min-[760px]/dock:w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                className={`verlune-dock-plain-icon ${isLiveRadio ? 'hidden @min-[520px]/dock:flex' : 'flex'} h-10 w-10 @min-[520px]/dock:h-9 @min-[520px]/dock:w-9 @min-[760px]/dock:h-10 @min-[760px]/dock:w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isLiveRadio
-                    ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
-                    : 'text-white/85 hover:bg-white/[0.08] hover:text-white'
+                    ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
+                    : 'text-white/85 hover:text-white'
                 }`}
               >
                 <SkipForward
@@ -482,11 +482,11 @@ export const BottomControlDock = memo(function BottomControlDock({
                 disabled={isLiveRadio}
                 aria-disabled={isLiveRadio}
                 animate={{
-                  scale: !isLiveRadio && repeat !== 'off' ? 1.12 : 1,
+                  scale: !isLiveRadio && repeat !== 'off' ? 1.1 : 1,
                   opacity: 1,
                 }}
                 whileHover={
-                  isLiveRadio ? undefined : { scale: repeat !== 'off' ? 1.15 : 1.06 }
+                  isLiveRadio ? undefined : { scale: repeat !== 'off' ? 1.14 : 1.08 }
                 }
                 whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
@@ -499,12 +499,12 @@ export const BottomControlDock = memo(function BottomControlDock({
                     : `Repeat mode: ${repeat}`
                 }
                 aria-label={`Repeat mode: ${repeat}`}
-                className={`hidden @min-[760px]/dock:flex relative h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                className={`verlune-dock-plain-icon hidden @min-[760px]/dock:flex relative h-9 w-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isLiveRadio
-                    ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
+                    ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
                     : repeat !== 'off'
-                      ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
-                      : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
+                      ? 'verlune-dock-plain-icon-active text-white'
+                      : 'text-[#9CA3AF] hover:text-white'
                 }`}
               >
                 <Repeat className="h-4 w-4 stroke-[1.75]" />
