@@ -910,9 +910,9 @@ html[data-theme='glassmorphism'] .verlune-floating-pill {
 }
 
 html[data-theme='glassmorphism'] .verlune-mobile-nav-active {
-  background: var(--lg-pill-bg-hover) !important;
-  border: var(--lg-pill-border-width) solid var(--lg-pill-border) !important;
-  box-shadow: var(--lg-pill-shadow) !important;
+  background: var(--lg-light-pill-bg) !important;
+  border: var(--lg-light-pill-border-width) solid var(--lg-light-pill-border) !important;
+  box-shadow: var(--lg-light-pill-shadow) !important;
 }
 
 html[data-theme='glassmorphism'] .verlune-nav-capsule {

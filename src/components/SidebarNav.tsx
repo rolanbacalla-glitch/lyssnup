@@ -378,7 +378,7 @@ export const SidebarNav = memo(function SidebarNav({
       <nav
         ref={mobileBottomNavRef}
         aria-label="Mobile navigation"
-        className="verlune-floating-pill fixed inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-40 flex md:hidden items-center justify-around overflow-x-hidden rounded-full border border-white/20 bg-white/[0.08] backdrop-blur-3xl shadow-[0_18px_48px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-1.5 py-1"
+        className="verlune-floating-pill fixed inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-40 flex md:hidden items-center justify-around overflow-x-hidden rounded-full border border-white/20 bg-white/[0.08] backdrop-blur-3xl shadow-[0_18px_48px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-1.5 py-1.5"
       >
         {mobilePill.ready && (
           <motion.span
@@ -393,7 +393,7 @@ export const SidebarNav = memo(function SidebarNav({
                 ? { duration: 0 }
                 : { type: 'spring', stiffness: 440, damping: 32, mass: 0.85 }
             }
-            className="verlune-mobile-nav-active pointer-events-none absolute left-0 top-1 bottom-1 rounded-full bg-white/[0.16] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.25)]"
+            className="verlune-mobile-nav-active pointer-events-none absolute left-0 top-1.5 bottom-1.5 rounded-full bg-white/[0.16] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.25)]"
           />
         )}
         {SIDEBAR_ITEMS.filter((item) => item.id !== 'settings' && item.id !== 'install').map((item) => {
@@ -414,12 +414,12 @@ export const SidebarNav = memo(function SidebarNav({
               whileTap={{ scale: 0.94 }}
               transition={{ type: 'spring', stiffness: 420, damping: 28, mass: 0.8 }}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative z-10 flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-[9px] font-medium tracking-tight transition-colors duration-200 ${
-                isActive ? 'text-white' : 'text-[#9CA3AF] hover:text-white'
+              className={`relative z-10 flex flex-1 min-w-0 flex-col items-center justify-center gap-1 rounded-full px-1.5 py-1.5 text-[10px] tracking-tight transition-colors duration-200 ${
+                isActive ? 'font-semibold text-white' : 'font-medium text-[#9CA3AF] hover:text-white'
               }`}
             >
-              <Icon className={`relative h-5 w-5 ${isActive ? 'stroke-[1.9]' : 'stroke-[1.5]'}`} />
-              <span className="relative truncate leading-none">{item.id === 'upnp' ? 'UPnP' : item.label}</span>
+              <Icon className={`relative h-[18px] w-[18px] shrink-0 ${isActive ? 'stroke-[2]' : 'stroke-[1.6]'}`} />
+              <span className="relative max-w-full truncate leading-none">{item.id === 'upnp' ? 'UPnP' : item.label}</span>
             </motion.button>
           );
         })}
