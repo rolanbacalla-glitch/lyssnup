@@ -507,6 +507,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
               duration: durSec,
               spotifyUri: activeUri,
               spotifyId: parsedSpotifyId,
+              lrcLyrics: '',
               audioProfile: undefined,
             });
           }
@@ -793,6 +794,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
                 spotifyUri: snap.trackUri,
                 spotifyId: parsedSpotifyId,
                 spotifyArtistId: snap.currentTrack.spotifyArtistId,
+                lrcLyrics: '',
                 audioProfile: undefined,
               });
             }

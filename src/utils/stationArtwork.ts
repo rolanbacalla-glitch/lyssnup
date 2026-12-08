@@ -245,7 +245,9 @@ export function normalizePersistedRadioTrack(track: Track): Track {
     cover.startsWith('http://') ||
     /\.ico(?:$|\?)/i.test(cover);
 
-  if (!coverNeedsUpgrade && normalizedStation === track.radioStation) {
+  const hasStaleLyrics = Boolean(track.lrcLyrics);
+
+  if (!coverNeedsUpgrade && normalizedStation === track.radioStation && !hasStaleLyrics) {
     return track;
   }
 
@@ -263,6 +265,7 @@ export function normalizePersistedRadioTrack(track: Track): Track {
   return {
     ...track,
     coverUrl: upgradedCover,
+    lrcLyrics: '',
     ...(normalizedStation ? { radioStation: normalizedStation } : {}),
   };
 }

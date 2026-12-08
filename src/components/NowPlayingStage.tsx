@@ -41,7 +41,7 @@ import type {
   VisualizerColorMode,
   VisualizerSurfaceMode,
 } from '../types/media';
-import { formatTime, parseLRC } from '../utils/lrcParser';
+import { formatTime, hasSubstantiveLyrics, parseLRC } from '../utils/lrcParser';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
 import { FrequencyVisualizer, type VisualizerMode } from './FrequencyVisualizer';
 import { HeroTransportControls } from './HeroTransportControls';
@@ -582,7 +582,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
     setShowQualityMenu(false);
     setIsLyricsOpen(false);
     setIsVideoOpen(false);
-  }, [currentTrack.id]);
+  }, [currentTrack.id, currentTrack.spotifyUri, currentTrack.liveTrackTitle]);
 
   useEffect(() => {
     let cancelled = false;
@@ -651,7 +651,13 @@ export const NowPlayingStage = memo(function NowPlayingStage({
     () => parseLRC(currentTrack.lrcLyrics),
     [currentTrack.lrcLyrics]
   );
-  const hasSyncedLyrics = lines.length > 0;
+  const hasSyncedLyrics = useMemo(() => hasSubstantiveLyrics(lines), [lines]);
+
+  useEffect(() => {
+    if (!hasSyncedLyrics) {
+      setIsLyricsOpen(false);
+    }
+  }, [hasSyncedLyrics]);
 
   const displayTitle = currentTrack.liveTrackTitle || currentTrack.title;
   const displayArtist = currentTrack.liveTrackArtist || currentTrack.artist;

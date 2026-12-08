@@ -1,3 +1,5 @@
+import { hasSubstantiveLyrics, parseLRC } from '../utils/lrcParser';
+
 export const MIN_ACCEPTABLE_ARTWORK_PX = 500;
 export const TARGET_HD_ARTWORK_PX = 1000;
 
@@ -244,6 +246,7 @@ interface ITunesResponse {
 interface LrcLibResponse {
   syncedLyrics?: string | null;
   plainLyrics?: string | null;
+  instrumental?: boolean;
 }
 
 export async function lookupHighResArtworkFromDatabases(
@@ -493,8 +496,12 @@ export async function lookupSyncedLyrics(
     );
     if (!res.ok) return undefined;
     const json = (await res.json()) as LrcLibResponse;
+    if (json.instrumental) return undefined;
     if (json.syncedLyrics && json.syncedLyrics.trim()) {
-      return json.syncedLyrics;
+      const parsed = parseLRC(json.syncedLyrics);
+      if (hasSubstantiveLyrics(parsed)) {
+        return json.syncedLyrics;
+      }
     }
     return undefined;
   } catch {

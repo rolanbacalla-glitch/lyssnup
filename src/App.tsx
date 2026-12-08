@@ -1303,6 +1303,7 @@ export default function App() {
             liveTrackAlbum: undefined,
             liveTrackYear: undefined,
             liveRecentTracks: nextRecent,
+            lrcLyrics: '',
           });
 
           const artistName = (payload.artist || '').trim();
@@ -1423,13 +1424,21 @@ export default function App() {
         }
 
         if (!track.lrcLyrics || needsHighResCover) {
+          const targetTrackId = track.id;
+          const targetSpotifyUri = track.spotifyUri;
+          const targetTitle = track.title;
           const enriched = await enrichTrackMetadata(
             track.artist,
             track.title,
             needsHighResCover,
             track.album
           );
-          if (enriched.coverUrl || enriched.lrcLyrics) {
+          const activeNow = currentTrackRef.current;
+          const isStillSameTrack =
+            activeNow.id === targetTrackId &&
+            activeNow.spotifyUri === targetSpotifyUri &&
+            activeNow.title === targetTitle;
+          if (isStillSameTrack && (enriched.coverUrl || enriched.lrcLyrics)) {
             patchTrackInQueue(track.id, {
               ...(enriched.coverUrl
                 ? {
