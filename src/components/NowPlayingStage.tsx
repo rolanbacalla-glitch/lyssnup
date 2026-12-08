@@ -228,11 +228,16 @@ interface TonearmResetChoreography {
   phase: 'lifting' | 'sweeping' | 'lowering';
   holdDeg: number;
   targetDeg: number;
+  liftDurationMs: number;
   sweepDurationMs: number;
+  dropDurationMs: number;
 }
 
 const TONEARM_LIFT_DURATION_MS = 200;
 const TONEARM_DROP_DURATION_MS = 220;
+const TONEARM_SEEK_LIFT_DURATION_MS = 150;
+const TONEARM_SEEK_DROP_DURATION_MS = 180;
+const TONEARM_LEAD_IN_DEG = computeTonearmRotationDeg(0);
 const TONEARM_STATIC_ANGLE_DEG = computeTonearmRotationDeg(0.45);
 
 const TurntableTonearmLayer = memo(function TurntableTonearmLayer({
@@ -260,9 +265,23 @@ const TurntableTonearmLayer = memo(function TurntableTonearmLayer({
   const [engagedTrackKey, setEngagedTrackKey] = useState<string | null>(() =>
     isPlaying || (hasKnownDuration && currentTime > 0.05) ? trackKey : null
   );
-  const [resetChoreography, setResetChoreography] =
+  const [choreography, setChoreography] =
     useState<TonearmResetChoreography | null>(null);
-  const resetCycleIdRef = useRef(0);
+
+  const cycleIdRef = useRef(0);
+  const timersRef = useRef<number[]>([]);
+
+  const clearChoreographyTimers = () => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+  };
+
+  // Clear timers only on unmount
+  useEffect(() => {
+    return () => {
+      clearChoreographyTimers();
+    };
+  }, []);
 
   const isEndedAtRunout =
     !isPlaying &&
@@ -291,6 +310,22 @@ const TurntableTonearmLayer = memo(function TurntableTonearmLayer({
     ? computeTonearmRotationDeg(playbackProgressRatio)
     : 0;
 
+  // Keep fresh live values accessible inside scheduled phase timeouts
+  const liveStateRef = useRef({
+    rawTargetDeg,
+    playbackProgressRatio,
+    hasKnownDuration,
+    isOnVinyl,
+    isPlaying,
+  });
+  liveStateRef.current = {
+    rawTargetDeg,
+    playbackProgressRatio,
+    hasKnownDuration,
+    isOnVinyl,
+    isPlaying,
+  };
+
   const prevMotionRef = useRef<{
     trackKey: string;
     deg: number;
@@ -301,116 +336,173 @@ const TurntableTonearmLayer = memo(function TurntableTonearmLayer({
 
   const prevMotion = prevMotionRef.current;
 
-  // Detect track-to-track transition OR same-track repeat/restart from deeper in the record
-  // synchronously during render so Phase 1 (cue lift at previous groove) starts on frame 0 with no jump.
-  const isFreshTrackReset = Boolean(
+  const isTrackSwitchReset = Boolean(
     tonearmMovementEnabled &&
       prevMotion &&
       prevMotion.isOnVinyl &&
       isOnVinyl &&
-      ((prevMotion.trackKey !== trackKey &&
-        (isPlaying || Math.abs(prevMotion.deg - rawTargetDeg) > 0.35)) ||
-        (prevMotion.trackKey === trackKey &&
-          isPlaying &&
-          prevMotion.deg - rawTargetDeg >= 3.5 &&
-          currentTime <= 1.0 &&
-          prevMotion.time >= 4))
+      prevMotion.trackKey !== trackKey &&
+      (isPlaying || Math.abs(prevMotion.deg - rawTargetDeg) > 0.25)
   );
 
-  const freshSweepDurationMs = isFreshTrackReset && prevMotion
+  // Detect significant progress-bar jump / scrub or same-track repeat while playing
+  const timeJumpSec = prevMotion ? Math.abs(currentTime - prevMotion.time) : 0;
+  const isPlayingSeekJump = Boolean(
+    tonearmMovementEnabled &&
+      prevMotion &&
+      prevMotion.isOnVinyl &&
+      isOnVinyl &&
+      prevMotion.trackKey === trackKey &&
+      isPlaying &&
+      timeJumpSec >= 1.75 &&
+      Math.abs(rawTargetDeg - prevMotion.deg) >= 0.45
+  );
+
+  const isPausedSeekJump = Boolean(
+    tonearmMovementEnabled &&
+      prevMotion &&
+      prevMotion.trackKey === trackKey &&
+      !isPlaying &&
+      timeJumpSec >= 1.25
+  );
+
+  const shouldStartChoreography = isTrackSwitchReset || isPlayingSeekJump;
+
+  // Compute expected target & proportional sweep duration synchronously for frame 0
+  const initialExpectedTargetDeg =
+    isTrackSwitchReset && hasKnownDuration && playbackProgressRatio > 0.9
+      ? TONEARM_LEAD_IN_DEG
+      : rawTargetDeg;
+  const initialHoldDeg = prevMotion ? prevMotion.deg : rawTargetDeg;
+  const initialLiftMs = isTrackSwitchReset
+    ? TONEARM_LIFT_DURATION_MS
+    : TONEARM_SEEK_LIFT_DURATION_MS;
+  const initialDropMs = isTrackSwitchReset
+    ? TONEARM_DROP_DURATION_MS
+    : TONEARM_SEEK_DROP_DURATION_MS;
+  const initialSweepMs = shouldStartChoreography
     ? Math.round(
-        Math.min(780, Math.max(360, 340 + Math.abs(prevMotion.deg - rawTargetDeg) * 28))
+        Math.min(
+          780,
+          Math.max(
+            isTrackSwitchReset ? 380 : 280,
+            (isTrackSwitchReset ? 340 : 240) +
+              Math.abs(initialHoldDeg - initialExpectedTargetDeg) * 28
+          )
+        )
       )
     : 0;
 
-  // Schedule 3-phase mechanical return arc:
-  // 1) Cue Lift (200ms) -> 2) Outward Return Sweep (360-780ms) -> 3) Soft Cue Drop (220ms)
+  // Trigger choreography via ref-managed timers (NEVER cleared on unrelated re-renders!)
   useEffect(() => {
-    if (!tonearmMovementEnabled) {
-      setResetChoreography(null);
+    if (!tonearmMovementEnabled || !isOnVinyl || isPausedSeekJump) {
+      if (choreography !== null || timersRef.current.length > 0) {
+        clearChoreographyTimers();
+        cycleIdRef.current += 1;
+        setChoreography(null);
+      }
       return;
     }
-    if (!isFreshTrackReset || !prevMotion) return;
 
-    const cycleId = ++resetCycleIdRef.current;
-    const holdDeg = prevMotion.deg;
-    const targetDeg = rawTargetDeg;
-    const sweepDurationMs = freshSweepDurationMs;
+    if (!shouldStartChoreography || !prevMotion) {
+      return;
+    }
 
-    setResetChoreography({
+    clearChoreographyTimers();
+    const cycleId = ++cycleIdRef.current;
+    const holdDeg = initialHoldDeg;
+    const expectedTargetDeg = initialExpectedTargetDeg;
+    const liftMs = initialLiftMs;
+    const sweepMs = initialSweepMs;
+    const dropMs = initialDropMs;
+    const wasTrackSwitch = isTrackSwitchReset;
+
+    setChoreography({
       cycleId,
       phase: 'lifting',
       holdDeg,
-      targetDeg,
-      sweepDurationMs,
+      targetDeg: expectedTargetDeg,
+      liftDurationMs: liftMs,
+      sweepDurationMs: sweepMs,
+      dropDurationMs: dropMs,
     });
 
     const sweepTimer = window.setTimeout(() => {
-      if (resetCycleIdRef.current !== cycleId) return;
-      setResetChoreography({
+      if (cycleIdRef.current !== cycleId) return;
+      const live = liveStateRef.current;
+      // On track switch, guard against Spotify/remote adapter briefly still reporting old track's end time
+      const settledTargetDeg =
+        wasTrackSwitch && live.hasKnownDuration && live.playbackProgressRatio > 0.9
+          ? TONEARM_LEAD_IN_DEG
+          : live.rawTargetDeg;
+      setChoreography({
         cycleId,
         phase: 'sweeping',
         holdDeg,
-        targetDeg,
-        sweepDurationMs,
+        targetDeg: settledTargetDeg,
+        liftDurationMs: liftMs,
+        sweepDurationMs: sweepMs,
+        dropDurationMs: dropMs,
       });
-    }, TONEARM_LIFT_DURATION_MS);
+    }, liftMs);
 
     const lowerTimer = window.setTimeout(() => {
-      if (resetCycleIdRef.current !== cycleId) return;
-      setResetChoreography({
+      if (cycleIdRef.current !== cycleId) return;
+      const live = liveStateRef.current;
+      setChoreography({
         cycleId,
         phase: 'lowering',
         holdDeg,
-        targetDeg,
-        sweepDurationMs,
+        targetDeg: live.rawTargetDeg,
+        liftDurationMs: liftMs,
+        sweepDurationMs: sweepMs,
+        dropDurationMs: dropMs,
       });
-    }, TONEARM_LIFT_DURATION_MS + sweepDurationMs);
+    }, liftMs + sweepMs);
 
     const doneTimer = window.setTimeout(() => {
-      if (resetCycleIdRef.current !== cycleId) return;
-      setResetChoreography((prev) => (prev?.cycleId === cycleId ? null : prev));
-    }, TONEARM_LIFT_DURATION_MS + sweepDurationMs + TONEARM_DROP_DURATION_MS);
+      if (cycleIdRef.current !== cycleId) return;
+      setChoreography((prev) => (prev?.cycleId === cycleId ? null : prev));
+    }, liftMs + sweepMs + dropMs);
 
-    return () => {
-      window.clearTimeout(sweepTimer);
-      window.clearTimeout(lowerTimer);
-      window.clearTimeout(doneTimer);
-    };
-    // Intentionally triggered only when a fresh track-reset or restart cycle begins
+    timersRef.current = [sweepTimer, lowerTimer, doneTimer];
+    // Run whenever trackKey, time, play state, or movement setting changes; timers are managed via timersRef
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isFreshTrackReset, trackKey, tonearmMovementEnabled]);
+  }, [trackKey, currentTime, isPlaying, isOnVinyl, tonearmMovementEnabled]);
 
-  const activeReset: TonearmResetChoreography | null = !tonearmMovementEnabled
-    ? null
-    : isFreshTrackReset && prevMotion
-      ? {
-          cycleId: resetCycleIdRef.current + 1,
-          phase: 'lifting',
-          holdDeg: prevMotion.deg,
-          targetDeg: rawTargetDeg,
-          sweepDurationMs: freshSweepDurationMs,
-        }
-      : resetChoreography;
+  const activeChoreography: TonearmResetChoreography | null =
+    !tonearmMovementEnabled || !isOnVinyl || isPausedSeekJump
+      ? null
+      : shouldStartChoreography && prevMotion
+        ? {
+            cycleId: cycleIdRef.current + 1,
+            phase: 'lifting',
+            holdDeg: initialHoldDeg,
+            targetDeg: initialExpectedTargetDeg,
+            liftDurationMs: initialLiftMs,
+            sweepDurationMs: initialSweepMs,
+            dropDurationMs: initialDropMs,
+          }
+        : choreography;
 
   let effectiveDeg = TONEARM_STATIC_ANGLE_DEG;
   let effectiveCueLifted = false;
   let transformTransition = 'none';
 
   if (tonearmMovementEnabled) {
-    if (activeReset) {
-      if (activeReset.phase === 'lifting') {
-        effectiveDeg = activeReset.holdDeg;
+    if (activeChoreography) {
+      if (activeChoreography.phase === 'lifting') {
+        effectiveDeg = activeChoreography.holdDeg;
         effectiveCueLifted = true;
-        transformTransition = `transform ${TONEARM_LIFT_DURATION_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
-      } else if (activeReset.phase === 'sweeping') {
-        effectiveDeg = activeReset.targetDeg;
+        transformTransition = `transform ${activeChoreography.liftDurationMs}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+      } else if (activeChoreography.phase === 'sweeping') {
+        effectiveDeg = activeChoreography.targetDeg;
         effectiveCueLifted = true;
-        transformTransition = `transform ${activeReset.sweepDurationMs}ms cubic-bezier(0.4, 0, 0.2, 1)`;
+        transformTransition = `transform ${activeChoreography.sweepDurationMs}ms cubic-bezier(0.4, 0, 0.2, 1)`;
       } else {
         effectiveDeg = rawTargetDeg;
         effectiveCueLifted = !isPlaying && isOnVinyl;
-        transformTransition = `transform ${TONEARM_DROP_DURATION_MS}ms cubic-bezier(0.32, 0.72, 0, 1)`;
+        transformTransition = `transform ${activeChoreography.dropDurationMs}ms cubic-bezier(0.32, 0.72, 0, 1)`;
       }
     } else {
       effectiveDeg = rawTargetDeg;
@@ -441,8 +533,11 @@ const TurntableTonearmLayer = memo(function TurntableTonearmLayer({
         } else if (!isOnVinyl && prevMotion.isOnVinyl) {
           // Auto-return smoothly back to rest cradle
           transformTransition = 'transform 780ms cubic-bezier(0.4, 0, 0.2, 1)';
+        } else if (!isPlaying && isOnVinyl && prevMotion.isOnVinyl) {
+          // Gliding while cue-lifted during a paused progress-bar seek
+          transformTransition = 'transform 480ms cubic-bezier(0.4, 0, 0.2, 1)';
         } else {
-          // Drop from cradle onto groove or seek across vinyl
+          // Drop from cradle onto groove
           transformTransition = 'transform 680ms cubic-bezier(0.22, 1, 0.36, 1)';
         }
       }
