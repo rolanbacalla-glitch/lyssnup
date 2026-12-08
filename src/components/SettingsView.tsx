@@ -111,7 +111,7 @@ export const SettingsView = memo(function SettingsView({
   onTestPocketbase,
   onGoogleSignIn,
   onSignOut,
-  onOpenVisualizerLab,
+  onOpenVisualizerLab: _onOpenVisualizerLab,
   onOpenDiagnostics,
 }: SettingsViewProps) {
   const debugLogs = useDebugLogs();
@@ -759,7 +759,7 @@ export const SettingsView = memo(function SettingsView({
                         type="button"
                         onClick={() => onRemoveCustomOutput(device.id)}
                         aria-label={`Remove ${device.name}`}
-                        className="flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.06] text-[#9CA3AF] hover:bg-rose-500/20 hover:text-rose-300 transition-colors"
+                        className="verlune-dock-plain-icon flex h-7 w-7 items-center justify-center rounded-full text-[#9CA3AF] hover:text-rose-300 transition-colors"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>

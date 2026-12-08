@@ -161,7 +161,7 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
   muted,
   onVolumeChange,
   onToggleMute,
-  align = 'right',
+  align: _align = 'right',
   buttonClassName = '',
   variant = 'pill',
 }) => {
@@ -169,11 +169,6 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [draftVolume, setDraftVolume] = useState<number | null>(null);
   const [volumePulse, setVolumePulse] = useState(false);
-  const [popoverPos, setPopoverPos] = useState<{
-    top: number;
-    left: number;
-    placement: 'top' | 'bottom';
-  } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -226,36 +221,6 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
     };
   }, []);
 
-  // Position fixed portal popover above the trigger button
-  useEffect(() => {
-    if (!isOpen) return;
-    const updatePosition = () => {
-      if (!buttonRef.current) return;
-      const rect = buttonRef.current.getBoundingClientRect();
-      const popWidth = 256; // w-64
-      const popHeight = 336;
-      const margin = 12;
-      let left =
-        align === 'left'
-          ? rect.left
-          : align === 'right'
-            ? rect.right - popWidth
-            : rect.left + rect.width / 2 - popWidth / 2;
-      left = Math.max(margin, Math.min(window.innerWidth - popWidth - margin, left));
-
-      const openBelow = rect.top - popHeight - margin < 0;
-      const top = openBelow ? rect.bottom + margin : rect.top - margin;
-      setPopoverPos({ top, left, placement: openBelow ? 'bottom' : 'top' });
-    };
-    updatePosition();
-    window.addEventListener('resize', updatePosition);
-    window.addEventListener('scroll', updatePosition, true);
-    return () => {
-      window.removeEventListener('resize', updatePosition);
-      window.removeEventListener('scroll', updatePosition, true);
-    };
-  }, [isOpen, align]);
-
   // Close on outside click or Escape
   useEffect(() => {
     if (!isOpen) return;
@@ -279,24 +244,6 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen]);
-
-  const updateVolumeFromPointer = useCallback(
-    (clientX: number, clientY: number) => {
-      if (!knobRef.current) return;
-      const rect = knobRef.current.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const dx = clientX - cx;
-      const dy = clientY - cy;
-      // Angle in degrees where 0 is top (12 o'clock), -135 is bottom-left, +135 is bottom-right
-      let angle = (Math.atan2(dx, -dy) * 180) / Math.PI;
-      if (angle < START_ANGLE) angle = START_ANGLE;
-      if (angle > END_ANGLE) angle = END_ANGLE;
-      const nextVol = (angle - START_ANGLE) / SWEEP_ANGLE;
-      onVolumeChange(Math.round(nextVol * 100) / 100);
-    },
-    [onVolumeChange]
-  );
 
   const getPointerAngle = (clientX: number, clientY: number, el: HTMLDivElement) => {
     const rect = el.getBoundingClientRect();
@@ -356,13 +303,6 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
     const nextVol = Math.max(0, Math.min(1, effectiveVolume + step));
     onVolumeChange(Math.round(nextVol * 100) / 100);
   };
-
-  const alignClass =
-    align === 'left'
-      ? 'left-0'
-      : align === 'center'
-        ? 'left-1/2 -translate-x-1/2'
-        : 'right-0';
 
   const stepVolume = useCallback(
     (delta: number) => {

@@ -200,7 +200,7 @@ export const QueueDrawer = memo(function QueueDrawer({
                         <button
                           type="button"
                           onClick={() => onSelectIndex(idx)}
-                          className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl"
+                          className="verlune-artwork-trigger relative h-11 w-11 shrink-0 overflow-hidden rounded-xl"
                         >
                           <img
                             src={track.coverUrl}

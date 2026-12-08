@@ -158,10 +158,7 @@ html:not([data-theme]) .lyssn-ambient-vignette {
     inset 0 1px 0 0 var(--glass-highlight),
     inset 0 0 0 1px rgba(255, 255, 255, 0.03),
     var(--glass-shadow);
-  transition:
-    background 240ms ease,
-    border-color 240ms ease,
-    box-shadow 240ms ease;
+  transition: border-color 180ms ease;
 }
 
 .tvos-glass-elevated {
@@ -173,6 +170,13 @@ html:not([data-theme]) .lyssn-ambient-vignette {
     inset 0 1px 0 0 var(--glass-highlight),
     inset 0 0 0 1px rgba(255, 255, 255, 0.04),
     var(--glass-shadow-elevated);
+}
+
+.tvos-glass-interactive {
+  transition:
+    background 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease;
 }
 
 .tvos-glass-interactive:hover,
@@ -258,8 +262,21 @@ html:not([data-theme]) .lyssn-ambient-vignette {
   }
 }
 
+@keyframes verlune-tab-enter-flat {
+  from {
+    opacity: 0.01;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .verlune-tab-enter {
   animation: verlune-tab-enter 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html[data-theme='glassmorphism'] .verlune-tab-enter {
+  animation: verlune-tab-enter-flat 110ms ease-out both;
 }
 
 /* Hide scrollbars while preserving smooth scroll for synced lyrics */
@@ -473,190 +490,116 @@ html:not([data-theme]) .verlune-volume-glass {
   border-color: rgba(255, 255, 255, 0.12);
 }
 
-/* 2. Apple Liquid Glassmorphism (Optical Refraction, Directional Specular Rims & Adaptive Vibrancy) */
+/* 2. Apple Liquid Glassmorphism (Optical Specular Lens, Frosted Pearl & Smooth GPU Compositing) */
 html[data-theme='glassmorphism'] {
   --lg-spot-x: 22%;
   --lg-spot-y: 0%;
-  --lg-pill-border-width: 0.5px;
+  --lg-pill-border-width: 1px;
 
-  /* 1:1 Optical Crystal Glass Button / Pill System (Copied 1:1 from Crystal Lens Reference) */
+  /* 1:1 Optical Crystal Glass Surface Tokens (Wedge-Free Top Meniscus & Crisp Hairline Rim) */
   --lg-pill-bg:
     radial-gradient(
-      76% 36% at 52% 4%,
-      rgba(255, 255, 255, 0.24) 0%,
-      rgba(255, 255, 255, 0.08) 54%,
+      76% 36% at 50% 4%,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.07) 54%,
       transparent 88%
     ),
-    radial-gradient(
-      126% 112% at 96% 112%,
-      rgba(255, 255, 255, 0.015) 0%,
-      rgba(255, 255, 255, 0.045) 56%,
-      rgba(255, 255, 255, 0.075) 72.2%,
-      rgba(255, 255, 255, 0.235) 73.1%,
-      rgba(255, 255, 255, 0.175) 82%,
-      rgba(255, 255, 255, 0.125) 93%,
-      rgba(255, 255, 255, 0.18) 100%
-    ),
     linear-gradient(
-      155deg,
-      rgba(255, 255, 255, 0.05) 0%,
-      rgba(218, 232, 240, 0.03) 54%,
-      rgba(165, 194, 210, 0.025) 100%
+      158deg,
+      rgba(255, 255, 255, 0.09) 0%,
+      rgba(220, 234, 248, 0.04) 54%,
+      rgba(182, 208, 232, 0.06) 100%
     );
   --lg-pill-bg-hover:
     radial-gradient(
-      78% 38% at 52% 4%,
-      rgba(255, 255, 255, 0.30) 0%,
-      rgba(255, 255, 255, 0.11) 56%,
+      78% 38% at 50% 4%,
+      rgba(255, 255, 255, 0.28) 0%,
+      rgba(255, 255, 255, 0.10) 56%,
       transparent 88%
     ),
-    radial-gradient(
-      126% 112% at 96% 112%,
-      rgba(255, 255, 255, 0.025) 0%,
-      rgba(255, 255, 255, 0.065) 56%,
-      rgba(255, 255, 255, 0.10) 72.2%,
-      rgba(255, 255, 255, 0.29) 73.1%,
-      rgba(255, 255, 255, 0.22) 82%,
-      rgba(255, 255, 255, 0.16) 93%,
-      rgba(255, 255, 255, 0.22) 100%
-    ),
     linear-gradient(
-      155deg,
-      rgba(255, 255, 255, 0.075) 0%,
-      rgba(224, 238, 246, 0.045) 54%,
-      rgba(176, 204, 220, 0.04) 100%
+      158deg,
+      rgba(255, 255, 255, 0.13) 0%,
+      rgba(226, 240, 252, 0.065) 54%,
+      rgba(190, 214, 238, 0.085) 100%
     );
   --lg-pill-bg-active:
     radial-gradient(
-      74% 34% at 52% 6%,
-      rgba(255, 255, 255, 0.17) 0%,
-      rgba(255, 255, 255, 0.05) 56%,
+      72% 34% at 50% 6%,
+      rgba(255, 255, 255, 0.16) 0%,
+      rgba(255, 255, 255, 0.04) 56%,
       transparent 88%
     ),
-    radial-gradient(
-      126% 112% at 96% 112%,
-      rgba(255, 255, 255, 0.01) 0%,
-      rgba(255, 255, 255, 0.035) 58%,
-      rgba(255, 255, 255, 0.06) 72.2%,
-      rgba(255, 255, 255, 0.185) 73.1%,
-      rgba(255, 255, 255, 0.13) 86%,
-      rgba(255, 255, 255, 0.15) 100%
-    ),
     linear-gradient(
-      155deg,
-      rgba(20, 32, 44, 0.09) 0%,
-      rgba(12, 22, 32, 0.07) 100%
+      158deg,
+      rgba(24, 34, 48, 0.16) 0%,
+      rgba(16, 24, 36, 0.14) 100%
     );
   --lg-pill-border: rgba(255, 255, 255, 0.14);
   --lg-pill-border-hover: rgba(255, 255, 255, 0.24);
   --lg-pill-shadow:
-    inset 0 0.45px 0.15px 0 rgba(255, 255, 255, 0.64),
-    inset 0 1.8px 3.5px -2px rgba(8, 24, 36, 0.16),
-    inset 0.45px 0.15px 0.15px 0 rgba(255, 255, 255, 0.36),
-    inset 1.8px 0 3.5px -2.5px rgba(8, 24, 36, 0.13),
-    inset 0 -0.5px 0.15px 0 rgba(255, 255, 255, 0.58),
-    inset 0 -1.8px 3.5px -2.5px rgba(8, 24, 36, 0.15),
-    inset -0.35px -0.15px 0.15px 0 rgba(255, 255, 255, 0.18),
-    inset -1.5px 0 3.5px -2.5px rgba(8, 24, 36, 0.14),
-    0 2px 4px rgba(0, 10, 20, 0.18),
-    0 8px 18px -5px rgba(0, 12, 22, 0.38);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.16),
+    0 2px 6px rgba(0, 10, 20, 0.20),
+    0 8px 18px -6px rgba(0, 12, 22, 0.36);
   --lg-pill-shadow-hover:
-    inset 0 0.5px 0.2px 0 rgba(255, 255, 255, 0.74),
-    inset 0 1.8px 3.5px -2px rgba(8, 24, 36, 0.15),
-    inset 0.5px 0.2px 0.15px 0 rgba(255, 255, 255, 0.44),
-    inset 1.8px 0 3.5px -2.5px rgba(8, 24, 36, 0.12),
-    inset 0 -0.55px 0.2px 0 rgba(255, 255, 255, 0.68),
-    inset 0 -1.8px 3.5px -2.5px rgba(8, 24, 36, 0.13),
-    inset -0.4px -0.15px 0.15px 0 rgba(255, 255, 255, 0.24),
-    inset -1.5px 0 3.5px -2.5px rgba(8, 24, 36, 0.13),
-    0 3px 6px rgba(0, 10, 20, 0.20),
-    0 10px 22px -5px rgba(0, 12, 22, 0.42);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.44),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.22),
+    0 3px 8px rgba(0, 10, 20, 0.24),
+    0 10px 22px -6px rgba(0, 12, 22, 0.42);
   --lg-pill-shadow-active:
-    inset 0 0.4px 0.15px 0 rgba(255, 255, 255, 0.46),
-    inset 0 2.5px 5px -2px rgba(6, 20, 32, 0.26),
-    inset 0.4px 0.15px 0.15px 0 rgba(255, 255, 255, 0.28),
-    inset 0 -0.45px 0.15px 0 rgba(255, 255, 255, 0.48),
-    inset 0 -2px 4px -2px rgba(6, 20, 32, 0.18),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.24),
+    inset 0 2px 5px -2px rgba(6, 20, 32, 0.28),
     0 3px 9px -4px rgba(0, 10, 20, 0.32);
 
-  /* Crystal Frosted Pearl Glass (Enabled & Primary White Buttons / Pills — Paired Meniscus + Diagonal Reflection) */
+  /* Crystal Frosted Pearl Glass (Luminous Enabled & Primary White Buttons / Pills — High Contrast Dark Ink) */
   --lg-light-pill-bg:
     radial-gradient(
-      76% 36% at 52% 4%,
-      rgba(255, 255, 255, 0.34) 0%,
-      rgba(255, 255, 255, 0.12) 56%,
+      76% 36% at 50% 4%,
+      rgba(255, 255, 255, 0.56) 0%,
+      rgba(255, 255, 255, 0.14) 56%,
       transparent 88%
     ),
-    radial-gradient(
-      126% 112% at 96% 112%,
-      rgba(210, 224, 236, 0.48) 0%,
-      rgba(222, 234, 244, 0.54) 72.2%,
-      rgba(250, 253, 255, 0.72) 73.1%,
-      rgba(242, 248, 255, 0.64) 86%,
-      rgba(236, 244, 252, 0.60) 100%
-    ),
     linear-gradient(
-      155deg,
-      rgba(224, 234, 244, 0.48) 0%,
-      rgba(234, 242, 250, 0.54) 60%,
-      rgba(244, 249, 255, 0.60) 100%
+      158deg,
+      rgba(250, 252, 255, 0.90) 0%,
+      rgba(232, 240, 250, 0.84) 54%,
+      rgba(244, 248, 255, 0.89) 100%
     );
   --lg-light-pill-bg-hover:
     radial-gradient(
-      76% 36% at 52% 4%,
-      rgba(255, 255, 255, 0.42) 0%,
-      rgba(255, 255, 255, 0.16) 56%,
+      76% 36% at 50% 4%,
+      rgba(255, 255, 255, 0.68) 0%,
+      rgba(255, 255, 255, 0.18) 56%,
       transparent 88%
     ),
-    radial-gradient(
-      126% 112% at 96% 112%,
-      rgba(218, 230, 242, 0.56) 0%,
-      rgba(230, 240, 250, 0.62) 72.2%,
-      rgba(255, 255, 255, 0.78) 73.1%,
-      rgba(246, 250, 255, 0.70) 86%,
-      rgba(242, 248, 255, 0.66) 100%
-    ),
     linear-gradient(
-      155deg,
-      rgba(230, 238, 248, 0.56) 0%,
-      rgba(240, 246, 254, 0.62) 60%,
-      rgba(250, 253, 255, 0.68) 100%
+      158deg,
+      rgba(255, 255, 255, 0.95) 0%,
+      rgba(240, 246, 254, 0.90) 54%,
+      rgba(250, 252, 255, 0.94) 100%
     );
   --lg-light-pill-bg-active:
     linear-gradient(
       180deg,
-      rgba(196, 210, 224, 0.52) 0%,
-      rgba(214, 226, 238, 0.56) 50%,
-      rgba(236, 244, 252, 0.60) 100%
+      rgba(218, 228, 240, 0.84) 0%,
+      rgba(234, 242, 250, 0.88) 100%
     );
-  --lg-light-pill-border: rgba(255, 255, 255, 0.20);
+  --lg-light-pill-border: rgba(255, 255, 255, 0.52);
   --lg-light-pill-shadow:
-    inset 0 0.45px 0.15px 0 rgba(255, 255, 255, 0.68),
-    inset 0 1.8px 3.5px -2.5px rgba(10, 24, 38, 0.11),
-    inset 0.45px 0.15px 0.15px 0 rgba(255, 255, 255, 0.42),
-    inset 0 -0.5px 0.15px 0 rgba(255, 255, 255, 0.62),
-    inset 0 -1.8px 3.5px -2.5px rgba(10, 24, 38, 0.10),
-    inset -1.5px 0 3px -2.5px rgba(10, 24, 38, 0.08),
-    0 7px 18px -6px rgba(0, 10, 20, 0.34);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.82),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.42),
+    0 2px 6px rgba(0, 10, 20, 0.18),
+    0 8px 18px -6px rgba(0, 10, 20, 0.34);
   --lg-light-pill-shadow-hover:
-    inset 0 0.5px 0.2px 0 rgba(255, 255, 255, 0.78),
-    inset 0 1.8px 3.5px -2.5px rgba(10, 24, 38, 0.10),
-    inset 0.5px 0.2px 0.15px 0 rgba(255, 255, 255, 0.50),
-    inset 0 -0.55px 0.2px 0 rgba(255, 255, 255, 0.70),
-    inset 0 -1.8px 3.5px -2.5px rgba(10, 24, 38, 0.09),
-    inset -1.5px 0 3px -2.5px rgba(10, 24, 38, 0.08),
-    0 9px 22px -6px rgba(0, 10, 20, 0.38);
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.52),
+    0 3px 8px rgba(0, 10, 20, 0.22),
+    0 10px 22px -6px rgba(0, 10, 20, 0.38);
   --lg-light-pill-shadow-active:
-    inset 0 0.4px 0.15px 0 rgba(255, 255, 255, 0.48),
-    inset 0 2px 5px -2px rgba(10, 24, 38, 0.15),
-    inset 0 -0.45px 0.15px 0 rgba(255, 255, 255, 0.52),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.58),
+    inset 0 2px 5px -2px rgba(10, 24, 38, 0.16),
     0 3px 9px -4px rgba(0, 10, 20, 0.28);
-}
-
-@media (min-resolution: 2dppx) {
-  html[data-theme='glassmorphism'] {
-    --lg-pill-border-width: 0.45px;
-  }
 }
 
 html[data-theme='glassmorphism'],
@@ -668,8 +611,8 @@ html[data-theme='glassmorphism'] body {
 }
 
 html[data-theme='glassmorphism'] .lyssn-ambient-canvas {
-  opacity: 0.82;
-  filter: saturate(1.26) contrast(1.06);
+  opacity: 0.84;
+  transform: translateZ(0);
 }
 
 html[data-theme='glassmorphism'] .lyssn-ambient-vignette {
@@ -690,7 +633,7 @@ html[data-theme='glassmorphism'] .text-\[\#D1D5DB\] {
   color: rgba(241, 245, 252, 0.92) !important;
 }
 
-/* Tier 4: Content Cards — Restrained Optical Glass (avoids muddy glass-on-glass stacking) */
+/* Tier 4: Content Cards — Restrained Optical Glass (Fast Compositing, Zero Multi-Pass Stutter) */
 html[data-theme='glassmorphism'] .tvos-glass {
   background:
     radial-gradient(
@@ -701,12 +644,12 @@ html[data-theme='glassmorphism'] .tvos-glass {
     ),
     linear-gradient(
       145deg,
-      rgba(26, 33, 52, 0.48) 0%,
-      rgba(13, 17, 28, 0.56) 54%,
-      rgba(18, 24, 38, 0.52) 100%
+      rgba(26, 33, 52, 0.50) 0%,
+      rgba(13, 17, 28, 0.58) 54%,
+      rgba(18, 24, 38, 0.54) 100%
     );
-  backdrop-filter: blur(26px) saturate(195%) brightness(1.06);
-  -webkit-backdrop-filter: blur(26px) saturate(195%) brightness(1.06);
+  backdrop-filter: blur(22px) saturate(165%) brightness(1.05);
+  -webkit-backdrop-filter: blur(22px) saturate(165%) brightness(1.05);
   border: 1px solid rgba(255, 255, 255, 0.09);
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.24),
@@ -726,9 +669,9 @@ html[data-theme='glassmorphism'] .tvos-glass-interactive:focus-visible {
     ),
     linear-gradient(
       145deg,
-      rgba(32, 41, 64, 0.54) 0%,
-      rgba(16, 21, 34, 0.62) 55%,
-      rgba(22, 30, 48, 0.58) 100%
+      rgba(32, 41, 64, 0.56) 0%,
+      rgba(16, 21, 34, 0.64) 55%,
+      rgba(22, 30, 48, 0.60) 100%
     );
   border-color: rgba(255, 255, 255, 0.15) !important;
   box-shadow:
@@ -749,12 +692,12 @@ html[data-theme='glassmorphism'] .tvos-glass-elevated {
     ),
     linear-gradient(
       150deg,
-      rgba(24, 31, 48, 0.58) 0%,
-      rgba(13, 17, 27, 0.68) 54%,
-      rgba(18, 25, 40, 0.62) 100%
+      rgba(24, 31, 48, 0.62) 0%,
+      rgba(13, 17, 27, 0.72) 54%,
+      rgba(18, 25, 40, 0.66) 100%
     );
-  backdrop-filter: blur(32px) saturate(215%) contrast(1.04) brightness(1.07);
-  -webkit-backdrop-filter: blur(32px) saturate(215%) contrast(1.04) brightness(1.07);
+  backdrop-filter: blur(24px) saturate(185%) brightness(1.06);
+  -webkit-backdrop-filter: blur(24px) saturate(185%) brightness(1.06);
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.34),
@@ -773,12 +716,12 @@ html[data-theme='glassmorphism'] .verlune-volume-glass {
     ),
     linear-gradient(
       150deg,
-      rgba(26, 34, 54, 0.52) 0%,
-      rgba(14, 18, 30, 0.64) 55%,
-      rgba(20, 28, 46, 0.58) 100%
+      rgba(26, 34, 54, 0.56) 0%,
+      rgba(14, 18, 30, 0.68) 55%,
+      rgba(20, 28, 46, 0.62) 100%
     ) !important;
-  backdrop-filter: blur(28px) saturate(220%) contrast(1.05) brightness(1.08) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(220%) contrast(1.05) brightness(1.08) !important;
+  backdrop-filter: blur(24px) saturate(190%) brightness(1.07) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(190%) brightness(1.07) !important;
   border-color: rgba(255, 255, 255, 0.13) !important;
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.38),
@@ -789,8 +732,8 @@ html[data-theme='glassmorphism'] .verlune-volume-glass {
 
 html[data-theme='glassmorphism'] .verlune-modal-backdrop {
   background-color: rgba(5, 8, 16, 0.52) !important;
-  backdrop-filter: blur(16px) saturate(145%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
+  backdrop-filter: blur(14px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(140%) !important;
 }
 
 html[data-theme='glassmorphism'] .verlune-modal-footer {
@@ -811,12 +754,12 @@ html[data-theme='glassmorphism'] .verlune-glass-chrome {
     ),
     linear-gradient(
       160deg,
-      rgba(20, 26, 42, 0.52) 0%,
-      rgba(11, 15, 24, 0.62) 60%,
-      rgba(16, 22, 36, 0.58) 100%
+      rgba(20, 26, 42, 0.56) 0%,
+      rgba(11, 15, 24, 0.66) 60%,
+      rgba(16, 22, 36, 0.62) 100%
     ) !important;
-  backdrop-filter: blur(28px) saturate(205%) brightness(1.06) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(205%) brightness(1.06) !important;
+  backdrop-filter: blur(22px) saturate(180%) brightness(1.05) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(180%) brightness(1.05) !important;
   border-color: rgba(255, 255, 255, 0.1) !important;
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.2),
@@ -824,31 +767,27 @@ html[data-theme='glassmorphism'] .verlune-glass-chrome {
     0 14px 40px -10px rgba(0, 0, 0, 0.56) !important;
 }
 
-/* Tier 1: 1:1 Crystal Lens Optical Capsule Controls + Floating Buttons */
-html[data-theme='glassmorphism'] .verlune-chrome-btn,
+/* Tier 1: Hero Crystal Lens Optical Capsule Controls + Floating Buttons */
 html[data-theme='glassmorphism'] .verlune-floating-button {
   background: var(--lg-pill-bg) !important;
-  backdrop-filter: blur(10px) saturate(150%) brightness(1.06) contrast(1.03) !important;
-  -webkit-backdrop-filter: blur(10px) saturate(150%) brightness(1.06) contrast(1.03) !important;
+  backdrop-filter: blur(10px) saturate(150%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(150%) brightness(1.06) !important;
   border: var(--lg-pill-border-width) solid var(--lg-pill-border) !important;
   box-shadow: var(--lg-pill-shadow) !important;
   color: rgba(255, 255, 255, 0.98) !important;
   text-shadow: 0 1px 3px rgba(0, 10, 20, 0.46);
 }
 
-html[data-theme='glassmorphism'] .verlune-chrome-btn > svg,
 html[data-theme='glassmorphism'] .verlune-floating-button > svg {
   filter: drop-shadow(0 1px 2px rgba(0, 10, 20, 0.36));
 }
 
-html[data-theme='glassmorphism'] .verlune-chrome-btn:hover,
 html[data-theme='glassmorphism'] .verlune-floating-button:hover {
   background: var(--lg-pill-bg-hover) !important;
   border-color: var(--lg-pill-border-hover) !important;
   box-shadow: var(--lg-pill-shadow-hover) !important;
 }
 
-html[data-theme='glassmorphism'] .verlune-chrome-btn:active,
 html[data-theme='glassmorphism'] .verlune-floating-button:active {
   background: var(--lg-pill-bg-active) !important;
   box-shadow: var(--lg-pill-shadow-active) !important;
@@ -858,11 +797,11 @@ html[data-theme='glassmorphism'] .verlune-glass-tooltip {
   background:
     linear-gradient(
       145deg,
-      rgba(28, 36, 56, 0.72) 0%,
-      rgba(15, 19, 30, 0.82) 100%
+      rgba(28, 36, 56, 0.78) 0%,
+      rgba(15, 19, 30, 0.86) 100%
     ) !important;
-  backdrop-filter: blur(26px) saturate(200%) brightness(1.06) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(200%) brightness(1.06) !important;
+  backdrop-filter: blur(20px) saturate(175%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(175%) brightness(1.06) !important;
   border-color: rgba(255, 255, 255, 0.13) !important;
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.3),
@@ -872,42 +811,28 @@ html[data-theme='glassmorphism'] .verlune-glass-tooltip {
 html[data-theme='glassmorphism'] .verlune-floating-pill {
   background:
     radial-gradient(
-      76% 36% at 52% 4%,
-      rgba(255, 255, 255, 0.22) 0%,
-      rgba(255, 255, 255, 0.06) 54%,
+      76% 36% at 50% 4%,
+      rgba(255, 255, 255, 0.18) 0%,
+      rgba(255, 255, 255, 0.05) 54%,
       transparent 88%
     ),
-    radial-gradient(
-      126% 112% at 96% 112%,
-      rgba(255, 255, 255, 0.015) 0%,
-      rgba(255, 255, 255, 0.04) 56%,
-      rgba(255, 255, 255, 0.07) 72.2%,
-      rgba(255, 255, 255, 0.21) 73.1%,
-      rgba(255, 255, 255, 0.15) 84%,
-      rgba(255, 255, 255, 0.17) 100%
-    ),
     linear-gradient(
-      155deg,
-      rgba(16, 26, 42, 0.26) 0%,
-      rgba(12, 20, 34, 0.20) 54%,
-      rgba(20, 32, 48, 0.22) 100%
+      158deg,
+      rgba(18, 28, 44, 0.38) 0%,
+      rgba(12, 20, 34, 0.34) 54%,
+      rgba(20, 32, 48, 0.36) 100%
     ) !important;
-  backdrop-filter: blur(22px) saturate(185%) contrast(1.03) brightness(1.05) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(185%) contrast(1.03) brightness(1.05) !important;
+  backdrop-filter: blur(20px) saturate(170%) brightness(1.05) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(170%) brightness(1.05) !important;
   border: var(--lg-pill-border-width) solid var(--lg-pill-border) !important;
   box-shadow:
-    inset 0 0.45px 0.15px 0 rgba(255, 255, 255, 0.62),
-    inset 0 1.8px 3.5px -2px rgba(8, 24, 36, 0.18),
-    inset 0.45px 0.15px 0.15px 0 rgba(255, 255, 255, 0.34),
-    inset 0 -0.5px 0.15px 0 rgba(255, 255, 255, 0.56),
-    inset 0 -1.8px 3.5px -2.5px rgba(8, 24, 36, 0.15),
-    0 16px 40px -10px rgba(0, 10, 20, 0.48) !important;
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.18),
+    0 16px 40px -10px rgba(0, 10, 20, 0.52) !important;
 }
 
 html[data-theme='glassmorphism'] .verlune-mobile-nav-active {
   background: var(--lg-pill-bg-hover) !important;
-  backdrop-filter: blur(10px) saturate(150%) brightness(1.06) !important;
-  -webkit-backdrop-filter: blur(10px) saturate(150%) brightness(1.06) !important;
   border: var(--lg-pill-border-width) solid var(--lg-pill-border) !important;
   box-shadow: var(--lg-pill-shadow) !important;
 }
@@ -915,33 +840,20 @@ html[data-theme='glassmorphism'] .verlune-mobile-nav-active {
 html[data-theme='glassmorphism'] .verlune-nav-capsule {
   background:
     radial-gradient(
-      76% 36% at 52% 4%,
-      rgba(255, 255, 255, 0.16) 0%,
-      rgba(255, 255, 255, 0.04) 56%,
+      76% 36% at 50% 4%,
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0.03) 56%,
       transparent 88%
     ),
-    radial-gradient(
-      126% 112% at 96% 112%,
-      rgba(255, 255, 255, 0.01) 0%,
-      rgba(255, 255, 255, 0.03) 56%,
-      rgba(255, 255, 255, 0.055) 72.2%,
-      rgba(255, 255, 255, 0.17) 73.1%,
-      rgba(255, 255, 255, 0.11) 86%,
-      rgba(255, 255, 255, 0.13) 100%
-    ),
     linear-gradient(
-      155deg,
-      rgba(10, 18, 30, 0.22) 0%,
-      rgba(16, 28, 44, 0.16) 100%
+      158deg,
+      rgba(12, 20, 32, 0.28) 0%,
+      rgba(18, 30, 46, 0.22) 100%
     ) !important;
-  backdrop-filter: blur(14px) saturate(165%) brightness(1.04) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(165%) brightness(1.04) !important;
   border: var(--lg-pill-border-width) solid var(--lg-pill-border) !important;
   box-shadow:
-    inset 0 0.45px 0.15px 0 rgba(255, 255, 255, 0.48),
-    inset 0 2px 4px -2px rgba(8, 24, 36, 0.22),
-    inset 0 -0.5px 0.15px 0 rgba(255, 255, 255, 0.44),
-    inset 0 -2px 4px -2.5px rgba(8, 24, 36, 0.16),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.26),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.14),
     0 6px 16px -6px rgba(0, 10, 20, 0.34) !important;
 }
 
@@ -955,35 +867,18 @@ html[data-theme='glassmorphism'] .verlune-floating-popover {
     ),
     linear-gradient(
       150deg,
-      rgba(25, 33, 52, 0.56) 0%,
-      rgba(13, 17, 28, 0.68) 58%,
-      rgba(18, 26, 42, 0.62) 100%
+      rgba(25, 33, 52, 0.62) 0%,
+      rgba(13, 17, 28, 0.72) 58%,
+      rgba(18, 26, 42, 0.66) 100%
     ) !important;
-  backdrop-filter: blur(28px) saturate(215%) contrast(1.05) brightness(1.07) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(215%) contrast(1.05) brightness(1.07) !important;
+  backdrop-filter: blur(24px) saturate(190%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(190%) brightness(1.06) !important;
   border-color: rgba(255, 255, 255, 0.13) !important;
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.36),
     inset 1px 0 0 0 rgba(255, 255, 255, 0.12),
     inset 0 -1px 0 0 rgba(147, 197, 253, 0.16),
     0 24px 64px rgba(0, 0, 0, 0.74) !important;
-}
-
-/* Progressive Chromium Optical Edge Refraction (URL displacement chained after soft blur) */
-html.verlune-liquid-refraction[data-theme='glassmorphism'] .verlune-floating-pill,
-html.verlune-liquid-refraction[data-theme='glassmorphism'] .verlune-volume-glass,
-html.verlune-liquid-refraction[data-theme='glassmorphism'] .verlune-floating-popover {
-  backdrop-filter: blur(15px) saturate(225%) contrast(1.06) brightness(1.09) url(#verlune-liquid-lens-capsule) !important;
-}
-
-html.verlune-liquid-refraction[data-theme='glassmorphism'] .verlune-floating-button {
-  backdrop-filter: blur(10px) saturate(155%) contrast(1.03) brightness(1.06) url(#verlune-liquid-lens-capsule) !important;
-}
-
-html.verlune-liquid-refraction[data-theme='glassmorphism'] .verlune-glass-chrome,
-html.verlune-liquid-refraction[data-theme='glassmorphism'] .verlune-glass-drawer,
-html.verlune-liquid-refraction[data-theme='glassmorphism'] .tvos-glass-elevated {
-  backdrop-filter: blur(22px) saturate(210%) contrast(1.04) brightness(1.07) url(#verlune-liquid-lens-chrome) !important;
 }
 
 html[data-theme='glassmorphism'] .verlune-scrub-track {
@@ -1002,10 +897,10 @@ html[data-theme='glassmorphism'] input[type='range'].lyssnup-slider::-webkit-sli
     0 0 10px rgba(191, 219, 254, 0.65);
 }
 
-html[data-theme='glassmorphism'] [class*='border-white/1']:not(.verlune-floating-pill):not(.verlune-floating-button):not(.verlune-chrome-btn):not(.verlune-nav-capsule):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *),
-html[data-theme='glassmorphism'] [class*='border-white/2']:not(.verlune-floating-pill):not(.verlune-floating-button):not(.verlune-chrome-btn):not(.verlune-nav-capsule):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *),
-html[data-theme='glassmorphism'] [class*='border-white/3']:not(.verlune-floating-pill):not(.verlune-floating-button):not(.verlune-chrome-btn):not(.verlune-nav-capsule):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *),
-html[data-theme='glassmorphism'] [class*='border-white/[0.']:not(.verlune-floating-pill):not(.verlune-floating-button):not(.verlune-chrome-btn):not(.verlune-nav-capsule):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
+html[data-theme='glassmorphism'] [class*='border-white/1']:not(.verlune-floating-pill):not(.verlune-floating-button):not(.verlune-chrome-btn):not(.verlune-nav-capsule):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *),
+html[data-theme='glassmorphism'] [class*='border-white/2']:not(.verlune-floating-pill):not(.verlune-floating-button):not(.verlune-chrome-btn):not(.verlune-nav-capsule):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *),
+html[data-theme='glassmorphism'] [class*='border-white/3']:not(.verlune-floating-pill):not(.verlune-floating-button):not(.verlune-chrome-btn):not(.verlune-nav-capsule):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *),
+html[data-theme='glassmorphism'] [class*='border-white/[0.']:not(.verlune-floating-pill):not(.verlune-floating-button):not(.verlune-chrome-btn):not(.verlune-nav-capsule):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *) {
   border-color: rgba(255, 255, 255, 0.09) !important;
 }
 html[data-theme='glassmorphism'] input:not([type='range']),
@@ -1016,8 +911,8 @@ html[data-theme='glassmorphism'] select {
   box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
 }
 
-/* 1:1 Optical Crystal Glass Buttons & Pills (Crystal Lens Surface, Diagonal Specular Cut & Meniscus Rim) */
-html[data-theme='glassmorphism'] :where(
+/* Hero-Only Inactive / Toggle Crystal Lens Pills (Preserved Exclusively Inside .verlune-hero-stage) */
+html[data-theme='glassmorphism'] .verlune-hero-stage :where(
   button.rounded-full,
   a.rounded-full,
   label.rounded-full,
@@ -1027,13 +922,10 @@ html[data-theme='glassmorphism'] :where(
   button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
   button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
   span.rounded-full[class*='px-'],
-  span.rounded-lg[class*='px-'],
-  span.rounded-xl[class*='px-'],
-  span.rounded-2xl[class*='px-']
+  span.rounded-lg[class*='px-']
 ):is(
   [class~='bg-white/[0.02]'],
   [class~='bg-white/[0.03]'],
-  [class~='bg-white/[0.035]'],
   [class~='bg-white/[0.04]'],
   [class~='bg-white/[0.05]'],
   [class~='bg-white/[0.06]'],
@@ -1042,38 +934,23 @@ html[data-theme='glassmorphism'] :where(
   [class~='bg-white/[0.09]'],
   [class~='bg-white/[0.1]'],
   [class~='bg-white/[0.10]'],
-  [class~='bg-white/[0.11]'],
   [class~='bg-white/[0.12]'],
   [class~='bg-white/[0.14]'],
   [class~='bg-white/[0.15]'],
   [class~='bg-white/[0.16]'],
   [class~='bg-white/[0.18]'],
-  [class~='bg-white/[0.20]'],
   [class~='bg-white/5'],
   [class~='bg-white/10'],
-  [class~='bg-white/12'],
   [class~='bg-white/15'],
   [class~='bg-white/20'],
-  [class~='bg-white/25'],
-  [class~='bg-black/25'],
-  [class~='bg-black/30'],
-  [class~='bg-black/35'],
   [class~='bg-black/40'],
-  [class~='bg-black/45'],
   [class~='bg-black/50'],
-  [class~='bg-black/60'],
-  [class~='bg-black/65'],
   [class~='bg-black/70'],
-  [class~='bg-black/75'],
-  [class~='bg-black/80'],
-  [class~='bg-black/85'],
-  [class~='bg-[#12131a]'],
-  [class~='bg-[#18181B]'],
-  [class~='bg-transparent'][class*='border-white']
-):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([role='switch']):not([role='switch'] *):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-logo):not(.verlune-scrub-fill):not(.verlune-scrub-track):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
+  [class~='bg-[#12131a]']
+):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([role='switch']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.verlune-logo):not(.verlune-scrub-fill):not(.verlune-scrub-track):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *) {
   background: var(--lg-pill-bg) !important;
-  backdrop-filter: blur(10px) saturate(150%) brightness(1.06) contrast(1.03) !important;
-  -webkit-backdrop-filter: blur(10px) saturate(150%) brightness(1.06) contrast(1.03) !important;
+  backdrop-filter: blur(10px) saturate(150%) brightness(1.06) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(150%) brightness(1.06) !important;
   border-style: solid !important;
   border-width: var(--lg-pill-border-width) !important;
   border-color: var(--lg-pill-border) !important;
@@ -1088,229 +965,41 @@ html[data-theme='glassmorphism'] :where(
     transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-html[data-theme='glassmorphism'] :where(
-  button.rounded-full,
-  a.rounded-full,
-  label.rounded-full,
-  button.rounded-lg,
-  a.rounded-lg,
-  label.rounded-lg,
-  button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
-  button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left'])
-):is(
-  [class~='bg-white/[0.02]'],
-  [class~='bg-white/[0.03]'],
-  [class~='bg-white/[0.035]'],
-  [class~='bg-white/[0.04]'],
-  [class~='bg-white/[0.05]'],
-  [class~='bg-white/[0.06]'],
-  [class~='bg-white/[0.07]'],
-  [class~='bg-white/[0.08]'],
-  [class~='bg-white/[0.09]'],
-  [class~='bg-white/[0.1]'],
-  [class~='bg-white/[0.10]'],
-  [class~='bg-white/[0.11]'],
-  [class~='bg-white/[0.12]'],
-  [class~='bg-white/[0.14]'],
-  [class~='bg-white/[0.15]'],
-  [class~='bg-white/[0.16]'],
-  [class~='bg-white/[0.18]'],
-  [class~='bg-white/[0.20]'],
-  [class~='bg-white/5'],
-  [class~='bg-white/10'],
-  [class~='bg-white/12'],
-  [class~='bg-white/15'],
-  [class~='bg-white/20'],
-  [class~='bg-white/25'],
-  [class~='bg-black/25'],
-  [class~='bg-black/30'],
-  [class~='bg-black/35'],
-  [class~='bg-black/40'],
-  [class~='bg-black/45'],
-  [class~='bg-black/50'],
-  [class~='bg-black/60'],
-  [class~='bg-black/65'],
-  [class~='bg-black/70'],
-  [class~='bg-black/75'],
-  [class~='bg-black/80'],
-  [class~='bg-black/85'],
-  [class~='bg-[#12131a]'],
-  [class~='bg-[#18181B]'],
-  [class~='bg-transparent'][class*='border-white']
-):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([role='switch']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-logo):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *) > svg {
-  filter: drop-shadow(0 1px 2px rgba(0, 10, 20, 0.36));
-}
-
-/* Muted 1:1 Crystal Lens on Explicitly Disabled Buttons / Pills in Glassmorphism */
-html[data-theme='glassmorphism'] :where(
+html[data-theme='glassmorphism'] .verlune-hero-stage :where(
   button.rounded-full,
   button.rounded-lg,
-  button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
-  button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left'])
-):is(:disabled, [aria-disabled='true']):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([role='switch']):not([role='tab']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *) {
-  background:
-    radial-gradient(
-      76% 36% at 52% 4%,
-      rgba(255, 255, 255, 0.16) 0%,
-      rgba(255, 255, 255, 0.05) 54%,
-      transparent 88%
-    ),
-    radial-gradient(
-      126% 112% at 96% 112%,
-      rgba(255, 255, 255, 0.01) 0%,
-      rgba(255, 255, 255, 0.03) 56%,
-      rgba(255, 255, 255, 0.055) 72.2%,
-      rgba(255, 255, 255, 0.16) 73.1%,
-      rgba(255, 255, 255, 0.11) 86%,
-      rgba(255, 255, 255, 0.13) 100%
-    ),
-    linear-gradient(
-      155deg,
-      rgba(255, 255, 255, 0.03) 0%,
-      rgba(200, 218, 232, 0.02) 100%
-    ) !important;
-  backdrop-filter: blur(10px) saturate(135%) brightness(0.92) contrast(1.02) !important;
-  -webkit-backdrop-filter: blur(10px) saturate(135%) brightness(0.92) contrast(1.02) !important;
+  button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left'])
+):is(:disabled, [aria-disabled='true']):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([role='switch']):not([role='tab']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *) {
+  background: var(--lg-pill-bg) !important;
   border-style: solid !important;
   border-width: var(--lg-pill-border-width) !important;
   border-color: rgba(255, 255, 255, 0.10) !important;
-  box-shadow:
-    inset 0 0.4px 0.15px 0 rgba(255, 255, 255, 0.44),
-    inset 0 1.8px 3.5px -2px rgba(8, 24, 36, 0.15),
-    inset 0.35px 0.15px 0.15px 0 rgba(255, 255, 255, 0.28),
-    inset 0 -0.45px 0.15px 0 rgba(255, 255, 255, 0.40),
-    inset 0 -1.8px 3.5px -2.5px rgba(8, 24, 36, 0.14),
-    inset -1.5px 0 3px -2.5px rgba(8, 24, 36, 0.13),
-    0 5px 14px -5px rgba(0, 10, 20, 0.30) !important;
+  box-shadow: var(--lg-pill-shadow) !important;
   color: rgba(255, 255, 255, 0.46) !important;
   opacity: 1 !important;
 }
 
-html[data-theme='glassmorphism'] :where(
+html[data-theme='glassmorphism'] .verlune-hero-stage :where(
   button.rounded-full,
   a.rounded-full,
-  label.rounded-full,
-  button.rounded-lg,
-  a.rounded-lg,
-  label.rounded-lg,
-  button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
-  button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left'])
-):is(
-  [class~='bg-white/[0.02]'],
-  [class~='bg-white/[0.03]'],
-  [class~='bg-white/[0.035]'],
-  [class~='bg-white/[0.04]'],
-  [class~='bg-white/[0.05]'],
-  [class~='bg-white/[0.06]'],
-  [class~='bg-white/[0.07]'],
-  [class~='bg-white/[0.08]'],
-  [class~='bg-white/[0.09]'],
-  [class~='bg-white/[0.1]'],
-  [class~='bg-white/[0.10]'],
-  [class~='bg-white/[0.11]'],
-  [class~='bg-white/[0.12]'],
-  [class~='bg-white/[0.14]'],
-  [class~='bg-white/[0.15]'],
-  [class~='bg-white/[0.16]'],
-  [class~='bg-white/[0.18]'],
-  [class~='bg-white/[0.20]'],
-  [class~='bg-white/5'],
-  [class~='bg-white/10'],
-  [class~='bg-white/12'],
-  [class~='bg-white/15'],
-  [class~='bg-white/20'],
-  [class~='bg-white/25'],
-  [class~='bg-black/25'],
-  [class~='bg-black/30'],
-  [class~='bg-black/35'],
-  [class~='bg-black/40'],
-  [class~='bg-black/45'],
-  [class~='bg-black/50'],
-  [class~='bg-black/60'],
-  [class~='bg-black/65'],
-  [class~='bg-black/70'],
-  [class~='bg-black/75'],
-  [class~='bg-black/80'],
-  [class~='bg-black/85'],
-  [class~='bg-[#12131a]'],
-  [class~='bg-[#18181B]'],
-  [class~='bg-transparent'][class*='border-white']
-):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([role='switch']):not(:disabled):not([aria-disabled='true']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):hover {
+  button.rounded-lg
+):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([role='switch']):not(:disabled):not([aria-disabled='true']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):hover {
   background: var(--lg-pill-bg-hover) !important;
   border-color: var(--lg-pill-border-hover) !important;
   box-shadow: var(--lg-pill-shadow-hover) !important;
   color: #ffffff;
 }
 
-html[data-theme='glassmorphism'] :where(
+html[data-theme='glassmorphism'] .verlune-hero-stage :where(
   button.rounded-full,
   a.rounded-full,
-  label.rounded-full,
-  button.rounded-lg,
-  a.rounded-lg,
-  label.rounded-lg,
-  button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
-  button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left'])
-):is(
-  [class~='bg-white/[0.02]'],
-  [class~='bg-white/[0.03]'],
-  [class~='bg-white/[0.035]'],
-  [class~='bg-white/[0.04]'],
-  [class~='bg-white/[0.05]'],
-  [class~='bg-white/[0.06]'],
-  [class~='bg-white/[0.07]'],
-  [class~='bg-white/[0.08]'],
-  [class~='bg-white/[0.09]'],
-  [class~='bg-white/[0.1]'],
-  [class~='bg-white/[0.10]'],
-  [class~='bg-white/[0.11]'],
-  [class~='bg-white/[0.12]'],
-  [class~='bg-white/[0.14]'],
-  [class~='bg-white/[0.15]'],
-  [class~='bg-white/[0.16]'],
-  [class~='bg-white/[0.18]'],
-  [class~='bg-white/[0.20]'],
-  [class~='bg-white/5'],
-  [class~='bg-white/10'],
-  [class~='bg-white/12'],
-  [class~='bg-white/15'],
-  [class~='bg-white/20'],
-  [class~='bg-white/25'],
-  [class~='bg-black/25'],
-  [class~='bg-black/30'],
-  [class~='bg-black/35'],
-  [class~='bg-black/40'],
-  [class~='bg-black/45'],
-  [class~='bg-black/50'],
-  [class~='bg-black/60'],
-  [class~='bg-black/65'],
-  [class~='bg-black/70'],
-  [class~='bg-black/75'],
-  [class~='bg-black/80'],
-  [class~='bg-black/85'],
-  [class~='bg-[#12131a]'],
-  [class~='bg-[#18181B]'],
-  [class~='bg-transparent'][class*='border-white']
-):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([role='switch']):not(:disabled):not([aria-disabled='true']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):active {
+  button.rounded-lg
+):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([role='switch']):not(:disabled):not([aria-disabled='true']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):active {
   background: var(--lg-pill-bg-active) !important;
   box-shadow: var(--lg-pill-shadow-active) !important;
 }
 
-/* Ghost rounded-full & rounded-lg icon buttons bloom into the 1:1 crystal glass lens on hover (outside segmented tracks, tab dots, destructive buttons & hero ghost pills) */
-html[data-theme='glassmorphism'] :is(
-  button.rounded-full,
-  button.rounded-lg
-):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([class~='bg-white/10']):not([class~='bg-white/15']):not([class~='bg-white/[0.06]']):not([class~='bg-white/[0.08]']):not([class*='bg-emerald-']):not([class*='bg-rose-']):not([class*='bg-red-']):not([class*='bg-amber-']):not([class*='bg-sky-']):not([class*='hover:bg-rose-']):not([class*='hover:bg-red-']):not([role='switch']):not([role='tab']):not(:disabled):not([aria-disabled='true']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-nav-capsule *):not(.verlune-floating-pill *):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):hover {
-  background: var(--lg-pill-bg) !important;
-  backdrop-filter: blur(10px) saturate(150%) brightness(1.06) contrast(1.03) !important;
-  -webkit-backdrop-filter: blur(10px) saturate(150%) brightness(1.06) contrast(1.03) !important;
-  border-style: solid !important;
-  border-width: var(--lg-pill-border-width) !important;
-  border-color: var(--lg-pill-border) !important;
-  box-shadow: var(--lg-pill-shadow) !important;
-}
-
-/* 1:1 Off-White Frosted Pearl Glass (Enabled & Primary White Buttons / Pills — 40% Frosted Surface, 100% Solid Ink) */
+/* 1:1 Luminous Frosted Pearl Glass (Enabled & Primary White Buttons / Pills Across All Sections) */
 html[data-theme='glassmorphism'] :is(
   button[class~='bg-white'],
   button[class~='bg-white/90'],
@@ -1327,10 +1016,8 @@ html[data-theme='glassmorphism'] :is(
   span[class~='bg-white'].rounded-full[class*='h-10'],
   span[class~='bg-white'].rounded-full[class*='min-w-'],
   nav span[class~='bg-white'].rounded-2xl
-):not([role='switch']):not([role='switch'] *):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-logo):not(.verlune-scrub-fill):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
+):not([role='switch']):not([role='switch'] *):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.verlune-logo):not(.verlune-scrub-fill):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
   background: var(--lg-light-pill-bg) !important;
-  backdrop-filter: blur(18px) saturate(185%) brightness(1.06) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(185%) brightness(1.06) !important;
   border-style: solid !important;
   border-width: var(--lg-pill-border-width) !important;
   border-color: var(--lg-light-pill-border) !important;
@@ -1351,9 +1038,9 @@ html[data-theme='glassmorphism'] :is(
   a[class~='bg-white'],
   a[class~='bg-white/90'],
   label[class~='bg-white']
-):not([role='switch']):not(:disabled):not([aria-disabled='true']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):hover {
+):not([role='switch']):not(:disabled):not([aria-disabled='true']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):hover {
   background: var(--lg-light-pill-bg-hover) !important;
-  border-color: rgba(255, 255, 255, 0.30) !important;
+  border-color: rgba(255, 255, 255, 0.65) !important;
   box-shadow: var(--lg-light-pill-shadow-hover) !important;
   color: #050810 !important;
 }
@@ -1365,12 +1052,12 @@ html[data-theme='glassmorphism'] :is(
   a[class~='bg-white'],
   a[class~='bg-white/90'],
   label[class~='bg-white']
-):not([role='switch']):not(:disabled):not([aria-disabled='true']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):active {
+):not([role='switch']):not(:disabled):not([aria-disabled='true']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):active {
   background: var(--lg-light-pill-bg-active) !important;
   box-shadow: var(--lg-light-pill-shadow-active) !important;
 }
 
-/* Colored Semantic Accent Pills & Buttons (1:1 crystal lens top arc + diagonal specular cut + hairline meniscus rim over hue) */
+/* Colored Semantic Accent Pills & Buttons (Wedge-Free Top Crest + Hairline Rim Over Hue) */
 html[data-theme='glassmorphism'] :where(
   button.rounded-full,
   a.rounded-full,
@@ -1389,31 +1076,20 @@ html[data-theme='glassmorphism'] :where(
   [class*='bg-red-'],
   [class*='bg-violet-'],
   [class*='bg-cyan-']
-):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *) {
+):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *) {
   background-image:
     radial-gradient(
-      76% 36% at 52% 4%,
+      76% 36% at 50% 4%,
       rgba(255, 255, 255, 0.28) 0%,
       rgba(255, 255, 255, 0.08) 56%,
       transparent 88%
     ),
-    radial-gradient(
-      126% 112% at 96% 112%,
-      rgba(255, 255, 255, 0.015) 0%,
-      rgba(255, 255, 255, 0.05) 56%,
-      rgba(255, 255, 255, 0.09) 72.2%,
-      rgba(255, 255, 255, 0.26) 73.1%,
-      rgba(255, 255, 255, 0.17) 84%,
-      rgba(255, 255, 255, 0.20) 100%
-    ),
     linear-gradient(
-      155deg,
-      rgba(255, 255, 255, 0.08) 0%,
+      158deg,
+      rgba(255, 255, 255, 0.10) 0%,
       rgba(255, 255, 255, 0.01) 56%,
       rgba(255, 255, 255, 0.06) 100%
     ) !important;
-  backdrop-filter: blur(12px) saturate(165%) brightness(1.05) contrast(1.03) !important;
-  -webkit-backdrop-filter: blur(12px) saturate(165%) brightness(1.05) contrast(1.03) !important;
   border-style: solid !important;
   border-width: var(--lg-pill-border-width) !important;
   border-color: rgba(255, 255, 255, 0.24) !important;
@@ -1441,13 +1117,27 @@ html[data-theme='glassmorphism'] :where(
   [class*='bg-red-'],
   [class*='bg-violet-'],
   [class*='bg-cyan-']
-):not(:disabled):not([aria-disabled='true']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):hover {
+):not(:disabled):not([aria-disabled='true']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):hover {
   border-color: rgba(255, 255, 255, 0.34) !important;
   box-shadow: var(--lg-pill-shadow-hover) !important;
   filter: brightness(1.06);
 }
 
-/* Segmented Pill & Tab Trough Tracks (matching optical crystal glass capsule with subtle depth so active pearl pills pop) */
+/* Avoid redundant nested backdrop-filter passes inside glass cards, drawers & floating docks */
+html[data-theme='glassmorphism'] :is(
+  .tvos-glass,
+  .tvos-glass-elevated,
+  .verlune-glass-chrome,
+  .verlune-glass-drawer,
+  .verlune-floating-pill,
+  .verlune-floating-popover,
+  .verlune-volume-glass
+) :is(button, a, span, select, div.rounded-full, div.rounded-xl, div.rounded-lg) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Segmented Pill & Tab Trough Tracks */
 html[data-theme='glassmorphism'] :is(
   div.rounded-full[class~='p-1'],
   div.rounded-xl[class~='p-1']:not(.tvos-glass):not(.tvos-glass-elevated),
@@ -1456,35 +1146,22 @@ html[data-theme='glassmorphism'] :is(
 ):not(.verlune-floating-pill):not(.verlune-diagnostics-standalone *) {
   background:
     radial-gradient(
-      76% 36% at 52% 4%,
-      rgba(255, 255, 255, 0.16) 0%,
-      rgba(255, 255, 255, 0.04) 56%,
+      76% 36% at 50% 4%,
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0.03) 56%,
       transparent 88%
     ),
-    radial-gradient(
-      126% 112% at 96% 112%,
-      rgba(255, 255, 255, 0.01) 0%,
-      rgba(255, 255, 255, 0.03) 56%,
-      rgba(255, 255, 255, 0.055) 72.2%,
-      rgba(255, 255, 255, 0.17) 73.1%,
-      rgba(255, 255, 255, 0.11) 86%,
-      rgba(255, 255, 255, 0.13) 100%
-    ),
     linear-gradient(
-      155deg,
-      rgba(10, 18, 30, 0.22) 0%,
-      rgba(16, 28, 44, 0.16) 100%
+      158deg,
+      rgba(12, 20, 32, 0.28) 0%,
+      rgba(18, 30, 46, 0.22) 100%
     ) !important;
-  backdrop-filter: blur(14px) saturate(165%) brightness(1.04) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(165%) brightness(1.04) !important;
   border-style: solid !important;
   border-width: var(--lg-pill-border-width) !important;
   border-color: var(--lg-pill-border) !important;
   box-shadow:
-    inset 0 0.45px 0.15px 0 rgba(255, 255, 255, 0.48),
-    inset 0 2px 4px -2px rgba(8, 24, 36, 0.22),
-    inset 0 -0.5px 0.15px 0 rgba(255, 255, 255, 0.44),
-    inset 0 -2px 4px -2.5px rgba(8, 24, 36, 0.16),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 0 rgba(255, 255, 255, 0.12),
     0 6px 16px -6px rgba(0, 10, 20, 0.34) !important;
 }
 
@@ -2076,8 +1753,8 @@ html[data-theme='iridescent-glass'] select {
   box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
 }
 
-/* Smoked Translucent Frost Buttons & Pills (Dark Translucent Frost — exact surface tokens only) */
-html[data-theme='iridescent-glass'] :where(
+/* Hero-Only Smoked Translucent Frost Inactive & Disabled Pills (.verlune-hero-stage) */
+html[data-theme='iridescent-glass'] .verlune-hero-stage :where(
   button.rounded-full,
   a.rounded-full,
   button.rounded-xl:not(.tvos-glass):not(.tvos-card),
@@ -2108,10 +1785,8 @@ html[data-theme='iridescent-glass'] :where(
   [class~='bg-black/65'],
   [class~='bg-black/75'],
   [class~='bg-[#12131a]']
-):not([class~='bg-white']):not([role='switch']):not([role='switch'] *):not(.verlune-logo):not(.verlune-scrub-fill):not(.verlune-scrub-track):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
+):not([class~='bg-white']):not([role='switch']):not([role='switch'] *):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.verlune-logo):not(.verlune-scrub-fill):not(.verlune-scrub-track):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *) {
   background: var(--if-pill-bg) !important;
-  backdrop-filter: blur(20px) saturate(155%) brightness(0.84) contrast(1.04) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(155%) brightness(0.84) contrast(1.04) !important;
   border-style: solid !important;
   border-width: var(--if-pill-border-width) !important;
   border-color: var(--if-pill-border) !important;
@@ -2126,115 +1801,50 @@ html[data-theme='iridescent-glass'] :where(
     transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Smoked Frost Dark-Tint + Tiny Specular Reflection on Explicitly Disabled Buttons / Pills */
-html[data-theme='iridescent-glass'] :where(
+html[data-theme='iridescent-glass'] .verlune-hero-stage :where(
   button.rounded-full,
   button.rounded-xl:not(.tvos-glass):not(.tvos-card),
   button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left'])
-):is(:disabled, [aria-disabled='true']):not([class~='bg-white']):not([role='switch']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *) {
-  background:
-    radial-gradient(11px 3px at 24% 9%, rgba(255, 255, 255, 0.54) 0%, rgba(233, 213, 255, 0.14) 55%, transparent 100%),
-    radial-gradient(8px 2.5px at 78% 91%, rgba(224, 242, 254, 0.42) 0%, transparent 100%),
-    linear-gradient(
-      180deg,
-      rgba(7, 8, 14, 0.36) 0%,
-      rgba(10, 12, 20, 0.28) 52%,
-      rgba(15, 18, 30, 0.25) 100%
-    ) !important;
-  backdrop-filter: blur(20px) saturate(145%) brightness(0.76) contrast(1.04) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(145%) brightness(0.76) contrast(1.04) !important;
+):is(:disabled, [aria-disabled='true']):not([class~='bg-white']):not([role='switch']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *) {
+  background: var(--if-pill-bg) !important;
   border-style: solid !important;
   border-width: var(--if-pill-border-width) !important;
   border-color: rgba(255, 255, 255, 0.11) !important;
-  box-shadow:
-    inset 0 0.75px 0.35px 0 rgba(255, 255, 255, 0.24),
-    inset 0 4px 9px -5px rgba(0, 0, 0, 0.38),
-    inset 0 -0.9px 0.45px 0 rgba(224, 242, 254, 0.28),
-    0 5px 14px -6px rgba(0, 0, 0, 0.30) !important;
+  box-shadow: var(--if-pill-shadow) !important;
   color: rgba(226, 232, 240, 0.50) !important;
   opacity: 1 !important;
 }
 
-html[data-theme='iridescent-glass'] :where(
+html[data-theme='iridescent-glass'] .verlune-hero-stage :where(
   button.rounded-full,
-  a.rounded-full,
-  button.rounded-xl:not(.tvos-glass):not(.tvos-card),
-  button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left'])
-):is(
-  [class~='bg-white/[0.04]'],
-  [class~='bg-white/[0.05]'],
-  [class~='bg-white/[0.06]'],
-  [class~='bg-white/[0.07]'],
-  [class~='bg-white/[0.08]'],
-  [class~='bg-white/[0.09]'],
-  [class~='bg-white/[0.1]'],
-  [class~='bg-white/[0.10]'],
-  [class~='bg-white/[0.11]'],
-  [class~='bg-white/[0.12]'],
-  [class~='bg-white/[0.14]'],
-  [class~='bg-white/[0.16]'],
-  [class~='bg-white/5'],
-  [class~='bg-white/10'],
-  [class~='bg-white/12'],
-  [class~='bg-white/15'],
-  [class~='bg-white/20'],
-  [class~='bg-black/40'],
-  [class~='bg-black/45'],
-  [class~='bg-black/50'],
-  [class~='bg-black/60'],
-  [class~='bg-black/65'],
-  [class~='bg-black/75'],
-  [class~='bg-[#12131a]']
-):not([class~='bg-white']):not([role='switch']):not(:disabled):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):hover {
+  a.rounded-full
+):not([class~='bg-white']):not([role='switch']):not(:disabled):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):hover {
   background: var(--if-pill-bg-hover) !important;
   border-color: var(--if-pill-border-hover) !important;
   box-shadow: var(--if-pill-shadow-hover) !important;
   color: #ffffff;
 }
 
-html[data-theme='iridescent-glass'] :where(
+html[data-theme='iridescent-glass'] .verlune-hero-stage :where(
   button.rounded-full,
-  a.rounded-full,
-  button.rounded-xl:not(.tvos-glass):not(.tvos-card),
-  button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left'])
-):is(
-  [class~='bg-white/[0.04]'],
-  [class~='bg-white/[0.05]'],
-  [class~='bg-white/[0.06]'],
-  [class~='bg-white/[0.07]'],
-  [class~='bg-white/[0.08]'],
-  [class~='bg-white/[0.09]'],
-  [class~='bg-white/[0.1]'],
-  [class~='bg-white/[0.10]'],
-  [class~='bg-white/[0.11]'],
-  [class~='bg-white/[0.12]'],
-  [class~='bg-white/[0.14]'],
-  [class~='bg-white/[0.16]'],
-  [class~='bg-white/5'],
-  [class~='bg-white/10'],
-  [class~='bg-white/12'],
-  [class~='bg-white/15'],
-  [class~='bg-white/20'],
-  [class~='bg-black/40'],
-  [class~='bg-black/45'],
-  [class~='bg-black/50'],
-  [class~='bg-black/60'],
-  [class~='bg-black/65'],
-  [class~='bg-black/75'],
-  [class~='bg-[#12131a]']
-):not([class~='bg-white']):not([role='switch']):not(:disabled):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):active {
+  a.rounded-full
+):not([class~='bg-white']):not([role='switch']):not(:disabled):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):active {
   background: var(--if-pill-bg-active) !important;
   box-shadow: var(--if-pill-shadow-active) !important;
 }
 
-/* Ghost rounded-full icon buttons bloom into smoked frosted lens on hover */
-html[data-theme='iridescent-glass'] button.rounded-full:not([class~='bg-white']):not([class~='bg-white/10']):not([class~='bg-white/15']):not([class~='bg-white/[0.06]']):not([class~='bg-white/[0.08]']):not([role='switch']):not(:disabled):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-nav-capsule *):not(.verlune-floating-pill > button):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):hover {
-  background: var(--if-pill-bg) !important;
-  backdrop-filter: blur(18px) saturate(155%) brightness(0.84) contrast(1.04) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(155%) brightness(0.84) contrast(1.04) !important;
-  border-width: var(--if-pill-border-width) !important;
-  border-color: var(--if-pill-border) !important;
-  box-shadow: var(--if-pill-shadow) !important;
+/* Keep nested controls blur-free inside glass containers in iridescent-glass too */
+html[data-theme='iridescent-glass'] :is(
+  .tvos-glass,
+  .tvos-glass-elevated,
+  .verlune-glass-chrome,
+  .verlune-glass-drawer,
+  .verlune-floating-pill,
+  .verlune-floating-popover,
+  .verlune-volume-glass
+) :is(button, a, span, select, div.rounded-full, div.rounded-xl, div.rounded-lg) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 /* 50% Frosted Smoked-Pearl (Enabled & Primary White Buttons / Pills — Crisp Dark Ink) */
@@ -2740,7 +2350,22 @@ html[data-theme='studio-waveform'] input[type='range'].lyssnup-slider::-webkit-s
   box-shadow: 0 0 10px rgba(255, 85, 0, 0.55);
 }
 
-/* Playback Pill Plain Icons (Volume, Cast, Speaker, Playlist) — Zero Button Chrome Across All Themes */
+/* Artwork Thumbnail Triggers — Never Show Button / Pill Chrome or Tap Box Around Cover Art */
+.verlune-artwork-trigger,
+.verlune-artwork-trigger:hover,
+.verlune-artwork-trigger:active {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  text-shadow: none !important;
+}
+
+/* Playback Pill & Card Plain Icons (Volume, Cast, Speaker, Playlist, Card Heart/Plus/Trash) — Zero Button Chrome */
 .verlune-dock-plain-icon,
 .verlune-dock-plain-icon:hover,
 .verlune-dock-plain-icon:active,
@@ -2786,11 +2411,11 @@ html[data-theme='studio-waveform'] .verlune-dock-plain-icon.verlune-dock-plain-i
   filter: drop-shadow(0 0 7px rgba(255, 85, 0, 0.48));
 }
 
-html[data-theme='silver-hifi'] .verlune-dock-plain-icon:not([data-tap-status]) {
+html[data-theme='silver-hifi'] .verlune-dock-plain-icon:not([data-tap-status]):not(.verlune-plain-heart-active) {
   color: #475569 !important;
 }
 
-html[data-theme='silver-hifi'] .verlune-dock-plain-icon:not([data-tap-status]):hover:not(:disabled) {
+html[data-theme='silver-hifi'] .verlune-dock-plain-icon:not([data-tap-status]):not(.verlune-plain-heart-active):hover:not(:disabled) {
   color: #0f172a !important;
 }
 
@@ -2804,42 +2429,96 @@ html[data-theme='silver-hifi'] .verlune-dock-plain-icon.verlune-dock-plain-icon-
 }
 
 /* ==========================================================================
-   Tap Gesture Status (Stateless Interactive Items Without Enabled/Disabled State)
+   Non-Hero Section Button Policy (All Themes):
+   Other than .verlune-hero-stage, remove resting inactive / disabled button chrome,
+   while preserving the crisp 'tap' gesture and enabled/primary button status.
+   ========================================================================== */
+html body :where(
+  button.rounded-full,
+  a.rounded-full,
+  button.rounded-lg,
+  a.rounded-lg,
+  button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
+  button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
+  button.verlune-chrome-btn
+):not(.verlune-hero-stage *):not([data-tap-status]):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([aria-pressed='true']):not([aria-selected='true']):not([aria-current='page']):not([aria-expanded='true']):not([class*='bg-[#1DB954]']):not([class*='bg-emerald-']):not([class*='bg-sky-']):not([class*='bg-amber-']):not([class*='bg-rose-']):not([class*='bg-red-']):not([class*='bg-violet-']):not([class*='bg-cyan-']):not([role='switch']):not([role='switch'] *):not(.verlune-artwork-trigger):not(.verlune-dock-plain-icon):not(.verlune-logo):not(.verlune-floating-pill):not(.verlune-floating-button):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  text-shadow: none !important;
+}
+
+html:not([data-theme='silver-hifi']) body :where(
+  button.rounded-full,
+  a.rounded-full,
+  button.rounded-lg,
+  a.rounded-lg,
+  button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
+  button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
+  button.verlune-chrome-btn
+):not(.verlune-hero-stage *):not([data-tap-status]):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([aria-pressed='true']):not([aria-selected='true']):not([aria-current='page']):not([aria-expanded='true']):not([class*='bg-[#1DB954]']):not([class*='bg-emerald-']):not([class*='bg-sky-']):not([class*='bg-amber-']):not([class*='bg-rose-']):not([class*='bg-red-']):not([class*='bg-violet-']):not([class*='bg-cyan-']):not([role='switch']):not([role='switch'] *):not(.verlune-artwork-trigger):not(.verlune-dock-plain-icon):not(.verlune-logo):not(.verlune-floating-pill):not(.verlune-floating-button):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):hover:not(:disabled) {
+  color: #ffffff !important;
+}
+
+html[data-theme='silver-hifi'] body :where(
+  button.rounded-full,
+  a.rounded-full,
+  button.rounded-lg,
+  a.rounded-lg,
+  button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
+  button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
+  button.verlune-chrome-btn
+):not(.verlune-hero-stage *):not([data-tap-status]):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([aria-pressed='true']):not([aria-selected='true']):not([aria-current='page']):not([aria-expanded='true']):not([class*='bg-[#1DB954]']):not([class*='bg-emerald-']):not([class*='bg-sky-']):not([class*='bg-amber-']):not([class*='bg-rose-']):not([class*='bg-red-']):not([class*='bg-violet-']):not([class*='bg-cyan-']):not([role='switch']):not([role='switch'] *):not(.verlune-artwork-trigger):not(.verlune-dock-plain-icon):not(.verlune-logo):not(.verlune-floating-pill):not(.verlune-floating-button):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):hover:not(:disabled) {
+  color: #0f172a !important;
+}
+
+/* ==========================================================================
+   Tap Gesture Status (Stateless Interactive Items + Unboxed Non-Hero Pills)
    ========================================================================== */
 :root {
   --verlune-tap-ring: rgba(255, 255, 255, 0.56);
   --verlune-tap-glow: rgba(255, 255, 255, 0.42);
   --verlune-tap-accent: #ffffff;
+  --verlune-tap-fill: rgba(255, 255, 255, 0.14);
 }
 
 html[data-theme='glassmorphism'] {
   --verlune-tap-ring: rgba(191, 219, 254, 0.64);
   --verlune-tap-glow: rgba(147, 197, 253, 0.52);
   --verlune-tap-accent: #93c5fd;
+  --verlune-tap-fill: rgba(191, 219, 254, 0.16);
 }
 
 html[data-theme='ambient-dark'] {
   --verlune-tap-ring: rgba(44, 226, 206, 0.68);
   --verlune-tap-glow: rgba(44, 226, 206, 0.52);
   --verlune-tap-accent: #2ce2ce;
+  --verlune-tap-fill: rgba(44, 226, 206, 0.15);
 }
 
 html[data-theme='iridescent-glass'] {
   --verlune-tap-ring: rgba(196, 181, 253, 0.68);
   --verlune-tap-glow: rgba(196, 181, 253, 0.52);
   --verlune-tap-accent: #c4b5fd;
+  --verlune-tap-fill: rgba(196, 181, 253, 0.16);
 }
 
 html[data-theme='studio-waveform'] {
   --verlune-tap-ring: rgba(255, 85, 0, 0.72);
   --verlune-tap-glow: rgba(255, 85, 0, 0.55);
   --verlune-tap-accent: #ff5500;
+  --verlune-tap-fill: rgba(255, 85, 0, 0.16);
 }
 
 html[data-theme='silver-hifi'] {
   --verlune-tap-ring: rgba(37, 99, 235, 0.56);
   --verlune-tap-glow: rgba(37, 99, 235, 0.36);
   --verlune-tap-accent: #2563eb;
+  --verlune-tap-fill: rgba(37, 99, 235, 0.12);
 }
 
 @keyframes verlune-tap-confirm {
@@ -2901,7 +2580,7 @@ html[data-theme='silver-hifi'] {
   }
 }
 
-[data-tap-status='pressed']:not(.verlune-dock-plain-icon):not(.verlune-hero-ghost-pill) {
+[data-tap-status='pressed']:not(.verlune-dock-plain-icon):not(.verlune-hero-ghost-pill):not(.verlune-artwork-trigger) {
   transform: scale(0.965) !important;
   filter: brightness(1.16) saturate(1.08);
   outline: 1.5px solid var(--verlune-tap-ring) !important;
@@ -2912,19 +2591,19 @@ html[data-theme='silver-hifi'] {
     outline-color 100ms ease !important;
 }
 
-html[data-theme='silver-hifi'] [data-tap-status='pressed']:not(.verlune-dock-plain-icon):not(.verlune-hero-ghost-pill) {
+html[data-theme='silver-hifi'] [data-tap-status='pressed']:not(.verlune-dock-plain-icon):not(.verlune-hero-ghost-pill):not(.verlune-artwork-trigger) {
   filter: brightness(0.93) contrast(1.04);
 }
 
-[data-tap-status='confirmed']:not(.verlune-dock-plain-icon):not(.verlune-hero-ghost-pill) {
+[data-tap-status='confirmed']:not(.verlune-dock-plain-icon):not(.verlune-hero-ghost-pill):not(.verlune-artwork-trigger) {
   animation: verlune-tap-confirm 260ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-html[data-theme='silver-hifi'] [data-tap-status='confirmed']:not(.verlune-dock-plain-icon):not(.verlune-hero-ghost-pill) {
+html[data-theme='silver-hifi'] [data-tap-status='confirmed']:not(.verlune-dock-plain-icon):not(.verlune-hero-ghost-pill):not(.verlune-artwork-trigger) {
   animation: verlune-tap-confirm-light 260ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Bare icons in the playback pill stay button-free while showing crisp tap feedback */
+/* Bare icons in the playback pill & cards stay button-free while showing crisp tap feedback */
 .verlune-dock-plain-icon[data-tap-status='pressed'] {
   transform: scale(0.88) !important;
   color: var(--verlune-tap-accent) !important;
@@ -2941,27 +2620,8 @@ html[data-theme='silver-hifi'] [data-tap-status='confirmed']:not(.verlune-dock-p
   animation: verlune-plain-icon-tap-confirm 260ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Hero Ghost Pill Controls (Mic, Saved, Cycle, Volume, Speaker, Playlist)
-   Full pill/circle specs retained, invisible at rest, revealing crisp pill tap gesture on press & confirm */
-:root {
-  --verlune-tap-fill: rgba(255, 255, 255, 0.14);
-}
-html[data-theme='glassmorphism'] {
-  --verlune-tap-fill: rgba(191, 219, 254, 0.16);
-}
-html[data-theme='ambient-dark'] {
-  --verlune-tap-fill: rgba(44, 226, 206, 0.15);
-}
-html[data-theme='iridescent-glass'] {
-  --verlune-tap-fill: rgba(196, 181, 253, 0.16);
-}
-html[data-theme='studio-waveform'] {
-  --verlune-tap-fill: rgba(255, 85, 0, 0.16);
-}
-html[data-theme='silver-hifi'] {
-  --verlune-tap-fill: rgba(37, 99, 235, 0.12);
-}
-
+/* Hero Ghost Pill Controls + Non-Hero Unboxed Pills:
+   Invisible at rest, revealing crisp pill tap gesture on press & confirm */
 .verlune-hero-ghost-pill:not([data-tap-status]),
 .verlune-hero-ghost-pill:not([data-tap-status]):hover,
 .verlune-hero-ghost-pill:disabled {
@@ -3022,7 +2682,16 @@ html[data-theme='silver-hifi'] .verlune-hero-ghost-pill.verlune-hero-ghost-pill-
   }
 }
 
-.verlune-hero-ghost-pill[data-tap-status='pressed'] {
+.verlune-hero-ghost-pill[data-tap-status='pressed'],
+html body :where(
+  button.rounded-full,
+  a.rounded-full,
+  button.rounded-lg,
+  a.rounded-lg,
+  button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
+  button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
+  button.verlune-chrome-btn
+)[data-tap-status='pressed']:not(.verlune-hero-stage *):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([aria-pressed='true']):not([aria-selected='true']):not([aria-current='page']):not([aria-expanded='true']):not([class*='bg-[#1DB954]']):not([class*='bg-emerald-']):not([class*='bg-sky-']):not([class*='bg-amber-']):not([class*='bg-rose-']):not([class*='bg-red-']):not([class*='bg-violet-']):not([class*='bg-cyan-']):not([role='switch']):not([role='switch'] *):not(.verlune-artwork-trigger):not(.verlune-dock-plain-icon):not(.verlune-logo):not(.verlune-floating-pill):not(.verlune-floating-button):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *) {
   transform: scale(0.94) !important;
   background-image: none !important;
   background-color: var(--verlune-tap-fill) !important;
@@ -3042,7 +2711,16 @@ html[data-theme='silver-hifi'] .verlune-hero-ghost-pill.verlune-hero-ghost-pill-
     box-shadow 80ms ease !important;
 }
 
-.verlune-hero-ghost-pill[data-tap-status='confirmed'] {
+.verlune-hero-ghost-pill[data-tap-status='confirmed'],
+html body :where(
+  button.rounded-full,
+  a.rounded-full,
+  button.rounded-lg,
+  a.rounded-lg,
+  button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
+  button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
+  button.verlune-chrome-btn
+)[data-tap-status='confirmed']:not(.verlune-hero-stage *):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([aria-pressed='true']):not([aria-selected='true']):not([aria-current='page']):not([aria-expanded='true']):not([class*='bg-[#1DB954]']):not([class*='bg-emerald-']):not([class*='bg-sky-']):not([class*='bg-amber-']):not([class*='bg-rose-']):not([class*='bg-red-']):not([class*='bg-violet-']):not([class*='bg-cyan-']):not([role='switch']):not([role='switch'] *):not(.verlune-artwork-trigger):not(.verlune-dock-plain-icon):not(.verlune-logo):not(.verlune-floating-pill):not(.verlune-floating-button):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *) {
   background-color: transparent;
   background-image: none;
   border-color: transparent;

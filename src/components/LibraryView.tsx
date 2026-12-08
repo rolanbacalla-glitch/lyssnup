@@ -702,7 +702,7 @@ export const LibraryView = memo(function LibraryView({
                               onClick={() => onAddToQueue(track)}
                               title="Add track to Up Next queue"
                               aria-label={`Add ${track.title} to queue`}
-                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.07] text-[#9CA3AF] hover:bg-white/15 hover:text-white transition-colors"
+                              className="verlune-dock-plain-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
                             >
                               <Plus className="h-4 w-4" />
                             </button>
@@ -736,12 +736,12 @@ export const LibraryView = memo(function LibraryView({
                   }}
                 >
                   {/* Clickable Album Cover -> Opens Album Tracklist */}
-                  <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-white/10 bg-black/40">
+                  <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-black/40">
                     <button
                       type="button"
                       onClick={() => setSelectedAlbumKey(album.key)}
                       aria-label={`Open album ${album.album} by ${album.artist}`}
-                      className="block h-full w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                      className="verlune-artwork-trigger block h-full w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                     >
                       <img
                         src={album.coverUrl}
@@ -825,7 +825,7 @@ export const LibraryView = memo(function LibraryView({
                       onClick={() => onQueueAlbum(album.tracks)}
                       title={`Add ${album.album} to queue`}
                       aria-label={`Add ${album.album} to queue`}
-                      className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.07] border border-white/10 text-white/80 hover:bg-white/20 hover:text-white transition-colors"
+                      className="verlune-dock-plain-icon mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/80 hover:text-white transition-colors"
                     >
                       <Plus className="h-4 w-4" />
                     </button>
@@ -861,7 +861,7 @@ export const LibraryView = memo(function LibraryView({
                 <button
                   type="button"
                   onClick={() => onPlayTrack(track)}
-                  className="relative aspect-square w-full overflow-hidden rounded-2xl border border-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                  className="verlune-artwork-trigger relative aspect-square w-full overflow-hidden rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                 >
                   <img
                     src={track.coverUrl}
@@ -917,7 +917,7 @@ export const LibraryView = memo(function LibraryView({
                     whileTap={{ scale: 0.88 }}
                     onClick={() => onAddToQueue(track)}
                     aria-label={`Add ${track.title} to queue`}
-                    className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.08] border border-white/10 text-white/80 hover:bg-white/20 hover:text-white transition-colors"
+                    className="verlune-dock-plain-icon mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/80 hover:text-white transition-colors"
                   >
                     <Plus className="h-4 w-4" />
                   </motion.button>
@@ -975,7 +975,7 @@ export const LibraryView = memo(function LibraryView({
               </p>
             </div>
           </div>
-          <span className="w-full sm:w-auto text-center rounded-full bg-white/10 border border-white/15 px-4 py-2.5 sm:py-2 text-xs font-medium text-white whitespace-nowrap shrink-0">
+          <span className="w-full sm:w-auto text-center px-4 py-2.5 sm:py-2 text-xs font-medium text-white/80 whitespace-nowrap shrink-0">
             Select Files
           </span>
         </motion.button>
@@ -1024,7 +1024,7 @@ export const LibraryView = memo(function LibraryView({
                     type="button"
                     onClick={() => onDeletePlaylist(pl.id)}
                     aria-label={`Delete ${pl.name}`}
-                    className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-[#9CA3AF] hover:bg-red-500/20 hover:text-red-300"
+                    className="verlune-dock-plain-icon flex h-8 w-8 items-center justify-center rounded-full text-[#9CA3AF] hover:text-red-300"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -1062,12 +1062,19 @@ export const LibraryView = memo(function LibraryView({
                   artist: item.artist,
                   album: item.source === 'radio' ? 'Live Radio' : item.title,
                   coverUrl: item.coverUrl,
+                  palette: {
+                    primary: '#E5E7EB',
+                    secondary: '#111827',
+                    tertiary: '#9CA3AF',
+                    glow: 'rgba(229, 231, 235, 0.32)',
+                  },
                   duration: 0,
                   source: item.source,
                   qualityBadge: item.source === 'radio' ? 'LIVE' : 'STREAM',
                   sampleRate: '44.1 kHz',
                   bitDepth: '16-bit',
                   format: item.source === 'radio' ? 'RADIO' : 'STREAM',
+                  lrcLyrics: '',
                   ...(item.source === 'spotify' && item.trackId?.startsWith('spotify:')
                     ? { spotifyUri: item.trackId }
                     : {}),

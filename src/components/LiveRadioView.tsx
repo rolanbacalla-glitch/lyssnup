@@ -125,7 +125,7 @@ const RadioStationCard = memo(function RadioStationCard({
         type="button"
         onClick={() => onPlayStation(track)}
         aria-label={`Play ${station.name}`}
-        className="relative h-12 w-12 sm:h-16 sm:w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+        className="verlune-artwork-trigger relative h-12 w-12 sm:h-16 sm:w-16 shrink-0 overflow-hidden rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
       >
         <img
           src={station.favicon || getStationFallbackCover(station)}
@@ -201,10 +201,10 @@ const RadioStationCard = memo(function RadioStationCard({
           type="button"
           onClick={() => onToggleFavorite(station)}
           aria-label={isFav ? `Remove ${station.name} from favorites` : `Save ${station.name}`}
-          className={`flex h-9 w-9 items-center justify-center rounded-full border transition-all duration-150 active:scale-90 ${
+          className={`verlune-dock-plain-icon flex h-9 w-9 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
             isFav
-              ? 'scale-105 bg-rose-500/20 border-rose-400/45 text-rose-300 shadow-[0_0_14px_rgba(244,63,94,0.3)]'
-              : 'bg-white/[0.06] border-white/10 text-[#9CA3AF] hover:text-white hover:scale-105'
+              ? 'verlune-plain-heart-active scale-105 text-rose-400'
+              : 'text-[#9CA3AF] hover:text-white'
           }`}
         >
           <Heart className={`h-4 w-4 ${isFav ? 'fill-rose-400 text-rose-400' : ''}`} />
@@ -231,7 +231,7 @@ export const LiveRadioView = memo(function LiveRadioView({
   onLoadMoreStations,
   onSurpriseStation,
   onPlayStation,
-  onAddToQueue,
+  onAddToQueue: _onAddToQueue,
   onToggleFavorite,
 }: LiveRadioViewProps) {
   const [draftQuery, setDraftQuery] = useState(filters.query);

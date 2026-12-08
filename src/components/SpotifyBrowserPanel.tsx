@@ -2448,7 +2448,7 @@ function SpotifyTrackList({
             <button
               type="button"
               onClick={() => onPlayTrack(idx)}
-              className="group relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-black/40"
+              className="verlune-artwork-trigger group relative h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-black/40"
             >
               {track.coverUrl ? (
                 <img
@@ -2504,7 +2504,7 @@ function SpotifyTrackList({
               type="button"
               onClick={() => onAddToQueue(track)}
               aria-label={`Add ${track.title} to queue`}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.07] text-[#9CA3AF] hover:bg-white/15 hover:text-white transition-colors"
+              className="verlune-dock-plain-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
             >
               <Plus className="h-4 w-4" />
             </button>

@@ -1,5 +1,4 @@
 import { memo, useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
 import {
   ArrowLeft,
   Check,
@@ -632,7 +631,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                                     type="button"
                                     onClick={() => onAddToQueue(track)}
                                     aria-label={`Add ${track.title} to queue`}
-                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.07] text-[#9CA3AF] hover:bg-white/15 hover:text-white transition-colors"
+                                    className="verlune-dock-plain-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
                                   >
                                     <Plus className="h-4 w-4" />
                                   </button>
@@ -661,11 +660,11 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                             : 'hover:border-white/20'
                         }`}
                       >
-                        <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-white/10 bg-black/40">
+                        <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-black/40">
                           <button
                             type="button"
                             onClick={() => setSelectedAlbumKey(album.key)}
-                            className="block h-full w-full text-left"
+                            className="verlune-artwork-trigger block h-full w-full text-left"
                           >
                             <img
                               src={album.coverUrl}
@@ -736,7 +735,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                             type="button"
                             onClick={() => onQueueAlbum(album.tracks)}
                             aria-label={`Add ${album.album} to queue`}
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.07] text-[#9CA3AF] hover:bg-white/15 hover:text-white transition-colors"
+                            className="verlune-dock-plain-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
                           >
                             <Plus className="h-4 w-4" />
                           </button>
@@ -787,7 +786,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                           <button
                             type="button"
                             onClick={() => onPlayTrack(track)}
-                            className="group relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-white/10"
+                            className="verlune-artwork-trigger group relative h-12 w-12 shrink-0 overflow-hidden rounded-xl"
                           >
                             <img
                               src={track.coverUrl}
@@ -831,7 +830,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                             type="button"
                             onClick={() => onAddToQueue(track)}
                             aria-label={`Add ${track.title} to queue`}
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.07] text-[#9CA3AF] hover:bg-white/15 hover:text-white transition-colors"
+                            className="verlune-dock-plain-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
                           >
                             <Plus className="h-4 w-4" />
                           </button>

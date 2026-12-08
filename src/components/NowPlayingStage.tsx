@@ -1210,7 +1210,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
       {/* Unified Radio-Station Template Now Playing Stage (Container-Responsive Across All Widths & Sidebar States) */}
       <section
         aria-label="Now Playing"
-        className="@container/stage mx-auto max-w-[1120px] @min-[860px]/stage:min-h-[460px] flex flex-col justify-center"
+        className="verlune-hero-stage @container/stage mx-auto max-w-[1120px] @min-[860px]/stage:min-h-[460px] flex flex-col justify-center"
       >
         <motion.div
           key={currentTrack.id}
@@ -1685,12 +1685,12 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                       : undefined,
                   }}
                 >
-                  <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-white/10 bg-white/[0.03]">
+                  <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-white/[0.03]">
                     <button
                       type="button"
                       onClick={() => onResumeRecentItem(item)}
                       aria-label={`Resume ${recentTitle}`}
-                      className="block h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                      className="verlune-artwork-trigger block h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                     >
                       {track.coverUrl ? (
                         <img
@@ -1916,7 +1916,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                             type="button"
                             onClick={() => onPlayTrack(simTrack)}
                             aria-label={`Play ${sim.name}`}
-                            className="relative h-12 w-12 sm:h-16 sm:w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                            className="verlune-artwork-trigger relative h-12 w-12 sm:h-16 sm:w-16 shrink-0 overflow-hidden rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                           >
                             {simTrack.coverUrl ? (
                               <img
@@ -1966,7 +1966,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                             onClick={() => onAddToQueue(simTrack)}
                             title="Add station to queue"
                             aria-label={`Add ${sim.name} to queue`}
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#9CA3AF] hover:bg-white/15 hover:text-white active:scale-90 transition-[background-color,color,transform] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                            className="verlune-dock-plain-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white active:scale-90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                           >
                             <Plus className="h-4 w-4" />
                           </button>
@@ -2078,7 +2078,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                       type="button"
                       onClick={() => onPlayTrack(track)}
                       aria-label={`Play ${track.title}`}
-                      className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                      className="verlune-artwork-trigger relative h-16 w-16 shrink-0 overflow-hidden rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                     >
                       <img
                         src={track.coverUrl}
@@ -2115,7 +2115,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                       onClick={() => onAddToQueue(track)}
                       title="Add to Up Next queue"
                       aria-label={`Add ${track.title} to queue`}
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#9CA3AF] hover:bg-white/15 hover:text-white active:scale-90 transition-[background-color,color,transform] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                      className="verlune-dock-plain-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white active:scale-90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                     >
                       <Plus className="h-4 w-4" />
                     </button>

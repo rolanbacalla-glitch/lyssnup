@@ -1847,11 +1847,13 @@ export async function restoreBrowserSpotifySession(tokens: {
   accessToken: string;
   refreshToken: string;
   expiresAt: number;
+  clientId?: string;
 }): Promise<boolean> {
   if (!tokens.accessToken || !tokens.refreshToken) return false;
   try {
     const cfg = await spotifyService.getConfig();
-    const clientId = cfg.clientId || '';
+    if (cfg.mode !== 'browser-pkce') return false;
+    const clientId = tokens.clientId || getEnvPublicClientId();
     if (!clientId) return false;
     browserSession = {
       clientId,
@@ -1862,8 +1864,8 @@ export async function restoreBrowserSpotifySession(tokens: {
         id: 'restored',
         displayName: 'Spotify User',
         product: 'free',
-        country: null,
-        avatarUrl: null,
+        country: undefined,
+        avatarUrl: undefined,
       },
     };
     const refreshed = await refreshBrowserSessionIfNeeded();
@@ -1887,8 +1889,8 @@ export async function restoreBrowserSpotifySession(tokens: {
         id: me.id || 'spotify-user',
         displayName: me.display_name || 'Spotify User',
         product: me.product || 'free',
-        country: me.country || null,
-        avatarUrl: me.images?.[0]?.url || null,
+        country: me.country || undefined,
+        avatarUrl: me.images?.[0]?.url || undefined,
       },
     };
     return true;

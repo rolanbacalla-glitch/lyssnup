@@ -309,7 +309,7 @@ export const StreamingView = memo(function StreamingView({
                       <button
                         type="button"
                         onClick={() => onPlayTrack(track)}
-                        className="group relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-white/10"
+                        className="verlune-artwork-trigger group relative h-11 w-11 shrink-0 overflow-hidden rounded-xl"
                       >
                         <img
                           src={track.coverUrl}
@@ -341,7 +341,7 @@ export const StreamingView = memo(function StreamingView({
                         type="button"
                         onClick={() => onAddToQueue(track)}
                         aria-label={`Add ${track.title} to queue`}
-                        className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.07] text-[#9CA3AF] hover:bg-white/15 hover:text-white transition-colors"
+                        className="verlune-dock-plain-icon flex h-8 w-8 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
                       >
                         <Plus className="h-4 w-4" />
                       </button>
