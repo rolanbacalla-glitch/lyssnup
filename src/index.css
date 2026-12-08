@@ -603,66 +603,66 @@ html[data-theme='glassmorphism'] {
     inset 0 2px 5px -2px rgba(4, 8, 16, 0.36),
     0 4px 12px -6px rgba(4, 8, 16, 0.28);
 
-  /* 1:1 Optical Crystal Lens Glass — 80% Translucent Body & Borderless Rim (Enabled & Primary Buttons / Pills) */
+  /* 1:1 Optical Crystal Lens Glass — 100% Opaque Body & Borderless Rim (Enabled & Primary Buttons / Pills) */
   --lg-light-pill-border-width: 0.5px;
   --lg-light-pill-bg:
     radial-gradient(
       154% 146% at 118% 168%,
       transparent 0%,
       transparent 98.8%,
-      rgba(255, 255, 255, 0.44) 100.2%,
-      rgba(255, 255, 255, 0.26) 114%,
-      rgba(255, 255, 255, 0.12) 142%
+      rgba(255, 255, 255, 0.56) 100.2%,
+      rgba(255, 255, 255, 0.34) 114%,
+      rgba(255, 255, 255, 0.16) 142%
     ),
     radial-gradient(
       85% 42% at 50% 102%,
-      rgba(255, 255, 255, 0.34) 0%,
-      rgba(236, 242, 252, 0.10) 48%,
+      rgba(255, 255, 255, 0.42) 0%,
+      rgba(240, 246, 255, 0.14) 48%,
       transparent 80%
     ),
     linear-gradient(
       148deg,
-      rgba(228, 236, 248, 0.82) 0%,
-      rgba(204, 214, 230, 0.78) 46%,
-      rgba(182, 194, 212, 0.76) 76%,
-      rgba(212, 222, 236, 0.80) 100%
+      rgba(228, 236, 248, 1) 0%,
+      rgba(204, 214, 230, 1) 46%,
+      rgba(182, 194, 212, 1) 76%,
+      rgba(212, 222, 236, 1) 100%
     );
   --lg-light-pill-bg-hover:
     radial-gradient(
       154% 146% at 118% 168%,
       transparent 0%,
       transparent 98.8%,
-      rgba(255, 255, 255, 0.52) 100.2%,
-      rgba(255, 255, 255, 0.32) 114%,
-      rgba(255, 255, 255, 0.16) 142%
+      rgba(255, 255, 255, 0.66) 100.2%,
+      rgba(255, 255, 255, 0.40) 114%,
+      rgba(255, 255, 255, 0.20) 142%
     ),
     radial-gradient(
       88% 44% at 50% 102%,
-      rgba(255, 255, 255, 0.40) 0%,
-      rgba(240, 246, 255, 0.14) 50%,
+      rgba(255, 255, 255, 0.48) 0%,
+      rgba(240, 246, 255, 0.18) 50%,
       transparent 82%
     ),
     linear-gradient(
       148deg,
-      rgba(236, 242, 252, 0.88) 0%,
-      rgba(214, 224, 238, 0.84) 46%,
-      rgba(194, 204, 222, 0.82) 76%,
-      rgba(222, 230, 244, 0.86) 100%
+      rgba(240, 245, 253, 1) 0%,
+      rgba(218, 227, 240, 1) 46%,
+      rgba(198, 208, 224, 1) 76%,
+      rgba(226, 234, 246, 1) 100%
     );
   --lg-light-pill-bg-active:
     radial-gradient(
       154% 146% at 118% 168%,
       transparent 0%,
       transparent 98.8%,
-      rgba(255, 255, 255, 0.32) 100.2%,
-      rgba(255, 255, 255, 0.18) 116%,
-      rgba(255, 255, 255, 0.07) 142%
+      rgba(255, 255, 255, 0.38) 100.2%,
+      rgba(255, 255, 255, 0.22) 116%,
+      rgba(255, 255, 255, 0.08) 142%
     ),
     linear-gradient(
       148deg,
-      rgba(208, 218, 234, 0.76) 0%,
-      rgba(182, 192, 210, 0.72) 60%,
-      rgba(200, 210, 226, 0.76) 100%
+      rgba(208, 218, 234, 1) 0%,
+      rgba(182, 192, 210, 1) 60%,
+      rgba(200, 210, 226, 1) 100%
     );
   --lg-light-pill-border: transparent;
   --lg-light-pill-shadow:
