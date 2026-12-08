@@ -22,6 +22,7 @@ interface SpotifyWebPlayerState {
   paused: boolean;
   position: number;
   duration: number;
+  timestamp?: number;
   track_window?: {
     current_track?: SpotifyWebPlayerTrack;
     previous_tracks?: SpotifyWebPlayerTrack[];
@@ -483,10 +484,15 @@ export class SpotifyAdapter implements PlaybackAdapter {
 
           // Ignore stale position snapshots immediately after a manual seek
           if (now >= this.ignoreStateSyncUntil || !state.paused) {
-            this.lastPositionMs = state.position;
+            const stampLagMs =
+              !state.paused && typeof state.timestamp === 'number' && state.timestamp > 0
+                ? Math.max(0, Math.min(450, Date.now() - state.timestamp))
+                : 0;
+            const compensatedPos = state.position + stampLagMs;
+            this.lastPositionMs = compensatedPos;
             this.lastStateTimestamp = now;
             this.lastSdkStateSyncAt = now;
-            this.callbacks?.onTimeUpdate(state.position / 1000);
+            this.callbacks?.onTimeUpdate(compensatedPos / 1000);
           }
 
           this.isPlaying = !state.paused;
@@ -623,10 +629,17 @@ export class SpotifyAdapter implements PlaybackAdapter {
       }
     }
 
-    this.lastPositionMs = state.position;
-    this.lastStateTimestamp = performance.now();
+    const stampLagMs =
+      !state.paused && typeof state.timestamp === 'number' && state.timestamp > 0
+        ? Math.max(0, Math.min(450, Date.now() - state.timestamp))
+        : 0;
+    const compensatedPos = state.position + stampLagMs;
+    if (state.paused || Math.abs(compensatedPos - this.lastPositionMs) > 160) {
+      this.lastPositionMs = compensatedPos;
+      this.lastStateTimestamp = performance.now();
+      this.callbacks?.onTimeUpdate(compensatedPos / 1000);
+    }
     this.isPlaying = !state.paused;
-    this.callbacks?.onTimeUpdate(state.position / 1000);
   }
 
   private startProgressTimers(useConnectPolling: boolean): void {
@@ -641,9 +654,10 @@ export class SpotifyAdapter implements PlaybackAdapter {
       const elapsed = now - this.lastStateTimestamp;
       this.lastStateTimestamp = now;
 
-      // Avoid running timer ahead of Spotify during initial startup buffering window
-      if (this.lastPositionMs === 0 && now < this.startupGraceUntil && elapsed < 900) {
-        // Wait briefly for real playback start before advancing from 0
+      // Avoid running timer ahead of local Web Playback SDK before first DRM frame decrypts;
+      // on Spotify Connect advance smoothly right away without freezing for the first poll interval.
+      if (this.isLocalSdkActive && this.lastPositionMs === 0 && now < this.startupGraceUntil - 1300) {
+        // Brief 900ms startup buffer window for local Web Playback SDK initialization
       } else {
         this.lastPositionMs += elapsed;
       }
@@ -673,15 +687,17 @@ export class SpotifyAdapter implements PlaybackAdapter {
 
         const durMs = this.lastDurationMs || (this.currentTrack?.duration || 0) * 1000;
         const nearEnd = durMs > 0 && this.lastPositionMs >= Math.max(0, durMs - 6000);
-        const minInterval = nearEnd ? 800 : 2200;
+        const minInterval = nearEnd ? 750 : 1500;
         if (now - lastPollAt < minInterval) return;
         lastPollAt = now;
 
         const expectedUri = this.currentTrack?.spotifyUri;
         const isContext = Boolean(this.currentTrack?.spotifyContextUri);
+        const pollSentAt = performance.now();
         void spotifyService
           .getPlaybackState()
           .then((snap) => {
+            const rttMs = Math.max(0, performance.now() - pollSentAt);
             if (!this.isSpotifyTarget(this.currentTrack) || this.endedEmittedForTrack) return;
             if (performance.now() < this.ignoreStateSyncUntil) return;
 
@@ -746,9 +762,14 @@ export class SpotifyAdapter implements PlaybackAdapter {
               return;
             }
 
-            this.lastPositionMs = snap.progressMs;
-            this.lastStateTimestamp = performance.now();
-            this.callbacks?.onTimeUpdate(snap.progressMs / 1000);
+            const compensatedProgress = snap.isPlaying
+              ? snap.progressMs + Math.min(350, rttMs * 0.5)
+              : snap.progressMs;
+            if (!snap.isPlaying || Math.abs(compensatedProgress - this.lastPositionMs) > 220) {
+              this.lastPositionMs = compensatedProgress;
+              this.lastStateTimestamp = performance.now();
+              this.callbacks?.onTimeUpdate(compensatedProgress / 1000);
+            }
 
             if (snap.isPlaying !== this.isPlaying) {
               this.isPlaying = snap.isPlaying;
