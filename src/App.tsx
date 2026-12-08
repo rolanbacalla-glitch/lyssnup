@@ -1527,7 +1527,11 @@ export default function App() {
     const targetTrackId = currentTrack.id;
     const trackSnapshot = currentTrack;
 
-    void fetchTrackAudioProfile(trackSnapshot).then((audioProfile) => {
+    void fetchTrackAudioProfile(trackSnapshot, (enrichedProfile) => {
+      if (cancelled) return;
+      if (currentTrackRef.current.id !== targetTrackId) return;
+      patchTrackInQueue(targetTrackId, { audioProfile: enrichedProfile });
+    }).then((audioProfile) => {
       if (cancelled) return;
       if (currentTrackRef.current.id !== targetTrackId) return;
       patchTrackInQueue(targetTrackId, { audioProfile });
@@ -3442,12 +3446,7 @@ export default function App() {
                     onDisconnectGoogleCast={handleDisconnectGoogleCast}
                     analyser={managerRef.current?.getAnalyserNode() ?? null}
                     useOrganicWaveFallback={managerRef.current?.isCorsWaveFallback() ?? false}
-                    canSyncLiveAudio={
-                      currentTrack.source === 'spotify' &&
-                      spotifySdkStatus.tabCaptureSupported &&
-                      (!activeSpotifyDeviceId ||
-                        activeSpotifyDeviceId === spotifySdkStatus.sdkDeviceId)
-                    }
+                    canSyncLiveAudio={false}
                     isLiveAudioSynced={spotifySdkStatus.tabCaptureActive}
                     onToggleLiveAudioSync={() => void handleToggleSpotifyLiveEq()}
                     visualizerBars={settings.visualizerBars}

@@ -77,6 +77,15 @@ export interface TrackLoudnessPoint {
   peakDb: number;
 }
 
+export interface TrackSpectralProfile {
+  /** Relative energy distribution [subBass, bass, lowMid, vocalMid, highAir], normalized around 1.0 avg */
+  bands: [number, number, number, number, number];
+  /** Estimated L/R stereo width 0..1 */
+  stereoWidth: number;
+  /** Measured crest factor in dB */
+  crestDb?: number;
+}
+
 export interface TrackAudioProfile {
   tempo: number;
   energy: number;
@@ -88,10 +97,18 @@ export interface TrackAudioProfile {
   loudnessDb: number;
   dynamicRangeDb?: number;
   genre?: string;
+  previewUrl?: string;
+  spectralProfile?: TrackSpectralProfile;
   trackKey?: string;
   /** Optional time-aligned loudness curve from Spotify Audio Analysis */
   timeline?: TrackLoudnessPoint[];
-  source: 'spotify-analysis' | 'reccobeats' | 'deezer' | 'itunes' | 'heuristic';
+  source:
+    | 'spotify-analysis'
+    | 'preview-analyzed'
+    | 'reccobeats'
+    | 'deezer'
+    | 'itunes'
+    | 'heuristic';
 }
 
 export interface Track {

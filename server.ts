@@ -1479,11 +1479,31 @@ async function createAppServer() {
     const clampUnit = (v: unknown, fb: number) =>
       typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : fb;
 
+    const sanitizePreviewUrl = (raw: unknown): string | undefined => {
+      if (typeof raw !== 'string') return undefined;
+      try {
+        const parsed = new URL(raw.trim());
+        if (parsed.protocol !== 'https:') return undefined;
+        const host = parsed.hostname.toLowerCase();
+        if (
+          host === 'audio-ssl.itunes.apple.com' ||
+          host === 'dzcdn.net' ||
+          host.endsWith('.dzcdn.net')
+        ) {
+          return parsed.toString();
+        }
+        return undefined;
+      } catch {
+        return undefined;
+      }
+    };
+
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 7000);
     req.on('close', () => controller.abort());
 
     try {
+      let rbPayload: Record<string, unknown> | null = null;
       if (spotifyId) {
         const rbRes = await fetch(
           `https://api.reccobeats.com/v1/audio-features?ids=${encodeURIComponent(spotifyId)}`,
@@ -1505,8 +1525,7 @@ async function createAppServer() {
           } | null;
           const item = rbJson?.content?.[0];
           if (item && typeof item.tempo === 'number' && item.tempo > 20) {
-            clearTimeout(timeout);
-            res.status(200).json({
+            rbPayload = {
               tempo: Math.max(45, Math.min(210, item.tempo)),
               energy: clampUnit(item.energy, 0.68),
               danceability: clampUnit(item.danceability, 0.6),
@@ -1519,13 +1538,12 @@ async function createAppServer() {
                   ? Math.max(-35, Math.min(0, item.loudness))
                   : -7,
               source: 'reccobeats',
-            });
-            return;
+            };
           }
         }
       }
 
-      // Parallel lookup: Deezer (real integrated gain + BPM) & iTunes (primaryGenreName)
+      // Parallel lookup: Deezer (real integrated gain + BPM) & iTunes (primaryGenreName + previewUrl)
       const inferGenreDefaults = (genreRaw: string) => {
         const g = genreRaw.toLowerCase();
         if (/classical|opera|chamber|orchestra|piano|instrumental|new age|ambient|sleep/.test(g)) {
@@ -1562,10 +1580,12 @@ async function createAppServer() {
         const itunesTerm = [artist, title].filter(Boolean).join(' ');
 
         const [searchRes, itunesRes] = await Promise.all([
-          fetch(`https://api.deezer.com/search?q=${encodeURIComponent(dzQuery)}&limit=1`, {
-            signal: controller.signal,
-            headers: { Accept: 'application/json' },
-          }).catch(() => null),
+          rbPayload
+            ? Promise.resolve(null)
+            : fetch(`https://api.deezer.com/search?q=${encodeURIComponent(dzQuery)}&limit=1`, {
+                signal: controller.signal,
+                headers: { Accept: 'application/json' },
+              }).catch(() => null),
           fetch(
             `https://itunes.apple.com/search?term=${encodeURIComponent(itunesTerm)}&entity=song&limit=1`,
             { signal: controller.signal, headers: { Accept: 'application/json' } }
@@ -1573,22 +1593,37 @@ async function createAppServer() {
         ]);
 
         let genre = '';
+        let itunesPreviewUrl: string | undefined;
         if (itunesRes?.ok) {
           const itunesJson = (await itunesRes.json().catch(() => null)) as {
-            results?: Array<{ primaryGenreName?: string }>;
+            results?: Array<{ primaryGenreName?: string; previewUrl?: string }>;
           } | null;
           genre = itunesJson?.results?.[0]?.primaryGenreName || '';
+          itunesPreviewUrl = sanitizePreviewUrl(itunesJson?.results?.[0]?.previewUrl);
+        }
+
+        if (rbPayload) {
+          clearTimeout(timeout);
+          res.status(200).json({
+            ...rbPayload,
+            genre: genre || undefined,
+            previewUrl: itunesPreviewUrl,
+          });
+          return;
         }
 
         const genreDefaults = inferGenreDefaults(genre);
         let dzBpm = 0;
         let dzGain: number | null = null;
+        let dzPreviewUrl: string | undefined;
 
         if (searchRes?.ok) {
           const searchJson = (await searchRes.json().catch(() => null)) as {
-            data?: Array<{ id?: number }>;
+            data?: Array<{ id?: number; preview?: string }>;
           } | null;
-          const trackId = searchJson?.data?.[0]?.id;
+          const hit = searchJson?.data?.[0];
+          dzPreviewUrl = sanitizePreviewUrl(hit?.preview);
+          const trackId = hit?.id;
           if (trackId) {
             const trackRes = await fetch(`https://api.deezer.com/track/${trackId}`, {
               signal: controller.signal,
@@ -1599,6 +1634,7 @@ async function createAppServer() {
               const dz = (await trackRes.json().catch(() => null)) as {
                 bpm?: number;
                 gain?: number;
+                preview?: string;
               } | null;
               if (dz) {
                 if (typeof dz.bpm === 'number' && Number.isFinite(dz.bpm) && dz.bpm > 30) {
@@ -1607,12 +1643,13 @@ async function createAppServer() {
                 if (typeof dz.gain === 'number' && Number.isFinite(dz.gain)) {
                   dzGain = Math.max(-32, Math.min(-2, dz.gain));
                 }
+                dzPreviewUrl = dzPreviewUrl || sanitizePreviewUrl(dz.preview);
               }
             }
           }
         }
 
-        if (dzBpm > 0 || dzGain !== null || genre) {
+        if (dzBpm > 0 || dzGain !== null || genre || itunesPreviewUrl || dzPreviewUrl) {
           const tempo = dzBpm > 0 ? dzBpm : genreDefaults.tempo;
           const loudnessDb =
             dzGain !== null
@@ -1640,10 +1677,17 @@ async function createAppServer() {
             loudnessDb,
             dynamicRangeDb: genreDefaults.dynamicRangeDb,
             genre: genre || undefined,
+            previewUrl: dzPreviewUrl || itunesPreviewUrl,
             source: dzGain !== null || dzBpm > 0 ? 'deezer' : 'itunes',
           });
           return;
         }
+      }
+
+      if (rbPayload) {
+        clearTimeout(timeout);
+        res.status(200).json(rbPayload);
+        return;
       }
 
       clearTimeout(timeout);
@@ -1651,6 +1695,60 @@ async function createAppServer() {
     } catch {
       clearTimeout(timeout);
       res.status(502).json({ error: 'Track audio feature lookup failed' });
+    }
+  });
+
+  // SSRF-safe proxy for 30s official iTunes/Deezer audio previews used by the built-in spectral analyzer
+  app.get('/api/track-preview', async (req, res) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    let parsed: URL | null = null;
+    try {
+      const candidate = new URL(rawUrl);
+      const host = candidate.hostname.toLowerCase();
+      if (
+        candidate.protocol === 'https:' &&
+        (host === 'audio-ssl.itunes.apple.com' ||
+          host === 'dzcdn.net' ||
+          host.endsWith('.dzcdn.net'))
+      ) {
+        parsed = candidate;
+      }
+    } catch {
+      parsed = null;
+    }
+
+    if (!parsed) {
+      res.status(400).json({ error: 'Invalid or unsupported preview URL' });
+      return;
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    req.on('close', () => controller.abort());
+
+    try {
+      const upstream = await fetch(parsed.toString(), {
+        signal: controller.signal,
+        headers: { Accept: 'audio/*' },
+      });
+      if (!upstream.ok) {
+        clearTimeout(timeout);
+        res.status(502).json({ error: 'Preview stream unavailable' });
+        return;
+      }
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      clearTimeout(timeout);
+      if (buf.length === 0 || buf.length > 2.5 * 1024 * 1024) {
+        res.status(413).json({ error: 'Preview buffer out of bounds' });
+        return;
+      }
+      const ct = upstream.headers.get('content-type') || 'audio/mpeg';
+      res.setHeader('Content-Type', ct.startsWith('audio/') ? ct : 'audio/mpeg');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.status(200).send(buf);
+    } catch {
+      clearTimeout(timeout);
+      res.status(502).json({ error: 'Preview fetch failed' });
     }
   });
 

@@ -195,10 +195,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
   isTabCaptureSupported(): boolean {
     return (
       typeof window !== 'undefined' &&
-      (liveAudioBridge.isExtensionInstalled() ||
-        liveAudioBridge.isDesktopWrapper() ||
-        (typeof navigator !== 'undefined' &&
-          typeof navigator.mediaDevices?.getDisplayMedia === 'function'))
+      (liveAudioBridge.isExtensionInstalled() || liveAudioBridge.isDesktopWrapper())
     );
   }
 
@@ -255,14 +252,12 @@ export class SpotifyAdapter implements PlaybackAdapter {
   }
 
   async startTabAudioCapture(): Promise<boolean> {
-    if (!this.isTabCaptureSupported()) {
-      throw new Error('Live tab audio capture is not supported in this browser.');
-    }
     if (this.isTabCaptureActive()) {
       return true;
     }
 
-    // Prefer silent Chrome Extension MV3 tabCapture (zero sharing bar) when installed outside desktop wrapper
+    // Only engage silent bridge if companion MV3 extension is explicitly active;
+    // never invoke browser getDisplayMedia() which triggers Chrome's "Sharing this tab" banner.
     if (!liveAudioBridge.isDesktopWrapper() && liveAudioBridge.isExtensionInstalled()) {
       const bridgeResult = await liveAudioBridge.requestStart();
       if (bridgeResult.ok) {
@@ -270,90 +265,13 @@ export class SpotifyAdapter implements PlaybackAdapter {
         this.onGraphChange?.();
         return true;
       }
-      if (bridgeResult.reason === 'needs-gesture') {
-        const gestureErr = new Error(
-          bridgeResult.message ||
-            'Press Alt+Shift+V (or click Verlune Live Audio Bridge in ⋮ → Extensions) to enable Live VU silently without a sharing bar.'
-        );
-        gestureErr.name = 'BridgeGestureRequired';
-        throw gestureErr;
-      }
       if (bridgeResult.reason === 'error') {
         throw new Error(bridgeResult.message || 'Unable to start companion audio bridge capture.');
       }
     }
 
-    const constraints = {
-      video: true,
-      audio: {
-        suppressLocalAudioPlayback: false,
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
-        channelCount: 2,
-      },
-      preferCurrentTab: true,
-      selfBrowserSurface: 'include',
-    } as unknown as DisplayMediaStreamOptions;
-
-    const stream = await navigator.mediaDevices.getDisplayMedia(constraints);
-
-    // Stop the mandatory video track immediately so only audio stays active
-    stream.getVideoTracks().forEach((track) => {
-      try {
-        track.stop();
-      } catch {
-        // Ignore stop errors
-      }
-    });
-
-    const audioTrack = stream.getAudioTracks()[0];
-    if (!audioTrack) {
-      stream.getTracks().forEach((t) => t.stop());
-      throw new Error(
-        'No audio track shared. Select this browser tab and enable "Share tab audio".'
-      );
-    }
-
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!this.tabCaptureCtx || this.tabCaptureCtx.state === 'closed') {
-      this.tabCaptureCtx = new AudioCtx();
-    }
-    if (this.tabCaptureCtx.state === 'suspended') {
-      await this.tabCaptureCtx.resume();
-    }
-
-    this.stopTabAudioCaptureInternal(false);
-
-    const audioOnlyStream = new MediaStream([audioTrack]);
-    const source = this.tabCaptureCtx.createMediaStreamSource(audioOnlyStream);
-    const analyser = this.tabCaptureCtx.createAnalyser();
-    analyser.fftSize = 2048;
-    analyser.smoothingTimeConstant = 0.32;
-    // Attach a zero-gain sink so Chromium always pulls the AnalyserNode + downstream stereo splitter without any echo
-    const silentSink = this.tabCaptureCtx.createGain();
-    silentSink.gain.value = 0;
-    source.connect(analyser);
-    analyser.connect(silentSink);
-    silentSink.connect(this.tabCaptureCtx.destination);
-
-    this.tabCaptureStream = audioOnlyStream;
-    this.tabCaptureSource = source;
-    this.tabCaptureAnalyser = analyser;
-
-    audioTrack.addEventListener(
-      'ended',
-      () => {
-        this.stopTabAudioCapture();
-      },
-      { once: true }
-    );
-
-    this.emitStatus();
-    this.onGraphChange?.();
-    return true;
+    // Built-in automatic track-synced VU & FFT handles everything natively without tab sharing
+    return false;
   }
 
   private stopTabAudioCaptureInternal(notify: boolean): void {

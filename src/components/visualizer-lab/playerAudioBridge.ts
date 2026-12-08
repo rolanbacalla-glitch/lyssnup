@@ -2,6 +2,10 @@ import { useCallback, useEffect, useRef } from 'react';
 import { liveAudioBridge } from '../../services/liveAudioBridge';
 import { playbackTimeStore } from '../../services/playbackTimeStore';
 import type { TrackAudioProfile } from '../../types/media';
+import {
+  fillTrackSyncedSpectrumBands,
+  fillTrackSyncedStereoWaveforms,
+} from '../../utils/trackSpectrumModel';
 import type { LabAudioFrame } from './types';
 
 interface StereoBridgeNodes {
@@ -335,98 +339,31 @@ export function usePlayerAudioFrameGetter(options: PlayerAudioBridgeOptions): ()
         waveR[i] *= 0.75;
       }
     } else {
-      // Organic BPM + TrackAudioProfile model for DRM (Spotify without Live Tab Sync) / No-CORS radio
-      const bpm = Math.max(48, Math.min(195, audioProfile?.tempo ?? 114));
-      const energy = audioProfile?.energy ?? 0.64;
-      const dance = audioProfile?.danceability ?? 0.6;
-      const acoustic = audioProfile?.acousticness ?? 0.25;
-      const instrumental = audioProfile?.instrumentalness ?? 0.15;
-      const valence = audioProfile?.valence ?? 0.5;
-      const loudnessDb = audioProfile?.loudnessDb ?? -7.5;
-      const loudnessScale = Math.min(1.16, Math.max(0.45, (loudnessDb + 23) / 16.5));
-
-      const beats = playbackSec * (bpm / 60);
-      const beatInBar = Math.floor(beats) % 4;
-      const barIndex = Math.floor(beats / 4);
-      const sectionBar = barIndex % 16;
-      const sectionIntensity =
-        sectionBar < 4
-          ? 0.72
-          : sectionBar < 7
-            ? 0.86
-            : sectionBar === 7
-              ? 0.54
-              : sectionBar < 14
-                ? 1.04
-                : 0.78;
-      const introGain = trackDuration > 24 ? Math.min(1, 0.28 + (playbackSec / 6.5) * 0.72) : 1;
-      const outroGain =
-        trackDuration > 24 && trackDuration - playbackSec < 8
-          ? Math.max(0.25, (trackDuration - playbackSec) / 8)
-          : 1;
-      const phraseGain = sectionIntensity * introGain * outroGain * loudnessScale;
-
-      const beatPhase = beats % 1;
-      const kickAccent = beatInBar === 0 ? 1.0 : beatInBar === 2 ? 0.86 : 0.42;
-      const kickEnv =
-        Math.exp(-beatPhase * (5.2 + (1 - acoustic) * 2.4)) *
-        kickAccent *
-        (0.45 + dance * 0.55) *
-        (1 - acoustic * 0.48);
-      const snarePhase = (beats + 1) % 2;
-      const snareEnv = Math.exp(-snarePhase * (7.5 + energy * 3.0)) * (0.38 + energy * 0.62);
-      const hatPhase = (beats * 2 + 0.5) % 1;
-      const hatEnv =
-        Math.exp(-hatPhase * (9.5 + energy * 3.5)) *
-        (0.28 + energy * 0.72) *
-        (1 - acoustic * 0.42);
-
+      // Built-in automatic track-synced spectrum + stereo waveform engine (timeline + measured spectral profile + genre/BPM)
+      const targetBands = new Float32Array(64);
+      const snapshot = fillTrackSyncedSpectrumBands(
+        {
+          playbackSec,
+          timeSec,
+          trackDuration,
+          sensitivity,
+          bandCount: 64,
+          audioProfile,
+        },
+        targetBands
+      );
       for (let i = 0; i < 64; i++) {
-        const normPos = i / 63;
-        const bassWeight = Math.exp(-normPos * 4.2);
-        const midBell = Math.exp(-Math.pow((normPos - 0.36) / 0.27, 2));
-        const vocalFlow =
-          (0.48 + 0.52 * Math.sin(beats * Math.PI * 0.5 + i * 0.34)) *
-          (0.4 + 0.6 * Math.cos(beats * Math.PI * 1.25 - i * 0.21)) *
-          (0.55 + (1 - instrumental) * 0.45);
-        const melodicSpark =
-          (0.5 + 0.5 * Math.sin(beats * Math.PI * (1.5 + valence) + i * 0.87)) *
-          Math.pow(normPos, 1.1);
-
-        const bassHit = kickEnv * (0.48 + energy * 0.48) * bassWeight;
-        const midSnap = (snareEnv * 0.46 + vocalFlow * (0.28 + energy * 0.26)) * midBell;
-        const airSparkle = (hatEnv * 0.44 + melodicSpark * 0.34 * energy) * Math.pow(normPos, 1.05);
-
-        const combined = 0.05 + (bassHit + midSnap + airSparkle) * phraseGain;
-        const target = Math.min(0.95, Math.max(0.05, combined * Math.min(1.25, sensitivity)));
+        const target = targetBands[i];
         bands[i] += (target - bands[i]) * (target > bands[i] ? 0.65 : 0.28);
       }
 
-      // Synthesize stereo L/R Lissajous waveforms synced to beat/harmonics
-      let sumLR = 0;
-      let sumLL = 0;
-      let sumRR = 0;
-      const bassAmp = 0.28 + kickEnv * 0.55;
-      const midAmp = 0.2 + snareEnv * 0.32 + energy * 0.22;
-      const stereoSpread = 0.75 + Math.sin(timeSec * 0.9) * 0.4;
-
-      for (let i = 0; i < 256; i++) {
-        const p = (i / 256) * Math.PI * 2;
-        const sub = Math.sin(p * 2 + timeSec * 5.2) * bassAmp;
-        const midL = Math.sin(p * 5 + timeSec * 8.4) * midAmp;
-        const midR = Math.sin(p * 5 + timeSec * 8.4 + stereoSpread) * midAmp;
-        const airL = Math.cos(p * 11 - timeSec * 14) * hatEnv * 0.22;
-        const airR = Math.sin(p * 12 - timeSec * 13.3) * hatEnv * 0.22;
-        const l = Math.max(-1, Math.min(1, sub * 0.65 + midL + airL));
-        const r = Math.max(-1, Math.min(1, sub * 0.65 + midR + airR));
-        waveL[i] = l;
-        waveR[i] = r;
-        sumLR += l * r;
-        sumLL += l * l;
-        sumRR += r * r;
-      }
-      const denom = Math.sqrt(sumLL * sumRR);
-      const simCorr = denom > 0.0001 ? sumLR / denom : 0.65;
+      const simCorr = fillTrackSyncedStereoWaveforms(
+        snapshot,
+        timeSec,
+        audioProfile,
+        waveL,
+        waveR
+      );
       state.smoothedCorr += (simCorr - state.smoothedCorr) * 0.15;
     }
 

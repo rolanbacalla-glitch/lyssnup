@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode, useEffect, useRef, useState } from 'react';
-import { AudioWaveform, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { liveAudioBridge } from '../services/liveAudioBridge';
 import { playbackTimeStore } from '../services/playbackTimeStore';
 import type {
@@ -9,6 +9,7 @@ import type {
   VisualizerMode,
   VisualizerSurfaceMode,
 } from '../types/media';
+import { fillTrackSyncedSpectrumBands } from '../utils/trackSpectrumModel';
 import { computeTrackSyncedVuSample } from '../utils/trackVuModel';
 import { usePlayerAudioFrameGetter } from './visualizer-lab/playerAudioBridge';
 
@@ -964,9 +965,9 @@ export function FrequencyVisualizer({
   trackDuration = 0,
   trackKey,
   audioProfile,
-  canSyncLiveAudio = false,
-  isLiveAudioSynced = false,
-  onToggleLiveAudioSync,
+  canSyncLiveAudio: _canSyncLiveAudio = false,
+  isLiveAudioSynced: _isLiveAudioSynced = false,
+  onToggleLiveAudioSync: _onToggleLiveAudioSync,
   onModeChange,
 }: FrequencyVisualizerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1482,54 +1483,22 @@ export function FrequencyVisualizer({
       const dynamicCeiling = rollingPeakRef.current;
       const noiseFloor = Math.min(0.025, frameMin * 0.4);
 
-      const bpm = Math.max(48, Math.min(195, audioProfile?.tempo ?? 114));
-      const energy = audioProfile?.energy ?? 0.64;
-      const dance = audioProfile?.danceability ?? 0.6;
-      const acoustic = audioProfile?.acousticness ?? 0.25;
-      const instrumental = audioProfile?.instrumentalness ?? 0.15;
-      const valence = audioProfile?.valence ?? 0.5;
-      const loudnessDb = audioProfile?.loudnessDb ?? -7.5;
-      const loudnessScale = Math.min(1.16, Math.max(0.45, (loudnessDb + 23) / 16.5));
-
+      const bpm = Math.max(46, Math.min(205, audioProfile?.tempo ?? 114));
       const beats = playbackSec * (bpm / 60);
-      const beatInBar = Math.floor(beats) % 4;
-      const barIndex = Math.floor(beats / 4);
-      const sectionBar = barIndex % 16;
-      // Realistic verse / pre-chorus / chorus / breakdown phrase contour locked to song position
-      const sectionIntensity =
-        sectionBar < 4
-          ? 0.72
-          : sectionBar < 7
-            ? 0.86
-            : sectionBar === 7
-              ? 0.54 // brief pre-chorus breath
-              : sectionBar < 14
-                ? 1.04 // chorus peak
-                : 0.78;
-      const introGain = trackDuration > 24 ? Math.min(1, 0.28 + (playbackSec / 6.5) * 0.72) : 1;
-      const outroGain =
-        trackDuration > 24 && trackDuration - playbackSec < 8
-          ? Math.max(0.25, (trackDuration - playbackSec) / 8)
-          : 1;
-      const phraseGain = sectionIntensity * introGain * outroGain * loudnessScale;
 
-      const beatPhase = beats % 1;
-      const kickAccent = beatInBar === 0 ? 1.0 : beatInBar === 2 ? 0.86 : 0.42;
-      const kickEnv =
-        Math.exp(-beatPhase * (5.2 + (1 - acoustic) * 2.4)) *
-        kickAccent *
-        (0.45 + dance * 0.55) *
-        (1 - acoustic * 0.48);
-
-      const snarePhase = (beats + 1) % 2; // hits on beats 2 and 4
-      const snareEnv =
-        Math.exp(-snarePhase * (7.5 + energy * 3.0)) * (0.38 + energy * 0.62);
-
-      const hatPhase = (beats * 2 + 0.5) % 1;
-      const hatEnv =
-        Math.exp(-hatPhase * (9.5 + energy * 3.5)) *
-        (0.28 + energy * 0.72) *
-        (1 - acoustic * 0.42);
+      if (isPlaying && (!analyserLive || useOrganicFallback)) {
+        fillTrackSyncedSpectrumBands(
+          {
+            playbackSec,
+            timeSec: t,
+            trackDuration,
+            sensitivity,
+            bandCount: count,
+            audioProfile,
+          },
+          rawBands
+        );
+      }
 
       let bassSum = 0;
       let midSum = 0;
@@ -1552,24 +1521,7 @@ export function FrequencyVisualizer({
               targetLevel = 0.04;
             }
           } else {
-            // Track-synced multi-band transient model for DRM (Spotify without Live Tab Sync) or No-CORS streams
-            const normPos = i / Math.max(1, count - 1);
-            const bassWeight = Math.exp(-normPos * 4.2);
-            const midBell = Math.exp(-Math.pow((normPos - 0.36) / 0.27, 2));
-            const vocalFlow =
-              (0.48 + 0.52 * Math.sin(beats * Math.PI * 0.5 + i * 0.34)) *
-              (0.4 + 0.6 * Math.cos(beats * Math.PI * 1.25 - i * 0.21)) *
-              (0.55 + (1 - instrumental) * 0.45);
-            const melodicSpark =
-              (0.5 + 0.5 * Math.sin(beats * Math.PI * (1.5 + valence) + i * 0.87)) *
-              Math.pow(normPos, 1.1);
-
-            const bassHit = kickEnv * (0.48 + energy * 0.48) * bassWeight;
-            const midSnap = (snareEnv * 0.46 + vocalFlow * (0.28 + energy * 0.26)) * midBell;
-            const airSparkle = (hatEnv * 0.44 + melodicSpark * 0.34 * energy) * Math.pow(normPos, 1.05);
-
-            const combined = 0.05 + (bassHit + midSnap + airSparkle) * phraseGain;
-            targetLevel = Math.min(0.95, Math.max(0.05, combined * Math.min(1.25, sensitivity)));
+            targetLevel = rawBands[i] ?? 0.04;
           }
         }
 
@@ -3139,39 +3091,6 @@ export function FrequencyVisualizer({
         </div>
 
         <div className="flex items-center gap-2.5">
-          {(canSyncLiveAudio || isLiveAudioSynced) && onToggleLiveAudioSync && (
-            <button
-              type="button"
-              onClick={onToggleLiveAudioSync}
-              aria-pressed={isLiveAudioSynced}
-              title={
-                isLiveAudioSynced
-                  ? isVuVisualizerMode(activeMode.id)
-                    ? 'Real-time stereo tab audio VU connected — click to stop'
-                    : 'Real-time tab audio FFT connected — click to stop'
-                  : isVuVisualizerMode(activeMode.id)
-                    ? 'Spotify DRM blocks direct audio access — click to capture this browser tab audio for true real-time stereo VU metering'
-                    : 'Spotify DRM blocks direct frequency access — click to capture this browser tab audio for true real-time FFT EQ'
-              }
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-                isLiveAudioSynced
-                  ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-200 hover:bg-emerald-500/30'
-                  : 'bg-white/[0.06] border-white/15 text-white/80 hover:bg-white/15 hover:text-white'
-              }`}
-            >
-              <AudioWaveform className="h-3 w-3" />
-              <span>
-                {isVuVisualizerMode(activeMode.id)
-                  ? isLiveAudioSynced
-                    ? 'Live VU On'
-                    : 'Sync Live VU'
-                  : isLiveAudioSynced
-                    ? 'Live FFT On'
-                    : 'Sync Live FFT'}
-              </span>
-            </button>
-          )}
-
           <div className="flex items-center gap-1" role="tablist" aria-label="Visualizer styles">
             {availableModes.map((m) => {
               const idx = VISUALIZER_MODES.findIndex((vm) => vm.id === m.id);

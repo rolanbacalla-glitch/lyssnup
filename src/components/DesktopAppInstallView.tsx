@@ -576,10 +576,10 @@ export function DesktopAppInstallView({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-white">
-              Silent Live VU &amp; FFT (Zero Chrome Sharing Bar)
+              Automatic Built-In Live VU &amp; FFT (No Sharing Bar)
             </h2>
             <p className="text-sm text-[#9CA3AF]">
-              Eliminate Chrome’s &ldquo;Sharing this tab — Stop sharing&rdquo; banner while keeping true real-time Spotify stereo VU &amp; FFT visualizers.
+              Verlune now drives stereo VU meters and all FFT visualizers automatically right inside the player using track-matched sonic analysis—with zero extensions, zero setup, and zero Chrome &ldquo;Sharing this tab&rdquo; banners.
             </p>
           </div>
           {bridgeStatus.desktopWrapper ? (
@@ -592,45 +592,42 @@ export function DesktopAppInstallView({
               <Check className="h-3.5 w-3.5" />
               <span>
                 {bridgeStatus.captureActive
-                  ? 'Extension Bridge Streaming'
-                  : 'Extension Installed (Alt+Shift+V)'}
+                  ? 'Optional PCM Bridge Active'
+                  : 'Built-In Auto Sync Active'}
               </span>
             </span>
-          ) : null}
+          ) : (
+            <span className="inline-flex items-center gap-2 rounded-full bg-emerald-500/20 px-3.5 py-1.5 text-xs font-semibold text-emerald-200">
+              <Check className="h-3.5 w-3.5" />
+              <span>Built-In Auto Sync Active</span>
+            </span>
+          )}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <article className="tvos-glass rounded-3xl p-6 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <h3 className="font-display text-lg font-semibold text-white">
-                Option 1 · Companion Chrome / Edge Extension
+                Built-In Sonic Analysis Engine (Default)
               </h3>
-              <span className="text-xs font-mono-tabular text-[#9CA3AF] shrink-0">
-                Chrome &amp; PWA
+              <span className="text-xs font-mono-tabular text-emerald-300 shrink-0">
+                Automatic
               </span>
             </div>
             <p className="text-sm text-[#D1D5DB] leading-relaxed">
-              Uses Chrome’s Manifest V3 <span className="font-mono-tabular text-xs text-white">tabCapture</span> offscreen audio pipeline so Spotify Live VU &amp; FFT run cleanly with zero top sharing banner.
+              Automatically combines track tempo, loudness, genre dynamics, and measured preview spectral profiles directly inside the browser so every Spotify &amp; radio stream animates with zero sharing bars or extra installs.
             </p>
-            <ol className="space-y-2.5 text-sm text-[#D1D5DB] leading-relaxed list-decimal list-inside">
-              <li>
-                Download and unzip the companion extension package below.
-              </li>
-              <li>
-                Open <span className="font-mono-tabular text-xs text-white">chrome://extensions</span> (or <span className="font-mono-tabular text-xs text-white">edge://extensions</span>), enable <strong>Developer mode</strong>, and click <strong>Load unpacked</strong> on the unzipped folder.
-              </li>
-              <li>
-                In Verlune (tab or PWA window), press <span className="font-mono-tabular text-xs text-white">Alt+Shift+V</span> (or click <strong>Verlune Live Audio Bridge</strong> in <span className="font-mono-tabular text-xs text-white">⋮ → Extensions</span>) to turn <strong>Live VU On</strong> silently, and click <strong>Live VU On</strong> in Verlune anytime to stop.
-              </li>
-            </ol>
+            <p className="text-xs text-[#9CA3AF] leading-relaxed">
+              Optional raw-PCM Chrome MV3 companion extension (.zip) remains available below only if you prefer direct extension tab audio capture (<span className="font-mono-tabular text-xs text-white">Alt+Shift+V</span>).
+            </p>
             <div className="pt-1 flex flex-wrap items-center gap-3">
               <a
-                href="/api/companion-extension.zip"
+                href="/assets/verlune-audio-bridge.zip"
                 download="verlune-audio-bridge.zip"
-                className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-[#070709] shadow-[0_6px_20px_rgba(255,255,255,0.22)] hover:scale-[1.01] transition-transform"
+                className="inline-flex items-center gap-2 rounded-full bg-white/10 border border-white/15 px-5 py-2.5 text-xs font-semibold text-white hover:bg-white/15 transition-colors"
               >
                 <HardDriveDownload className="h-3.5 w-3.5" />
-                <span>Download Chrome Extension (.zip)</span>
+                <span>Optional Extension Package (.zip)</span>
               </a>
             </div>
           </article>
@@ -638,23 +635,20 @@ export function DesktopAppInstallView({
           <article className="tvos-glass rounded-3xl p-6 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <h3 className="font-display text-lg font-semibold text-white">
-                Option 2 · Standalone Desktop Wrapper (Electron)
+                Optional Standalone Desktop Wrapper
               </h3>
               <span className="text-xs font-mono-tabular text-[#9CA3AF] shrink-0">
                 Windows / macOS
               </span>
             </div>
             <p className="text-sm text-[#D1D5DB] leading-relaxed">
-              Runs Verlune in a dedicated desktop window with silent OS loopback audio (<span className="font-mono-tabular text-xs text-white">setDisplayMediaRequestHandler</span>)—clicking <strong>Sync Live VU</strong> connects immediately with zero picker and zero banner.
+              Runs Verlune in a dedicated desktop window with silent OS loopback audio for local desktop speaker monitoring without browser tab sharing prompts.
             </p>
             <div className="rounded-2xl bg-black/35 border border-white/10 p-4 font-mono-tabular text-xs text-[#E5E7EB] space-y-1.5 overflow-x-auto">
               <div>cd desktop</div>
               <div>npm install</div>
               <div>npm start</div>
             </div>
-            <p className="text-xs text-[#9CA3AF] leading-relaxed">
-              Tip: Use Option 1 (Chrome Extension) when playing Spotify Web Playback SDK directly inside Chrome/Edge PWA; use Option 2 (Desktop Wrapper) when listening via Spotify Connect or desktop speakers with OS loopback.
-            </p>
           </article>
         </div>
       </section>
