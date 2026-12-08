@@ -382,6 +382,7 @@ export default function App() {
   const [settings, setSettings] = useState<AudioSettings>(() => {
     let savedTheme: AudioSettings['theme'] = 'default';
     let savedDeckFinish: AudioSettings['deckFinish'] | undefined;
+    let savedTonearmMovement = true;
     let savedSurface: AudioSettings['visualizerSurface'] = 'strip-compact';
     let savedColorMode: AudioSettings['visualizerColorMode'] = 'album';
     let savedKeepScreenAwake: ScreenWakeLockMode = 'always';
@@ -391,6 +392,10 @@ export default function App() {
       const storedDeckFinish = window.localStorage.getItem('lyssnup_deck_finish');
       if (storedDeckFinish === 'black' || storedDeckFinish === 'silver') {
         savedDeckFinish = storedDeckFinish;
+      }
+      const storedTonearmMovement = window.localStorage.getItem('lyssnup_tonearm_movement');
+      if (storedTonearmMovement === 'false') {
+        savedTonearmMovement = false;
       }
       const storedSurface = window.localStorage.getItem('lyssnup_visualizer_surface');
       if (storedSurface === 'strip-cinema') {
@@ -425,6 +430,7 @@ export default function App() {
     return {
       theme: savedTheme,
       deckFinish: savedDeckFinish ?? (savedTheme === 'silver-hifi' ? 'silver' : 'black'),
+      tonearmMovementEnabled: savedTonearmMovement,
       visualizerMode: activeVisualizerModeRef.current,
       visualizerSurface: savedSurface,
       visualizerColorMode: savedColorMode,
@@ -2596,6 +2602,17 @@ export default function App() {
         }
       }
 
+      if (normalizedPatch.tonearmMovementEnabled !== undefined) {
+        try {
+          window.localStorage.setItem(
+            'lyssnup_tonearm_movement',
+            String(normalizedPatch.tonearmMovementEnabled)
+          );
+        } catch {
+          // Ignore storage errors
+        }
+      }
+
       setSettings((prev) => ({ ...prev, ...normalizedPatch, ...nextSensitivityPatch }));
       if (patch.preferredStreamingQuality) {
         const nextTier = patch.preferredStreamingQuality;
@@ -3495,6 +3512,7 @@ export default function App() {
                     isEnrichingMetadata={isEnrichingMetadata}
                     preferredStreamingQuality={settings.preferredStreamingQuality}
                     deckFinish={settings.deckFinish ?? 'black'}
+                    tonearmMovementEnabled={settings.tonearmMovementEnabled ?? true}
                     onTogglePlay={() => void handleTogglePlay()}
                     onPrev={handlePrev}
                     onNext={handleNext}

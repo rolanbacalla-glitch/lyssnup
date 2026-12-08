@@ -88,6 +88,7 @@ interface NowPlayingStageProps {
   isEnrichingMetadata: boolean;
   preferredStreamingQuality: StreamingQualityTier;
   deckFinish?: VinylDeckFinish;
+  tonearmMovementEnabled?: boolean;
   onTogglePlay: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -222,12 +223,25 @@ function computeTonearmRotationDeg(progressRatio: number): number {
   return (angleRad * 180) / Math.PI;
 }
 
+interface TonearmResetChoreography {
+  cycleId: number;
+  phase: 'lifting' | 'sweeping' | 'lowering';
+  holdDeg: number;
+  targetDeg: number;
+  sweepDurationMs: number;
+}
+
+const TONEARM_LIFT_DURATION_MS = 200;
+const TONEARM_DROP_DURATION_MS = 220;
+const TONEARM_STATIC_ANGLE_DEG = computeTonearmRotationDeg(0.45);
+
 const TurntableTonearmLayer = memo(function TurntableTonearmLayer({
   trackKey,
   isPlaying,
   isLiveRadio,
   duration,
   fallbackDuration,
+  tonearmMovementEnabled,
   externalTime,
 }: {
   trackKey: string;
@@ -235,6 +249,7 @@ const TurntableTonearmLayer = memo(function TurntableTonearmLayer({
   isLiveRadio: boolean;
   duration: number;
   fallbackDuration: number;
+  tonearmMovementEnabled: boolean;
   externalTime?: number;
 }) {
   const storeTime = usePlaybackTime();
@@ -245,6 +260,9 @@ const TurntableTonearmLayer = memo(function TurntableTonearmLayer({
   const [engagedTrackKey, setEngagedTrackKey] = useState<string | null>(() =>
     isPlaying || (hasKnownDuration && currentTime > 0.05) ? trackKey : null
   );
+  const [resetChoreography, setResetChoreography] =
+    useState<TonearmResetChoreography | null>(null);
+  const resetCycleIdRef = useRef(0);
 
   const isEndedAtRunout =
     !isPlaying &&
@@ -265,12 +283,11 @@ const TurntableTonearmLayer = memo(function TurntableTonearmLayer({
   const isOnVinyl =
     !isEndedAtRunout &&
     (isPlaying || isTrackEngaged || (hasKnownDuration && currentTime > 0.05));
-  const isCueLifted = !isPlaying && isOnVinyl;
 
   const playbackProgressRatio = hasKnownDuration
     ? Math.min(1, Math.max(0, currentTime / resolvedDuration))
     : 0.35;
-  const tonearmRotationDeg = isOnVinyl
+  const rawTargetDeg = isOnVinyl
     ? computeTonearmRotationDeg(playbackProgressRatio)
     : 0;
 
@@ -283,50 +300,171 @@ const TurntableTonearmLayer = memo(function TurntableTonearmLayer({
   } | null>(null);
 
   const prevMotion = prevMotionRef.current;
-  let transformTransition = 'none';
-  if (prevMotion) {
-    const angleDelta = Math.abs(tonearmRotationDeg - prevMotion.deg);
-    const isSameTrack = prevMotion.trackKey === trackKey;
-    const isContinuousTracking =
-      isSameTrack &&
-      prevMotion.isPlaying &&
-      isPlaying &&
-      prevMotion.isOnVinyl &&
-      isOnVinyl &&
-      angleDelta < 1.2 &&
-      currentTime >= prevMotion.time - 0.35;
-    const isCueLiftToggle =
-      isSameTrack &&
-      prevMotion.isOnVinyl &&
-      isOnVinyl &&
-      prevMotion.isPlaying !== isPlaying &&
-      angleDelta < 1.2;
 
-    if (isContinuousTracking) {
-      transformTransition = 'transform 260ms linear';
-    } else if (isCueLiftToggle) {
-      transformTransition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+  // Detect track-to-track transition OR same-track repeat/restart from deeper in the record
+  // synchronously during render so Phase 1 (cue lift at previous groove) starts on frame 0 with no jump.
+  const isFreshTrackReset = Boolean(
+    tonearmMovementEnabled &&
+      prevMotion &&
+      prevMotion.isOnVinyl &&
+      isOnVinyl &&
+      ((prevMotion.trackKey !== trackKey &&
+        (isPlaying || Math.abs(prevMotion.deg - rawTargetDeg) > 0.35)) ||
+        (prevMotion.trackKey === trackKey &&
+          isPlaying &&
+          prevMotion.deg - rawTargetDeg >= 3.5 &&
+          currentTime <= 1.0 &&
+          prevMotion.time >= 4))
+  );
+
+  const freshSweepDurationMs = isFreshTrackReset && prevMotion
+    ? Math.round(
+        Math.min(780, Math.max(360, 340 + Math.abs(prevMotion.deg - rawTargetDeg) * 28))
+      )
+    : 0;
+
+  // Schedule 3-phase mechanical return arc:
+  // 1) Cue Lift (200ms) -> 2) Outward Return Sweep (360-780ms) -> 3) Soft Cue Drop (220ms)
+  useEffect(() => {
+    if (!tonearmMovementEnabled) {
+      setResetChoreography(null);
+      return;
+    }
+    if (!isFreshTrackReset || !prevMotion) return;
+
+    const cycleId = ++resetCycleIdRef.current;
+    const holdDeg = prevMotion.deg;
+    const targetDeg = rawTargetDeg;
+    const sweepDurationMs = freshSweepDurationMs;
+
+    setResetChoreography({
+      cycleId,
+      phase: 'lifting',
+      holdDeg,
+      targetDeg,
+      sweepDurationMs,
+    });
+
+    const sweepTimer = window.setTimeout(() => {
+      if (resetCycleIdRef.current !== cycleId) return;
+      setResetChoreography({
+        cycleId,
+        phase: 'sweeping',
+        holdDeg,
+        targetDeg,
+        sweepDurationMs,
+      });
+    }, TONEARM_LIFT_DURATION_MS);
+
+    const lowerTimer = window.setTimeout(() => {
+      if (resetCycleIdRef.current !== cycleId) return;
+      setResetChoreography({
+        cycleId,
+        phase: 'lowering',
+        holdDeg,
+        targetDeg,
+        sweepDurationMs,
+      });
+    }, TONEARM_LIFT_DURATION_MS + sweepDurationMs);
+
+    const doneTimer = window.setTimeout(() => {
+      if (resetCycleIdRef.current !== cycleId) return;
+      setResetChoreography((prev) => (prev?.cycleId === cycleId ? null : prev));
+    }, TONEARM_LIFT_DURATION_MS + sweepDurationMs + TONEARM_DROP_DURATION_MS);
+
+    return () => {
+      window.clearTimeout(sweepTimer);
+      window.clearTimeout(lowerTimer);
+      window.clearTimeout(doneTimer);
+    };
+    // Intentionally triggered only when a fresh track-reset or restart cycle begins
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFreshTrackReset, trackKey, tonearmMovementEnabled]);
+
+  const activeReset: TonearmResetChoreography | null = !tonearmMovementEnabled
+    ? null
+    : isFreshTrackReset && prevMotion
+      ? {
+          cycleId: resetCycleIdRef.current + 1,
+          phase: 'lifting',
+          holdDeg: prevMotion.deg,
+          targetDeg: rawTargetDeg,
+          sweepDurationMs: freshSweepDurationMs,
+        }
+      : resetChoreography;
+
+  let effectiveDeg = TONEARM_STATIC_ANGLE_DEG;
+  let effectiveCueLifted = false;
+  let transformTransition = 'none';
+
+  if (tonearmMovementEnabled) {
+    if (activeReset) {
+      if (activeReset.phase === 'lifting') {
+        effectiveDeg = activeReset.holdDeg;
+        effectiveCueLifted = true;
+        transformTransition = `transform ${TONEARM_LIFT_DURATION_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+      } else if (activeReset.phase === 'sweeping') {
+        effectiveDeg = activeReset.targetDeg;
+        effectiveCueLifted = true;
+        transformTransition = `transform ${activeReset.sweepDurationMs}ms cubic-bezier(0.4, 0, 0.2, 1)`;
+      } else {
+        effectiveDeg = rawTargetDeg;
+        effectiveCueLifted = !isPlaying && isOnVinyl;
+        transformTransition = `transform ${TONEARM_DROP_DURATION_MS}ms cubic-bezier(0.32, 0.72, 0, 1)`;
+      }
     } else {
-      transformTransition = 'transform 700ms cubic-bezier(0.22, 1, 0.36, 1)';
+      effectiveDeg = rawTargetDeg;
+      effectiveCueLifted = !isPlaying && isOnVinyl;
+
+      if (prevMotion) {
+        const angleDelta = Math.abs(rawTargetDeg - prevMotion.deg);
+        const isSameTrack = prevMotion.trackKey === trackKey;
+        const isContinuousTracking =
+          isSameTrack &&
+          prevMotion.isPlaying &&
+          isPlaying &&
+          prevMotion.isOnVinyl &&
+          isOnVinyl &&
+          angleDelta < 1.2 &&
+          currentTime >= prevMotion.time - 0.35;
+        const isCueLiftToggle =
+          isSameTrack &&
+          prevMotion.isOnVinyl &&
+          isOnVinyl &&
+          prevMotion.isPlaying !== isPlaying &&
+          angleDelta < 1.2;
+
+        if (isContinuousTracking) {
+          transformTransition = 'transform 260ms linear';
+        } else if (isCueLiftToggle) {
+          transformTransition = 'transform 240ms cubic-bezier(0.22, 1, 0.36, 1)';
+        } else if (!isOnVinyl && prevMotion.isOnVinyl) {
+          // Auto-return smoothly back to rest cradle
+          transformTransition = 'transform 780ms cubic-bezier(0.4, 0, 0.2, 1)';
+        } else {
+          // Drop from cradle onto groove or seek across vinyl
+          transformTransition = 'transform 680ms cubic-bezier(0.22, 1, 0.36, 1)';
+        }
+      }
     }
   }
 
   useEffect(() => {
     prevMotionRef.current = {
       trackKey,
-      deg: tonearmRotationDeg,
+      deg: effectiveDeg,
       isPlaying,
       isOnVinyl,
       time: currentTime,
     };
-  }, [currentTime, isOnVinyl, isPlaying, tonearmRotationDeg, trackKey]);
+  }, [currentTime, effectiveDeg, isOnVinyl, isPlaying, trackKey]);
 
   return (
     <g
-      filter={isCueLifted ? 'url(#lyssnupTonearmShadowLifted)' : 'url(#lyssnupTonearmShadow)'}
+      filter={effectiveCueLifted ? 'url(#lyssnupTonearmShadowLifted)' : 'url(#lyssnupTonearmShadow)'}
       style={{
         transformOrigin: '336px 64px',
-        transform: `rotate(${tonearmRotationDeg}deg) scale(${isCueLifted ? 1.018 : 1})`,
+        transform: `rotate(${effectiveDeg}deg) scale(${effectiveCueLifted ? 1.022 : 1})`,
         transition: transformTransition,
       }}
     >
@@ -503,6 +641,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   isEnrichingMetadata,
   preferredStreamingQuality,
   deckFinish = 'black',
+  tonearmMovementEnabled = true,
   onTogglePlay,
   onPrev,
   onNext,
@@ -745,13 +884,17 @@ export const NowPlayingStage = memo(function NowPlayingStage({
             >
               {currentTrack.coverUrl ? (
                 <img
-                  key={currentTrack.coverUrl}
                   src={currentTrack.coverUrl}
                   alt={`${currentTrack.title} album cover`}
                   referrerPolicy="no-referrer"
                   onError={(e) => {
-                    if (!currentTrack.isLiveRadio || e.currentTarget.dataset.fallbackApplied) return;
-                    e.currentTarget.dataset.fallbackApplied = '1';
+                    if (
+                      !currentTrack.isLiveRadio ||
+                      e.currentTarget.dataset.fallbackFor === currentTrack.coverUrl
+                    ) {
+                      return;
+                    }
+                    e.currentTarget.dataset.fallbackFor = currentTrack.coverUrl;
                     e.currentTarget.src = generateStationBrandArtwork(
                       station?.name || currentTrack.title,
                       station?.countrycode || currentTrack.countryCode,
@@ -844,13 +987,17 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                     <div className="absolute inset-[23.5%] overflow-hidden rounded-full border border-white/20 bg-[#070709] shadow-[0_0_28px_rgba(0,0,0,0.92)]">
                       {currentTrack.coverUrl ? (
                         <img
-                          key={currentTrack.coverUrl}
                           src={currentTrack.coverUrl}
                           alt={`${currentTrack.title} album disc`}
                           referrerPolicy="no-referrer"
                           onError={(e) => {
-                            if (!currentTrack.isLiveRadio || e.currentTarget.dataset.fallbackApplied) return;
-                            e.currentTarget.dataset.fallbackApplied = '1';
+                            if (
+                              !currentTrack.isLiveRadio ||
+                              e.currentTarget.dataset.fallbackFor === currentTrack.coverUrl
+                            ) {
+                              return;
+                            }
+                            e.currentTarget.dataset.fallbackFor = currentTrack.coverUrl;
                             e.currentTarget.src = generateStationBrandArtwork(
                               station?.name || currentTrack.title,
                               station?.countrycode || currentTrack.countryCode,
@@ -1092,6 +1239,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                   isLiveRadio={Boolean(currentTrack.isLiveRadio)}
                   duration={duration}
                   fallbackDuration={currentTrack.duration}
+                  tonearmMovementEnabled={tonearmMovementEnabled}
                   externalTime={currentTime}
                 />
               </svg>
@@ -1347,11 +1495,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
         aria-label="Now Playing"
         className="verlune-hero-stage @container/stage mx-auto max-w-[1120px] @min-[860px]/stage:min-h-[460px] flex flex-col justify-center"
       >
-        <motion.div
-          key={currentTrack.id}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ type: 'spring', stiffness: 260, damping: 28 }}
+        <div
           className="flex w-full flex-col @min-[860px]/stage:flex-row items-stretch @min-[860px]/stage:items-start gap-4 sm:gap-7 @min-[860px]/stage:gap-8 @min-[1040px]/stage:gap-12"
         >
           {/* Focal Top-Down Hi-Fi Turntable Deck or Plain Static Album Cover + Vinyl Deck / EQ Pills */}
@@ -1668,7 +1812,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
             </AnimatePresence>
 
           </div>
-        </motion.div>
+        </div>
 
         {/* On-Demand Expandable Synced Lyrics or Track Video Drawer (Only When Toggled via Capability Icon) */}
         <AnimatePresence>

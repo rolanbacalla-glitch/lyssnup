@@ -147,8 +147,8 @@ export const SettingsView = memo(function SettingsView({
         </p>
       </div>
 
-      {/* Theme Switcher */}
-      <section className="tvos-glass rounded-3xl p-6 space-y-4">
+      {/* Theme Switcher & Vinyl Deck */}
+      <section className="tvos-glass rounded-3xl p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-lg font-semibold text-white">
@@ -157,26 +157,6 @@ export const SettingsView = memo(function SettingsView({
             <p className="text-xs text-[#9CA3AF]">
               Keep the default Verlune Spatial theme or switch between 4 curated audio player presets.
             </p>
-          </div>
-          <div className="flex items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 p-1">
-            <span className="px-2.5 text-[11px] font-medium text-[#9CA3AF]">Vinyl Deck:</span>
-            {(['black', 'silver'] as const).map((finish) => {
-              const active = (settings.deckFinish ?? 'black') === finish;
-              return (
-                <button
-                  key={finish}
-                  type="button"
-                  onClick={() => onUpdateSettings({ deckFinish: finish })}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold capitalize transition-colors ${
-                    active
-                      ? 'bg-white text-[#070709]'
-                      : 'text-[#9CA3AF] hover:text-white'
-                  }`}
-                >
-                  {finish}
-                </button>
-              );
-            })}
           </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
@@ -207,6 +187,82 @@ export const SettingsView = memo(function SettingsView({
               </button>
             );
           })}
+        </div>
+
+        {/* Dedicated Vinyl Deck Settings Section */}
+        <div className="border-t border-white/10 pt-5 space-y-4">
+          <div className="flex items-center gap-2.5">
+            <Disc3 className="h-4 w-4 text-white" />
+            <div>
+              <h3 className="font-display text-sm font-semibold text-white">
+                Vinyl Deck
+              </h3>
+              <p className="text-xs text-[#9CA3AF]">
+                Customize the turntable plinth finish and tonearm animation behavior.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3.5">
+              <div>
+                <p className="text-sm font-medium text-white">Plinth Finish</p>
+                <p className="text-xs text-[#9CA3AF]">
+                  Matte black anodized or brushed silver deck
+                </p>
+              </div>
+              <div className="flex items-center gap-1 rounded-full bg-white/[0.06] border border-white/15 p-1 shrink-0">
+                {(['black', 'silver'] as const).map((finish) => {
+                  const active = (settings.deckFinish ?? 'black') === finish;
+                  return (
+                    <button
+                      key={finish}
+                      type="button"
+                      onClick={() => onUpdateSettings({ deckFinish: finish })}
+                      className={`rounded-full px-3 py-1 text-xs font-semibold capitalize transition-colors ${
+                        active
+                          ? 'bg-white text-[#070709]'
+                          : 'text-[#9CA3AF] hover:text-white'
+                      }`}
+                    >
+                      {finish}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3.5">
+              <div>
+                <p className="text-sm font-medium text-white">Tonearm Movement</p>
+                <p className="text-xs text-[#9CA3AF]">
+                  Track vinyl grooves and sweep smoothly between tracks
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-label="Toggle tonearm movement"
+                aria-checked={settings.tonearmMovementEnabled ?? true}
+                onClick={() =>
+                  onUpdateSettings({
+                    tonearmMovementEnabled: !(settings.tonearmMovementEnabled ?? true),
+                  })
+                }
+                className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${
+                  (settings.tonearmMovementEnabled ?? true) ? 'bg-white' : 'bg-white/15'
+                }`}
+              >
+                <span
+                  className={`block h-5 w-5 rounded-full transition-transform ${
+                    (settings.tonearmMovementEnabled ?? true)
+                      ? 'translate-x-6 bg-[#070709]'
+                      : 'translate-x-1 bg-white'
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
         </div>
       </section>
 

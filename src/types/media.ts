@@ -306,6 +306,7 @@ export type ScreenWakeLockMode = 'always' | 'playing' | 'off';
 export interface AudioSettings {
   theme?: ThemePresetId;
   deckFinish?: VinylDeckFinish;
+  tonearmMovementEnabled?: boolean;
   visualizerMode?: VisualizerMode;
   visualizerSurface?: VisualizerSurfaceMode;
   visualizerColorMode?: VisualizerColorMode;
