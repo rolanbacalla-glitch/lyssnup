@@ -3,6 +3,7 @@ import {
   debugLogger,
   type ServerDiagnosticsResponse,
 } from '../services/debugLogger';
+import { isChunkLoadError, triggerGuardedChunkReload } from '../utils/lazyWithRetry';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -34,6 +35,9 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error('[ErrorBoundary]', error, info.componentStack);
+    if (isChunkLoadError(error) && triggerGuardedChunkReload()) {
+      return;
+    }
     const detail = `${error.name}: ${error.message}\n${(error.stack ?? '').split('\n').slice(1, 7).join('\n')}`;
     this.setState({
       detail,

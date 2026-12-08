@@ -718,9 +718,25 @@ export function SpotifyBrowserPanel({
                   {user.displayName}
                 </h2>
                 <span aria-hidden="true" className="text-white/30">·</span>
-                <span className={user.product === 'premium' ? 'font-medium text-[#4ade80]' : 'font-medium text-amber-300'}>
-                  {user.product === 'premium' ? 'Spotify Premium' : `Tier: ${user.product}`}
-                </span>
+                {(() => {
+                  const isPremium = user.product === 'premium' || sdkStatus.sdkReady;
+                  const isFree =
+                    !isPremium &&
+                    (user.product === 'free' || /premium account required/i.test(sdkStatus.sdkError || ''));
+                  return (
+                    <span
+                      className={
+                        isPremium
+                          ? 'font-medium text-[#4ade80]'
+                          : isFree
+                            ? 'font-medium text-amber-300'
+                            : 'font-medium text-[#9CA3AF]'
+                      }
+                    >
+                      {isPremium ? 'Spotify Premium' : isFree ? 'Spotify Free' : 'Connected'}
+                    </span>
+                  );
+                })()}
               </div>
               <p className="text-xs text-[#9CA3AF]">
                 {sdkStatus.sdkReady
@@ -782,7 +798,9 @@ export function SpotifyBrowserPanel({
           </div>
         </div>
 
-        {user.product !== 'premium' && (
+        {user.product !== 'premium' &&
+          !sdkStatus.sdkReady &&
+          (user.product === 'free' || /premium account required/i.test(sdkStatus.sdkError || '')) && (
           <div className="flex items-start gap-2.5 rounded-2xl bg-amber-500/15 border border-amber-400/35 px-4 py-3 text-xs text-amber-100">
             <AlertCircle className="h-4 w-4 shrink-0 text-amber-300 mt-0.5" />
             <span>

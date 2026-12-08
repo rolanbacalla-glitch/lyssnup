@@ -568,7 +568,7 @@ export function createSpotifyRouter(): Router {
         id: meJson.id,
         displayName: meJson.display_name || meJson.id || 'Spotify User',
         email: meJson.email,
-        product: meJson.product || 'open',
+        product: meJson.product || 'unknown',
         country: meJson.country,
         avatarUrl: meJson.images?.[0]?.url,
       };

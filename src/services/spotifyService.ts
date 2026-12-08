@@ -607,7 +607,7 @@ async function exchangeBrowserPkceCode(
     id: meJson.id,
     displayName: meJson.display_name || meJson.id || 'Spotify User',
     email: meJson.email,
-    product: meJson.product || 'open',
+    product: meJson.product || 'unknown',
     country: meJson.country,
     avatarUrl: pickBestImage(meJson.images) || undefined,
   };
@@ -1863,7 +1863,7 @@ export async function restoreBrowserSpotifySession(tokens: {
       user: {
         id: 'restored',
         displayName: 'Spotify User',
-        product: 'free',
+        product: 'unknown',
         country: undefined,
         avatarUrl: undefined,
       },
@@ -1888,7 +1888,7 @@ export async function restoreBrowserSpotifySession(tokens: {
       user: {
         id: me.id || 'spotify-user',
         displayName: me.display_name || 'Spotify User',
-        product: me.product || 'free',
+        product: me.product || 'unknown',
         country: me.country || undefined,
         avatarUrl: me.images?.[0]?.url || undefined,
       },

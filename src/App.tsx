@@ -1,5 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Analytics } from '@vercel/analytics/react';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 import cobaltHorizonCover from './assets/images/album_cobalt_horizon_1795936405558.webp';
 import { PlaybackManager } from './audio/PlaybackManager';
 import type { SpotifyAdapterStatus } from './audio/SpotifyAdapter';
@@ -14,32 +15,32 @@ import { MobilePortraitLock } from './components/MobilePortraitLock';
 import { NowPlayingStage } from './components/NowPlayingStage';
 import { SidebarNav } from './components/SidebarNav';
 
-const DesktopAppInstallView = lazy(() =>
+const DesktopAppInstallView = lazyWithRetry(() =>
   import('./components/DesktopAppInstallView').then((m) => ({
     default: m.DesktopAppInstallView,
   }))
 );
-const DiagnosticsModal = lazy(() =>
+const DiagnosticsModal = lazyWithRetry(() =>
   import('./components/DiagnosticsModal').then((m) => ({
     default: m.DiagnosticsModal,
   }))
 );
-const LibraryView = lazy(() =>
+const LibraryView = lazyWithRetry(() =>
   import('./components/LibraryView').then((m) => ({ default: m.LibraryView }))
 );
-const LiveRadioView = lazy(() =>
+const LiveRadioView = lazyWithRetry(() =>
   import('./components/LiveRadioView').then((m) => ({ default: m.LiveRadioView }))
 );
-const QueueDrawer = lazy(() =>
+const QueueDrawer = lazyWithRetry(() =>
   import('./components/QueueDrawer').then((m) => ({ default: m.QueueDrawer }))
 );
-const SettingsView = lazy(() =>
+const SettingsView = lazyWithRetry(() =>
   import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
 );
-const StreamingView = lazy(() =>
+const StreamingView = lazyWithRetry(() =>
   import('./components/StreamingView').then((m) => ({ default: m.StreamingView }))
 );
-const UPnPNetworkView = lazy(() =>
+const UPnPNetworkView = lazyWithRetry(() =>
   import('./components/UPnPNetworkView').then((m) => ({
     default: m.UPnPNetworkView,
   }))
@@ -565,10 +566,13 @@ export default function App() {
     }
   }, []);
 
+  const lastLocalSdkDeviceIdRef = useRef<string | null>(null);
+
   const applySpotifyConnectedUser = useCallback(
     (user: SpotifyUserProfile | null) => {
       setSpotifyUser(user);
       managerRef.current?.spotifyAdapter.configureSession(Boolean(user));
+      const sdkReadyNow = Boolean(managerRef.current?.spotifyAdapter.getStatus().sdkReady);
       setStreamingProviders((prev) =>
         prev.map((p) =>
           p.id === 'spotify'
@@ -576,7 +580,13 @@ export default function App() {
                 ...p,
                 status: user ? 'connected' : 'demo',
                 accountLabel: user
-                  ? `${user.displayName} (${user.product === 'premium' ? 'Premium' : user.product})`
+                  ? `${user.displayName} (${
+                      user.product === 'premium' || sdkReadyNow
+                        ? 'Premium'
+                        : user.product === 'free'
+                          ? 'Free'
+                          : 'Connected'
+                    })`
                   : 'Demo Connect Active',
               }
             : p
@@ -726,7 +736,21 @@ export default function App() {
     manager.spotifyAdapter.setStatusListener((status) => {
       setSpotifySdkStatus(status);
       if (status.sdkReady && status.sdkDeviceId) {
-        setActiveSpotifyDeviceId((prev) => prev ?? status.sdkDeviceId);
+        const prevSdkId = lastLocalSdkDeviceIdRef.current;
+        lastLocalSdkDeviceIdRef.current = status.sdkDeviceId;
+        setActiveSpotifyDeviceId((prev) =>
+          prev === null || prev === prevSdkId ? status.sdkDeviceId : prev
+        );
+        setStreamingProviders((prev) =>
+          prev.map((p) =>
+            p.id === 'spotify' && p.status === 'connected' && !p.accountLabel.includes('(Premium)')
+              ? {
+                  ...p,
+                  accountLabel: p.accountLabel.replace(/\s*\([^)]*\)$/, '') + ' (Premium)',
+                }
+              : p
+          )
+        );
         void handleRefreshSpotifyDevices();
       }
     });

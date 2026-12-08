@@ -1,15 +1,16 @@
-import { lazy, StrictMode, Suspense, useEffect, useState } from 'react';
+import { StrictMode, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { debugLogger } from './services/debugLogger';
+import { lazyWithRetry, triggerGuardedChunkReload } from './utils/lazyWithRetry';
 
-const StandaloneDiagnosticsPage = lazy(() =>
+const StandaloneDiagnosticsPage = lazyWithRetry(() =>
   import('./components/StandaloneDiagnosticsPage').then((m) => ({
     default: m.StandaloneDiagnosticsPage,
   }))
 );
-const VisualizerLabApp = lazy(() =>
+const VisualizerLabApp = lazyWithRetry(() =>
   import('./components/visualizer-lab/VisualizerLabApp').then((m) => ({
     default: m.VisualizerLabApp,
   }))
@@ -145,6 +146,10 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   document.addEventListener('auxclick', blockRightMouseButton, { capture: true });
   document.addEventListener('selectstart', blockSelectStart, { capture: true });
   document.addEventListener('dragstart', blockInternalDrag, { capture: true });
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    triggerGuardedChunkReload();
+  });
 }
 
 if (!handleBrowserOAuthCallbackIfPresent()) {

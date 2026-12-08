@@ -103,8 +103,18 @@ export class PlaybackManager {
 
   async loadTrack(track: Track, callbacks: PlaybackCallbacks): Promise<void> {
     const seq = ++this.switchSequence;
-    // Completely stop and unload all sources (radio streams, local files, synth voices, UPnP, streaming)
-    this.stopAll();
+    const stayingOnSpotify =
+      this.activeAdapter === this.spotifyAdapter && track.source === 'spotify';
+
+    if (stayingOnSpotify) {
+      // Stop local/radio adapters only; avoid sending an async sdkPlayer.pause() before switching Spotify tracks
+      this.radioAdapter.stop();
+      this.localAdapter.stop();
+    } else {
+      // Completely stop and unload all sources (radio streams, local files, synth voices, UPnP, streaming)
+      this.stopAll();
+    }
+
     this.activeAdapter = this.getAdapterForSource(track.source);
     const mergedCallbacks: PlaybackCallbacks = {
       ...callbacks,

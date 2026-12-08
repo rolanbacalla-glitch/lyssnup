@@ -1,6 +1,6 @@
-const CACHE_NAME = 'verlune-shell-v2';
+const CACHE_NAME = 'verlune-shell-v3';
 
-self.addEventListener('install', (event) => {
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
@@ -18,20 +18,29 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Never intercept API calls, OAuth redirects, or external audio streams
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) {
+  // Never intercept API calls, OAuth redirects, hashed Vite asset chunks, or external streams
+  if (
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/assets/')
+  ) {
     return;
   }
 
-  event.respondWith(
-    fetch(request)
-      .then((response) => {
-        if (response.ok && request.mode === 'navigate') {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-        }
-        return response;
-      })
-      .catch(() => caches.match(request))
-  );
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(new Request(request.url, { cache: 'no-cache' }))
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
+
+  event.respondWith(fetch(request).catch(() => caches.match(request)));
 });

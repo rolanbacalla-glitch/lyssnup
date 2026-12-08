@@ -249,8 +249,13 @@ export const StreamingView = memo(function StreamingView({
                       <>
                         <Check className="h-3.5 w-3.5 text-[#1DB954]" />
                         <span>
-                          {spotifyUser.displayName} ({spotifyUser.product === 'premium' ? 'Premium' : spotifyUser.product})
-                          {spotifySdkStatus.sdkReady ? ' · Web SDK Ready' : ''}
+                          {spotifyUser.displayName} (
+                          {spotifyUser.product === 'premium' || spotifySdkStatus.sdkReady
+                            ? 'Premium'
+                            : spotifyUser.product === 'free'
+                              ? 'Free'
+                              : 'Connected'}
+                          ){spotifySdkStatus.sdkReady ? ' · Web SDK Ready' : ''}
                         </span>
                       </>
                     ) : (
@@ -452,7 +457,13 @@ export const StreamingView = memo(function StreamingView({
                       Signed in as {spotifyUser.displayName}
                     </p>
                     <p className="text-xs text-[#9CA3AF]">
-                      Account tier: {spotifyUser.product} ·{' '}
+                      Account tier:{' '}
+                      {spotifyUser.product === 'premium' || spotifySdkStatus.sdkReady
+                        ? 'Premium'
+                        : spotifyUser.product === 'free'
+                          ? 'Free'
+                          : 'Connected'}{' '}
+                      ·{' '}
                       {spotifySdkStatus.sdkReady
                         ? 'Web Playback SDK active in browser'
                         : 'Spotify Connect ready'}
