@@ -494,139 +494,200 @@ html:not([data-theme]) .verlune-volume-glass {
 html[data-theme='glassmorphism'] {
   --lg-spot-x: 22%;
   --lg-spot-y: 0%;
-  --lg-pill-border-width: 1px;
+  --lg-pill-border-width: 0.5px;
 
-  /* 1:1 Transparent Crystal Lens Pill Tokens (Wedge-Free Top Specular Crest + Crisp Hairline Rim) */
+  /* 1:1 Smoked Optical Crystal Lens Pill Tokens (Inactive / Off Buttons & Pills — Recessed Dark Glass, Single Subtle Curve & Hair-Thin Rim) */
   --lg-pill-bg:
     radial-gradient(
-      76% 36% at 50% 4%,
-      rgba(255, 255, 255, 0.22) 0%,
-      rgba(255, 255, 255, 0.06) 56%,
-      transparent 88%
+      154% 146% at 118% 168%,
+      transparent 0%,
+      transparent 98.8%,
+      rgba(255, 255, 255, 0.12) 100.2%,
+      rgba(255, 255, 255, 0.06) 114%,
+      rgba(255, 255, 255, 0.02) 142%
+    ),
+    radial-gradient(
+      85% 42% at 50% 102%,
+      rgba(255, 255, 255, 0.09) 0%,
+      rgba(226, 236, 250, 0.03) 48%,
+      transparent 80%
     ),
     linear-gradient(
-      158deg,
-      rgba(255, 255, 255, 0.09) 0%,
-      rgba(255, 255, 255, 0.02) 54%,
-      rgba(255, 255, 255, 0.07) 100%
+      148deg,
+      rgba(36, 44, 62, 0.34) 0%,
+      rgba(18, 24, 38, 0.26) 52%,
+      rgba(12, 17, 28, 0.24) 78%,
+      rgba(26, 34, 52, 0.30) 100%
     );
   --lg-pill-bg-hover:
     radial-gradient(
-      78% 38% at 50% 4%,
-      rgba(255, 255, 255, 0.30) 0%,
-      rgba(255, 255, 255, 0.09) 56%,
-      transparent 88%
+      154% 146% at 118% 168%,
+      transparent 0%,
+      transparent 98.8%,
+      rgba(255, 255, 255, 0.18) 100.2%,
+      rgba(255, 255, 255, 0.09) 114%,
+      rgba(255, 255, 255, 0.04) 142%
+    ),
+    radial-gradient(
+      88% 44% at 50% 102%,
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(232, 240, 252, 0.05) 50%,
+      transparent 82%
     ),
     linear-gradient(
-      158deg,
-      rgba(255, 255, 255, 0.14) 0%,
-      rgba(255, 255, 255, 0.04) 54%,
-      rgba(255, 255, 255, 0.10) 100%
+      148deg,
+      rgba(56, 66, 88, 0.38) 0%,
+      rgba(30, 38, 56, 0.32) 52%,
+      rgba(22, 28, 44, 0.30) 78%,
+      rgba(42, 52, 72, 0.36) 100%
     );
   --lg-pill-bg-active:
     radial-gradient(
-      72% 34% at 50% 6%,
-      rgba(255, 255, 255, 0.14) 0%,
-      rgba(255, 255, 255, 0.04) 56%,
-      transparent 88%
+      154% 146% at 118% 168%,
+      transparent 0%,
+      transparent 98.8%,
+      rgba(255, 255, 255, 0.08) 100.2%,
+      rgba(255, 255, 255, 0.03) 116%,
+      transparent 142%
     ),
     linear-gradient(
-      158deg,
-      rgba(24, 34, 48, 0.18) 0%,
-      rgba(16, 24, 36, 0.14) 100%
+      148deg,
+      rgba(20, 26, 40, 0.36) 0%,
+      rgba(12, 16, 26, 0.32) 100%
     );
-  --lg-pill-border: rgba(255, 255, 255, 0.16);
-  --lg-pill-border-hover: rgba(255, 255, 255, 0.28);
+  --lg-pill-border: rgba(255, 255, 255, 0.24);
+  --lg-pill-border-hover: rgba(255, 255, 255, 0.40);
   --lg-pill-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.34),
-    inset 0 -1px 0 0 rgba(255, 255, 255, 0.12),
-    0 6px 16px -6px rgba(0, 12, 22, 0.34);
+    inset 0 0.55px 0.25px 0 rgba(255, 255, 255, 0.40),
+    inset 0 -0.55px 0.3px 0 rgba(255, 255, 255, 0.24),
+    inset 0.5px 0 0.25px 0 rgba(255, 255, 255, 0.18),
+    inset -0.5px 0 0.25px 0 rgba(255, 255, 255, 0.10),
+    inset 0 3px 6px -2px rgba(4, 8, 16, 0.44),
+    inset -1.5px -3px 6px -2px rgba(4, 8, 16, 0.30),
+    0 1px 3px rgba(4, 8, 16, 0.26),
+    0 8px 18px -6px rgba(4, 8, 16, 0.40);
   --lg-pill-shadow-hover:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.44),
-    inset 0 -1px 0 0 rgba(255, 255, 255, 0.18),
-    0 8px 20px -6px rgba(0, 12, 22, 0.40);
+    inset 0 0.6px 0.3px 0 rgba(255, 255, 255, 0.54),
+    inset 0 -0.6px 0.3px 0 rgba(255, 255, 255, 0.36),
+    inset 0.5px 0 0.25px 0 rgba(255, 255, 255, 0.28),
+    inset -0.5px 0 0.25px 0 rgba(255, 255, 255, 0.16),
+    inset 0 3px 6px -2px rgba(4, 8, 16, 0.36),
+    inset -1.5px -3px 6px -2px rgba(4, 8, 16, 0.24),
+    0 2px 5px rgba(4, 8, 16, 0.28),
+    0 10px 22px -6px rgba(4, 8, 16, 0.44);
   --lg-pill-shadow-active:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
-    inset 0 2px 5px -2px rgba(6, 20, 32, 0.28),
-    0 3px 9px -4px rgba(0, 10, 20, 0.30);
+    inset 0 0.5px 0.25px 0 rgba(255, 255, 255, 0.26),
+    inset 0 2.5px 5px -1px rgba(4, 8, 16, 0.46),
+    0 3px 9px -4px rgba(0, 8, 16, 0.30);
 
-  /* Reflective Crystal Frosted Pearl Glass (Enabled & Primary White Buttons / Pills — High Contrast Dark Ink) */
+  /* True Disabled Optical Lens Tokens (Powered-Down Smoked Glass, Hair-Thin Muted Rim) */
+  --lg-disabled-pill-bg:
+    radial-gradient(
+      154% 146% at 118% 168%,
+      transparent 0%,
+      transparent 98.8%,
+      rgba(255, 255, 255, 0.06) 100.2%,
+      rgba(255, 255, 255, 0.025) 116%,
+      transparent 142%
+    ),
+    linear-gradient(
+      148deg,
+      rgba(24, 30, 44, 0.24) 0%,
+      rgba(12, 16, 26, 0.18) 60%,
+      rgba(18, 24, 36, 0.22) 100%
+    );
+  --lg-disabled-pill-border: rgba(255, 255, 255, 0.13);
+  --lg-disabled-pill-shadow:
+    inset 0 0.5px 0.25px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -0.5px 0.25px 0 rgba(255, 255, 255, 0.10),
+    inset 0 2px 5px -2px rgba(4, 8, 16, 0.36),
+    0 4px 12px -6px rgba(4, 8, 16, 0.28);
+
+  /* 1:1 Optical Crystal Lens Glass — 40% Translucent Body & Hair-Thin Rim (Enabled & Primary Buttons / Pills) */
+  --lg-light-pill-border-width: 0.5px;
   --lg-light-pill-bg:
     radial-gradient(
-      115% 105% at 18% 12%,
-      rgba(255, 255, 255, 0.92) 0%,
-      rgba(255, 255, 255, 0.62) 44%,
-      rgba(255, 255, 255, 0.06) 56%,
-      transparent 72%
+      154% 146% at 118% 168%,
+      transparent 0%,
+      transparent 98.8%,
+      rgba(255, 255, 255, 0.28) 100.2%,
+      rgba(255, 255, 255, 0.16) 114%,
+      rgba(255, 255, 255, 0.06) 142%
     ),
     radial-gradient(
-      68% 44% at 86% 96%,
-      rgba(244, 249, 255, 0.44) 0%,
-      rgba(226, 236, 250, 0.12) 52%,
-      transparent 82%
+      85% 42% at 50% 102%,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(236, 242, 252, 0.06) 48%,
+      transparent 80%
     ),
     linear-gradient(
-      132deg,
-      rgba(246, 249, 255, 0.94) 0%,
-      rgba(232, 238, 248, 0.88) 45%,
-      rgba(184, 194, 210, 0.82) 54%,
-      rgba(176, 188, 206, 0.84) 78%,
-      rgba(214, 224, 238, 0.88) 100%
+      148deg,
+      rgba(226, 234, 246, 0.42) 0%,
+      rgba(200, 210, 226, 0.38) 46%,
+      rgba(176, 188, 208, 0.35) 76%,
+      rgba(208, 218, 234, 0.40) 100%
     );
   --lg-light-pill-bg-hover:
     radial-gradient(
-      118% 108% at 18% 12%,
-      rgba(255, 255, 255, 0.98) 0%,
-      rgba(255, 255, 255, 0.72) 46%,
-      rgba(255, 255, 255, 0.10) 58%,
-      transparent 74%
+      154% 146% at 118% 168%,
+      transparent 0%,
+      transparent 98.8%,
+      rgba(255, 255, 255, 0.34) 100.2%,
+      rgba(255, 255, 255, 0.20) 114%,
+      rgba(255, 255, 255, 0.09) 142%
     ),
     radial-gradient(
-      70% 46% at 86% 96%,
-      rgba(248, 252, 255, 0.54) 0%,
-      rgba(234, 242, 254, 0.16) 52%,
+      88% 44% at 50% 102%,
+      rgba(255, 255, 255, 0.28) 0%,
+      rgba(240, 246, 255, 0.09) 50%,
       transparent 82%
     ),
     linear-gradient(
-      132deg,
-      rgba(252, 254, 255, 0.97) 0%,
-      rgba(240, 245, 252, 0.92) 45%,
-      rgba(198, 208, 224, 0.86) 54%,
-      rgba(190, 202, 218, 0.88) 78%,
-      rgba(228, 236, 248, 0.92) 100%
+      148deg,
+      rgba(234, 240, 250, 0.48) 0%,
+      rgba(210, 220, 236, 0.44) 46%,
+      rgba(188, 198, 216, 0.40) 76%,
+      rgba(218, 226, 240, 0.46) 100%
     );
   --lg-light-pill-bg-active:
     radial-gradient(
-      105% 95% at 18% 14%,
-      rgba(255, 255, 255, 0.62) 0%,
-      rgba(255, 255, 255, 0.24) 48%,
-      transparent 68%
+      154% 146% at 118% 168%,
+      transparent 0%,
+      transparent 98.8%,
+      rgba(255, 255, 255, 0.20) 100.2%,
+      rgba(255, 255, 255, 0.10) 116%,
+      rgba(255, 255, 255, 0.03) 142%
     ),
     linear-gradient(
-      132deg,
-      rgba(218, 226, 238, 0.88) 0%,
-      rgba(176, 186, 204, 0.84) 55%,
-      rgba(202, 212, 228, 0.88) 100%
+      148deg,
+      rgba(204, 214, 230, 0.36) 0%,
+      rgba(176, 186, 204, 0.32) 60%,
+      rgba(196, 206, 224, 0.36) 100%
     );
-  --lg-light-pill-border: rgba(255, 255, 255, 0.64);
+  --lg-light-pill-border: rgba(255, 255, 255, 0.62);
   --lg-light-pill-shadow:
-    inset 0 1.5px 0.5px 0 rgba(255, 255, 255, 0.95),
-    inset 1px 0 0.5px 0 rgba(255, 255, 255, 0.55),
-    inset 0 -1px 0.5px 0 rgba(255, 255, 255, 0.54),
-    inset -1px -2px 4px rgba(15, 23, 42, 0.18),
-    0 2px 6px rgba(0, 10, 20, 0.22),
-    0 10px 22px -6px rgba(0, 12, 22, 0.42);
+    inset 0 0.6px 0.3px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -0.65px 0.35px 0 rgba(255, 255, 255, 0.84),
+    inset 0.5px 0 0.25px 0 rgba(255, 255, 255, 0.52),
+    inset -0.5px 0 0.25px 0 rgba(255, 255, 255, 0.32),
+    inset 0 3px 6px -2px rgba(10, 18, 34, 0.28),
+    inset -1.5px -3px 6px -2px rgba(10, 18, 34, 0.22),
+    0 1px 3px rgba(5, 10, 20, 0.28),
+    0 10px 24px -6px rgba(5, 10, 20, 0.48);
   --lg-light-pill-shadow-hover:
-    inset 0 1.5px 0.5px 0 rgba(255, 255, 255, 1),
-    inset 1px 0 0.5px 0 rgba(255, 255, 255, 0.68),
-    inset 0 -1px 0.5px 0 rgba(255, 255, 255, 0.66),
-    inset -1px -2px 4px rgba(15, 23, 42, 0.15),
-    0 3px 10px rgba(0, 10, 20, 0.26),
-    0 12px 26px -6px rgba(0, 12, 22, 0.46);
+    inset 0 0.65px 0.3px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -0.7px 0.35px 0 rgba(255, 255, 255, 0.90),
+    inset 0.55px 0 0.25px 0 rgba(255, 255, 255, 0.62),
+    inset -0.55px 0 0.25px 0 rgba(255, 255, 255, 0.40),
+    inset 0 3px 6px -2px rgba(10, 18, 34, 0.24),
+    inset -1.5px -3px 6px -2px rgba(10, 18, 34, 0.18),
+    0 2px 5px rgba(5, 10, 20, 0.30),
+    0 12px 28px -6px rgba(5, 10, 20, 0.52);
   --lg-light-pill-shadow-active:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.62),
-    inset 0 2px 5px -2px rgba(10, 24, 38, 0.22),
-    0 3px 9px -4px rgba(0, 10, 20, 0.30);
+    inset 0 0.55px 0.25px 0 rgba(255, 255, 255, 0.68),
+    inset 0 -0.55px 0.25px 0 rgba(255, 255, 255, 0.60),
+    inset 0 2.5px 5px -1px rgba(8, 16, 30, 0.32),
+    0 3px 9px -4px rgba(0, 10, 20, 0.34);
 }
 
 html[data-theme='glassmorphism'],
@@ -938,11 +999,12 @@ html[data-theme='glassmorphism'] select {
   box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
 }
 
-/* Hero-Only Transparent Crystal Lens Inactive & Disabled Pills (.verlune-hero-stage) */
-html[data-theme='glassmorphism'] .verlune-hero-stage :where(
+/* Smoked Optical Crystal Lens — Inactive / Off & Disabled Pills & Buttons Across All Sections */
+html[data-theme='glassmorphism'] :where(
   button.rounded-full,
   a.rounded-full,
-  button.rounded-xl:not(.tvos-glass):not(.tvos-card),
+  button.rounded-lg:not(.tvos-glass):not(.tvos-card),
+  button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
   button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
   span.rounded-full[class*='px-']
 ):is(
@@ -966,14 +1028,16 @@ html[data-theme='glassmorphism'] .verlune-hero-stage :where(
   [class~='bg-black/50'],
   [class~='bg-black/70'],
   [class~='bg-[#12131a]']
-):not([class~='bg-white']):not([role='switch']):not([role='switch'] *):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.verlune-logo):not(.verlune-scrub-fill):not(.verlune-scrub-track):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *) {
+):not([class~='bg-white']):not([role='switch']):not([role='switch'] *):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-chrome-btn):not(.verlune-artwork-trigger):not(.verlune-logo):not(.verlune-scrub-fill):not(.verlune-scrub-track):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
   background: var(--lg-pill-bg) !important;
+  backdrop-filter: blur(10px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(140%) !important;
   border-style: solid !important;
   border-width: var(--lg-pill-border-width) !important;
   border-color: var(--lg-pill-border) !important;
   box-shadow: var(--lg-pill-shadow) !important;
-  color: rgba(255, 255, 255, 0.96);
-  text-shadow: 0 1px 3px rgba(0, 10, 20, 0.42);
+  color: rgba(232, 238, 248, 0.82);
+  text-shadow: 0 1px 2px rgba(0, 8, 18, 0.46);
   transition:
     background 180ms cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -982,36 +1046,86 @@ html[data-theme='glassmorphism'] .verlune-hero-stage :where(
     transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-html[data-theme='glassmorphism'] .verlune-hero-stage :where(
+html[data-theme='glassmorphism'] :where(
   button.rounded-full,
-  button.rounded-xl:not(.tvos-glass):not(.tvos-card),
+  a.rounded-full,
+  button.rounded-lg:not(.tvos-glass):not(.tvos-card),
+  button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
   button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left'])
-):is(:disabled, [aria-disabled='true']):not([class~='bg-white']):not([role='switch']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *) {
-  background: var(--lg-pill-bg) !important;
-  border-style: solid !important;
-  border-width: var(--lg-pill-border-width) !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
-  box-shadow: var(--lg-pill-shadow) !important;
-  color: rgba(255, 255, 255, 0.44) !important;
-  opacity: 1 !important;
-}
-
-html[data-theme='glassmorphism'] .verlune-hero-stage :where(
-  button.rounded-full,
-  a.rounded-full
-):not([class~='bg-white']):not([role='switch']):not(:disabled):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):hover {
+):is(
+  [class~='bg-white/[0.04]'],
+  [class~='bg-white/[0.05]'],
+  [class~='bg-white/[0.06]'],
+  [class~='bg-white/[0.07]'],
+  [class~='bg-white/[0.08]'],
+  [class~='bg-white/[0.09]'],
+  [class~='bg-white/[0.1]'],
+  [class~='bg-white/[0.10]'],
+  [class~='bg-white/[0.12]'],
+  [class~='bg-white/[0.14]'],
+  [class~='bg-white/[0.16]'],
+  [class~='bg-white/5'],
+  [class~='bg-white/10'],
+  [class~='bg-white/15'],
+  [class~='bg-white/20'],
+  [class~='bg-black/40'],
+  [class~='bg-black/45'],
+  [class~='bg-black/50'],
+  [class~='bg-black/70'],
+  [class~='bg-[#12131a]']
+):not([class~='bg-white']):not([role='switch']):not(:disabled):not([aria-disabled='true']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-chrome-btn):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):hover {
   background: var(--lg-pill-bg-hover) !important;
   border-color: var(--lg-pill-border-hover) !important;
   box-shadow: var(--lg-pill-shadow-hover) !important;
-  color: #ffffff;
+  color: rgba(255, 255, 255, 0.96);
 }
 
-html[data-theme='glassmorphism'] .verlune-hero-stage :where(
+html[data-theme='glassmorphism'] :where(
   button.rounded-full,
-  a.rounded-full
-):not([class~='bg-white']):not([role='switch']):not(:disabled):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):active {
+  a.rounded-full,
+  button.rounded-lg:not(.tvos-glass):not(.tvos-card),
+  button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
+  button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left'])
+):is(
+  [class~='bg-white/[0.04]'],
+  [class~='bg-white/[0.05]'],
+  [class~='bg-white/[0.06]'],
+  [class~='bg-white/[0.07]'],
+  [class~='bg-white/[0.08]'],
+  [class~='bg-white/[0.09]'],
+  [class~='bg-white/[0.1]'],
+  [class~='bg-white/[0.10]'],
+  [class~='bg-white/[0.12]'],
+  [class~='bg-white/[0.14]'],
+  [class~='bg-white/[0.16]'],
+  [class~='bg-white/5'],
+  [class~='bg-white/10'],
+  [class~='bg-white/15'],
+  [class~='bg-white/20'],
+  [class~='bg-black/40'],
+  [class~='bg-black/45'],
+  [class~='bg-black/50'],
+  [class~='bg-black/70'],
+  [class~='bg-[#12131a]']
+):not([class~='bg-white']):not([role='switch']):not(:disabled):not([aria-disabled='true']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-chrome-btn):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):active {
   background: var(--lg-pill-bg-active) !important;
   box-shadow: var(--lg-pill-shadow-active) !important;
+}
+
+html[data-theme='glassmorphism'] :where(
+  button.rounded-full,
+  button.rounded-lg:not(.tvos-glass):not(.tvos-card),
+  button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
+  button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left'])
+):is(:disabled, [aria-disabled='true']):not([class~='bg-white']):not([role='switch']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-chrome-btn):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *) {
+  background: var(--lg-disabled-pill-bg) !important;
+  border-style: solid !important;
+  border-width: var(--lg-pill-border-width) !important;
+  border-color: var(--lg-disabled-pill-border) !important;
+  box-shadow: var(--lg-disabled-pill-shadow) !important;
+  color: rgba(210, 218, 232, 0.40) !important;
+  text-shadow: none !important;
+  opacity: 1 !important;
 }
 
 /* 1:1 Luminous Frosted Pearl Glass (Enabled & Primary White Buttons / Pills Across All Sections) */
@@ -1033,12 +1147,14 @@ html[data-theme='glassmorphism'] :is(
   nav span[class~='bg-white'].rounded-2xl
 ):not([role='switch']):not([role='switch'] *):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.verlune-logo):not(.verlune-scrub-fill):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
   background: var(--lg-light-pill-bg) !important;
+  backdrop-filter: blur(12px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(145%) !important;
   border-style: solid !important;
-  border-width: var(--lg-pill-border-width) !important;
+  border-width: var(--lg-light-pill-border-width) !important;
   border-color: var(--lg-light-pill-border) !important;
   box-shadow: var(--lg-light-pill-shadow) !important;
-  color: #070a12 !important;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.34);
+  color: rgba(255, 255, 255, 0.98) !important;
+  text-shadow: 0 1px 3px rgba(0, 8, 18, 0.52);
   transition:
     background 180ms cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -1053,11 +1169,31 @@ html[data-theme='glassmorphism'] :is(
   a[class~='bg-white'],
   a[class~='bg-white/90'],
   label[class~='bg-white']
+):not([role='switch']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *) > svg {
+  filter: drop-shadow(0 1px 2px rgba(0, 8, 18, 0.44));
+}
+
+html[data-theme='glassmorphism'] nav button[aria-current='page'] {
+  color: rgba(255, 255, 255, 0.98) !important;
+  text-shadow: 0 1px 3px rgba(0, 8, 18, 0.52);
+}
+
+html[data-theme='glassmorphism'] nav button[aria-current='page'] svg {
+  filter: drop-shadow(0 1px 2px rgba(0, 8, 18, 0.44));
+}
+
+html[data-theme='glassmorphism'] :is(
+  button[class~='bg-white'],
+  button[class~='bg-white/90'],
+  button[class~='bg-white/95'],
+  a[class~='bg-white'],
+  a[class~='bg-white/90'],
+  label[class~='bg-white']
 ):not([role='switch']):not(:disabled):not([aria-disabled='true']):not(.verlune-hero-ghost-pill):not(.verlune-dock-plain-icon):not(.verlune-artwork-trigger):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):hover {
   background: var(--lg-light-pill-bg-hover) !important;
-  border-color: rgba(255, 255, 255, 0.65) !important;
+  border-color: rgba(255, 255, 255, 0.78) !important;
   box-shadow: var(--lg-light-pill-shadow-hover) !important;
-  color: #050810 !important;
+  color: #ffffff !important;
 }
 
 html[data-theme='glassmorphism'] :is(
@@ -1190,10 +1326,10 @@ html[data-theme='glassmorphism'] [role='switch'][aria-checked='false'] {
 }
 html[data-theme='glassmorphism'] [role='switch'][aria-checked='true'] {
   background: var(--lg-light-pill-bg) !important;
-  border: var(--lg-pill-border-width) solid var(--lg-light-pill-border) !important;
+  border: var(--lg-light-pill-border-width) solid var(--lg-light-pill-border) !important;
   box-shadow:
-    inset 0 0.8px 0.4px rgba(255, 255, 255, 0.78),
-    inset 0 -0.95px 0.45px rgba(255, 255, 255, 0.90),
+    inset 0 0.6px 0.3px rgba(255, 255, 255, 0.88),
+    inset 0 -0.65px 0.35px rgba(255, 255, 255, 0.82),
     0 4px 12px -4px rgba(0, 0, 0, 0.32) !important;
 }
 html[data-theme='glassmorphism'] [role='switch'] > span {
