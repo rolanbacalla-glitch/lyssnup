@@ -89,6 +89,7 @@ interface SettingsViewProps {
   onGoogleSignIn?: () => void;
   onSignOut?: () => void;
   onOpenVisualizerLab?: () => void;
+  canAccessDiagnostics?: boolean;
   onOpenDiagnostics?: () => void;
 }
 
@@ -112,6 +113,7 @@ export const SettingsView = memo(function SettingsView({
   onGoogleSignIn,
   onSignOut,
   onOpenVisualizerLab: _onOpenVisualizerLab,
+  canAccessDiagnostics = false,
   onOpenDiagnostics,
 }: SettingsViewProps) {
   const debugLogs = useDebugLogs();
@@ -858,61 +860,65 @@ export const SettingsView = memo(function SettingsView({
               </kbd>{' '}
               Toggle Queue
             </span>
-            <span>
-              <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tabular text-white">
-                ⌘⇧D
-              </kbd>{' '}
-              Diagnostics
-            </span>
+            {canAccessDiagnostics && (
+              <span>
+                <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tabular text-white">
+                  ⌘⇧D
+                </kbd>{' '}
+                Diagnostics
+              </span>
+            )}
           </div>
         </section>
 
-        {/* Troubleshooting & Crash Diagnostics */}
-        <section className="tvos-glass rounded-3xl p-6 space-y-4 md:col-span-2">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <Activity className="h-5 w-5 text-white shrink-0" />
-              <div className="min-w-0">
-                <h2 className="font-display text-lg font-semibold text-white">
-                  Troubleshooting &amp; Crash Recorder
-                </h2>
-                <p className="text-xs text-[#9CA3AF]">
-                  Automatically captures React crashes, audio relay fallbacks, failed API requests, console warnings, and feature lifecycle events locally for debugging.
-                </p>
+        {/* Troubleshooting & Crash Diagnostics (Owner-Only: rolan.bacalla@gmail.com) */}
+        {canAccessDiagnostics && (
+          <section className="tvos-glass rounded-3xl p-6 space-y-4 md:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <Activity className="h-5 w-5 text-white shrink-0" />
+                <div className="min-w-0">
+                  <h2 className="font-display text-lg font-semibold text-white">
+                    Troubleshooting &amp; Crash Recorder
+                  </h2>
+                  <p className="text-xs text-[#9CA3AF]">
+                    Automatically captures React crashes, audio relay fallbacks, failed API requests, console warnings, and feature lifecycle events locally for debugging.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleQuickExportDiagnostics}
+                  className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2 text-xs font-medium text-white hover:bg-white/12 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <span>Export JSON</span>
+                </button>
+                {onOpenDiagnostics && (
+                  <button
+                    type="button"
+                    onClick={onOpenDiagnostics}
+                    className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <span>Open Diagnostics Console</span>
+                  </button>
+                )}
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleQuickExportDiagnostics}
-                className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2 text-xs font-medium text-white hover:bg-white/12 transition-colors whitespace-nowrap shrink-0"
-              >
-                <span>Export JSON</span>
-              </button>
-              {onOpenDiagnostics && (
-                <button
-                  type="button"
-                  onClick={onOpenDiagnostics}
-                  className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <span>Open Diagnostics Console</span>
-                </button>
-              )}
+            <div className="border-t border-white/10 pt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#9CA3AF] font-mono-tabular">
+              <span>
+                {diagCounts.fatal} crashes · {diagCounts.error} errors · {diagCounts.warn} warnings · {diagCounts.info} implementations
+              </span>
+              <span>
+                {debugLogs.length > 0
+                  ? `Latest event: ${new Date(debugLogs[0].lastSeenAt).toLocaleTimeString([], { hour12: false })}`
+                  : 'No events recorded yet'}
+              </span>
             </div>
-          </div>
-
-          <div className="border-t border-white/10 pt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#9CA3AF] font-mono-tabular">
-            <span>
-              {diagCounts.fatal} crashes · {diagCounts.error} errors · {diagCounts.warn} warnings · {diagCounts.info} implementations
-            </span>
-            <span>
-              {debugLogs.length > 0
-                ? `Latest event: ${new Date(debugLogs[0].lastSeenAt).toLocaleTimeString([], { hour12: false })}`
-                : 'No events recorded yet'}
-            </span>
-          </div>
-        </section>
+          </section>
+        )}
       </div>
     </div>
   );

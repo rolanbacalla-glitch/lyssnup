@@ -1,5 +1,6 @@
 import PocketBase from 'pocketbase';
 import { debugLogger, sanitizeUrlForLog } from './debugLogger';
+import { setActiveDiagnosticsSession } from './diagnosticsAccess';
 import type {
   ListeningHistoryEntry,
   PersistedPlaybackState,
@@ -613,14 +614,24 @@ export class PocketBaseRepository {
   }
 
   getAuthenticatedUser(): { id: string; email: string; name?: string; avatarUrl?: string } | null {
-    if (!this.pb.authStore.isValid) return null;
+    if (!this.pb.authStore.isValid) {
+      setActiveDiagnosticsSession(null);
+      return null;
+    }
     const model = this.pb.authStore.record as Record<string, unknown> | null;
-    if (!model) return null;
+    if (!model) {
+      setActiveDiagnosticsSession(null);
+      return null;
+    }
     const email = typeof model.email === 'string' ? model.email : '';
     if (!this.isEmailAllowed(email)) {
       this.pb.authStore.clear();
+      setActiveDiagnosticsSession(null);
       return null;
     }
+    setActiveDiagnosticsSession(
+      this.pb.authStore.token ? { token: this.pb.authStore.token, email } : null
+    );
     const avatar = typeof model.avatar === 'string' && model.avatar
       ? this.pb.files.getURL(model as { id: string; collectionId: string; collectionName: string }, model.avatar)
       : undefined;
@@ -647,10 +658,12 @@ export class PocketBaseRepository {
         }
       }
       this.pb.authStore.clear();
+      setActiveDiagnosticsSession(null);
       throw new Error('Access is restricted to approved accounts.');
     }
     const user = this.getAuthenticatedUser();
     if (!user) {
+      setActiveDiagnosticsSession(null);
       throw new Error('Access is restricted to approved accounts.');
     }
     return user;
@@ -658,6 +671,7 @@ export class PocketBaseRepository {
 
   signOut(): void {
     this.pb.authStore.clear();
+    setActiveDiagnosticsSession(null);
   }
 
   async saveSpotifySession(session: {

@@ -233,11 +233,25 @@ export function StandaloneDiagnosticsPage({
 
   const handleClear = async () => {
     if (activeTab === 'server') {
-      await fetch('/api/diagnostics', { method: 'DELETE' }).catch(() => undefined);
+      await debugLogger.clearServerDiagnostics();
       await loadServerLogs();
     } else {
       debugLogger.clear();
     }
+  };
+
+  const handleDownloadRawServerText = async () => {
+    const text = await debugLogger.fetchServerDiagnosticsText();
+    if (!text) return;
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `verlune-server-diagnostics-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   };
 
   const renderClientLogRow = (entry: DebugLogEntry) => {
@@ -506,14 +520,13 @@ export function StandaloneDiagnosticsPage({
                       : 'Connecting to /api/diagnostics...'}
                   </span>
                   <div className="flex items-center gap-3">
-                    <a
-                      href="/api/diagnostics?format=text"
-                      target="_blank"
-                      rel="noreferrer"
+                    <button
+                      type="button"
+                      onClick={() => void handleDownloadRawServerText()}
                       className="text-xs font-medium text-white/80 hover:text-white hover:underline"
                     >
-                      Raw Text Feed
-                    </a>
+                      Download Raw Text
+                    </button>
                     <button
                       type="button"
                       onClick={() => void loadServerLogs()}

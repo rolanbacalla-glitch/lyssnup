@@ -3,6 +3,7 @@ import {
   debugLogger,
   type ServerDiagnosticsResponse,
 } from '../services/debugLogger';
+import { hasLocalDiagnosticsOwnerSession } from '../services/diagnosticsAccess';
 import { isChunkLoadError, triggerGuardedChunkReload } from '../utils/lazyWithRetry';
 
 interface ErrorBoundaryProps {
@@ -69,7 +70,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   private handleCrashKeyDown = (e: KeyboardEvent): void => {
-    if (!this.state.hasError) return;
+    if (!this.state.hasError || !hasLocalDiagnosticsOwnerSession()) return;
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'd') {
       e.preventDefault();
       this.handleOpenStandaloneDiagnostics();
@@ -131,8 +132,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return this.props.children;
     }
 
-    const recentLogs = this.state.showInspector ? debugLogger.getSnapshot().slice(0, 25) : [];
-    const snapshot = this.state.showInspector ? debugLogger.getRuntimeSnapshot() : null;
+    const canAccessDiagnostics = hasLocalDiagnosticsOwnerSession();
+    const recentLogs =
+      canAccessDiagnostics && this.state.showInspector ? debugLogger.getSnapshot().slice(0, 25) : [];
+    const snapshot =
+      canAccessDiagnostics && this.state.showInspector ? debugLogger.getRuntimeSnapshot() : null;
 
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#070709] text-white p-6">
@@ -141,42 +145,48 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             Something went wrong
           </h1>
           <p className="text-sm text-[#9CA3AF]">
-            An unexpected error occurred and has been recorded in Verlune Diagnostics. You can inspect full diagnostics right here without opening Settings.
+            {canAccessDiagnostics
+              ? 'An unexpected error occurred and has been recorded in Verlune Diagnostics. You can inspect full diagnostics right here without opening Settings.'
+              : 'An unexpected error occurred while loading the player. Please reload Verlune to continue.'}
           </p>
-          {this.state.detail && (
+          {canAccessDiagnostics && this.state.detail && (
             <pre className="max-h-48 overflow-auto rounded-xl bg-black/50 border border-white/10 p-3 text-left font-mono-tabular text-[11px] leading-snug text-white/85 whitespace-pre-wrap break-words">
               {this.state.detail}
             </pre>
           )}
           <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={this.handleToggleInspector}
-              className="inline-flex h-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] px-4 text-xs font-medium text-white hover:bg-white/15 transition-colors"
-            >
-              {this.state.showInspector ? 'Hide Diagnostics' : 'Inspect Diagnostics'}
-            </button>
-            <button
-              type="button"
-              onClick={this.handleOpenStandaloneDiagnostics}
-              className="inline-flex h-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] px-4 text-xs font-medium text-white hover:bg-white/15 transition-colors"
-            >
-              Open /diagnostics
-            </button>
-            <button
-              type="button"
-              onClick={() => void this.handleCopyCrashReport()}
-              className="inline-flex h-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] px-4 text-xs font-medium text-white hover:bg-white/15 transition-colors"
-            >
-              {this.state.copied ? 'Crash Report Copied' : 'Copy Crash Report'}
-            </button>
-            <button
-              type="button"
-              onClick={this.handleDownloadCrashReport}
-              className="inline-flex h-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] px-4 text-xs font-medium text-white hover:bg-white/15 transition-colors"
-            >
-              Download JSON
-            </button>
+            {canAccessDiagnostics && (
+              <>
+                <button
+                  type="button"
+                  onClick={this.handleToggleInspector}
+                  className="inline-flex h-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] px-4 text-xs font-medium text-white hover:bg-white/15 transition-colors"
+                >
+                  {this.state.showInspector ? 'Hide Diagnostics' : 'Inspect Diagnostics'}
+                </button>
+                <button
+                  type="button"
+                  onClick={this.handleOpenStandaloneDiagnostics}
+                  className="inline-flex h-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] px-4 text-xs font-medium text-white hover:bg-white/15 transition-colors"
+                >
+                  Open /diagnostics
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void this.handleCopyCrashReport()}
+                  className="inline-flex h-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] px-4 text-xs font-medium text-white hover:bg-white/15 transition-colors"
+                >
+                  {this.state.copied ? 'Crash Report Copied' : 'Copy Crash Report'}
+                </button>
+                <button
+                  type="button"
+                  onClick={this.handleDownloadCrashReport}
+                  className="inline-flex h-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] px-4 text-xs font-medium text-white hover:bg-white/15 transition-colors"
+                >
+                  Download JSON
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => window.location.reload()}
@@ -186,7 +196,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             </button>
           </div>
 
-          {this.state.showInspector && (
+          {canAccessDiagnostics && this.state.showInspector && (
             <div className="mt-4 space-y-3 rounded-2xl border border-white/10 bg-black/40 p-4 text-left">
               {snapshot && (
                 <div className="text-[11px] font-mono-tabular text-[#9CA3AF] flex flex-wrap gap-x-4 gap-y-1">

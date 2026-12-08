@@ -1,4 +1,8 @@
 import { useSyncExternalStore } from 'react';
+import {
+  buildDiagnosticsAuthHeaders,
+  hasLocalDiagnosticsOwnerSession,
+} from './diagnosticsAccess';
 
 export type DebugSeverity = 'fatal' | 'error' | 'warn' | 'info';
 
@@ -787,13 +791,48 @@ class DebugLoggerService {
 
   async fetchServerDiagnostics(): Promise<ServerDiagnosticsResponse | null> {
     if (typeof window === 'undefined') return null;
+    if (!hasLocalDiagnosticsOwnerSession()) return null;
     try {
       const fetchFn = this.nativeFetch ?? window.fetch.bind(window);
-      const res = await fetchFn('/api/diagnostics', { cache: 'no-store' });
+      const res = await fetchFn('/api/diagnostics', {
+        cache: 'no-store',
+        headers: buildDiagnosticsAuthHeaders(),
+      });
       if (!res.ok) return null;
       return (await res.json()) as ServerDiagnosticsResponse;
     } catch {
       return null;
+    }
+  }
+
+  async fetchServerDiagnosticsText(): Promise<string | null> {
+    if (typeof window === 'undefined') return null;
+    if (!hasLocalDiagnosticsOwnerSession()) return null;
+    try {
+      const fetchFn = this.nativeFetch ?? window.fetch.bind(window);
+      const res = await fetchFn('/api/diagnostics?format=text', {
+        cache: 'no-store',
+        headers: buildDiagnosticsAuthHeaders(),
+      });
+      if (!res.ok) return null;
+      return await res.text();
+    } catch {
+      return null;
+    }
+  }
+
+  async clearServerDiagnostics(): Promise<boolean> {
+    if (typeof window === 'undefined') return false;
+    if (!hasLocalDiagnosticsOwnerSession()) return false;
+    try {
+      const fetchFn = this.nativeFetch ?? window.fetch.bind(window);
+      const res = await fetchFn('/api/diagnostics', {
+        method: 'DELETE',
+        headers: buildDiagnosticsAuthHeaders(),
+      });
+      return res.ok;
+    } catch {
+      return false;
     }
   }
 
@@ -865,7 +904,10 @@ class DebugLoggerService {
     // 3. Server API & Relay backend check
     const srvStart = performance.now();
     try {
-      const srvRes = await fetchFn('/api/diagnostics', { cache: 'no-store' });
+      const srvRes = await fetchFn('/api/diagnostics', {
+        cache: 'no-store',
+        headers: buildDiagnosticsAuthHeaders(),
+      });
       if (srvRes.ok) {
         const data = (await srvRes.json()) as ServerDiagnosticsResponse;
         results.push({
@@ -1001,9 +1043,9 @@ export const debugLogger = new DebugLoggerService();
 
 export interface VerluneDebugGlobal {
   logs: () => DebugLogEntry[];
-  snapshot: () => DebugRuntimeSnapshot;
+  snapshot: () => DebugRuntimeSnapshot | null;
   markdown: () => string;
-  json: () => ReturnType<DebugLoggerService['buildExportBundle']>;
+  json: () => ReturnType<DebugLoggerService['buildExportBundle']> | null;
   server: () => Promise<ServerDiagnosticsResponse | null>;
   selfCheck: (pocketbaseUrl?: string) => Promise<SelfCheckItem[]>;
   open: () => void;
@@ -1012,17 +1054,27 @@ export interface VerluneDebugGlobal {
 
 if (typeof window !== 'undefined') {
   (window as unknown as { __VERLUNE_DEBUG__?: VerluneDebugGlobal }).__VERLUNE_DEBUG__ = {
-    logs: () => debugLogger.getSnapshot(),
-    snapshot: () => debugLogger.getRuntimeSnapshot(),
-    markdown: () => debugLogger.buildMarkdownReport(null),
-    json: () => debugLogger.buildExportBundle(null),
+    logs: () => (hasLocalDiagnosticsOwnerSession() ? debugLogger.getSnapshot() : []),
+    snapshot: () =>
+      hasLocalDiagnosticsOwnerSession() ? debugLogger.getRuntimeSnapshot() : null,
+    markdown: () =>
+      hasLocalDiagnosticsOwnerSession() ? debugLogger.buildMarkdownReport(null) : '',
+    json: () =>
+      hasLocalDiagnosticsOwnerSession() ? debugLogger.buildExportBundle(null) : null,
     server: () => debugLogger.fetchServerDiagnostics(),
-    selfCheck: (pocketbaseUrl?: string) => debugLogger.runSelfCheck(pocketbaseUrl),
+    selfCheck: (pocketbaseUrl?: string) =>
+      hasLocalDiagnosticsOwnerSession()
+        ? debugLogger.runSelfCheck(pocketbaseUrl)
+        : Promise.resolve([]),
     open: () => {
+      if (!hasLocalDiagnosticsOwnerSession()) return;
       window.history.pushState(null, '', '/diagnostics');
       window.dispatchEvent(new Event('verlune:navigate'));
     },
-    clear: () => debugLogger.clear(),
+    clear: () => {
+      if (!hasLocalDiagnosticsOwnerSession()) return;
+      debugLogger.clear();
+    },
   };
 }
 

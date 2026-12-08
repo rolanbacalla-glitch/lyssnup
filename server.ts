@@ -745,7 +745,74 @@ async function createAppServer() {
     next();
   });
 
-  app.get('/api/diagnostics', requireLanOrLoopback, (req, res) => {
+  const DIAGNOSTICS_OWNER_EMAIL = 'rolan.bacalla@gmail.com';
+  const DIAGNOSTICS_PB_BASE = (
+    process.env.POCKETBASE_URL ||
+    process.env.VITE_POCKETBASE_URL ||
+    'https://pb.rolanbacalla.online'
+  )
+    .trim()
+    .replace(/\/+$/, '');
+  const verifiedDiagnosticsTokens = new Map<string, number>();
+
+  const requireDiagnosticsOwner: express.RequestHandler = async (req, res, next) => {
+    const authHeader =
+      typeof req.headers.authorization === 'string' ? req.headers.authorization.trim() : '';
+    const match = /^Bearer\s+(.+)$/i.exec(authHeader);
+    const token = match?.[1]?.trim() || '';
+    if (!token || token.length > 4096) {
+      res.status(403).json({ error: 'Forbidden: Diagnostics access is restricted to the owner account.' });
+      return;
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const cachedUntil = verifiedDiagnosticsTokens.get(tokenHash);
+    if (cachedUntil && cachedUntil > Date.now()) {
+      next();
+      return;
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    try {
+      const verifyRes = await fetch(`${DIAGNOSTICS_PB_BASE}/api/collections/users/auth-refresh`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        signal: controller.signal,
+      });
+      if (!verifyRes.ok) {
+        verifiedDiagnosticsTokens.delete(tokenHash);
+        res.status(403).json({ error: 'Forbidden: Owner session could not be verified.' });
+        return;
+      }
+      const payload = (await verifyRes.json()) as {
+        record?: { email?: unknown } | null;
+      };
+      const verifiedEmail =
+        typeof payload.record?.email === 'string'
+          ? payload.record.email.trim().toLowerCase()
+          : '';
+      if (verifiedEmail !== DIAGNOSTICS_OWNER_EMAIL) {
+        verifiedDiagnosticsTokens.delete(tokenHash);
+        res.status(403).json({ error: 'Forbidden: Diagnostics access is restricted to the owner account.' });
+        return;
+      }
+      if (verifiedDiagnosticsTokens.size >= 64) {
+        const oldestKey = verifiedDiagnosticsTokens.keys().next().value;
+        if (oldestKey) verifiedDiagnosticsTokens.delete(oldestKey);
+      }
+      verifiedDiagnosticsTokens.set(tokenHash, Date.now() + 60_000);
+      next();
+    } catch {
+      res.status(403).json({ error: 'Forbidden: Unable to verify owner session.' });
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+
+  app.get('/api/diagnostics', requireLanOrLoopback, requireDiagnosticsOwner, (req, res) => {
     const format = typeof req.query.format === 'string' ? req.query.format.toLowerCase() : 'json';
     if (format === 'text' || format === 'txt' || format === 'markdown' || format === 'md') {
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -773,7 +840,7 @@ async function createAppServer() {
     }
   );
 
-  app.delete('/api/diagnostics', requireLanOrLoopback, (_req, res) => {
+  app.delete('/api/diagnostics', requireLanOrLoopback, requireDiagnosticsOwner, (_req, res) => {
     clearServerDiagnostics();
     recordServerDiagnostic({
       severity: 'info',

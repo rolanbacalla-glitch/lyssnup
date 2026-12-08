@@ -85,6 +85,7 @@ import {
 } from './services/googleCastService';
 import { airPlayController } from './services/airPlayService';
 import { debugLogger } from './services/debugLogger';
+import { isDiagnosticsOwnerEmail } from './services/diagnosticsAccess';
 import {
   getBrowserSpotifySessionTokens,
   restoreBrowserSpotifySession,
@@ -367,7 +368,15 @@ export default function App() {
     name?: string;
     avatarUrl?: string;
   } | null>(() => pbRef.current?.getAuthenticatedUser() ?? null);
+  const canAccessDiagnostics = isDiagnosticsOwnerEmail(authUser?.email);
   const [authError, setAuthError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!canAccessDiagnostics) {
+      setIsDiagnosticsOpen(false);
+      setHasOpenedDiagnostics(false);
+    }
+  }, [canAccessDiagnostics]);
   const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
   const [favoriteStations, setFavoriteStations] = useState<RadioStation[]>([]);
   const [savedPlaylists, setSavedPlaylists] = useState<SavedPlaylist[]>([]);
@@ -3202,6 +3211,7 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'd') {
+        if (!canAccessDiagnostics) return;
         e.preventDefault();
         setIsDiagnosticsOpen((prev) => !prev);
         return;
@@ -3258,6 +3268,7 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    canAccessDiagnostics,
     currentTrack.isLiveRadio,
     duration,
     handleSeek,
@@ -3759,7 +3770,10 @@ export default function App() {
                       window.history.pushState(null, '', '/visualizer-lab');
                       window.dispatchEvent(new Event('verlune:navigate'));
                     }}
-                    onOpenDiagnostics={() => setIsDiagnosticsOpen(true)}
+                    canAccessDiagnostics={canAccessDiagnostics}
+                    onOpenDiagnostics={
+                      canAccessDiagnostics ? () => setIsDiagnosticsOpen(true) : undefined
+                    }
                   />
                 )}
                   </Suspense>
@@ -3835,7 +3849,7 @@ export default function App() {
           />
         </Suspense>
       )}
-      {hasOpenedDiagnostics && (
+      {canAccessDiagnostics && hasOpenedDiagnostics && (
         <Suspense fallback={null}>
           <DiagnosticsModal
             isOpen={isDiagnosticsOpen}

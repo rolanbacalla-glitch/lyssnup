@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { debugLogger } from './services/debugLogger';
+import { verifyDiagnosticsOwnerSession } from './services/diagnosticsAccess';
 import { lazyWithRetry, triggerGuardedChunkReload } from './utils/lazyWithRetry';
 
 const StandaloneDiagnosticsPage = lazyWithRetry(() =>
@@ -66,6 +67,57 @@ function navigateRootTo(path: string): void {
   window.dispatchEvent(new Event('verlune:navigate'));
 }
 
+function OwnerDiagnosticsGate({ onExitToPlayer }: { onExitToPlayer: () => void }) {
+  const [status, setStatus] = useState<'checking' | 'authorized' | 'denied'>('checking');
+
+  useEffect(() => {
+    let active = true;
+    void verifyDiagnosticsOwnerSession().then((ok) => {
+      if (!active) return;
+      setStatus(ok ? 'authorized' : 'denied');
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (status === 'checking') {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#070709] text-white/70 text-sm">
+        Verifying session…
+      </div>
+    );
+  }
+
+  if (status === 'denied') {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#070709] text-white p-6">
+        <div className="w-full max-w-md rounded-3xl border border-white/15 bg-white/[0.04] p-6 text-center space-y-4">
+          <h1 className="font-display text-lg font-semibold text-white">
+            Restricted Console
+          </h1>
+          <p className="text-sm text-[#9CA3AF]">
+            This diagnostics console is only available when signed in with the authorized owner account in Settings.
+          </p>
+          <button
+            type="button"
+            onClick={onExitToPlayer}
+            className="inline-flex h-10 items-center justify-center rounded-full bg-white px-5 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors"
+          >
+            Return to Verlune
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#070709]" />}>
+      <StandaloneDiagnosticsPage onExitToPlayer={onExitToPlayer} />
+    </Suspense>
+  );
+}
+
 function RootShell() {
   const [routeMode, setRouteMode] = useState<RootRouteMode>(() => resolveRootRoute());
 
@@ -84,13 +136,9 @@ function RootShell() {
     };
   }, []);
 
-  // Rendered outside App and its ErrorBoundary so diagnostics work even when App crashes
+  // Rendered outside App and its ErrorBoundary so diagnostics work for the verified owner even when App crashes
   if (routeMode === 'diagnostics') {
-    return (
-      <Suspense fallback={<div className="min-h-screen bg-[#070709]" />}>
-        <StandaloneDiagnosticsPage onExitToPlayer={() => navigateRootTo('/')} />
-      </Suspense>
-    );
+    return <OwnerDiagnosticsGate onExitToPlayer={() => navigateRootTo('/')} />;
   }
 
   return (
