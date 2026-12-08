@@ -380,12 +380,17 @@ export default function App() {
 
   const [settings, setSettings] = useState<AudioSettings>(() => {
     let savedTheme: AudioSettings['theme'] = 'default';
+    let savedDeckFinish: AudioSettings['deckFinish'] | undefined;
     let savedSurface: AudioSettings['visualizerSurface'] = 'strip-compact';
     let savedColorMode: AudioSettings['visualizerColorMode'] = 'album';
     let savedKeepScreenAwake: ScreenWakeLockMode = 'always';
     try {
       const stored = window.localStorage.getItem('lyssnup_theme');
       if (stored) savedTheme = stored as AudioSettings['theme'];
+      const storedDeckFinish = window.localStorage.getItem('lyssnup_deck_finish');
+      if (storedDeckFinish === 'black' || storedDeckFinish === 'silver') {
+        savedDeckFinish = storedDeckFinish;
+      }
       const storedSurface = window.localStorage.getItem('lyssnup_visualizer_surface');
       if (storedSurface === 'strip-cinema') {
         savedSurface = 'strip-standard';
@@ -418,6 +423,7 @@ export default function App() {
     }
     return {
       theme: savedTheme,
+      deckFinish: savedDeckFinish ?? (savedTheme === 'silver-hifi' ? 'silver' : 'black'),
       visualizerMode: activeVisualizerModeRef.current,
       visualizerSurface: savedSurface,
       visualizerColorMode: savedColorMode,
@@ -2466,6 +2472,9 @@ export default function App() {
   const handleUpdateSettings = useCallback(
     (patch: Partial<AudioSettings>) => {
       let normalizedPatch = patch;
+      if (patch.theme === 'silver-hifi' && patch.deckFinish === undefined) {
+        normalizedPatch = { ...normalizedPatch, deckFinish: 'silver' };
+      }
       if (patch.visualizerSurface !== undefined && patch.visualizerMode === undefined) {
         const curMode = activeVisualizerModeRef.current;
         if (
@@ -2537,6 +2546,14 @@ export default function App() {
             'lyssnup_keep_screen_awake',
             normalizedPatch.keepScreenAwake
           );
+        } catch {
+          // Ignore storage errors
+        }
+      }
+
+      if (normalizedPatch.deckFinish !== undefined) {
+        try {
+          window.localStorage.setItem('lyssnup_deck_finish', normalizedPatch.deckFinish);
         } catch {
           // Ignore storage errors
         }
