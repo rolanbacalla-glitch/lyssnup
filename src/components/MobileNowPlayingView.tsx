@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'framer-motion';
 import {
   ChevronDown,
@@ -120,7 +121,37 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose, showOutputMenu]);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (!isOpen || typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    let locked = false;
+    let prevHtmlOverflow = '';
+    let prevBodyOverflow = '';
+
+    const applyLock = (shouldLock: boolean) => {
+      if (shouldLock && !locked) {
+        prevHtmlOverflow = document.documentElement.style.overflow;
+        prevBodyOverflow = document.body.style.overflow;
+        document.documentElement.style.overflow = 'hidden';
+        document.body.style.overflow = 'hidden';
+        locked = true;
+      } else if (!shouldLock && locked) {
+        document.documentElement.style.overflow = prevHtmlOverflow;
+        document.body.style.overflow = prevBodyOverflow;
+        locked = false;
+      }
+    };
+
+    applyLock(mq.matches);
+    const handleMediaChange = (e: MediaQueryListEvent) => applyLock(e.matches);
+    mq.addEventListener('change', handleMediaChange);
+    return () => {
+      mq.removeEventListener('change', handleMediaChange);
+      applyLock(false);
+    };
+  }, [isOpen]);
+
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const isRadioStation = Boolean(track.isLiveRadio || track.source === 'radio');
   const title = isRadioStation
@@ -145,12 +176,12 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
     onOpenOutput?.();
   };
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Now Playing"
-      className="verlune-mobile-np-shell fixed inset-0 z-[45] flex flex-col justify-between overflow-hidden sm:hidden"
+      className="verlune-mobile-np-shell fixed inset-0 h-dvh w-full z-[45] flex flex-col justify-between overflow-hidden overscroll-none sm:hidden"
       style={{
         paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))',
         paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
@@ -473,6 +504,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
           />
         )}
       </AnimatePresence>
-    </div>
+    </div>,
+    document.body
   );
 };
