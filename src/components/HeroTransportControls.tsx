@@ -1,0 +1,383 @@
+import { memo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { VolumeKnobPopover } from './VolumeKnobPopover';
+import {
+  ListMusic,
+  Pause,
+  Play,
+  Repeat,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+  Speaker,
+} from 'lucide-react';
+import type { GoogleCastStatus } from '../services/googleCastService';
+import type { OutputDevice, OutputProtocolType, Track } from '../types/media';
+import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
+import { TrackProgressScrubber } from './TrackProgressScrubber';
+
+interface HeroTransportControlsProps {
+  currentTrack: Track;
+  isPlaying: boolean;
+  currentTime?: number;
+  duration: number;
+  volume: number;
+  muted: boolean;
+  shuffle: boolean;
+  repeat: 'off' | 'all' | 'one';
+  queueCount: number;
+  isQueueOpen: boolean;
+  outputDevices: OutputDevice[];
+  activeOutputId: string;
+  compact?: boolean;
+  isScanningOutputs?: boolean;
+  castStatus?: GoogleCastStatus;
+  onTriggerGoogleCast?: () => void;
+  onDisconnectGoogleCast?: () => void;
+  onTogglePlay: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onSeek: (seconds: number) => void;
+  onVolumeChange: (volume: number) => void;
+  onToggleMute: () => void;
+  onToggleShuffle: () => void;
+  onCycleRepeat: () => void;
+  onToggleQueue: () => void;
+  onSelectOutput: (id: string) => void;
+  onScanOutputs?: (requestBrowserPrompt?: boolean) => void;
+  onRefreshSpotifyDevices?: () => Promise<void> | void;
+  onAddCustomOutput?: (params: {
+    name: string;
+    protocol: OutputProtocolType;
+    ipAddress: string;
+    port?: number;
+    maxResolution?: string;
+  }) => void;
+  onRemoveCustomOutput?: (id: string) => void;
+}
+
+
+
+export const HeroTransportControls = memo(function HeroTransportControls({
+  currentTrack,
+  isPlaying,
+  currentTime,
+  duration,
+  volume,
+  muted,
+  shuffle,
+  repeat,
+  queueCount,
+  isQueueOpen,
+  outputDevices,
+  activeOutputId,
+  compact = false,
+  isScanningOutputs = false,
+  castStatus,
+  onTriggerGoogleCast,
+  onDisconnectGoogleCast,
+  onTogglePlay,
+  onPrev,
+  onNext,
+  onSeek,
+  onVolumeChange,
+  onToggleMute,
+  onToggleShuffle,
+  onCycleRepeat,
+  onToggleQueue,
+  onSelectOutput,
+  onScanOutputs,
+  onRefreshSpotifyDevices,
+  onAddCustomOutput,
+  onRemoveCustomOutput,
+}: HeroTransportControlsProps) {
+  const [showOutputMenu, setShowOutputMenu] = useState(false);
+  const outputButtonRef = useRef<HTMLButtonElement>(null);
+
+  const isLiveRadio = Boolean(currentTrack.isLiveRadio || currentTrack.source === 'radio');
+
+  return (
+    <div className="relative space-y-3.5 pt-1">
+      {/* Timeline Scrubber directly above transport buttons for seekable audio */}
+      {!isLiveRadio && (
+        <TrackProgressScrubber
+          duration={duration}
+          fallbackDuration={currentTrack.duration}
+          externalTime={currentTime}
+          onSeek={onSeek}
+          variant="hero"
+        />
+      )}
+
+      {/* Responsive Transport & Utility Cluster (Mobile thumb-arc centered -> Desktop split row) */}
+      <div
+        className={`flex flex-col gap-3.5 ${
+          compact
+            ? 'sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4 sm:gap-y-3'
+            : 'sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4 sm:gap-y-3'
+        }`}
+      >
+        {/* Primary Playback Cluster (>= 44px touch targets on mobile) */}
+        {/* Shuffle, Previous, Next & Repeat render as bare icons across all themes; Play/Pause remains the focal primary button */}
+        <div className="flex w-full sm:w-auto items-center justify-between sm:justify-start gap-1 sm:gap-2.5 shrink-0">
+          <motion.button
+            type="button"
+            disabled={isLiveRadio}
+            aria-disabled={isLiveRadio}
+            animate={{
+              scale: !isLiveRadio && shuffle ? 1.1 : 1,
+              opacity: 1,
+            }}
+            whileHover={
+              isLiveRadio ? undefined : { scale: shuffle ? 1.14 : 1.08 }
+            }
+            whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+            onClick={() => {
+              if (!isLiveRadio) onToggleShuffle();
+            }}
+            title={
+              isLiveRadio
+                ? 'Shuffle is unavailable during live radio broadcasts'
+                : 'Toggle shuffle'
+            }
+            aria-label="Toggle shuffle"
+            aria-pressed={!isLiveRadio && shuffle}
+            className={`verlune-dock-plain-icon flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+              isLiveRadio
+                ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
+                : shuffle
+                  ? 'verlune-dock-plain-icon-active text-white'
+                  : 'text-[#9CA3AF] hover:text-white'
+            }`}
+          >
+            <Shuffle className="h-4 w-4 stroke-[1.75]" />
+          </motion.button>
+
+          <motion.button
+            type="button"
+            disabled={isLiveRadio}
+            aria-disabled={isLiveRadio}
+            animate={{
+              scale: 1,
+              opacity: 1,
+            }}
+            whileHover={isLiveRadio ? undefined : { scale: 1.08 }}
+            whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+            onClick={() => {
+              if (!isLiveRadio) onPrev();
+            }}
+            title={
+              isLiveRadio
+                ? 'Previous track is unavailable during live radio broadcasts'
+                : 'Previous track'
+            }
+            aria-label="Previous track"
+            className={`verlune-dock-plain-icon flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+              isLiveRadio
+                ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
+                : 'text-white/90 hover:text-white'
+            }`}
+          >
+            <SkipBack
+              className={`h-5 w-5 transition-all ${
+                isLiveRadio ? 'fill-none stroke-current stroke-[1.65]' : 'fill-current'
+              }`}
+            />
+          </motion.button>
+
+          <motion.button
+            type="button"
+            animate={{ scale: isPlaying ? 1.08 : 1 }}
+            whileHover={{ scale: isPlaying ? 1.12 : 1.06 }}
+            whileTap={{ scale: 0.92 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+            onClick={onTogglePlay}
+            aria-label={isPlaying ? (isLiveRadio ? 'Stop radio stream' : 'Pause') : 'Play'}
+            title={isPlaying ? (isLiveRadio ? 'Stop live stream' : 'Pause') : 'Play'}
+            className={`flex h-14 w-14 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-white text-[#070709] transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+              isPlaying
+                ? 'shadow-[0_10px_32px_rgba(255,255,255,0.38)]'
+                : 'shadow-[0_6px_20px_rgba(255,255,255,0.2)]'
+            }`}
+          >
+            {isPlaying ? (
+              <Pause className="h-6 w-6 sm:h-5 sm:w-5 fill-current" />
+            ) : (
+              <Play className="h-6 w-6 sm:h-5 sm:w-5 fill-current translate-x-[1px]" />
+            )}
+          </motion.button>
+
+          <motion.button
+            type="button"
+            disabled={isLiveRadio}
+            aria-disabled={isLiveRadio}
+            animate={{
+              scale: 1,
+              opacity: 1,
+            }}
+            whileHover={isLiveRadio ? undefined : { scale: 1.08 }}
+            whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+            onClick={() => {
+              if (!isLiveRadio) onNext();
+            }}
+            title={
+              isLiveRadio
+                ? 'Next track is unavailable during live radio broadcasts'
+                : 'Next track'
+            }
+            aria-label="Next track"
+            className={`verlune-dock-plain-icon flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+              isLiveRadio
+                ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
+                : 'text-white/90 hover:text-white'
+            }`}
+          >
+            <SkipForward
+              className={`h-5 w-5 transition-all ${
+                isLiveRadio ? 'fill-none stroke-current stroke-[1.65]' : 'fill-current'
+              }`}
+            />
+          </motion.button>
+
+          <motion.button
+            type="button"
+            disabled={isLiveRadio}
+            aria-disabled={isLiveRadio}
+            animate={{
+              scale: !isLiveRadio && repeat !== 'off' ? 1.1 : 1,
+              opacity: 1,
+            }}
+            whileHover={
+              isLiveRadio ? undefined : { scale: repeat !== 'off' ? 1.14 : 1.08 }
+            }
+            whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+            onClick={() => {
+              if (!isLiveRadio) onCycleRepeat();
+            }}
+            title={
+              isLiveRadio
+                ? 'Repeat is unavailable during live radio broadcasts'
+                : `Repeat mode: ${repeat}`
+            }
+            aria-label={`Repeat mode: ${repeat}`}
+            className={`verlune-dock-plain-icon relative flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+              isLiveRadio
+                ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
+                : repeat !== 'off'
+                  ? 'verlune-dock-plain-icon-active text-white'
+                  : 'text-[#9CA3AF] hover:text-white'
+            }`}
+          >
+            <Repeat className="h-4 w-4 stroke-[1.75]" />
+            {!isLiveRadio && repeat === 'one' && (
+              <span className="absolute bottom-1.5 sm:bottom-1 text-[9px] font-bold">1</span>
+            )}
+          </motion.button>
+        </div>
+
+        {/* Secondary Audio Routing & Volume Bar (Hidden on mobile; Cast/Speaker moved next to Visualiser pill) */}
+        <div className="relative hidden sm:flex w-full sm:w-auto items-center justify-end gap-3">
+          {!compact && (
+            <div className="flex items-center shrink-0">
+              <VolumeKnobPopover
+                volume={volume}
+                muted={muted}
+                onVolumeChange={onVolumeChange}
+                onToggleMute={onToggleMute}
+                align="center"
+                variant="ghost-pill"
+              />
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 shrink-0 ml-auto sm:ml-0">
+            <motion.button
+              ref={outputButtonRef}
+              type="button"
+              animate={{
+                scale:
+                  showOutputMenu ||
+                  (activeOutputId !== 'browser-webaudio' &&
+                    activeOutputId !== 'google-cast-active-session')
+                    ? 1.06
+                    : 1,
+              }}
+              whileHover={{
+                scale:
+                  showOutputMenu ||
+                  (activeOutputId !== 'browser-webaudio' &&
+                    activeOutputId !== 'google-cast-active-session')
+                    ? 1.08
+                    : 1.04,
+              }}
+              whileTap={{ scale: 0.92 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+              onClick={() => setShowOutputMenu((prev) => !prev)}
+              aria-label="Audio output zones and DAC routing"
+              title="Audio Zones & DAC Routing"
+              aria-expanded={showOutputMenu}
+              data-tap-feedback="true"
+              className={`verlune-hero-ghost-pill flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                showOutputMenu ||
+                (activeOutputId !== 'browser-webaudio' &&
+                  activeOutputId !== 'google-cast-active-session')
+                  ? 'verlune-hero-ghost-pill-active text-white'
+                  : 'text-white/85 hover:text-white'
+              }`}
+            >
+              <Speaker className="h-4 w-4" />
+            </motion.button>
+
+            {!isLiveRadio && (
+              <motion.button
+                type="button"
+                animate={{ scale: isQueueOpen ? 1.06 : 1 }}
+                whileHover={{ scale: isQueueOpen ? 1.08 : 1.04 }}
+                whileTap={{ scale: 0.94 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                onClick={onToggleQueue}
+                aria-label="Toggle Up Next queue"
+                aria-expanded={isQueueOpen}
+                data-tap-feedback="true"
+                className={`verlune-hero-ghost-pill hidden sm:inline-flex h-11 sm:h-10 items-center gap-1.5 rounded-full border px-4 sm:px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                  isQueueOpen
+                    ? 'verlune-hero-ghost-pill-active text-white font-semibold'
+                    : 'text-white/90 hover:text-white'
+                }`}
+              >
+                <ListMusic className="h-4 w-4" />
+                <span className="font-mono-tabular">{queueCount}</span>
+              </motion.button>
+            )}
+          </div>
+
+          <AnimatePresence>
+            {showOutputMenu && (
+              <RoonOutputSelectorPopover
+                outputDevices={outputDevices}
+                activeOutputId={activeOutputId}
+                currentTrack={currentTrack}
+                isScanning={isScanningOutputs}
+                castStatus={castStatus}
+                onTriggerGoogleCast={onTriggerGoogleCast}
+                onDisconnectGoogleCast={onDisconnectGoogleCast}
+                onSelectOutput={onSelectOutput}
+                onScanDevices={onScanOutputs}
+                onRefreshSpotifyDevices={onRefreshSpotifyDevices}
+                onAddCustomEndpoint={onAddCustomOutput}
+                onRemoveCustomEndpoint={onRemoveCustomOutput}
+                onClose={() => setShowOutputMenu(false)}
+                anchorRef={outputButtonRef}
+                preferredPlacement="auto"
+              />
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+    </div>
+  );
+});

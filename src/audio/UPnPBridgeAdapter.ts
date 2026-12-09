@@ -1,0 +1,301 @@
+import { debugLogger, sanitizeUrlForLog } from '../services/debugLogger';
+import type { Track, UPnPServer } from '../types/media';
+import type { LocalWebAudioAdapter } from './LocalWebAudioAdapter';
+import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
+
+export type UPnPBridgeMode = 'demo' | 'live';
+export type UPnPSocketStatus = 'demo-ready' | 'connecting' | 'connected' | 'disconnected' | 'error';
+
+export class UPnPBridgeAdapter implements PlaybackAdapter {
+  readonly id = 'upnp' as const;
+  readonly label = 'UPnP / DLNA Bridge';
+
+  private sharedAudio: LocalWebAudioAdapter;
+  private mode: UPnPBridgeMode = 'demo';
+  private wsUrl = 'ws://localhost:8080/upnp';
+  private socket: WebSocket | null = null;
+  private socketStatus: UPnPSocketStatus = 'demo-ready';
+  private servers: UPnPServer[] = [];
+  private onDiscoveryChange?: (servers: UPnPServer[], status: UPnPSocketStatus, message?: string) => void;
+  private onExternalVolumeChange?: (volume: number, muted: boolean) => void;
+  private lastVolumeWriteAt = 0;
+
+  constructor(sharedAudio: LocalWebAudioAdapter) {
+    this.sharedAudio = sharedAudio;
+  }
+
+  setVolumeListener(listener: ((volume: number, muted: boolean) => void) | undefined): void {
+    this.onExternalVolumeChange = listener;
+  }
+
+  setDiscoveryListener(
+    listener: (servers: UPnPServer[], status: UPnPSocketStatus, message?: string) => void
+  ): void {
+    this.onDiscoveryChange = listener;
+  }
+
+  getMode(): UPnPBridgeMode {
+    return this.mode;
+  }
+
+  getSocketStatus(): UPnPSocketStatus {
+    return this.socketStatus;
+  }
+
+  getServers(): UPnPServer[] {
+    return this.servers;
+  }
+
+  setBridgeMode(mode: UPnPBridgeMode, wsUrl?: string): void {
+    this.mode = mode;
+    if (wsUrl) {
+      this.wsUrl = wsUrl;
+    }
+
+    if (mode === 'demo') {
+      this.disconnectSocket();
+      this.socketStatus = 'demo-ready';
+      this.servers = [];
+      this.onDiscoveryChange?.(
+        this.servers,
+        'demo-ready',
+        'Local folder mode active. Mount a music folder or switch to Live Node Bridge to discover real UPnP/DLNA servers.'
+      );
+    } else {
+      this.connectLiveBridge(this.wsUrl);
+    }
+  }
+
+  connectLiveBridge(url = this.wsUrl): void {
+    this.wsUrl = url;
+    this.disconnectSocket();
+    this.socketStatus = 'connecting';
+    this.onDiscoveryChange?.(this.servers, 'connecting', `Connecting to ${url}...`);
+
+    try {
+      const ws = new WebSocket(url);
+      this.socket = ws;
+
+      const timeout = window.setTimeout(() => {
+        if (ws.readyState === WebSocket.CONNECTING) {
+          ws.close();
+          this.socketStatus = 'error';
+          this.onDiscoveryChange?.(
+            [],
+            'error',
+            `Timed out connecting to ${url}. Start the local Node.js UPnP bridge or switch back to Demo Mode.`
+          );
+        }
+      }, 3500);
+
+      ws.onopen = () => {
+        window.clearTimeout(timeout);
+        this.socketStatus = 'connected';
+        debugLogger.implementation('UPnPBridgeAdapter', `Connected to UPnP WebSocket bridge`, {
+          url: sanitizeUrlForLog(url),
+        });
+        ws.send(JSON.stringify({ type: 'DISCOVER_SERVERS' }));
+        this.onDiscoveryChange?.(this.servers, 'connected', `Connected to UPnP bridge at ${url}`);
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(String(event.data)) as {
+            type?: string;
+            servers?: UPnPServer[];
+            volume?: number;
+            muted?: boolean;
+          };
+          if (payload.type === 'SERVERS_DISCOVERED' && Array.isArray(payload.servers)) {
+            this.servers = payload.servers;
+            this.onDiscoveryChange?.(this.servers, 'connected', `Discovered ${payload.servers.length} UPnP server(s).`);
+          } else if (payload.type === 'VOLUME_SYNC' && typeof payload.volume === 'number') {
+            if (performance.now() - this.lastVolumeWriteAt > 350) {
+              const normalized = payload.volume > 1 ? payload.volume / 100 : payload.volume;
+              this.onExternalVolumeChange?.(
+                Math.max(0, Math.min(1, normalized)),
+                Boolean(payload.muted)
+              );
+            }
+          }
+        } catch (err) {
+          debugLogger.warn('integration', 'UPnPBridgeAdapter', 'Ignored malformed UPnP bridge frame', {
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      };
+
+      ws.onerror = () => {
+        window.clearTimeout(timeout);
+        this.socketStatus = 'error';
+        debugLogger.warn('integration', 'UPnPBridgeAdapter', `No local UPnP bridge detected at ${sanitizeUrlForLog(url)}`);
+        this.onDiscoveryChange?.(
+          [],
+          'error',
+          `No local UPnP bridge detected at ${url}. Run the Node.js UPnP bridge script or toggle Demo Mode.`
+        );
+      };
+
+      ws.onclose = () => {
+        window.clearTimeout(timeout);
+        if (this.mode === 'live' && this.socketStatus === 'connected') {
+          this.socketStatus = 'disconnected';
+          this.onDiscoveryChange?.([], 'disconnected', 'UPnP bridge connection closed.');
+        }
+      };
+    } catch (err) {
+      this.socketStatus = 'error';
+      debugLogger.error('integration', 'UPnPBridgeAdapter', `Invalid or blocked UPnP WebSocket URL (${sanitizeUrlForLog(url)})`, err);
+      this.onDiscoveryChange?.(
+        [],
+        'error',
+        `Invalid WebSocket URL (${url}) or blocked local socket.`
+      );
+    }
+  }
+
+  refreshDiscovery(): void {
+    if (this.mode === 'demo') {
+      this.servers = [];
+      this.onDiscoveryChange?.(
+        this.servers,
+        'demo-ready',
+        'Switch to Live Node Bridge to scan your network for real UPnP/DLNA servers, or mount a local folder.'
+      );
+      return;
+    }
+
+    if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+      this.socket.send(JSON.stringify({ type: 'DISCOVER_SERVERS' }));
+    } else {
+      this.connectLiveBridge(this.wsUrl);
+    }
+  }
+
+  private disconnectSocket(): void {
+    if (this.socket) {
+      try {
+        this.socket.close();
+      } catch {
+        // Ignore close error
+      }
+      this.socket = null;
+    }
+  }
+
+  async load(track: Track, callbacks: PlaybackCallbacks): Promise<void> {
+    await this.sharedAudio.load(track, callbacks);
+  }
+
+  async play(): Promise<void> {
+    await this.sharedAudio.play();
+  }
+
+  pause(): void {
+    this.sharedAudio.pause();
+  }
+
+  stop(): void {
+    this.sharedAudio.stop();
+  }
+
+  seek(seconds: number): void {
+    this.sharedAudio.seek(seconds);
+  }
+
+  setVolume(volume: number, muted: boolean): void {
+    this.sharedAudio.setVolume(volume, muted);
+    if (this.mode === 'live' && this.socket && this.socket.readyState === WebSocket.OPEN) {
+      this.lastVolumeWriteAt = performance.now();
+      try {
+        this.socket.send(
+          JSON.stringify({
+            type: 'SET_VOLUME',
+            volume: Math.max(0, Math.min(100, Math.round(volume * 100))),
+            muted: Boolean(muted),
+          })
+        );
+      } catch {
+        // Ignore socket write errors
+      }
+    }
+  }
+
+  getAnalyserNode(): AnalyserNode | null {
+    return this.sharedAudio.getAnalyserNode();
+  }
+
+  getCurrentTime(): number {
+    return this.sharedAudio.getCurrentTime();
+  }
+
+  getDuration(): number {
+    return this.sharedAudio.getDuration();
+  }
+
+  dispose(): void {
+    this.disconnectSocket();
+  }
+}
+
+export const NODE_UPNP_BRIDGE_SCRIPT = `// Save as upnp-bridge.mjs and run: node upnp-bridge.mjs
+// Requires: npm install ws node-ssdp
+import { WebSocketServer } from 'ws';
+import { Client as SsdpClient } from 'node-ssdp';
+
+const wss = new WebSocketServer({ port: 8080, path: '/upnp' });
+let activeControlUrl = null;
+console.log('Verlune UPnP Bridge listening on ws://localhost:8080/upnp');
+
+async function soapCall(controlUrl, action, bodyXml) {
+  const envelope = '<?xml version="1.0" encoding="utf-8"?>' +
+    '<s:Envelope s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/" xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">' +
+    '<s:Body><u:' + action + ' xmlns:u="urn:schemas-upnp-org:service:RenderingControl:1">' + bodyXml +
+    '</u:' + action + '></s:Body></s:Envelope>';
+  return fetch(controlUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'text/xml; charset="utf-8"',
+      SOAPAction: '"urn:schemas-upnp-org:service:RenderingControl:1#' + action + '"'
+    },
+    body: envelope
+  });
+}
+
+wss.on('connection', (ws) => {
+  ws.on('message', async (raw) => {
+    const msg = JSON.parse(raw.toString());
+    if (msg.type === 'DISCOVER_SERVERS') {
+      const ssdp = new SsdpClient();
+      const found = new Map();
+      ssdp.on('response', async (headers, statusCode, rinfo) => {
+        if (statusCode === 200 && !found.has(rinfo.address)) {
+          found.set(rinfo.address, {
+            id: 'upnp-' + rinfo.address,
+            name: headers.SERVER || 'DLNA Media Server',
+            model: headers.USN || 'UPnP AV MediaServer:1',
+            manufacturer: 'Local Network',
+            ipAddress: rinfo.address,
+            status: 'online',
+            containers: []
+          });
+          if (headers.LOCATION && !activeControlUrl) {
+            try {
+              const xml = await (await fetch(headers.LOCATION)).text();
+              const m = xml.match(/RenderingControl[\\s\\S]*?<controlURL>([^<]+)<\\/controlURL>/i);
+              if (m) activeControlUrl = new URL(m[1], headers.LOCATION).toString();
+            } catch {}
+          }
+          ws.send(JSON.stringify({ type: 'SERVERS_DISCOVERED', servers: [...found.values()] }));
+        }
+      });
+      ssdp.search('urn:schemas-upnp-org:device:MediaRenderer:1');
+      ssdp.search('urn:schemas-upnp-org:device:MediaServer:1');
+      setTimeout(() => ssdp.stop(), 3000);
+    } else if (msg.type === 'SET_VOLUME' && activeControlUrl) {
+      const targetVol = Math.max(0, Math.min(100, Math.round(Number(msg.volume) || 0)));
+      await soapCall(activeControlUrl, 'SetVolume', '<InstanceID>0</InstanceID><Channel>Master</Channel><DesiredVolume>' + targetVol + '</DesiredVolume>').catch(() => {});
+      await soapCall(activeControlUrl, 'SetMute', '<InstanceID>0</InstanceID><Channel>Master</Channel><DesiredMute>' + (msg.muted ? 1 : 0) + '</DesiredMute>').catch(() => {});
+    }
+  });
+});`;

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en-GB" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>Verlune — Spatial Web Media Player</title>
+    <meta
+      name="description"
+      content="Cinematic spatial web media player with unified local Web Audio, UPnP/DLNA network bridge, and streaming integrations."
+    />
+    <meta property="og:title" content="Verlune — Spatial Web Media Player" />
+    <meta
+      property="og:description"
+      content="Cinematic spatial web media player with unified local Web Audio, UPnP/DLNA network bridge, and streaming integrations."
+    />
+    <meta name="theme-color" content="#070709" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Verlune" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link
+      rel="icon"
+      type="image/webp"
+      href="/verlune-logo.webp"
+    />
+    <link
+      rel="apple-touch-icon"
+      sizes="192x192"
+      href="/icon-192.png?v=2"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-[#070709] text-white antialiased selection:bg-white/20 selection:text-white overflow-x-clip">
+    <div id="root"></div>
+    <script src="/boot-recovery.js"></script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

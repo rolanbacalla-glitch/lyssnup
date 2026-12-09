@@ -1,0 +1,28 @@
+{
+  "id": "/",
+  "name": "Verlune — Spatial Web Media Player",
+  "short_name": "Verlune",
+  "description": "Cinematic spatial web media player with unified local Web Audio, UPnP/DLNA network bridge, and streaming integrations.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#070709",
+  "theme_color": "#070709",
+  "categories": ["music", "multimedia", "entertainment"],
+  "icons": [
+    {
+      "src": "/icon-192.png?v=2",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png?v=2",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
