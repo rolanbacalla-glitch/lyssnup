@@ -91,6 +91,7 @@ interface SpotifyBrowserPanelProps {
   activeDeviceId: string | null;
   currentTrackId: string;
   isLoggingIn: boolean;
+  isRestoringSession?: boolean;
   authError: string | null;
   initialClientId?: string;
   onLogin: (clientId?: string) => Promise<void>;
@@ -111,6 +112,7 @@ export function SpotifyBrowserPanel({
   activeDeviceId,
   currentTrackId,
   isLoggingIn,
+  isRestoringSession = false,
   authError,
   initialClientId = '',
   onLogin,
@@ -123,6 +125,11 @@ export function SpotifyBrowserPanel({
   onQueueCollection,
 }: SpotifyBrowserPanelProps) {
   const [clientIdInput, setClientIdInput] = useState(initialClientId);
+  useEffect(() => {
+    if (initialClientId && !clientIdInput) {
+      setClientIdInput(initialClientId);
+    }
+  }, [initialClientId, clientIdInput]);
   const [copiedUri, setCopiedUri] = useState(false);
   const [isRefreshingDevices, setIsRefreshingDevices] = useState(false);
 
@@ -568,6 +575,24 @@ export function SpotifyBrowserPanel({
       setIsRefreshingDevices(false);
     }
   };
+
+  if (!user && isRestoringSession) {
+    return (
+      <section className="mx-auto max-w-md tvos-glass rounded-3xl p-8 sm:p-10 border border-white/10 space-y-5 text-center">
+        <div className="flex flex-col items-center space-y-3">
+          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#1DB954]/15 border border-[#1DB954]/30 animate-pulse">
+            <StreamingBrandLogo brand="spotify" size="lg" />
+          </div>
+          <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white">
+            Restoring Spotify session…
+          </h2>
+          <p className="text-sm text-[#9CA3AF] leading-relaxed">
+            Checking your saved credentials so you stay signed in automatically.
+          </p>
+        </div>
+      </section>
+    );
+  }
 
   if (!user) {
     const needsClientIdSetup = Boolean(config && !config.hasEnvClientId && !clientIdInput.trim());

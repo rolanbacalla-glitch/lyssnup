@@ -847,6 +847,7 @@ export function createSpotifyRouter(): Router {
         connected: true,
         sessionToken: session.sessionId,
         user: session.user,
+        tokensUpdatedAt: session.lastRefreshedAt ?? session.createdAt,
       });
     } catch (err) {
       if (isAuthRevokedError(err)) {
@@ -860,6 +861,7 @@ export function createSpotifyRouter(): Router {
           connected: true,
           sessionToken: session.sessionId,
           user: session.user,
+          tokensUpdatedAt: session.lastRefreshedAt ?? session.createdAt,
         });
         return;
       }
@@ -890,6 +892,7 @@ export function createSpotifyRouter(): Router {
       res.status(200).json({
         accessToken: active.accessToken,
         expiresAt: active.expiresAt,
+        tokensUpdatedAt: active.lastRefreshedAt ?? active.createdAt,
       });
     } catch (err) {
       if (isAuthRevokedError(err)) {
@@ -929,6 +932,169 @@ export function createSpotifyRouter(): Router {
     }
     return session;
   };
+
+  // Export active session tokens for authenticated user profile persistence (e.g. PocketBase)
+  router.get('/session-tokens', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const session = requireSession(req, res);
+    if (!session) return;
+    const prevRefreshToken = session.refreshToken;
+    try {
+      const active = await refreshSessionTokenIfNeeded(session);
+      if (active.refreshToken !== prevRefreshToken) {
+        setSessionCookie(res, req, active);
+      }
+      res.status(200).json({
+        accessToken: active.accessToken,
+        refreshToken: active.refreshToken,
+        expiresAt: active.expiresAt,
+        clientId: active.clientId,
+        tokensUpdatedAt: active.lastRefreshedAt ?? active.createdAt,
+      });
+    } catch (err) {
+      if (isAuthRevokedError(err)) {
+        clearSessionCookie(res, req);
+        res.status(401).json({ error: 'Spotify credentials expired', authExpired: true });
+        return;
+      }
+      // Return current credentials if refresh failed transiently
+      res.status(200).json({
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+        expiresAt: session.expiresAt,
+        clientId: session.clientId,
+        tokensUpdatedAt: session.lastRefreshedAt ?? session.createdAt,
+      });
+    }
+  });
+
+  // Restore a saved Spotify session from authenticated user storage after validation against Spotify
+  router.post('/restore-session', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const body = req.body as {
+      accessToken?: unknown;
+      refreshToken?: unknown;
+      expiresAt?: unknown;
+      clientId?: unknown;
+    } | undefined;
+
+    const accessToken = typeof body?.accessToken === 'string' ? body.accessToken.trim() : '';
+    const refreshToken = typeof body?.refreshToken === 'string' ? body.refreshToken.trim() : '';
+    const rawExpiresAt = Number(body?.expiresAt);
+    const expiresAt = Number.isFinite(rawExpiresAt) ? rawExpiresAt : 0;
+    const requestedClientId = typeof body?.clientId === 'string' ? body.clientId.trim() : '';
+    const clientId = resolveSpotifyClientId(requestedClientId);
+
+    if (
+      !accessToken ||
+      !refreshToken ||
+      accessToken.length > 4096 ||
+      refreshToken.length > 4096
+    ) {
+      res.status(400).json({ error: 'Valid Spotify accessToken and refreshToken are required' });
+      return;
+    }
+
+    if (!clientId) {
+      res.status(400).json({
+        error: 'Spotify Client ID is required to restore session.',
+      });
+      return;
+    }
+
+    const tempSession: SpotifySession = {
+      sessionId: crypto.randomBytes(32).toString('hex'),
+      clientId,
+      accessToken,
+      refreshToken,
+      expiresAt,
+      user: {
+        id: 'restoring',
+        displayName: 'Spotify User',
+        product: 'unknown',
+      },
+      createdAt: Date.now(),
+      lastRefreshedAt: Date.now(),
+    };
+
+    try {
+      await refreshSessionTokenIfNeeded(tempSession, { minRemainingMs: 5 * 60_000 });
+      let meRes = await fetch('https://api.spotify.com/v1/me', {
+        headers: {
+          Authorization: `Bearer ${tempSession.accessToken}`,
+          Accept: 'application/json',
+        },
+      });
+      if (meRes.status === 401) {
+        await refreshSessionTokenIfNeeded(tempSession, {
+          force: true,
+          failedAccessToken: tempSession.accessToken,
+        });
+        meRes = await fetch('https://api.spotify.com/v1/me', {
+          headers: {
+            Authorization: `Bearer ${tempSession.accessToken}`,
+            Accept: 'application/json',
+          },
+        });
+      }
+
+      if (!meRes.ok) {
+        const isAuthFail = meRes.status === 401 || meRes.status === 403;
+        res.status(isAuthFail ? 401 : 502).json({
+          error: `Saved Spotify session could not be verified (${meRes.status})`,
+          authExpired: isAuthFail,
+        });
+        return;
+      }
+
+      const meJson = (await meRes.json()) as {
+        id: string;
+        display_name?: string;
+        email?: string;
+        product?: string;
+        country?: string;
+        images?: Array<{ url?: string }>;
+      };
+
+      const user: SpotifyUserSummary = {
+        id: meJson.id,
+        displayName: meJson.display_name || meJson.id || 'Spotify User',
+        email: meJson.email,
+        product: meJson.product || 'unknown',
+        country: meJson.country,
+        avatarUrl: meJson.images?.[0]?.url,
+      };
+
+      tempSession.user = user;
+      sessions.set(tempSession.sessionId, tempSession);
+      setSessionCookie(res, req, tempSession);
+
+      res.status(200).json({
+        connected: true,
+        sessionToken: tempSession.sessionId,
+        user,
+        tokens: {
+          accessToken: tempSession.accessToken,
+          refreshToken: tempSession.refreshToken,
+          expiresAt: tempSession.expiresAt,
+          clientId: tempSession.clientId,
+        },
+        tokensUpdatedAt: tempSession.lastRefreshedAt ?? tempSession.createdAt,
+      });
+    } catch (err) {
+      if (err instanceof SpotifyRefreshError) {
+        res.status(err.statusCode).json({
+          error: err.message,
+          authExpired: err.isAuthRevoked,
+        });
+        return;
+      }
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Unable to verify saved Spotify session',
+        authExpired: false,
+      });
+    }
+  });
 
   const respondSpotifyProxyError = (
     req: Request,

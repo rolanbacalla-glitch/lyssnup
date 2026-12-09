@@ -25,6 +25,7 @@ interface StreamingViewProps {
   spotifyConfig: SpotifyConfigInfo | null;
   spotifySdkStatus: SpotifyAdapterStatus;
   isSpotifyLoggingIn: boolean;
+  isSpotifyRestoring?: boolean;
   spotifyAuthError: string | null;
   onSpotifyLogin: (clientId?: string) => Promise<void>;
   onSpotifyLogout: () => Promise<void>;
@@ -45,6 +46,7 @@ export const StreamingView = memo(function StreamingView({
   spotifyConfig,
   spotifySdkStatus,
   isSpotifyLoggingIn,
+  isSpotifyRestoring = false,
   spotifyAuthError,
   onSpotifyLogin,
   onSpotifyLogout,
@@ -121,7 +123,7 @@ export const StreamingView = memo(function StreamingView({
                       className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-3.5 py-1.5 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] transition-colors whitespace-nowrap"
                     >
                       <Library className="h-3.5 w-3.5" />
-                      <span>{spotifyUser ? 'Browse Library' : 'Sign In'}</span>
+                      <span>{spotifyUser ? 'Browse Library' : isSpotifyRestoring ? 'Restoring...' : 'Sign In'}</span>
                     </button>
                   )}
                   <button
@@ -154,6 +156,8 @@ export const StreamingView = memo(function StreamingView({
                           ){spotifySdkStatus.sdkReady ? ' · Web SDK Ready' : ''}
                         </span>
                       </>
+                    ) : isSpotifyRestoring ? (
+                      <span className="text-[#9CA3AF]">Restoring saved session…</span>
                     ) : (
                       <span>Not Signed In</span>
                     )

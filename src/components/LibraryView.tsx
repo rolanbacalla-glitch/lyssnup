@@ -53,6 +53,7 @@ interface LibraryViewProps {
   spotifyDevices: SpotifyDevice[];
   activeSpotifyDeviceId: string | null;
   isSpotifyLoggingIn: boolean;
+  isSpotifyRestoring?: boolean;
   spotifyAuthError: string | null;
   spotifySavedClientId?: string;
   onSpotifyLogin: (clientId?: string) => Promise<void>;
@@ -109,6 +110,7 @@ export const LibraryView = memo(function LibraryView({
   spotifyDevices,
   activeSpotifyDeviceId,
   isSpotifyLoggingIn,
+  isSpotifyRestoring,
   spotifyAuthError,
   spotifySavedClientId,
   onSpotifyLogin,
@@ -475,6 +477,7 @@ export const LibraryView = memo(function LibraryView({
           activeDeviceId={activeSpotifyDeviceId}
           currentTrackId={currentTrackId}
           isLoggingIn={isSpotifyLoggingIn}
+          isRestoringSession={isSpotifyRestoring}
           authError={spotifyAuthError}
           initialClientId={spotifySavedClientId}
           onLogin={onSpotifyLogin}

@@ -175,6 +175,7 @@
       { "name": "access_token", "type": "text", "required": true },
       { "name": "refresh_token", "type": "text", "required": true },
       { "name": "expires_at", "type": "number", "required": true },
+      { "name": "client_id", "type": "text", "required": false },
       { "name": "updated_at", "type": "text", "required": false }
     ],
     "listRule": "@request.auth.id != \"\" && user = @request.auth.id",

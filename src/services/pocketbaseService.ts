@@ -681,6 +681,7 @@ export class PocketBaseRepository {
     accessToken: string;
     refreshToken: string;
     expiresAt: number;
+    clientId?: string;
   }): Promise<void> {
     const user = this.getAuthenticatedUser();
     if (!this.isOnline || !user) return;
@@ -688,20 +689,26 @@ export class PocketBaseRepository {
       const existing = await this.pb.collection('spotify_connections').getList(1, 1, {
         filter: `user = "${user.id}"`,
       });
-      const payload = {
+      const payload: Record<string, unknown> = {
         user: user.id,
         access_token: session.accessToken,
         refresh_token: session.refreshToken,
         expires_at: session.expiresAt,
         updated_at: new Date().toISOString(),
       };
+      if (session.clientId) {
+        payload.client_id = session.clientId;
+      }
       if (existing.items.length > 0) {
         await this.pb.collection('spotify_connections').update(existing.items[0].id, payload);
       } else {
         await this.pb.collection('spotify_connections').create(payload);
       }
-    } catch {
-      // Ignore if collection is not yet provisioned
+      debugLogger.implementation('PocketBase', 'Saved Spotify session to authenticated user profile');
+    } catch (err) {
+      debugLogger.warn('integration', 'PocketBase', 'Unable to save Spotify credentials to PocketBase (ensure spotify_connections collection exists)', {
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
   }
 
@@ -709,6 +716,7 @@ export class PocketBaseRepository {
     accessToken: string;
     refreshToken: string;
     expiresAt: number;
+    clientId?: string;
   } | null> {
     const user = this.getAuthenticatedUser();
     if (!this.isOnline || !user) return null;
@@ -723,8 +731,14 @@ export class PocketBaseRepository {
         accessToken: String(item.access_token),
         refreshToken: String(item.refresh_token),
         expiresAt: Number(item.expires_at) || 0,
+        clientId: typeof item.client_id === 'string' && item.client_id.trim()
+          ? item.client_id.trim()
+          : undefined,
       };
-    } catch {
+    } catch (err) {
+      debugLogger.warn('integration', 'PocketBase', 'Unable to load Spotify credentials from PocketBase', {
+        error: err instanceof Error ? err.message : String(err),
+      });
       return null;
     }
   }

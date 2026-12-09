@@ -133,8 +133,18 @@ export function isSpotifyTransientError(err: unknown): boolean {
   return false;
 }
 
+const SPOTIFY_PUBLIC_CLIENT_ID_STORAGE_KEY = 'verlune_spotify_client_id';
+
+export interface SpotifySessionTokens {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
+  clientId?: string;
+}
+
 // Held strictly in JS memory (never localStorage/sessionStorage)
 let inMemorySessionToken: string | null = null;
+let lastServerTokensUpdatedAt = 0;
 
 interface BrowserSpotifySession {
   clientId: string;
@@ -151,14 +161,13 @@ let cachedConfig: SpotifyConfigInfo | null = null;
 let configPromise: Promise<SpotifyConfigInfo> | null = null;
 
 const authExpiredListeners = new Set<(reason: string) => void>();
-const browserTokensUpdatedListeners = new Set<
-  (tokens: { accessToken: string; refreshToken: string; expiresAt: number }) => void
->();
+const browserTokensUpdatedListeners = new Set<(tokens: SpotifySessionTokens) => void>();
 let lastAuthExpiredNoticeAt = 0;
 
 function notifyAuthExpired(reason: string): void {
   const hadSession = Boolean(browserSession || inMemorySessionToken);
   inMemorySessionToken = null;
+  lastServerTokensUpdatedAt = 0;
   browserSession = null;
   const now = Date.now();
   if (!hadSession && now - lastAuthExpiredNoticeAt < 4000) {
@@ -177,13 +186,11 @@ function notifyAuthExpired(reason: string): void {
   }
 }
 
-function notifyBrowserTokensUpdated(): void {
-  if (!browserSession?.accessToken || !browserSession?.refreshToken) return;
-  const payload = {
-    accessToken: browserSession.accessToken,
-    refreshToken: browserSession.refreshToken,
-    expiresAt: browserSession.expiresAt,
-  };
+function emitTokensUpdated(payload: SpotifySessionTokens): void {
+  if (!payload.accessToken || !payload.refreshToken) return;
+  if (payload.clientId) {
+    savePublicSpotifyClientId(payload.clientId);
+  }
   for (const listener of browserTokensUpdatedListeners) {
     try {
       listener(payload);
@@ -191,6 +198,16 @@ function notifyBrowserTokensUpdated(): void {
       // Ignore subscriber errors
     }
   }
+}
+
+function notifyBrowserTokensUpdated(): void {
+  if (!browserSession?.accessToken || !browserSession?.refreshToken) return;
+  emitTokensUpdated({
+    accessToken: browserSession.accessToken,
+    refreshToken: browserSession.refreshToken,
+    expiresAt: browserSession.expiresAt,
+    clientId: browserSession.clientId,
+  });
 }
 
 interface PendingBrowserPkce {
@@ -308,6 +325,27 @@ function getEnvPublicClientId(): string {
   const raw = (import.meta.env.VITE_SPOTIFY_CLIENT_ID as string | undefined) || '';
   const trimmed = raw.trim();
   return CLIENT_ID_RE.test(trimmed) ? trimmed : '';
+}
+
+export function getSavedSpotifyClientId(): string {
+  try {
+    const raw = window.localStorage.getItem(SPOTIFY_PUBLIC_CLIENT_ID_STORAGE_KEY) || '';
+    const trimmed = raw.trim();
+    if (CLIENT_ID_RE.test(trimmed)) return trimmed;
+  } catch {
+    // Ignore storage errors
+  }
+  return getEnvPublicClientId();
+}
+
+export function savePublicSpotifyClientId(clientId?: string | null): void {
+  const trimmed = (clientId || '').trim();
+  if (!trimmed || !CLIENT_ID_RE.test(trimmed)) return;
+  try {
+    window.localStorage.setItem(SPOTIFY_PUBLIC_CLIENT_ID_STORAGE_KEY, trimmed);
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 function readPendingPkce(): PendingBrowserPkce | null {
@@ -876,12 +914,39 @@ class SpotifyService {
   }
 
   subscribeBrowserTokensUpdated(
-    listener: (tokens: { accessToken: string; refreshToken: string; expiresAt: number }) => void
+    listener: (tokens: SpotifySessionTokens) => void
   ): () => void {
     browserTokensUpdatedListeners.add(listener);
     return () => {
       browserTokensUpdatedListeners.delete(listener);
     };
+  }
+
+  async syncServerSessionTokens(): Promise<SpotifySessionTokens | null> {
+    if (await this.isBrowserMode()) {
+      return getBrowserSpotifySessionTokens();
+    }
+    try {
+      const res = await serverApiRequest<
+        SpotifySessionTokens & { tokensUpdatedAt?: number }
+      >('/api/spotify/session-tokens', {}, { skipAuthEvent: true });
+      if (res.accessToken && res.refreshToken) {
+        if (typeof res.tokensUpdatedAt === 'number' && res.tokensUpdatedAt > 0) {
+          lastServerTokensUpdatedAt = res.tokensUpdatedAt;
+        }
+        const tokens: SpotifySessionTokens = {
+          accessToken: res.accessToken,
+          refreshToken: res.refreshToken,
+          expiresAt: res.expiresAt,
+          clientId: res.clientId,
+        };
+        emitTokensUpdated(tokens);
+        return tokens;
+      }
+      return null;
+    } catch {
+      return null;
+    }
   }
 
   clearFeedCache(): void {
@@ -1011,10 +1076,18 @@ class SpotifyService {
         connected: boolean;
         sessionToken?: string;
         user: SpotifyUserProfile | null;
+        tokensUpdatedAt?: number;
       }>('/api/spotify/me', {}, { skipAuthEvent: true });
       if (res.connected && res.user) {
         if (res.sessionToken) {
           inMemorySessionToken = res.sessionToken;
+        }
+        if (
+          typeof res.tokensUpdatedAt === 'number' &&
+          res.tokensUpdatedAt > lastServerTokensUpdatedAt
+        ) {
+          lastServerTokensUpdatedAt = res.tokensUpdatedAt;
+          void this.syncServerSessionTokens();
         }
         return {
           ...res.user,
@@ -1022,6 +1095,7 @@ class SpotifyService {
         };
       }
       inMemorySessionToken = null;
+      lastServerTokensUpdatedAt = 0;
       return null;
     } catch {
       return null;
@@ -1029,12 +1103,14 @@ class SpotifyService {
   }
 
   private async loginWithBrowserPkce(clientIdInput?: string): Promise<SpotifyUserProfile> {
-    const candidate = (clientIdInput || '').trim() || getEnvPublicClientId();
+    const candidate =
+      (clientIdInput || '').trim() || getSavedSpotifyClientId() || getEnvPublicClientId();
     if (!candidate || !CLIENT_ID_RE.test(candidate)) {
       throw new Error(
         'Please enter a valid 32-character Spotify App Client ID from your Spotify Developer Dashboard.'
       );
     }
+    savePublicSpotifyClientId(candidate);
 
     const redirectUri = getBrowserRedirectUri();
     const state = generateRandomHex(24);
@@ -1177,8 +1253,12 @@ class SpotifyService {
       return this.loginWithBrowserPkce(clientId);
     }
 
-    const qs = clientId?.trim()
-      ? `?clientId=${encodeURIComponent(clientId.trim())}`
+    const effectiveClientId = (clientId || '').trim() || getSavedSpotifyClientId();
+    if (effectiveClientId && CLIENT_ID_RE.test(effectiveClientId)) {
+      savePublicSpotifyClientId(effectiveClientId);
+    }
+    const qs = effectiveClientId
+      ? `?clientId=${encodeURIComponent(effectiveClientId)}`
       : '';
     const { url, redirectUri } = await serverApiRequest<{ url: string; redirectUri: string }>(
       `/api/spotify/auth-url${qs}`
@@ -1231,6 +1311,7 @@ class SpotifyService {
           if (payload.sessionToken) {
             inMemorySessionToken = payload.sessionToken;
           }
+          void this.syncServerSessionTokens();
           resolve({
             ...payload.user,
             avatarUrl: safeImageUrl(payload.user.avatarUrl) || undefined,
@@ -1277,6 +1358,7 @@ class SpotifyService {
 
   async logout(): Promise<void> {
     browserSession = null;
+    lastServerTokensUpdatedAt = 0;
     this.clearFeedCache();
     clearPendingPkce();
     if (await this.isBrowserMode()) {
@@ -1301,9 +1383,18 @@ class SpotifyService {
       return active.accessToken;
     }
     const qs = forceRefresh ? '?force=1' : '';
-    const res = await serverApiRequest<{ accessToken: string; expiresAt: number }>(
-      `/api/spotify/sdk-token${qs}`
-    );
+    const res = await serverApiRequest<{
+      accessToken: string;
+      expiresAt: number;
+      tokensUpdatedAt?: number;
+    }>(`/api/spotify/sdk-token${qs}`);
+    if (
+      typeof res.tokensUpdatedAt === 'number' &&
+      res.tokensUpdatedAt > lastServerTokensUpdatedAt
+    ) {
+      lastServerTokensUpdatedAt = res.tokensUpdatedAt;
+      void this.syncServerSessionTokens();
+    }
     return res.accessToken;
   }
 
@@ -2088,33 +2179,76 @@ class SpotifyService {
   }
 }
 
-export function getBrowserSpotifySessionTokens(): {
-  accessToken: string;
-  refreshToken: string;
-  expiresAt: number;
-} | null {
+export function getBrowserSpotifySessionTokens(): SpotifySessionTokens | null {
   if (!browserSession?.accessToken || !browserSession?.refreshToken) return null;
   return {
     accessToken: browserSession.accessToken,
     refreshToken: browserSession.refreshToken,
     expiresAt: browserSession.expiresAt,
+    clientId: browserSession.clientId,
   };
 }
 
-export async function restoreBrowserSpotifySession(tokens: {
-  accessToken: string;
-  refreshToken: string;
-  expiresAt: number;
-  clientId?: string;
-}): Promise<boolean> {
+export async function getActiveSpotifySessionTokens(): Promise<SpotifySessionTokens | null> {
+  if (browserSession?.accessToken && browserSession?.refreshToken) {
+    return getBrowserSpotifySessionTokens();
+  }
+  const cfg = await spotifyService.getConfig();
+  if (cfg.mode === 'server') {
+    return spotifyService.syncServerSessionTokens();
+  }
+  return null;
+}
+
+export async function restoreSpotifySession(
+  tokens: SpotifySessionTokens
+): Promise<boolean> {
   if (!tokens.accessToken || !tokens.refreshToken) return false;
   try {
     const cfg = await spotifyService.getConfig();
-    if (cfg.mode !== 'browser-pkce') return false;
-    const clientId = tokens.clientId || getEnvPublicClientId();
-    if (!clientId) return false;
+    const resolvedClientId =
+      (tokens.clientId || '').trim() || getSavedSpotifyClientId() || getEnvPublicClientId();
+    if (resolvedClientId) {
+      savePublicSpotifyClientId(resolvedClientId);
+    }
+
+    if (cfg.mode === 'server') {
+      const res = await serverApiRequest<{
+        connected: boolean;
+        sessionToken?: string;
+        user?: SpotifyUserProfile;
+        tokens?: SpotifySessionTokens;
+        tokensUpdatedAt?: number;
+      }>(
+        '/api/spotify/restore-session',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            accessToken: tokens.accessToken,
+            refreshToken: tokens.refreshToken,
+            expiresAt: tokens.expiresAt,
+            clientId: resolvedClientId || undefined,
+          }),
+        },
+        { skipAuthEvent: true }
+      );
+      if (res.connected && res.sessionToken) {
+        inMemorySessionToken = res.sessionToken;
+        if (typeof res.tokensUpdatedAt === 'number' && res.tokensUpdatedAt > 0) {
+          lastServerTokensUpdatedAt = res.tokensUpdatedAt;
+        }
+        if (res.tokens?.accessToken && res.tokens?.refreshToken) {
+          emitTokensUpdated(res.tokens);
+        }
+        return true;
+      }
+      return false;
+    }
+
+    if (!resolvedClientId || !CLIENT_ID_RE.test(resolvedClientId)) return false;
+
     browserSession = {
-      clientId,
+      clientId: resolvedClientId,
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
       expiresAt: tokens.expiresAt,
@@ -2159,5 +2293,7 @@ export async function restoreBrowserSpotifySession(tokens: {
     return false;
   }
 }
+
+export const restoreBrowserSpotifySession = restoreSpotifySession;
 
 export const spotifyService = new SpotifyService();

@@ -90,8 +90,10 @@ import { airPlayController } from './services/airPlayService';
 import { debugLogger } from './services/debugLogger';
 import { isDiagnosticsOwnerEmail } from './services/diagnosticsAccess';
 import {
-  getBrowserSpotifySessionTokens,
-  restoreBrowserSpotifySession,
+  getActiveSpotifySessionTokens,
+  getSavedSpotifyClientId,
+  restoreSpotifySession,
+  savePublicSpotifyClientId,
   spotifyService,
   type SpotifyConfigInfo,
 } from './services/spotifyService';
@@ -318,9 +320,13 @@ export default function App() {
     activeCastTrackId: null,
     statusMessage: 'Initializing Google Cast SDK...',
   });
-  const [streamingProviders, setStreamingProviders] = useState<StreamingProviderState[]>(
-    INITIAL_STREAMING_PROVIDERS
-  );
+  const [streamingProviders, setStreamingProviders] = useState<StreamingProviderState[]>(() => {
+    const savedClientId = getSavedSpotifyClientId();
+    if (!savedClientId) return INITIAL_STREAMING_PROVIDERS;
+    return INITIAL_STREAMING_PROVIDERS.map((p) =>
+      p.id === 'spotify' ? { ...p, clientId: savedClientId } : p
+    );
+  });
 
   // Spotify Live OAuth & Web Playback SDK State
   const [spotifyUser, setSpotifyUser] = useState<SpotifyUserProfile | null>(null);
@@ -338,6 +344,10 @@ export default function App() {
   const [spotifyDevices, setSpotifyDevices] = useState<SpotifyDevice[]>([]);
   const [activeSpotifyDeviceId, setActiveSpotifyDeviceId] = useState<string | null>(null);
   const [isSpotifyLoggingIn, setIsSpotifyLoggingIn] = useState<boolean>(false);
+  const [isSpotifyRestoring, setIsSpotifyRestoring] = useState<boolean>(true);
+  const spotifyRestorePromiseRef = useRef<Promise<void> | null>(null);
+  const initialLocalSpotifyCheckedRef = useRef<boolean>(false);
+  const initialPocketBaseSpotifyCheckedRef = useRef<boolean>(false);
   const [spotifyAuthError, setSpotifyAuthError] = useState<string | null>(null);
   const [libraryInitialFilter, setLibraryInitialFilter] = useState<
     'local' | 'upnp' | 'streaming' | 'spotify' | 'apple-music' | 'deezer' | 'amazon-music'
@@ -635,8 +645,22 @@ export default function App() {
       setIsSpotifyLoggingIn(true);
       setSpotifyAuthError(null);
       try {
-        const user = await spotifyService.loginWithPopup(clientId);
+        const trimmedClientId = clientId?.trim();
+        if (trimmedClientId) {
+          savePublicSpotifyClientId(trimmedClientId);
+          setStreamingProviders((prev) =>
+            prev.map((p) => (p.id === 'spotify' ? { ...p, clientId: trimmedClientId } : p))
+          );
+        }
+        const user = await spotifyService.loginWithPopup(trimmedClientId || undefined);
         applySpotifyConnectedUser(user);
+        if (pbRef.current?.getAuthenticatedUser()) {
+          void getActiveSpotifySessionTokens().then((tokens) => {
+            if (tokens) {
+              return pbRef.current?.saveSpotifySession(tokens);
+            }
+          });
+        }
         debugLogger.implementation('SpotifyAuth', `Signed in to Spotify (${user.product})`);
         showToast(`Signed in to Spotify as ${user.displayName}`);
       } catch (err) {
@@ -811,9 +835,20 @@ export default function App() {
       void pbRef.current?.syncUpnpDevices(servers);
     });
     void spotifyService.getConfig().then(setSpotifyConfig).catch(() => undefined);
-    void spotifyService.checkSession().then((user) => {
-      if (user) applySpotifyConnectedUser(user);
-    });
+    void spotifyService
+      .checkSession()
+      .then((user) => {
+        if (user) {
+          applySpotifyConnectedUser(user);
+          setIsSpotifyRestoring(false);
+        }
+      })
+      .finally(() => {
+        initialLocalSpotifyCheckedRef.current = true;
+        if (initialPocketBaseSpotifyCheckedRef.current) {
+          setIsSpotifyRestoring(false);
+        }
+      });
     return () => {
       playbackRequestIdRef.current += 1;
       manager.setAudioGraphListener(null);
@@ -1910,6 +1945,15 @@ export default function App() {
       playbackTimeStore.reset(seekStart);
       setDuration(track.duration);
 
+      if (track.source === 'spotify' && autoPlay && spotifyRestorePromiseRef.current) {
+        try {
+          await spotifyRestorePromiseRef.current;
+        } catch {
+          // Proceed even if background restore did not find a session
+        }
+        if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
+      }
+
       await manager.loadTrack(track, {
         onTimeUpdate: (time) => {
           if (playbackRequestIdRef.current === requestId) {
@@ -2200,17 +2244,48 @@ export default function App() {
       setSavedPlaylists(pls);
       setListeningHistory(hist);
 
-      if (online && repo.getAuthenticatedUser() && !getBrowserSpotifySessionTokens()) {
-        const savedSpotify = await repo.loadSpotifySession();
-        if (savedSpotify) {
-          const restored = await restoreBrowserSpotifySession(savedSpotify);
-          if (restored) {
-            const restoredUser = await spotifyService.checkSession();
-            if (restoredUser) {
-              setSpotifyAuthError(null);
-              applySpotifyConnectedUser(restoredUser);
+      if (online && repo.getAuthenticatedUser()) {
+        const restoreTask = (async () => {
+          try {
+            const activeTokens = await getActiveSpotifySessionTokens();
+            if (!activeTokens) {
+              const savedSpotify = await repo.loadSpotifySession();
+              if (savedSpotify) {
+                if (savedSpotify.clientId) {
+                  savePublicSpotifyClientId(savedSpotify.clientId);
+                  setStreamingProviders((prev) =>
+                    prev.map((p) =>
+                      p.id === 'spotify' && !p.clientId
+                        ? { ...p, clientId: savedSpotify.clientId }
+                        : p
+                    )
+                  );
+                }
+                const restored = await restoreSpotifySession(savedSpotify);
+                if (restored) {
+                  const restoredUser = await spotifyService.checkSession();
+                  if (restoredUser) {
+                    setSpotifyAuthError(null);
+                    applySpotifyConnectedUser(restoredUser);
+                  }
+                }
+              }
+            } else {
+              await repo.saveSpotifySession(activeTokens);
+            }
+          } finally {
+            initialPocketBaseSpotifyCheckedRef.current = true;
+            if (initialLocalSpotifyCheckedRef.current) {
+              setIsSpotifyRestoring(false);
             }
           }
+        })();
+        spotifyRestorePromiseRef.current = restoreTask;
+        await restoreTask;
+      } else {
+        initialPocketBaseSpotifyCheckedRef.current = true;
+        if (initialLocalSpotifyCheckedRef.current) {
+          setIsSpotifyRestoring(false);
         }
       }
 
@@ -4022,6 +4097,7 @@ export default function App() {
                     spotifyConfig={spotifyConfig}
                     spotifySdkStatus={spotifySdkStatus}
                     isSpotifyLoggingIn={isSpotifyLoggingIn}
+                    isSpotifyRestoring={isSpotifyRestoring}
                     spotifyAuthError={spotifyAuthError}
                     onSpotifyLogin={handleSpotifyLogin}
                     onSpotifyLogout={handleSpotifyLogout}
@@ -4049,6 +4125,7 @@ export default function App() {
                     spotifyDevices={spotifyDevices}
                     activeSpotifyDeviceId={activeSpotifyDeviceId}
                     isSpotifyLoggingIn={isSpotifyLoggingIn}
+                    isSpotifyRestoring={isSpotifyRestoring}
                     spotifyAuthError={spotifyAuthError}
                     spotifySavedClientId={
                       streamingProviders.find((p) => p.id === 'spotify')?.clientId
@@ -4094,20 +4171,30 @@ export default function App() {
                         .then(async (user) => {
                           setAuthUser(user);
                           showToast('Signed in with Google');
-                          const savedSpotify = await pbRef.current?.loadSpotifySession();
-                          if (savedSpotify) {
-                            const restored = await restoreBrowserSpotifySession(savedSpotify);
-                            if (restored) {
-                              const restoredUser = await spotifyService.checkSession();
-                              if (restoredUser) {
-                                setSpotifyAuthError(null);
-                                applySpotifyConnectedUser(restoredUser);
-                              }
-                            }
+                          const activeTokens = await getActiveSpotifySessionTokens();
+                          if (activeTokens) {
+                            await pbRef.current?.saveSpotifySession(activeTokens);
                           } else {
-                            const currentTokens = getBrowserSpotifySessionTokens();
-                            if (currentTokens) {
-                              await pbRef.current?.saveSpotifySession(currentTokens);
+                            const savedSpotify = await pbRef.current?.loadSpotifySession();
+                            if (savedSpotify) {
+                              if (savedSpotify.clientId) {
+                                savePublicSpotifyClientId(savedSpotify.clientId);
+                                setStreamingProviders((prev) =>
+                                  prev.map((p) =>
+                                    p.id === 'spotify' && !p.clientId
+                                      ? { ...p, clientId: savedSpotify.clientId }
+                                      : p
+                                  )
+                                );
+                              }
+                              const restored = await restoreSpotifySession(savedSpotify);
+                              if (restored) {
+                                const restoredUser = await spotifyService.checkSession();
+                                if (restoredUser) {
+                                  setSpotifyAuthError(null);
+                                  applySpotifyConnectedUser(restoredUser);
+                                }
+                              }
                             }
                           }
                         })
