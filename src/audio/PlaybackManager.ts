@@ -24,6 +24,8 @@ export class PlaybackManager {
   private onGraphChange: (() => void) | null = null;
   private onExternalVolumeChange: ((volume: number, muted: boolean) => void) | null = null;
   private switchSequence = 0;
+  private loadedTrackId: string | null = null;
+  private loadedTrackSource: AudioSourceType | null = null;
 
   constructor() {
     this.localAdapter = new LocalWebAudioAdapter();
@@ -92,10 +94,24 @@ export class PlaybackManager {
       this.radioAdapter.prepareForUserGesture();
     } else {
       this.localAdapter.prepareForUserGesture();
+      if (!source) {
+        this.radioAdapter.prepareForUserGesture();
+      }
     }
   }
 
+  isTrackLoaded(track: Track | null | undefined): boolean {
+    if (!track) return false;
+    return (
+      this.loadedTrackId === track.id &&
+      this.loadedTrackSource === track.source &&
+      this.activeAdapter === this.getAdapterForSource(track.source)
+    );
+  }
+
   stopAll(): void {
+    this.loadedTrackId = null;
+    this.loadedTrackSource = null;
     this.radioAdapter.stop();
     this.localAdapter.stop();
     this.spotifyAdapter.stop();
@@ -116,6 +132,8 @@ export class PlaybackManager {
     }
 
     this.activeAdapter = this.getAdapterForSource(track.source);
+    this.loadedTrackId = track.id;
+    this.loadedTrackSource = track.source;
     const mergedCallbacks: PlaybackCallbacks = {
       ...callbacks,
       onVolumeChange: (nextVol, nextMuted) => {
@@ -172,6 +190,8 @@ export class PlaybackManager {
   }
 
   dispose(): void {
+    this.loadedTrackId = null;
+    this.loadedTrackSource = null;
     Object.values(this.adapters).forEach((adapter) => {
       if (adapter !== this.localAdapter) {
         adapter.dispose();

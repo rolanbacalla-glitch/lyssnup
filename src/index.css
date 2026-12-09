@@ -133,6 +133,12 @@
   animation: mesh-drift-3 25s ease-in-out infinite;
 }
 
+.lyssn-ambient-canvas-inactive {
+  opacity: 0 !important;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 html[data-theme='default'] .lyssn-ambient-canvas,
 html:not([data-theme]) .lyssn-ambient-canvas {
   opacity: 0.62;
@@ -2913,8 +2919,8 @@ body :where(
   color: #f9fafb;
 }
 
-.verlune-mobile-np-artbg {
-  opacity: 0.34;
+.verlune-mobile-np-shell .lyssn-ambient-canvas {
+  opacity: 0.64;
 }
 
 .verlune-mobile-np-scrim {
@@ -2943,9 +2949,9 @@ html[data-theme='glassmorphism'] .verlune-mobile-np-shell {
     radial-gradient(circle at 82% 84%, rgba(167, 139, 250, 0.08) 0%, transparent 50%);
 }
 
-html[data-theme='glassmorphism'] .verlune-mobile-np-artbg {
-  opacity: 0.44;
-  filter: saturate(1.25);
+html[data-theme='glassmorphism'] .verlune-mobile-np-shell .lyssn-ambient-canvas {
+  opacity: 0.82;
+  filter: saturate(1.18);
 }
 
 html[data-theme='glassmorphism'] .verlune-mobile-np-scrim {
@@ -2974,8 +2980,8 @@ html[data-theme='ambient-dark'] .verlune-mobile-np-shell {
   color: #ffffff;
 }
 
-html[data-theme='ambient-dark'] .verlune-mobile-np-artbg {
-  opacity: 0.30;
+html[data-theme='ambient-dark'] .verlune-mobile-np-shell .lyssn-ambient-canvas {
+  opacity: 0.52;
   filter: saturate(1.05);
 }
 
@@ -3007,9 +3013,9 @@ html[data-theme='iridescent-glass'] .verlune-mobile-np-shell {
     radial-gradient(circle at 52% 86%, rgba(34, 211, 238, 0.10), transparent 50%);
 }
 
-html[data-theme='iridescent-glass'] .verlune-mobile-np-artbg {
-  opacity: 0.42;
-  filter: saturate(1.28) contrast(1.04);
+html[data-theme='iridescent-glass'] .verlune-mobile-np-shell .lyssn-ambient-canvas {
+  opacity: 0.76;
+  filter: saturate(1.22) contrast(1.04);
 }
 
 html[data-theme='iridescent-glass'] .verlune-mobile-np-scrim {
@@ -3035,9 +3041,9 @@ html[data-theme='silver-hifi'] .verlune-mobile-np-shell {
   color: #111827;
 }
 
-html[data-theme='silver-hifi'] .verlune-mobile-np-artbg {
-  opacity: 0.14;
-  filter: saturate(1.12) brightness(1.08);
+html[data-theme='silver-hifi'] .verlune-mobile-np-shell .lyssn-ambient-canvas {
+  opacity: 0.18;
+  filter: saturate(1.1) brightness(1.06);
 }
 
 html[data-theme='silver-hifi'] .verlune-mobile-np-scrim {
@@ -3071,9 +3077,9 @@ html[data-theme='studio-waveform'] .verlune-mobile-np-shell {
   color: #eaeaea;
 }
 
-html[data-theme='studio-waveform'] .verlune-mobile-np-artbg {
-  opacity: 0.18;
-  filter: saturate(0.72) contrast(1.06);
+html[data-theme='studio-waveform'] .verlune-mobile-np-shell .lyssn-ambient-canvas {
+  opacity: 0.26;
+  filter: saturate(0.75) contrast(1.06);
 }
 
 html[data-theme='studio-waveform'] .verlune-mobile-np-scrim {

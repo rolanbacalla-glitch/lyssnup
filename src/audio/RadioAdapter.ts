@@ -152,6 +152,18 @@ export class RadioAdapter implements PlaybackAdapter {
             .catch(() => undefined);
         }
       }
+      if (!this.gainNode || !this.analyserNode) {
+        this.analyserNode = this.audioCtx.createAnalyser();
+        this.analyserNode.fftSize = 2048;
+        this.analyserNode.smoothingTimeConstant = 0.32;
+        this.analyserNode.minDecibels = -88;
+        this.analyserNode.maxDecibels = -16;
+
+        this.gainNode = this.audioCtx.createGain();
+        this.gainNode.gain.value = this.muted ? 0 : this.volume;
+        this.analyserNode.connect(this.gainNode);
+        this.gainNode.connect(this.audioCtx.destination);
+      }
       if (this.audioCtx.state === 'suspended') {
         void this.audioCtx.resume().catch(() => undefined);
       }
@@ -220,6 +232,7 @@ export class RadioAdapter implements PlaybackAdapter {
     }
     el.preload = 'none';
     this.lastInternalVolumeWriteAt = performance.now();
+    el.muted = false;
     el.volume = useCors ? 1 : this.muted ? 0 : this.volume;
     if (this.currentSinkId && 'setSinkId' in el) {
       void (el as HTMLAudioElement & { setSinkId: (id: string) => Promise<void> })
@@ -289,11 +302,11 @@ export class RadioAdapter implements PlaybackAdapter {
     if (this.loadSequence !== expectedSeq || !this.currentTrack) {
       return Promise.resolve();
     }
-    if (failedEl && this.audioEl !== failedEl) {
-      return Promise.resolve();
-    }
     if (this.activeFallbackPromise && this.activeFallbackSeq === expectedSeq) {
       return this.activeFallbackPromise;
+    }
+    if (failedEl && this.audioEl !== failedEl) {
+      return Promise.resolve();
     }
 
     this.activeFallbackSeq = expectedSeq;
@@ -348,6 +361,11 @@ export class RadioAdapter implements PlaybackAdapter {
     }
 
     const { default: Hls } = await import('hls.js');
+    if (this.loadSequence !== expectedSeq) {
+      return;
+    }
+
+    await this.resumeAudioContextIfPossible();
     if (this.loadSequence !== expectedSeq) {
       return;
     }
@@ -644,6 +662,40 @@ export class RadioAdapter implements PlaybackAdapter {
     );
   }
 
+  private async resumeAudioContextIfPossible(): Promise<boolean> {
+    try {
+      if (this.audioCtx && this.audioCtx.state === 'closed') {
+        this.audioCtx = null;
+        this.gainNode = null;
+        this.analyserNode = null;
+        this.mediaSource = null;
+        this.mediaSourceElement = null;
+      }
+      if (!this.audioCtx) {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        this.audioCtx = new AudioCtx();
+        if (this.currentSinkId && 'setSinkId' in this.audioCtx) {
+          void (
+            this.audioCtx as AudioContext & { setSinkId: (id: string) => Promise<void> }
+          )
+            .setSinkId(this.currentSinkId)
+            .catch(() => undefined);
+        }
+      }
+      if (this.audioCtx.state === 'suspended') {
+        await Promise.race([
+          this.audioCtx.resume().catch(() => undefined),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 400)),
+        ]);
+      }
+      return this.audioCtx.state === 'running';
+    } catch {
+      return false;
+    }
+  }
+
   private tryAttachWebAudio(el: HTMLAudioElement): void {
     try {
       if (this.audioCtx && this.audioCtx.state === 'closed') {
@@ -685,8 +737,12 @@ export class RadioAdapter implements PlaybackAdapter {
       const isMobile =
         typeof navigator !== 'undefined' &&
         /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-      if (isMobile) {
-        // Keep native <audio> pipeline on mobile so OS screen-lock/standby does not suspend AudioContext
+      // Never trap an <audio> element inside a suspended AudioContext on cold start:
+      // once createMediaElementSource(el) runs, native output is permanently disconnected
+      // and a suspended context produces complete silence even while el.play() succeeds.
+      if (isMobile || this.audioCtx.state !== 'running') {
+        this.lastInternalVolumeWriteAt = performance.now();
+        el.muted = false;
         el.volume = this.muted ? 0 : this.volume;
         this.corsRestricted = true;
         this.onGraphChange?.();
@@ -694,6 +750,8 @@ export class RadioAdapter implements PlaybackAdapter {
       }
 
       // Avoid double attenuation when Web Audio drives output gain
+      this.lastInternalVolumeWriteAt = performance.now();
+      el.muted = false;
       el.volume = 1;
 
       if (this.mediaSourceElement !== el) {
@@ -712,6 +770,8 @@ export class RadioAdapter implements PlaybackAdapter {
       this.corsRestricted = false;
       this.onGraphChange?.();
     } catch {
+      this.lastInternalVolumeWriteAt = performance.now();
+      el.muted = false;
       el.volume = this.muted ? 0 : this.volume;
       this.corsRestricted = true;
       this.onGraphChange?.();
@@ -813,12 +873,7 @@ export class RadioAdapter implements PlaybackAdapter {
     const seq = this.loadSequence;
     const primaryUrl = this.getActiveCandidateUrl();
 
-    if (this.audioCtx && this.audioCtx.state === 'suspended') {
-      await Promise.race([
-        this.audioCtx.resume().catch(() => undefined),
-        new Promise<void>((resolve) => window.setTimeout(resolve, 500)),
-      ]);
-    }
+    await this.resumeAudioContextIfPossible();
 
     if (this.loadSequence !== seq || !this.currentTrack) return;
 
@@ -828,9 +883,10 @@ export class RadioAdapter implements PlaybackAdapter {
       this.fallbackStep === 'hls-direct' ||
       (primaryUrl && isHlsStreamUrl(primaryUrl))
     ) {
-      if (this.hlsInstance && this.audioEl) {
+      if (this.hlsInstance && this.audioEl && !this.audioEl.error) {
         this.tryAttachWebAudio(this.audioEl);
         await this.ensureAudioContextRunning();
+        this.audioEl.muted = false;
         await this.audioEl.play();
         return;
       }
@@ -855,10 +911,22 @@ export class RadioAdapter implements PlaybackAdapter {
       return;
     }
 
+    if (!this.audioEl || this.audioEl.error) {
+      const useCors = this.fallbackStep !== 'direct-nocors';
+      const freshEl = this.ensureAudioElement(useCors, seq);
+      if (primaryUrl) {
+        freshEl.src = this.getTargetSrc(this.fallbackStep, primaryUrl);
+      }
+    }
+
     if (!this.audioEl) return;
 
     if (this.fallbackStep !== 'direct-nocors' && this.audioEl.crossOrigin === 'anonymous') {
       this.tryAttachWebAudio(this.audioEl);
+    } else {
+      this.lastInternalVolumeWriteAt = performance.now();
+      this.audioEl.muted = false;
+      this.audioEl.volume = this.muted ? 0 : this.volume;
     }
 
     const activeEl = this.audioEl;
@@ -868,6 +936,7 @@ export class RadioAdapter implements PlaybackAdapter {
 
     try {
       await this.ensureAudioContextRunning();
+      activeEl.muted = false;
       await activeEl.play();
       if (this.loadSequence !== seq || this.audioEl !== activeEl) {
         activeEl.pause();
@@ -898,13 +967,15 @@ export class RadioAdapter implements PlaybackAdapter {
     const effective = muted ? 0 : this.volume;
     if (this.audioEl) {
       this.lastInternalVolumeWriteAt = performance.now();
+      this.audioEl.muted = false;
       this.audioEl.volume = this.corsRestricted ? effective : 1;
     }
     if (this.gainNode && this.audioCtx) {
       const now = this.audioCtx.currentTime;
       this.gainNode.gain.cancelScheduledValues(now);
       if (this.audioCtx.state === 'running') {
-        this.gainNode.gain.setTargetAtTime(effective, now, 0.03);
+        this.gainNode.gain.setValueAtTime(this.gainNode.gain.value, now);
+        this.gainNode.gain.linearRampToValueAtTime(effective, now + 0.03);
       } else {
         this.gainNode.gain.value = effective;
         if (!muted && this.audioCtx.state === 'suspended') {
