@@ -14,6 +14,7 @@ import { LiquidGlassFilter } from './components/LiquidGlassFilter';
 import type { RadioBrowserFilters } from './components/LiveRadioView';
 import { MobilePortraitLock } from './components/MobilePortraitLock';
 import { NowPlayingStage } from './components/NowPlayingStage';
+import { MobileNowPlayingView } from './components/MobileNowPlayingView';
 import { SidebarNav } from './components/SidebarNav';
 
 const DesktopAppInstallView = lazyWithRetry(() =>
@@ -3943,6 +3944,26 @@ export default function App() {
           <main className={`flex-1 ${activeTab === 'listen-now' ? 'pb-4' : 'pb-6'}`}>
             <div key={activeTab} className="verlune-tab-enter">
               {activeTab === 'listen-now' && (
+                <>
+                <MobileNowPlayingView
+                  isOpen={activeTab === 'listen-now'}
+                  onClose={() => setActiveTab('live-radio')}
+                  track={currentTrack}
+                  isPlaying={isPlaying}
+                  currentTime={playbackTimeStore.getSnapshot()}
+                  duration={duration}
+                  shuffle={shuffle}
+                  repeat={repeat}
+                  onTogglePlay={() => void handleTogglePlay()}
+                  onNext={() => void handleNext()}
+                  onPrev={() => void handlePrev()}
+                  onSeek={handleSeek}
+                  onToggleShuffle={() => setShuffle((prev) => !prev)}
+                  onCycleRepeat={() =>
+                    setRepeat((prev) => (prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off'))
+                  }
+                  onOpenQueue={() => setIsQueueOpen(true)}
+                />
                 <NowPlayingStage
                   currentTrack={currentTrack}
                   isPlaying={isPlaying}
@@ -4035,6 +4056,7 @@ export default function App() {
                       }
                     }}
                   />
+                </>
                 )}
 
                 {activeTab !== 'listen-now' && (
@@ -4066,6 +4088,7 @@ export default function App() {
                     onAddToQueue={handleAddToQueue}
                     onToggleFavorite={(station) => void handleToggleFavoriteStation(station)}
                   />
+                </>
                 )}
 
                 {activeTab === 'upnp' && (
@@ -4088,6 +4111,7 @@ export default function App() {
                     onTriggerFolderPicker={triggerFolderPicker}
                     onOpenLibrary={() => setActiveTab('library')}
                   />
+                </>
                 )}
 
                 {activeTab === 'streaming' && (
@@ -4108,6 +4132,7 @@ export default function App() {
                     onUpdateProvider={handleUpdateProvider}
                     onChangeProviderQuality={handleChangeProviderQuality}
                   />
+                </>
                 )}
 
                 {activeTab === 'library' && (
@@ -4144,6 +4169,7 @@ export default function App() {
                     onTriggerFilePicker={triggerFilePicker}
                     onTriggerFolderPicker={triggerFolderPicker}
                   />
+                </>
                 )}
 
                 {activeTab === 'install' && (
@@ -4151,6 +4177,7 @@ export default function App() {
                     onOpenPlayer={() => setActiveTab('listen-now')}
                     onShowToast={showToast}
                   />
+                </>
                 )}
 
                 {activeTab === 'settings' && (
@@ -4248,6 +4275,7 @@ export default function App() {
                       canAccessDiagnostics ? () => setIsDiagnosticsOpen(true) : undefined
                     }
                   />
+                </>
                 )}
                   </Suspense>
                 )}
