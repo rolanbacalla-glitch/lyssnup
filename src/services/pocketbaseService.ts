@@ -647,7 +647,10 @@ export class PocketBaseRepository {
     const authData = await this.pb.collection('users').authWithOAuth2({
       provider: 'google',
     });
-    const email = typeof authData.record?.email === 'string' ? authData.record.email : '';
+    const email =
+      (typeof authData.record?.email === 'string' && authData.record.email) ||
+      (typeof authData.meta?.email === 'string' && authData.meta.email) ||
+      '';
     if (!this.isEmailAllowed(email)) {
       const recordId = authData.record?.id;
       if (recordId) {
