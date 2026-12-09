@@ -23,6 +23,56 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
   private muted = false;
   private lastInternalVolumeWriteAt = 0;
   private currentSinkId = '';
+  private crossfadeSeconds: 0 | 3 | 5 | 8 = this.readCrossfadeSeconds();
+  private fadeOutScheduledForTrackId: string | null = null;
+
+  private readCrossfadeSeconds(): 0 | 3 | 5 | 8 {
+    try {
+      const raw = window.localStorage.getItem('verlune_crossfade_seconds');
+      const parsed = raw !== null ? Number(raw) : NaN;
+      if (parsed === 0 || parsed === 3 || parsed === 5 || parsed === 8) {
+        return parsed;
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    return 0;
+  }
+
+  setCrossfadeSeconds(seconds: 0 | 3 | 5 | 8): void {
+    this.crossfadeSeconds = seconds;
+    try {
+      window.localStorage.setItem('verlune_crossfade_seconds', String(seconds));
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+
+  getCrossfadeSeconds(): 0 | 3 | 5 | 8 {
+    return this.crossfadeSeconds;
+  }
+
+  private maybeScheduleFadeOut(currentTime: number, duration: number): void {
+    if (
+      this.crossfadeSeconds <= 0 ||
+      !this.isPlaying ||
+      !this.currentTrack ||
+      !this.gainNode ||
+      !this.audioCtx ||
+      this.muted ||
+      this.fadeOutScheduledForTrackId === this.currentTrack.id
+    ) {
+      return;
+    }
+    const remaining = duration - currentTime;
+    if (remaining > 0.05 && remaining <= this.crossfadeSeconds) {
+      const now = this.audioCtx.currentTime;
+      this.gainNode.gain.cancelScheduledValues(now);
+      this.gainNode.gain.setValueAtTime(this.gainNode.gain.value, now);
+      this.gainNode.gain.linearRampToValueAtTime(0, now + remaining);
+      this.fadeOutScheduledForTrackId = this.currentTrack.id;
+    }
+  }
 
   async setOutputSinkId(sinkId: string): Promise<boolean> {
     this.currentSinkId = sinkId;
@@ -160,6 +210,10 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       this.audioEl.addEventListener('timeupdate', () => {
         if (this.audioEl && this.currentTrack && (this.currentTrack.objectUrl || this.currentTrack.streamUrl)) {
           this.callbacks?.onTimeUpdate(this.audioEl.currentTime);
+          const duration = Number.isFinite(this.audioEl.duration) && this.audioEl.duration > 0
+            ? this.audioEl.duration
+            : this.currentTrack.duration;
+          this.maybeScheduleFadeOut(this.audioEl.currentTime, duration);
         }
       });
 
@@ -396,12 +450,14 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       }
 
       this.callbacks?.onTimeUpdate(this.synthElapsed);
+      this.maybeScheduleFadeOut(this.synthElapsed, this.currentTrack.duration);
     }, 100);
   }
 
   stop(): void {
     this.loadSequence += 1;
     this.isPlaying = false;
+    this.fadeOutScheduledForTrackId = null;
     this.stopSynthVoices();
     if (this.audioEl) {
       this.audioEl.pause();
@@ -449,8 +505,14 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
     if (this.gainNode) {
       const target = this.muted ? 0 : this.volume;
-      this.gainNode.gain.cancelScheduledValues(ctx.currentTime);
-      this.gainNode.gain.value = target;
+      const now = ctx.currentTime;
+      this.gainNode.gain.cancelScheduledValues(now);
+      if (this.crossfadeSeconds > 0 && target > 0) {
+        this.gainNode.gain.setValueAtTime(0, now);
+        this.gainNode.gain.linearRampToValueAtTime(target, now + this.crossfadeSeconds);
+      } else {
+        this.gainNode.gain.value = target;
+      }
     }
 
     if (this.loadSequence !== seq || !this.currentTrack) return;
@@ -488,6 +550,13 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
   seek(seconds: number): void {
     if (!this.currentTrack) return;
     const clamped = Math.max(0, Math.min(this.currentTrack.duration, seconds));
+    this.fadeOutScheduledForTrackId = null;
+    if (this.gainNode && this.audioCtx) {
+      const target = this.muted ? 0 : this.volume;
+      const now = this.audioCtx.currentTime;
+      this.gainNode.gain.cancelScheduledValues(now);
+      this.gainNode.gain.setValueAtTime(target, now);
+    }
 
     if (this.currentTrack.objectUrl || this.currentTrack.streamUrl) {
       if (this.audioEl) {

@@ -65,7 +65,7 @@ Verlune (`lyssnup`) is a hi-fi web music player and multi-source audio hub featu
 #### Listening & Discovery Enhancements
 - [x] **Sleep Timer** (`src/hooks/useSleepTimer.ts`): Fade-out and pause after 15, 30, 45, or 60 minutes (or end of current track/episode).
 - [x] **Graphic / Parametric EQ Presets** (`src/audio/EqualizerChain.ts`, `src/audio/LocalWebAudioAdapter.ts`): Built-in Web Audio `BiquadFilterNode` presets (Flat, Warm Vinyl, Bass Boost, Vocal/Podcast, Late Night) for local streams.
-- [ ] **Crossfade & Gapless Playback**: Smooth transitions between local/queue tracks.
-- [ ] **Offline PWA Caching**: Cache favourited tracks or podcast episodes in IndexedDB/Cache Storage for offline listening.
+- [x] **Crossfade & Gapless Playback** (`src/audio/LocalWebAudioAdapter.ts`): Smooth transitions between local/queue tracks.
+- [x] **Offline PWA Caching** (`src/services/offlineCacheService.ts`): Cache favourited tracks or podcast episodes in IndexedDB/Cache Storage for offline listening.
 - [x] **Last.fm / ListenBrainz Scrobbling** (`src/services/scrobbleService.ts`, `src/App.tsx`): Optional scrobbling of played tracks.
 - [x] **Keyboard Shortcuts Overlay** (`src/components/KeyboardShortcutsModal.tsx`, `src/App.tsx`): Quick `?` modal for spacebar play/pause, arrow seek/skip, mute, and volume.
