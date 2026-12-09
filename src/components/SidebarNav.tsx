@@ -23,6 +23,7 @@ interface SidebarNavProps {
   isExpanded: boolean;
   isMobileOpen: boolean;
   isQueueOpen: boolean;
+  hideMobileQueue?: boolean;
   queueCount: number;
   onSelectTab: (tab: NavTab) => void;
   onToggleExpand: () => void;
@@ -234,6 +235,7 @@ export const SidebarNav = memo(function SidebarNav({
   isExpanded,
   isMobileOpen,
   isQueueOpen,
+  hideMobileQueue = false,
   queueCount,
   onSelectTab,
   onToggleExpand,
@@ -359,19 +361,21 @@ export const SidebarNav = memo(function SidebarNav({
           <Settings className="h-4.5 w-4.5 stroke-[1.9]" />
         </button>
 
-        <button
-          type="button"
-          onClick={onToggleQueue}
-          aria-label="Toggle Up Next queue"
-          aria-expanded={isQueueOpen}
-          className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-2xl transition-colors ${
-            isQueueOpen
-              ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
-              : 'verlune-floating-button bg-white/[0.08] text-white/90 border-white/20 hover:bg-white/[0.14]'
-          }`}
-        >
-          <ListMusic className="h-4.5 w-4.5 stroke-[1.9]" />
-        </button>
+        {!hideMobileQueue && (
+          <button
+            type="button"
+            onClick={onToggleQueue}
+            aria-label="Toggle Up Next queue"
+            aria-expanded={isQueueOpen}
+            className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-2xl transition-colors ${
+              isQueueOpen
+                ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
+                : 'verlune-floating-button bg-white/[0.08] text-white/90 border-white/20 hover:bg-white/[0.14]'
+            }`}
+          >
+            <ListMusic className="h-4.5 w-4.5 stroke-[1.9]" />
+          </button>
+        )}
       </div>
 
       {/* Mobile-Only Apple Music Liquid Glass Floating 5-Tab Bottom Pill */}

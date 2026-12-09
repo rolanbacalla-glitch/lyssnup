@@ -274,14 +274,16 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
           >
             <Cast className="h-5 w-5" />
           </button>
-          <button
-            type="button"
-            onClick={onOpenQueue}
-            aria-label="Queue"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10 hover:text-white"
-          >
-            <ListMusic className="h-5 w-5" />
-          </button>
+          {!track.isLiveRadio && (
+            <button
+              type="button"
+              onClick={onOpenQueue}
+              aria-label="Queue"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10 hover:text-white"
+            >
+              <ListMusic className="h-5 w-5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenMore}

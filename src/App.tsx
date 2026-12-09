@@ -3919,6 +3919,7 @@ export default function App() {
           isExpanded={isSidebarExpanded}
           isMobileOpen={isMobileSidebarOpen}
           isQueueOpen={isQueueOpen}
+          hideMobileQueue={activeTab === 'listen-now' && Boolean(currentTrack.isLiveRadio)}
           queueCount={queue.length}
           onSelectTab={(tab) => {
             setActiveTab(tab);

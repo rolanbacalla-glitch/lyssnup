@@ -332,25 +332,27 @@ export const HeroTransportControls = memo(function HeroTransportControls({
               <Speaker className="h-4 w-4" />
             </motion.button>
 
-            <motion.button
-              type="button"
-              animate={{ scale: isQueueOpen ? 1.06 : 1 }}
-              whileHover={{ scale: isQueueOpen ? 1.08 : 1.04 }}
-              whileTap={{ scale: 0.94 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-              onClick={onToggleQueue}
-              aria-label="Toggle Up Next queue"
-              aria-expanded={isQueueOpen}
-              data-tap-feedback="true"
-              className={`verlune-hero-ghost-pill hidden sm:inline-flex h-11 sm:h-10 items-center gap-1.5 rounded-full border px-4 sm:px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-                isQueueOpen
-                  ? 'verlune-hero-ghost-pill-active text-white font-semibold'
-                  : 'text-white/90 hover:text-white'
-              }`}
-            >
-              <ListMusic className="h-4 w-4" />
-              <span className="font-mono-tabular">{queueCount}</span>
-            </motion.button>
+            {!isLiveRadio && (
+              <motion.button
+                type="button"
+                animate={{ scale: isQueueOpen ? 1.06 : 1 }}
+                whileHover={{ scale: isQueueOpen ? 1.08 : 1.04 }}
+                whileTap={{ scale: 0.94 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                onClick={onToggleQueue}
+                aria-label="Toggle Up Next queue"
+                aria-expanded={isQueueOpen}
+                data-tap-feedback="true"
+                className={`verlune-hero-ghost-pill hidden sm:inline-flex h-11 sm:h-10 items-center gap-1.5 rounded-full border px-4 sm:px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                  isQueueOpen
+                    ? 'verlune-hero-ghost-pill-active text-white font-semibold'
+                    : 'text-white/90 hover:text-white'
+                }`}
+              >
+                <ListMusic className="h-4 w-4" />
+                <span className="font-mono-tabular">{queueCount}</span>
+              </motion.button>
+            )}
           </div>
 
           <AnimatePresence>
