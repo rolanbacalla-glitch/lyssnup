@@ -2892,3 +2892,17 @@ body :where(
   }
 }
 
+
+/* Clean Mobile Now Playing (< 640px) — Thumb-zone, 44px touch targets & safe-area padding */
+@media (max-width: 639px) {
+  .verlune-now-playing-stage {
+    padding-left: 1.25rem;
+    padding-right: 1.25rem;
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .verlune-now-playing-stage button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
