@@ -938,7 +938,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
     <div className={`relative w-full ${sizeClass} select-none space-y-3`}>
       {/* Shared Fixed-Dimension Frame: Exact Same Size (aspect-[1.12/1] w-full) for Vinyl Deck, Plain Artwork & Deck Visualiser */}
       <div
-        className={`@container/deck relative aspect-[1.12/1] w-full overflow-hidden rounded-[5.14cqw] border ${
+        className={`@container/deck relative aspect-[1.12/1] w-full overflow-hidden rounded-[22px] border ${
           !isDeckVisualizerActive && isVinylDeckEnabled && deckFinish === 'silver'
             ? 'border-white/80 bg-[#D8DCE3]'
             : 'border-white/15 bg-[#0C0D10]'
@@ -958,7 +958,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.985 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[5.14cqw] bg-[#0A0B0F]"
+              className="lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[22px] bg-[#0A0B0F]"
             >
               <FrequencyVisualizer
                 analyser={analyser}
@@ -985,7 +985,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.985 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute inset-0 h-full w-full overflow-hidden rounded-[5.14cqw] bg-[#0C0D10]"
+              className="absolute inset-0 h-full w-full overflow-hidden rounded-[22px] bg-[#0C0D10]"
             >
               {currentTrack.coverUrl ? (
                 <img
@@ -1022,7 +1022,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               {/* Subtle Inner Edge Highlight */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 rounded-[5.14cqw] ring-1 ring-inset ring-white/15"
+                className="pointer-events-none absolute inset-0 rounded-[22px] ring-1 ring-inset ring-white/15"
               />
             </motion.div>
           ) : (
@@ -1034,7 +1034,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               exit={{ opacity: 0, scale: 0.985 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
               style={{ WebkitTextSizeAdjust: 'none', textSizeAdjust: 'none' }}
-              className={`lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[5.14cqw] ${
+              className={`lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[22px] ${
                 deckFinish === 'silver'
                   ? 'lyssn-brushed-silver border border-white/70'
                   : 'bg-gradient-to-br from-[#16171B] via-[#0E0F12] to-[#08080A]'
