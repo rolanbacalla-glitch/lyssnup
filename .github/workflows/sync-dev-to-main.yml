@@ -1,0 +1,31 @@
+name: Sync Dev to Main
+
+on:
+  schedule:
+    # Tuesdays & Thursdays at 10:00 AM UTC
+    - cron: '0 10 * * 2,4'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main (lyssnup)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_PAT }}
+
+      - name: Merge lyssnup-dev/main into main
+        env:
+          SYNC_PAT: ${{ secrets.SYNC_PAT }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add dev-repo "https://x-access-token:${SYNC_PAT}@github.com/rolanbacalla-glitch/lyssnup-dev.git"
+          git fetch dev-repo main
+          git merge dev-repo/main --no-edit
+          git push origin main
