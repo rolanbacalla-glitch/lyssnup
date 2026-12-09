@@ -27,5 +27,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote add dev-repo "https://x-access-token:${SYNC_PAT}@github.com/rolanbacalla-glitch/lyssnup-dev.git"
           git fetch dev-repo main
-          git merge dev-repo/main --no-edit
+          git merge dev-repo/main --allow-unrelated-histories --no-edit
           git push origin main
