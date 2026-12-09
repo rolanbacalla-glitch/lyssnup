@@ -579,7 +579,8 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       const now = this.audioCtx.currentTime;
       this.gainNode.gain.cancelScheduledValues(now);
       if (this.audioCtx.state === 'running') {
-        this.gainNode.gain.setTargetAtTime(target, now, 0.03);
+        this.gainNode.gain.setValueAtTime(this.gainNode.gain.value, now);
+        this.gainNode.gain.linearRampToValueAtTime(target, now + 0.03);
       } else {
         this.gainNode.gain.value = target;
         if (!muted && this.audioCtx.state === 'suspended') {

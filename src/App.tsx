@@ -140,7 +140,7 @@ import {
   scoreCoverImageCandidate,
   type FileWithRelativePath,
 } from './utils/audioFileAnalyzer';
-import { extractPaletteFromImage } from './utils/colorExtractor';
+import { extractArtworkVisuals } from './utils/colorExtractor';
 import {
   generateStationBrandArtwork,
   resolveStationArtworkUrl,
@@ -402,7 +402,9 @@ export default function App() {
     }
   }, [canAccessDiagnostics]);
   const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
-  const [favoriteStations, setFavoriteStations] = useState<RadioStation[]>([]);
+  const [favoriteStations, setFavoriteStations] = useState<RadioStation[]>(
+    () => pbRef.current?.getCachedFavoriteStations() ?? []
+  );
   const [savedPlaylists, setSavedPlaylists] = useState<SavedPlaylist[]>([]);
   const [listeningHistory, setListeningHistory] = useState<ListeningHistoryEntry[]>([]);
   const [recentItems, setRecentItems] = useState<RecentPlaybackItem[]>(
@@ -516,8 +518,21 @@ export default function App() {
 
   const currentTrack = queue[currentIndex] ?? IDLE_EMPTY_TRACK;
   const [ambientPalette, setAmbientPalette] = useState<ColorPalette>(currentTrack.palette);
+  const [ambientLuminance, setAmbientLuminance] = useState<number>(0.32);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 639px)').matches : false
+  );
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [, setAudioGraphVersion] = useState<number>(0);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const onChange = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches);
+    setIsMobileViewport(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -584,10 +599,11 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     setAmbientPalette(currentTrack.palette);
-    void extractPaletteFromImage(currentTrack.coverUrl, currentTrack.palette).then(
-      (extracted) => {
+    void extractArtworkVisuals(currentTrack.coverUrl, currentTrack.palette).then(
+      (visuals) => {
         if (!cancelled) {
-          setAmbientPalette(extracted);
+          setAmbientPalette(visuals.palette);
+          setAmbientLuminance(visuals.luminance);
         }
       }
     );
@@ -740,7 +756,7 @@ export default function App() {
       if (dev) {
         showToast(`Spotify Connect routed to ${dev.name}`);
       } else if (isLocalSdk) {
-        showToast('Spotify playback routed to Verlune Spatial Player');
+        showToast('Spotify playback routed to Verlune (Dev) Spatial Player');
       }
     },
     [
@@ -784,7 +800,9 @@ export default function App() {
       setAudioGraphVersion((v) => v + 1);
     });
     manager.setExternalVolumeListener((extVol, extMuted) => {
+      if (isLeadInPendingRef.current) return;
       const clamped = Math.max(0, Math.min(1, Math.round(extVol * 100) / 100));
+      latestAudioVolRef.current = { volume: clamped, muted: extMuted };
       setVolume((prev) => (Math.abs(prev - clamped) > 0.004 ? clamped : prev));
       setMuted(extMuted);
       if (!applyingRemoteSyncRef.current) {
@@ -851,6 +869,7 @@ export default function App() {
         }
       });
     return () => {
+      trackLoadIdRef.current += 1;
       playbackRequestIdRef.current += 1;
       manager.setAudioGraphListener(null);
       manager.setExternalVolumeListener(null);
@@ -1816,7 +1835,9 @@ export default function App() {
   }, []);
 
   const handleNextRef = useRef<() => void>(() => {});
+  const trackLoadIdRef = useRef(0);
   const playbackRequestIdRef = useRef(0);
+  const hasUserInitiatedPlaybackRef = useRef(false);
   const isLeadInPendingRef = useRef(false);
   const setLeadInPendingSync = useCallback((pending: boolean) => {
     isLeadInPendingRef.current = pending;
@@ -1940,6 +1961,13 @@ export default function App() {
       const track = nextQueue[nextIndex];
       if (!manager || !track) return;
 
+      if (autoPlay && !options?.isInitialRestore) {
+        hasUserInitiatedPlaybackRef.current = true;
+        // Unlock Web Audio synchronously within the user click gesture before any await
+        manager.prepareForUserGesture(track.source);
+      }
+
+      const loadId = ++trackLoadIdRef.current;
       const requestId = ++playbackRequestIdRef.current;
 
       setCurrentIndex(nextIndex);
@@ -1957,7 +1985,7 @@ export default function App() {
 
       await manager.loadTrack(track, {
         onTimeUpdate: (time) => {
-          if (playbackRequestIdRef.current === requestId) {
+          if (trackLoadIdRef.current === loadId) {
             playbackTimeStore.set(time);
             if (track.duration > 0 && time >= track.duration * 0.5) {
               maybeScrobbleTrack(track);
@@ -1965,18 +1993,18 @@ export default function App() {
           }
         },
         onDurationChange: (dur) => {
-          if (playbackRequestIdRef.current === requestId) {
+          if (trackLoadIdRef.current === loadId) {
             setDuration(dur);
           }
         },
         onEnded: () => {
-          if (playbackRequestIdRef.current === requestId) {
+          if (trackLoadIdRef.current === loadId) {
             maybeScrobbleTrack(track);
             handleNextRef.current();
           }
         },
         onError: (msg) => {
-          if (playbackRequestIdRef.current === requestId) {
+          if (trackLoadIdRef.current === loadId) {
             setIsPlaying(false);
             debugLogger.error('playback', `Playback:${track.source}`, msg, undefined, {
               trackTitle: track.title,
@@ -1987,12 +2015,12 @@ export default function App() {
           }
         },
         onPlayStateChange: (playing) => {
-          if (playbackRequestIdRef.current === requestId && !isLeadInPendingRef.current) {
+          if (trackLoadIdRef.current === loadId && !isLeadInPendingRef.current) {
             setIsPlaying(playing);
           }
         },
         onMetadataUpdate: (patch) => {
-          if (playbackRequestIdRef.current === requestId) {
+          if (trackLoadIdRef.current === loadId) {
             if (track.isLiveRadio && (patch.liveTrackTitle || patch.liveMetadataKind)) {
               applyRadioMetadataPayload(currentTrackRef.current, {
                 kind: patch.liveMetadataKind || 'track',
@@ -2082,9 +2110,33 @@ export default function App() {
             manager.prepareForUserGesture(track.source);
             setIsPlaying(true);
             setLeadInPendingSync(true);
-            const usesHtmlMedia = Boolean(track.isLiveRadio || track.objectUrl || track.streamUrl);
-            if (usesHtmlMedia) {
+            const usesLocalFileMedia = Boolean(!track.isLiveRadio && (track.objectUrl || track.streamUrl));
+            if (track.isLiveRadio) {
+              // Play live radio directly at target volume so initial audio is never trapped muted during buffering
+              manager.setVolume(
+                latestAudioVolRef.current.volume,
+                shouldMuteLocalOutput ? true : latestAudioVolRef.current.muted
+              );
+              await manager.play();
+              if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
+                setLeadInPendingSync(false);
+                manager.pause();
+                return;
+              }
+              const liveCastMgr = castManagerRef.current;
+              const muteNow =
+                (Boolean(liveCastMgr?.getStatus().isConnected) &&
+                  !liveCastMgr?.isUsingFallbackRemotePlayback()) ||
+                Boolean(getLanCastDevice(activeOutputIdRef.current, allOutputDevicesRef.current)) ||
+                airPlayController.getStatus().isActive;
+              manager.setVolume(
+                latestAudioVolRef.current.volume,
+                muteNow ? true : latestAudioVolRef.current.muted
+              );
+              setLeadInPendingSync(false);
+            } else if (usesLocalFileMedia) {
               // Start buffering/playing immediately under user gesture while muted, then unmute 0.7s after animation starts
+              const leadInStart = performance.now();
               manager.setVolume(latestAudioVolRef.current.volume, true);
               await manager.play();
               if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
@@ -2092,7 +2144,10 @@ export default function App() {
                 manager.pause();
                 return;
               }
-              await new Promise((resolve) => setTimeout(resolve, 700));
+              const remainingMs = Math.max(0, 700 - (performance.now() - leadInStart));
+              if (remainingMs > 0) {
+                await new Promise((resolve) => setTimeout(resolve, remainingMs));
+              }
               if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
                 setLeadInPendingSync(false);
                 manager.pause();
@@ -2224,28 +2279,47 @@ export default function App() {
   }, [showToast]);
 
   const hasCompletedRemoteRestoreRef = useRef(false);
+  const pocketbaseSyncSeqRef = useRef(0);
+  const lastAutoSyncedAuthKeyRef = useRef<string | null>(null);
 
   const syncPocketBase = useCallback(
-    async (customUrl?: string) => {
+    async (customUrl?: string, options?: { skipHealthCheck?: boolean }) => {
       const repo = pbRef.current;
       if (!repo) return;
+      const syncSeq = ++pocketbaseSyncSeqRef.current;
       if (customUrl) {
         repo.setUrl(customUrl);
       }
       const startReqId = playbackRequestIdRef.current;
-      const online = await repo.checkHealth();
+      const hadAuthBeforeSync = Boolean(repo.getAuthenticatedUser());
+      const online =
+        options?.skipHealthCheck && repo.getOnlineStatus()
+          ? true
+          : await repo.checkHealth();
+      if (pocketbaseSyncSeqRef.current !== syncSeq) return;
       setPocketbaseOnline(online);
+
+      const isAuthedNow = Boolean(repo.getAuthenticatedUser());
       const [favs, pls, hist, remotePlayback] = await Promise.all([
-        repo.getFavoriteStations(),
+        repo.getFavoriteStations({ forceRemote: isAuthedNow }),
         repo.getPlaylists(),
         repo.getListeningHistory(),
         repo.getPlaybackState(),
       ]);
+      if (pocketbaseSyncSeqRef.current !== syncSeq) return;
+
+      const resolvedOnline = repo.getOnlineStatus();
+      setPocketbaseOnline(resolvedOnline);
       setFavoriteStations(favs);
       setSavedPlaylists(pls);
       setListeningHistory(hist);
 
-      if (online && repo.getAuthenticatedUser()) {
+      const latestAuthUser = repo.getAuthenticatedUser();
+      if (hadAuthBeforeSync && !latestAuthUser) {
+        setAuthUser(null);
+      }
+
+      if (resolvedOnline && latestAuthUser) {
         const restoreTask = (async () => {
           try {
             const activeTokens = await getActiveSpotifySessionTokens();
@@ -2290,13 +2364,15 @@ export default function App() {
         }
       }
 
+      if (pocketbaseSyncSeqRef.current !== syncSeq) return;
+
       // Only restore remote playback state ONCE during initial startup before the user starts playing.
       // Never reload or restart an active track when syncing PocketBase later (e.g. volume, login, or settings).
       if (
         !hasCompletedRemoteRestoreRef.current &&
-        online &&
+        resolvedOnline &&
+        !hasUserInitiatedPlaybackRef.current &&
         playbackRequestIdRef.current === startReqId &&
-        startReqId <= 1 &&
         !latestSnapshotRef.current.wasPlaying &&
         remotePlayback &&
         (!initialPlaybackRef.current ||
@@ -2314,6 +2390,10 @@ export default function App() {
           queue: sanitizedRemoteQueue,
           currentIndex: sanitizedRemoteIndex,
         };
+        latestAudioVolRef.current = {
+          volume: remotePlayback.volume,
+          muted: remotePlayback.muted,
+        };
         setQueue(sanitizedRemoteQueue);
         setVolume(remotePlayback.volume);
         setMuted(remotePlayback.muted);
@@ -2329,23 +2409,32 @@ export default function App() {
             { isInitialRestore: true }
           );
         }
-      } else if (online) {
+      } else if (resolvedOnline) {
         hasCompletedRemoteRestoreRef.current = true;
       }
     },
     [applySpotifyConnectedUser, loadAndPlayIndex]
   );
 
+  // Sync once on startup and whenever the signed-in account changes (without firing duplicate overlapping syncs)
   useEffect(() => {
+    const authKey = authUser?.id ?? '__guest__';
+    if (lastAutoSyncedAuthKeyRef.current === authKey) return;
+    lastAutoSyncedAuthKeyRef.current = authKey;
     void syncPocketBase();
-  }, [syncPocketBase]);
+  }, [authUser?.id, syncPocketBase]);
 
-  // Re-sync favourites, playlists & history whenever the user logs in
+  // If the user opens the Live Radio tab while signed in and remote favorites haven't synced yet, retry cleanly
   useEffect(() => {
-    if (authUser?.id) {
+    if (
+      activeTab === 'live-radio' &&
+      authUser?.id &&
+      pbRef.current &&
+      !pbRef.current.hasSyncedRemoteFavoritesForCurrentUser()
+    ) {
       void syncPocketBase();
     }
-  }, [authUser?.id, syncPocketBase]);
+  }, [activeTab, authUser?.id, syncPocketBase]);
 
   useEffect(() => {
     const startQueue = sanitizeRestoredQueue(initialPlayback?.queue);
@@ -2581,8 +2670,17 @@ export default function App() {
         showToast('Choose a radio station, Spotify track, or local file to start listening');
         return;
       }
-      const requestId = ++playbackRequestIdRef.current;
+      hasUserInitiatedPlaybackRef.current = true;
+      // Unlock Web Audio synchronously within the user click gesture before any async work
+      manager.prepareForUserGesture(currentTrack.source);
       const startPos = playbackTimeStore.getSnapshot();
+      // If the active adapter has not finished loading this restored track yet (e.g. first load),
+      // load and play cleanly via loadAndPlayIndex instead of calling play() on an empty adapter.
+      if (!manager.isTrackLoaded(currentTrack)) {
+        await loadAndPlayIndex(currentIndex, queue, true, currentTrack.isLiveRadio ? 0 : startPos);
+        return;
+      }
+      const requestId = ++playbackRequestIdRef.current;
       try {
         if (isCasting && castMgr) {
           if (castMgr.getStatus().activeCastTrackId !== currentTrack.id) {
@@ -2615,13 +2713,35 @@ export default function App() {
             }),
           }).catch(() => undefined);
         }
-        manager.prepareForUserGesture(currentTrack.source);
         setIsPlaying(true);
         setLeadInPendingSync(true);
-        const usesHtmlMedia = Boolean(
-          currentTrack.isLiveRadio || currentTrack.objectUrl || currentTrack.streamUrl
+        const usesLocalFileMedia = Boolean(
+          !currentTrack.isLiveRadio && (currentTrack.objectUrl || currentTrack.streamUrl)
         );
-        if (usesHtmlMedia) {
+        if (currentTrack.isLiveRadio) {
+          manager.setVolume(
+            latestAudioVolRef.current.volume,
+            shouldMuteLocal ? true : latestAudioVolRef.current.muted
+          );
+          await manager.play();
+          if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
+            setLeadInPendingSync(false);
+            manager.pause();
+            return;
+          }
+          const liveCastMgr = castManagerRef.current;
+          const muteAfterPlay =
+            (Boolean(liveCastMgr?.getStatus().isConnected) &&
+              !liveCastMgr?.isUsingFallbackRemotePlayback()) ||
+            Boolean(getLanCastDevice(activeOutputIdRef.current, allOutputDevicesRef.current)) ||
+            airPlayController.getStatus().isActive;
+          manager.setVolume(
+            latestAudioVolRef.current.volume,
+            muteAfterPlay ? true : latestAudioVolRef.current.muted
+          );
+          setLeadInPendingSync(false);
+        } else if (usesLocalFileMedia) {
+          const leadInStart = performance.now();
           manager.setVolume(latestAudioVolRef.current.volume, true);
           await manager.play();
           if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
@@ -2629,7 +2749,10 @@ export default function App() {
             manager.pause();
             return;
           }
-          await new Promise((resolve) => setTimeout(resolve, 700));
+          const remainingMs = Math.max(0, 700 - (performance.now() - leadInStart));
+          if (remainingMs > 0) {
+            await new Promise((resolve) => setTimeout(resolve, remainingMs));
+          }
           if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
             setLeadInPendingSync(false);
             manager.pause();
@@ -2689,7 +2812,16 @@ export default function App() {
         );
       }
     }
-  }, [currentTrack, getLanCastDevice, isPlaying, queue.length, setLeadInPendingSync, showToast]);
+  }, [
+    currentIndex,
+    currentTrack,
+    getLanCastDevice,
+    isPlaying,
+    loadAndPlayIndex,
+    queue,
+    setLeadInPendingSync,
+    showToast,
+  ]);
 
   const handleSeek = useCallback((seconds: number) => {
     managerRef.current?.seek(seconds);
@@ -2702,6 +2834,7 @@ export default function App() {
   const applyOutputVolume = useCallback(
     (targetVol: number, targetMuted: boolean, immediateNetwork = false) => {
       const clamped = Math.max(0, Math.min(1, targetVol));
+      latestAudioVolRef.current = { volume: clamped, muted: targetMuted };
       setVolume(clamped);
       setMuted(targetMuted);
       airPlayController.setVolume(clamped, targetMuted);
@@ -2782,6 +2915,7 @@ export default function App() {
 
   const handlePlayTrack = useCallback(
     (track: Track, seekStart = 0) => {
+      managerRef.current?.prepareForUserGesture(track.source);
       const prepared = applyQualityToTrack(
         track,
         track.selectedQualityId ?? settings.preferredStreamingQuality
@@ -2824,6 +2958,7 @@ export default function App() {
   }, []);
 
   const handleSurpriseStation = useCallback(async () => {
+    managerRef.current?.prepareForUserGesture('radio');
     setIsSurprisingRadio(true);
     try {
       const randomStation = await fetchRandomRadioStation(countryCode, radioFilters.tag);
@@ -3912,6 +4047,10 @@ export default function App() {
       <AmbientMeshBackground
         coverUrl={currentTrack.coverUrl}
         palette={ambientPalette}
+        luminance={ambientLuminance}
+        theme={settings.theme}
+        isPlaying={isPlaying}
+        suspended={isMobileViewport && activeTab === 'listen-now'}
       />
 
       <GlobalDropOverlay visible={isDraggingFile} />
@@ -3959,9 +4098,12 @@ export default function App() {
               {activeTab === 'listen-now' && (
                 <>
                 <MobileNowPlayingView
-                  isOpen={activeTab === 'listen-now'}
+                  isOpen={isMobileViewport && activeTab === 'listen-now'}
                   onClose={() => setActiveTab('live-radio')}
                   track={currentTrack}
+                  palette={ambientPalette}
+                  luminance={ambientLuminance}
+                  theme={settings.theme}
                   isPlaying={isPlaying}
                   duration={duration}
                   volume={volume}
@@ -4160,6 +4302,10 @@ export default function App() {
                       setLibraryInitialFilter('spotify');
                       setActiveTab('library');
                     }}
+                    onOpenUpnpSetup={() => setActiveTab('upnp')}
+                    onOpenBridgeInstall={() => setActiveTab('install')}
+                    onOpenOutputSettings={() => setActiveTab('settings')}
+                    onShowToast={showToast}
                     onUpdateProvider={handleUpdateProvider}
                     onChangeProviderQuality={handleChangeProviderQuality}
                   />
@@ -4219,39 +4365,17 @@ export default function App() {
                     isSigningIn={isSigningIn}
                     onGoogleSignIn={() => {
                       if (!pbRef.current) return;
+                      pbRef.current.setUrl(settings.pocketbaseUrl);
                       setAuthError(null);
                       setIsSigningIn(true);
                       void pbRef.current
                         .signInWithGoogle()
                         .then(async (user) => {
+                          lastAutoSyncedAuthKeyRef.current = user.id;
+                          setPocketbaseOnline(true);
                           setAuthUser(user);
                           showToast('Signed in with Google');
-                          const activeTokens = await getActiveSpotifySessionTokens();
-                          if (activeTokens) {
-                            await pbRef.current?.saveSpotifySession(activeTokens);
-                          } else {
-                            const savedSpotify = await pbRef.current?.loadSpotifySession();
-                            if (savedSpotify) {
-                              if (savedSpotify.clientId) {
-                                savePublicSpotifyClientId(savedSpotify.clientId);
-                                setStreamingProviders((prev) =>
-                                  prev.map((p) =>
-                                    p.id === 'spotify' && !p.clientId
-                                      ? { ...p, clientId: savedSpotify.clientId }
-                                      : p
-                                  )
-                                );
-                              }
-                              const restored = await restoreSpotifySession(savedSpotify);
-                              if (restored) {
-                                const restoredUser = await spotifyService.checkSession();
-                                if (restoredUser) {
-                                  setSpotifyAuthError(null);
-                                  applySpotifyConnectedUser(restoredUser);
-                                }
-                              }
-                            }
-                          }
+                          await syncPocketBase(undefined, { skipHealthCheck: true });
                         })
                         .catch((err: unknown) => {
                           setAuthError(
@@ -4266,6 +4390,7 @@ export default function App() {
                     }}
                     onSignOut={() => {
                       pbRef.current?.signOut();
+                      lastAutoSyncedAuthKeyRef.current = '__guest__';
                       setAuthUser(null);
                       setAuthError(null);
                       showToast('Signed out');

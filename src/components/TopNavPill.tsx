@@ -109,7 +109,7 @@ export function TopNavPill({
             className="inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-[-0.03em] text-white whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-lg px-1 py-0.5 hover:opacity-90"
           >
             <VerluneLogo className="h-7 w-7" />
-            <span>Verlune</span>
+            <span>Verlune (Dev)</span>
           </button>
         </div>
 

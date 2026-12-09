@@ -1,16 +1,31 @@
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import {
   AlertCircle,
+  ArrowUpRight,
   Check,
+  ChevronRight,
   Copy,
+  ExternalLink,
   Library,
   LogIn,
   LogOut,
+  Plus,
+  RotateCcw,
   Settings2,
   X,
 } from 'lucide-react';
 import type { SpotifyAdapterStatus } from '../audio/SpotifyAdapter';
+import { liveAudioBridge } from '../services/liveAudioBridge';
 import type { SpotifyConfigInfo } from '../services/spotifyService';
+import {
+  clearServiceSetup,
+  loadSavedServiceSetups,
+  OTHER_STREAMING_SERVICES,
+  saveServiceSetup,
+  type OtherStreamingServiceId,
+  type SavedServiceSetup,
+  type StreamingBridgeMethodId,
+} from '../services/streamingSetupCatalog';
 import type {
   SpotifyUserProfile,
   StreamingProviderId,
@@ -30,6 +45,10 @@ interface StreamingViewProps {
   onSpotifyLogin: (clientId?: string) => Promise<void>;
   onSpotifyLogout: () => Promise<void>;
   onBrowseSpotifyLibrary: () => void;
+  onOpenUpnpSetup?: () => void;
+  onOpenBridgeInstall?: () => void;
+  onOpenOutputSettings?: () => void;
+  onShowToast?: (message: string) => void;
   onUpdateProvider: (
     id: StreamingProviderId,
     patch: Partial<StreamingProviderState>
@@ -51,6 +70,10 @@ export const StreamingView = memo(function StreamingView({
   onSpotifyLogin,
   onSpotifyLogout,
   onBrowseSpotifyLibrary,
+  onOpenUpnpSetup,
+  onOpenBridgeInstall,
+  onOpenOutputSettings,
+  onShowToast,
   onUpdateProvider,
   onChangeProviderQuality,
 }: StreamingViewProps) {
@@ -58,12 +81,61 @@ export const StreamingView = memo(function StreamingView({
   const [clientIdDraft, setClientIdDraft] = useState('');
   const [copiedUri, setCopiedUri] = useState(false);
 
+  // Other Streaming Services Guided Setup state
+  const [savedSetups, setSavedSetups] = useState<
+    Partial<Record<OtherStreamingServiceId, SavedServiceSetup>>
+  >(() => loadSavedServiceSetups());
+  const [setupServiceId, setSetupServiceId] = useState<OtherStreamingServiceId | null>(null);
+  const [selectedMethodId, setSelectedMethodId] = useState<StreamingBridgeMethodId>('audio-bridge');
+  const [copiedOtherUri, setCopiedOtherUri] = useState(false);
+  const [bridgeStatus, setBridgeStatus] = useState(() => ({
+    extensionInstalled: liveAudioBridge.isExtensionInstalled(),
+    captureActive: liveAudioBridge.isBridgeCaptureActive(),
+    desktopWrapper: liveAudioBridge.isDesktopWrapper(),
+  }));
+
+  useEffect(() => {
+    const unsub = liveAudioBridge.subscribe(setBridgeStatus);
+    liveAudioBridge.ping();
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    if (!modalProvider && !setupServiceId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setModalProvider(null);
+        setSetupServiceId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [modalProvider, setupServiceId]);
+
   const redirectUri =
     spotifyConfig?.redirectUri || `${window.location.origin}/`;
 
   const openModal = (provider: StreamingProviderState) => {
     setModalProvider(provider);
     setClientIdDraft(provider.clientId ?? '');
+  };
+
+  const openOtherServiceSetup = (serviceId: OtherStreamingServiceId) => {
+    const spec =
+      OTHER_STREAMING_SERVICES.find((s) => s.id === serviceId) ?? OTHER_STREAMING_SERVICES[0];
+    const saved = savedSetups[spec.id];
+    const defaultMethod = saved?.method ?? spec.recommendedMethod;
+    setSetupServiceId(spec.id);
+    setSelectedMethodId(defaultMethod);
+    setCopiedOtherUri(false);
+  };
+
+  const handleSelectSetupServiceTab = (serviceId: OtherStreamingServiceId) => {
+    const spec = OTHER_STREAMING_SERVICES.find((s) => s.id === serviceId);
+    if (!spec) return;
+    setSetupServiceId(spec.id);
+    setSelectedMethodId(savedSetups[spec.id]?.method ?? spec.recommendedMethod);
+    setCopiedOtherUri(false);
   };
 
   const handleCopyRedirectUri = async () => {
@@ -76,7 +148,25 @@ export const StreamingView = memo(function StreamingView({
     }
   };
 
+  const handleCopyCustomUri = async (uri: string) => {
+    try {
+      await navigator.clipboard.writeText(uri);
+      setCopiedOtherUri(true);
+      onShowToast?.('Redirect URI copied to clipboard');
+      window.setTimeout(() => setCopiedOtherUri(false), 2000);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
   const activeProviders = providers.filter((provider) => provider.id === 'spotify');
+  const activeSetupSpec = setupServiceId
+    ? OTHER_STREAMING_SERVICES.find((s) => s.id === setupServiceId) ?? null
+    : null;
+  const activeMethodSpec = activeSetupSpec
+    ? activeSetupSpec.methods.find((m) => m.id === selectedMethodId) ?? activeSetupSpec.methods[0]
+    : null;
+  const configuredCount = Object.keys(savedSetups).length;
 
   return (
     <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
@@ -85,12 +175,12 @@ export const StreamingView = memo(function StreamingView({
           Streaming Integrations
         </h1>
         <p className="text-sm text-[#9CA3AF]">
-          Connect your Spotify account for Spotify Connect lossless playback and Browser Web Playback SDK streaming.
+          Connect Spotify directly, or set up TIDAL, Apple Music, Qobuz, Deezer, and Amazon Music using Verlune’s supported playback bridges.
         </p>
       </div>
 
-      {/* Live Streaming Integration Card */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
+      {/* Live Streaming & Guided Multi-Service Setup Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 items-start">
         {activeProviders.map((provider) => {
           return (
             <section
@@ -199,13 +289,100 @@ export const StreamingView = memo(function StreamingView({
                   </div>
                 </div>
               )}
-
             </section>
           );
         })}
+
+        {/* Other Streaming Services Guided Setup Card */}
+        <section
+          aria-label="Other Streaming Services Setup"
+          className="tvos-glass rounded-3xl p-6 flex flex-col gap-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <h2 className="font-display text-xl font-bold text-white">
+                Other Streaming Services
+              </h2>
+              <p className="text-xs text-[#9CA3AF]">
+                TIDAL · Apple Music · Qobuz · Deezer · Amazon Music
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => openOtherServiceSetup('tidal')}
+              className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Set Up Service</span>
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between text-xs border-y border-white/10 py-2.5">
+            <span className="text-[#9CA3AF]">Configured Bridges</span>
+            <span className="font-mono-tabular font-medium text-white">
+              {configuredCount > 0
+                ? `${configuredCount} of ${OTHER_STREAMING_SERVICES.length} configured`
+                : bridgeStatus.extensionInstalled
+                  ? 'Audio Bridge Extension Ready'
+                  : 'Choose a service below'}
+            </span>
+          </div>
+
+          <div className="divide-y divide-white/10 -my-2">
+            {OTHER_STREAMING_SERVICES.map((service) => {
+              const saved = savedSetups[service.id];
+              const savedMethod = saved
+                ? service.methods.find((m) => m.id === saved.method)
+                : null;
+
+              return (
+                <button
+                  key={service.id}
+                  type="button"
+                  onClick={() => openOtherServiceSetup(service.id)}
+                  className="group w-full flex items-center justify-between gap-3 py-3 text-left transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-xl"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10"
+                      style={{ backgroundColor: `${service.accentColor}1a` }}
+                    >
+                      <StreamingBrandLogo brand={service.brand} size="md" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-white truncate">
+                        {service.name}
+                      </p>
+                      <p className="text-xs text-[#9CA3AF] truncate">
+                        {savedMethod
+                          ? savedMethod.label
+                          : `${service.maxQuality} · ${service.apiAccessLabel}`}
+                      </p>
+                    </div>
+                  </div>
+
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-[#D1D5DB] group-hover:text-white whitespace-nowrap shrink-0">
+                    {saved ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        <span>Configured</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Set Up</span>
+                        <ChevronRight className="h-3.5 w-3.5 text-[#9CA3AF] group-hover:translate-x-0.5 transition-transform" />
+                      </>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
       </div>
 
-      {/* Streaming SDK Connection Modal */}
+      {/* Streaming SDK Connection Modal (Spotify) */}
       {modalProvider && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
@@ -372,6 +549,313 @@ export const StreamingView = memo(function StreamingView({
                 </div>
               </div>
             ) : null}
+          </div>
+        </div>
+      )}
+
+      {/* Guided Multi-Service Setup Modal (TIDAL, Apple Music, Qobuz, Deezer, Amazon Music) */}
+      {activeSetupSpec && activeMethodSpec && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            aria-hidden="true"
+            onClick={() => setSetupServiceId(null)}
+            className="verlune-modal-backdrop fixed inset-0 bg-black/70 backdrop-blur-md"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="other-streaming-setup-title"
+            className="tvos-glass-elevated relative z-10 w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-3xl p-6 space-y-5 shadow-2xl"
+          >
+            {/* Modal Header */}
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/15"
+                  style={{ backgroundColor: `${activeSetupSpec.accentColor}22` }}
+                >
+                  <StreamingBrandLogo brand={activeSetupSpec.brand} size="md" />
+                </div>
+                <div className="min-w-0">
+                  <h2
+                    id="other-streaming-setup-title"
+                    className="font-display text-xl font-bold text-white truncate"
+                  >
+                    Set Up {activeSetupSpec.name}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#9CA3AF] truncate">
+                    {activeSetupSpec.maxQuality} · {activeSetupSpec.apiAccessLabel}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSetupServiceId(null)}
+                aria-label="Close setup modal"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Interactive Service Switcher Tabs */}
+            <div
+              role="tablist"
+              aria-label="Select streaming service"
+              className="flex items-center gap-1.5 overflow-x-auto pb-1"
+            >
+              {OTHER_STREAMING_SERVICES.map((service) => {
+                const isSelected = service.id === activeSetupSpec.id;
+                const isConfigured = Boolean(savedSetups[service.id]);
+                return (
+                  <button
+                    key={service.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => handleSelectSetupServiceTab(service.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                      isSelected
+                        ? 'bg-white text-[#070709] border-white'
+                        : 'bg-white/[0.05] text-[#D1D5DB] border-white/10 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <span>{service.name}</span>
+                    {isConfigured && (
+                      <Check
+                        className={`h-3 w-3 ${isSelected ? 'text-[#04140A]' : 'text-emerald-400'}`}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Researched Platform Reality Note */}
+            <p className="text-xs sm:text-sm leading-relaxed text-[#D1D5DB]">
+              {activeSetupSpec.apiSummary}
+            </p>
+
+            {/* Playback Method Selector */}
+            <div className="space-y-2.5">
+              <span className="block text-xs font-medium text-[#9CA3AF]">
+                Choose Connection Method
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {activeSetupSpec.methods.map((method) => {
+                  const active = method.id === activeMethodSpec.id;
+                  return (
+                    <button
+                      key={method.id}
+                      type="button"
+                      onClick={() => setSelectedMethodId(method.id)}
+                      className={`rounded-xl px-3.5 py-2 text-left text-xs font-medium transition-colors border whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                        active
+                          ? 'bg-white text-[#070709] border-white'
+                          : 'bg-white/[0.05] text-[#D1D5DB] border-white/10 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      {method.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Active Method Details & Steps */}
+            <div className="border-y border-white/10 py-4 space-y-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="text-sm font-semibold text-white">
+                  {activeMethodSpec.label}
+                </h3>
+                <span className="font-mono-tabular text-xs text-[#9CA3AF]">
+                  {activeMethodSpec.fidelityNote}
+                </span>
+              </div>
+              <p className="text-xs text-[#9CA3AF]">
+                {activeMethodSpec.summary}
+              </p>
+
+              {/* Live Bridge Detection Row when Audio Bridge is selected */}
+              {activeMethodSpec.id === 'audio-bridge' && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs py-2 border-y border-white/10">
+                  <span className="text-[#9CA3AF]">Verlune Audio Bridge Status</span>
+                  <span className="font-medium text-white">
+                    {bridgeStatus.captureActive
+                      ? 'Active · Receiving live tab audio'
+                      : bridgeStatus.extensionInstalled
+                        ? 'Extension Installed · Ready for Alt+Shift+V'
+                        : 'Extension not detected yet'}
+                  </span>
+                </div>
+              )}
+
+              {/* Copyable Callback URI & Server Env Checklist for Official Web SDKs */}
+              {activeMethodSpec.id === 'web-sdk' && activeSetupSpec.redirectPath && (
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-medium text-[#9CA3AF]">
+                    OAuth Redirect URI
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <code className="flex-1 truncate rounded-xl bg-black/45 border border-white/15 px-3 py-2 font-mono-tabular text-[11px] text-emerald-300">
+                      {`${window.location.origin}${activeSetupSpec.redirectPath}`}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleCopyCustomUri(
+                          `${window.location.origin}${activeSetupSpec.redirectPath}`
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-xs text-white hover:bg-white/20 shrink-0 whitespace-nowrap"
+                    >
+                      {copiedOtherUri ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      <span>{copiedOtherUri ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {activeMethodSpec.id === 'web-sdk' && activeSetupSpec.envVars && (
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-medium text-[#9CA3AF]">
+                    Required Server Environment Variables (.env)
+                  </span>
+                  <div className="rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 font-mono-tabular text-[11px] text-[#E5E7EB] space-y-1">
+                    {activeSetupSpec.envVars.map((envName) => (
+                      <div key={envName}>{envName}=</div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Numbered Editorial Setup Checklist */}
+              <ol className="space-y-2 text-xs text-[#E5E7EB]">
+                {activeMethodSpec.steps.map((step, index) => (
+                  <li key={step} className="flex items-start gap-2.5">
+                    <span className="font-mono-tabular text-[#9CA3AF] shrink-0">
+                      0{index + 1}.
+                    </span>
+                    <span className="leading-relaxed">{step}</span>
+                  </li>
+                ))}
+              </ol>
+
+              {/* Direct Working Action Row */}
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                {activeMethodSpec.actionKind === 'upnp' && onOpenUpnpSetup && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSetupServiceId(null);
+                      onOpenUpnpSetup();
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/20 transition-colors whitespace-nowrap"
+                  >
+                    <span>{activeMethodSpec.actionLabel}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+
+                {activeMethodSpec.actionKind === 'install' && onOpenBridgeInstall && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSetupServiceId(null);
+                      onOpenBridgeInstall();
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/20 transition-colors whitespace-nowrap"
+                  >
+                    <span>{activeMethodSpec.actionLabel}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+
+                {activeMethodSpec.actionKind === 'settings' && onOpenOutputSettings && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSetupServiceId(null);
+                      onOpenOutputSettings();
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/20 transition-colors whitespace-nowrap"
+                  >
+                    <span>{activeMethodSpec.actionLabel}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+
+                {activeMethodSpec.actionKind === 'developer-portal' &&
+                  activeSetupSpec.developerPortalUrl && (
+                    <a
+                      href={activeSetupSpec.developerPortalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/20 transition-colors whitespace-nowrap"
+                    >
+                      <span>{activeMethodSpec.actionLabel}</span>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  )}
+
+                <a
+                  href={activeSetupSpec.webPlayerUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/15 px-4 py-2 text-xs font-medium text-[#E5E7EB] hover:bg-white/15 hover:text-white transition-colors whitespace-nowrap"
+                >
+                  <span>Open {activeSetupSpec.name} Web Player</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+            </div>
+
+            {/* Footer Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSetupServiceId(null)}
+                  className="rounded-full bg-white/10 border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/20 whitespace-nowrap"
+                >
+                  Close
+                </button>
+                {savedSetups[activeSetupSpec.id] && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const updated = clearServiceSetup(activeSetupSpec.id);
+                      setSavedSetups(updated);
+                      onShowToast?.(`Cleared ${activeSetupSpec.name} setup preference`);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] border border-white/10 px-3.5 py-2 text-xs font-medium text-[#9CA3AF] hover:text-white hover:bg-white/10 whitespace-nowrap"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Reset</span>
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const updated = saveServiceSetup(activeSetupSpec.id, activeMethodSpec.id);
+                  setSavedSetups(updated);
+                  onShowToast?.(
+                    `Saved ${activeSetupSpec.name} setup (${activeMethodSpec.label})`
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap"
+              >
+                <Check className="h-3.5 w-3.5" />
+                <span>Save Setup Preference</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -17,8 +17,9 @@ import {
   Speaker,
 } from 'lucide-react';
 import type { GoogleCastStatus } from '../services/googleCastService';
-import type { OutputDevice, OutputProtocolType, Track } from '../types/media';
+import type { AudioSettings, ColorPalette, OutputDevice, OutputProtocolType, Track } from '../types/media';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
+import { AmbientMeshBackground } from './AmbientMeshBackground';
 import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
 import { TrackProgressScrubber } from './TrackProgressScrubber';
 import { VolumeKnobPopover } from './VolumeKnobPopover';
@@ -27,6 +28,9 @@ interface MobileNowPlayingViewProps {
   isOpen: boolean;
   onClose: () => void;
   track: Track;
+  palette?: ColorPalette;
+  luminance?: number;
+  theme?: AudioSettings['theme'];
   isPlaying: boolean;
   currentTime?: number;
   duration: number;
@@ -71,6 +75,9 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
   isOpen,
   onClose,
   track,
+  palette,
+  luminance,
+  theme = 'default',
   isPlaying,
   currentTime,
   duration,
@@ -187,18 +194,15 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
         paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
       }}
     >
-      {/* Theme-aware ambient adaptive backdrop */}
-      {track.coverUrl && (
-        <div
-          aria-hidden="true"
-          className="verlune-mobile-np-artbg pointer-events-none absolute inset-0 scale-125 blur-3xl"
-          style={{
-            backgroundImage: `url(${track.coverUrl})`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-          }}
-        />
-      )}
+      {/* Unified theme-aware ambient fluid mesh backdrop (WebGL + 2D fallback) */}
+      <AmbientMeshBackground
+        variant="mobile-sheet"
+        coverUrl={track.coverUrl}
+        palette={palette ?? track.palette}
+        luminance={luminance}
+        theme={theme}
+        isPlaying={isPlaying}
+      />
       <div
         aria-hidden="true"
         className="verlune-mobile-np-scrim pointer-events-none absolute inset-0"

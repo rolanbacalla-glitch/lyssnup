@@ -313,7 +313,7 @@ class DebugLoggerService {
     const hasNavigator = typeof navigator !== 'undefined';
     return {
       capturedAt: new Date().toISOString(),
-      appName: 'Verlune',
+      appName: 'Verlune (Dev)',
       appVersion: '1.0.0',
       urlPath: hasWindow ? sanitizeUrlForLog(window.location.pathname + window.location.search) : '/',
       theme:
