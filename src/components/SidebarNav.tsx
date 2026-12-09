@@ -447,7 +447,7 @@ export const SidebarNav = memo(function SidebarNav({
             {isMobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </span>
           <VerluneLogo className="h-7 w-7" />
-          <span>Verlune</span>
+          <span>Verlune (Dev)</span>
         </motion.button>
 
         <div className="flex items-center gap-2">
@@ -520,7 +520,7 @@ export const SidebarNav = memo(function SidebarNav({
             }`}
           >
             <VerluneLogo className="h-8 w-8 shrink-0" />
-            {isExpanded && <span className="truncate whitespace-nowrap">Verlune</span>}
+            {isExpanded && <span className="truncate whitespace-nowrap">Verlune (Dev)</span>}
           </motion.button>
         </div>
 
@@ -676,7 +676,7 @@ export const SidebarNav = memo(function SidebarNav({
                 <div className="inline-flex items-center gap-2.5">
                   <VerluneLogo className="h-7 w-7" />
                   <span className="font-display text-base font-bold text-white whitespace-nowrap">
-                    Verlune
+                    Verlune (Dev)
                   </span>
                 </div>
                 <button

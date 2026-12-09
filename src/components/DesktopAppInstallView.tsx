@@ -288,7 +288,7 @@ export function DesktopAppInstallView({
                   <span className="h-2.5 w-2.5 rounded-full bg-[#FEBC2E]" />
                   <span className="h-2.5 w-2.5 rounded-full bg-[#28C840]" />
                 </div>
-                <span className="text-[11px] font-medium text-[#D1D5DB]">Verlune</span>
+                <span className="text-[11px] font-medium text-[#D1D5DB]">Verlune (Dev)</span>
                 <span className="w-10" aria-hidden="true" />
               </div>
             ) : (
@@ -299,7 +299,7 @@ export function DesktopAppInstallView({
                     alt="Verlune app icon"
                     className="h-4 w-4 rounded"
                   />
-                  <span className="text-[11px] font-medium text-[#D1D5DB]">Verlune</span>
+                  <span className="text-[11px] font-medium text-[#D1D5DB]">Verlune (Dev)</span>
                 </div>
                 <div className="flex items-center gap-3 pr-1.5 text-[11px] text-[#9CA3AF] font-mono-tabular" aria-hidden="true">
                   <span>—</span>
@@ -318,7 +318,7 @@ export function DesktopAppInstallView({
               />
               <div className="min-w-0 space-y-1">
                 <p className="font-display text-sm font-semibold text-white truncate">
-                  Verlune Spatial Player
+                  Verlune (Dev) Spatial Player
                 </p>
                 <p className="text-xs text-[#9CA3AF] truncate">
                   {selectedOS === 'macos'

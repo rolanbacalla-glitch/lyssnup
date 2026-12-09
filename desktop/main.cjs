@@ -27,7 +27,7 @@ function createWindow() {
     minWidth: 960,
     minHeight: 640,
     backgroundColor: '#070709',
-    title: 'Verlune — Spatial Web Media Player',
+    title: 'Verlune (Dev) — Spatial Web Media Player',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

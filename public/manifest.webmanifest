@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Verlune — Spatial Web Media Player",
-  "short_name": "Verlune",
+  "name": "Verlune (Dev) — Spatial Web Media Player",
+  "short_name": "Verlune (Dev)",
   "description": "Cinematic spatial web media player with unified local Web Audio, UPnP/DLNA network bridge, and streaming integrations.",
   "start_url": "/",
   "scope": "/",

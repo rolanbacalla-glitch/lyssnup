@@ -740,7 +740,7 @@ export default function App() {
       if (dev) {
         showToast(`Spotify Connect routed to ${dev.name}`);
       } else if (isLocalSdk) {
-        showToast('Spotify playback routed to Verlune Spatial Player');
+        showToast('Spotify playback routed to Verlune (Dev) Spatial Player');
       }
     },
     [

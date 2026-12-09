@@ -765,7 +765,7 @@ export function SpotifyBrowserPanel({
               </div>
               <p className="text-xs text-[#9CA3AF]">
                 {sdkStatus.sdkReady
-                  ? 'Browser Web Playback SDK connected (Verlune Spatial Player)'
+                  ? 'Browser Web Playback SDK connected (Verlune (Dev) Spatial Player)'
                   : devices.length > 0
                     ? `${devices.length} Spotify Connect device${devices.length === 1 ? '' : 's'} available`
                     : 'Preparing Spotify playback target...'}
@@ -784,7 +784,7 @@ export function SpotifyBrowserPanel({
               >
                 {sdkStatus.sdkReady && sdkStatus.sdkDeviceId && (
                   <option value={sdkStatus.sdkDeviceId} className="bg-[#111216] text-white">
-                    Verlune Spatial Player (This Browser)
+                    Verlune (Dev) Spatial Player (This Browser)
                   </option>
                 )}
                 {devices
