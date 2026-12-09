@@ -287,6 +287,11 @@ export default function App() {
   >([]);
   const [lanNetworkDevices, setLanNetworkDevices] = useState<DiscoveredLanOutputDevice[]>([]);
   const applyingRemoteSyncRef = useRef<boolean>(false);
+  const activeOutputIdRef = useRef<string>(OUTPUT_DEVICES[0].id);
+  const allOutputDevicesRef = useRef<OutputDevice[]>(OUTPUT_DEVICES);
+  const activeSpotifyDeviceIdRef = useRef<string | null>(null);
+  const spotifySdkDeviceIdRef = useRef<string | null>(null);
+  const lastDirectCastVolAtRef = useRef<number>(0);
   const [customOutputs, setCustomOutputs] = useState<OutputDevice[]>(() =>
     loadSavedCustomOutputEndpoints()
   );
@@ -655,6 +660,7 @@ export default function App() {
       setActiveSpotifyDeviceId(deviceId);
       managerRef.current?.spotifyAdapter.setPreferredDeviceId(deviceId);
       if (!deviceId) {
+        managerRef.current?.spotifyAdapter.notifyDeviceTransferred(true);
         if (activeOutputId.startsWith('spotify-connect-')) {
           setActiveOutputId(OUTPUT_DEVICES[0].id);
         }
@@ -675,12 +681,20 @@ export default function App() {
         }
       } else if (dev) {
         setActiveOutputId(`spotify-connect-${deviceId}`);
+        if (typeof dev.volume_percent === 'number' && Number.isFinite(dev.volume_percent)) {
+          const devVol = Math.max(0, Math.min(1, Math.round(dev.volume_percent) / 100));
+          const devMuted = devVol === 0;
+          setVolume(devVol);
+          setMuted(devMuted);
+          managerRef.current?.spotifyAdapter.syncExternalVolumeState(devVol, devMuted);
+        }
       }
 
       if (spotifyUser && currentTrack.source === 'spotify') {
         try {
           const shouldPlay = isPlaying;
           await spotifyService.transferPlayback(deviceId, shouldPlay);
+          managerRef.current?.spotifyAdapter.notifyDeviceTransferred(isLocalSdk);
           window.setTimeout(() => {
             void handleRefreshSpotifyDevices();
           }, 450);
@@ -690,6 +704,8 @@ export default function App() {
           showToast(`Spotify Connect: ${msg}`);
           return;
         }
+      } else {
+        managerRef.current?.spotifyAdapter.notifyDeviceTransferred(isLocalSdk);
       }
 
       if (dev) {
@@ -754,6 +770,9 @@ export default function App() {
         networkVolumeSyncService.publishVolume(clamped, upnpMuted, 'upnp-ws', true);
       }
     });
+    manager.spotifyAdapter.setVolumeErrorListener((msg) => {
+      showToast(msg);
+    });
     manager.spotifyAdapter.setStatusListener((status) => {
       setSpotifySdkStatus(status);
       if (status.sdkReady && status.sdkDeviceId) {
@@ -796,13 +815,14 @@ export default function App() {
       manager.setAudioGraphListener(null);
       manager.setExternalVolumeListener(null);
       manager.upnpAdapter.setVolumeListener(undefined);
+      manager.spotifyAdapter.setVolumeErrorListener(null);
       manager.spotifyAdapter.setStatusListener(null);
       manager.dispose();
       if (managerRef.current === manager) {
         managerRef.current = null;
       }
     };
-  }, [applySpotifyConnectedUser, handleRefreshSpotifyDevices]);
+  }, [applySpotifyConnectedUser, handleRefreshSpotifyDevices, showToast]);
 
   useEffect(() => {
     const unsubTokens = spotifyService.subscribeBrowserTokensUpdated((tokens) => {
@@ -1024,6 +1044,39 @@ export default function App() {
     upnpSocketStatus,
   ]);
 
+  useEffect(() => {
+    activeOutputIdRef.current = activeOutputId;
+  }, [activeOutputId]);
+
+  useEffect(() => {
+    allOutputDevicesRef.current = allOutputDevices;
+  }, [allOutputDevices]);
+
+  useEffect(() => {
+    activeSpotifyDeviceIdRef.current = activeSpotifyDeviceId;
+  }, [activeSpotifyDeviceId]);
+
+  useEffect(() => {
+    spotifySdkDeviceIdRef.current = spotifySdkStatus.sdkDeviceId;
+  }, [spotifySdkStatus.sdkDeviceId]);
+
+  const getLanCastDevice = useCallback(
+    (outputId: string, devices: OutputDevice[]): OutputDevice | null => {
+      if (outputId === 'google-cast-active-session') return null;
+      const dev = devices.find((d) => d.id === outputId);
+      if (!dev) return null;
+      if (
+        outputId.startsWith('lan-cast-') ||
+        dev.category === 'chromecast' ||
+        dev.protocol === 'Chromecast Built-in'
+      ) {
+        return dev;
+      }
+      return null;
+    },
+    []
+  );
+
   const handleDisconnectGoogleCast = useCallback(() => {
     castManagerRef.current?.disconnectSession(true);
     managerRef.current?.setVolume(
@@ -1041,6 +1094,13 @@ export default function App() {
     // Tapping the Cast icon while already casting stops/disconnects the active Cast session
     if (castMgr.getStatus().isConnected) {
       handleDisconnectGoogleCast();
+      return;
+    }
+
+    if (currentTrack.source === 'spotify') {
+      showToast(
+        'Spotify uses DRM — select a Spotify Connect speaker in Audio Zones or use Chrome Cast Tab.'
+      );
       return;
     }
 
@@ -1064,7 +1124,10 @@ export default function App() {
     });
     if (casted && isPlaying) {
       setIsPlaying(true);
-    } else if (!castMgr.getStatus().isConnected) {
+    } else if (!casted) {
+      if (castMgr.getStatus().isConnected) {
+        castMgr.disconnectSession(true);
+      }
       managerRef.current?.setVolume(
         latestAudioVolRef.current.volume,
         latestAudioVolRef.current.muted
@@ -1078,16 +1141,38 @@ export default function App() {
       const device = allOutputDevices.find((d) => d.id === id);
       if (!device) return;
 
+      const isCastZone =
+        id === 'google-cast-active-session' ||
+        id.startsWith('lan-cast-') ||
+        device.category === 'chromecast' ||
+        device.protocol === 'Chromecast Built-in';
+
+      // Never connect/mute when selecting a Cast receiver during Spotify DRM playback
+      if (isCastZone && currentTrack.source === 'spotify') {
+        if (
+          id === 'google-cast-active-session' &&
+          castManagerRef.current?.getStatus().isConnected
+        ) {
+          handleDisconnectGoogleCast();
+          return;
+        }
+        showToast(
+          `Use Spotify Connect or Chrome Cast Tab for ${device.name} during Spotify playback.`
+        );
+        return;
+      }
+
       // If user clicked a server-discovered LAN Chromecast, route to it and only start casting if already playing
       if (id.startsWith('lan-cast-') && device.ipAddress) {
         const streamUrl = currentTrack.streamUrl;
         if (streamUrl && (streamUrl.startsWith('http://') || streamUrl.startsWith('https://'))) {
           setActiveOutputId(id);
+          void networkVolumeSyncService.attachDevice(device);
+          managerRef.current?.setVolume(latestAudioVolRef.current.volume, true);
           if (!isPlaying) {
             showToast(`Output routed to ${device.name}`);
             return;
           }
-          managerRef.current?.setVolume(latestAudioVolRef.current.volume, true);
           showToast(`Casting "${currentTrack.title}" to ${device.name}...`);
           void fetch('/api/cast/play', {
             method: 'POST',
@@ -1129,14 +1214,18 @@ export default function App() {
 
       // If user clicked a Google Cast / Chromecast zone and no Cast session is connected yet, launch the Google Cast picker
       // (Do not switch activeOutputId prematurely before the user completes the Cast picker)
-      const isCastZone =
-        id === 'google-cast-active-session' ||
-        device.category === 'chromecast' ||
-        device.protocol === 'Chromecast Built-in';
-
       if (isCastZone && !castManagerRef.current?.getStatus().isConnected) {
         void handleTriggerGoogleCast();
         return;
+      }
+
+      // If switching away from an active LAN CastV2 device back to local/USB DAC
+      if (!isCastZone && activeOutputId.startsWith('lan-cast-')) {
+        void fetch('/api/cast/stop', { method: 'POST' }).catch(() => undefined);
+        managerRef.current?.setVolume(
+          latestAudioVolRef.current.volume,
+          latestAudioVolRef.current.muted
+        );
       }
 
       // If switching away from an active Google Cast session back to local/USB DAC
@@ -1150,6 +1239,9 @@ export default function App() {
 
       // If user clicked a Spotify Connect network player, transfer Spotify Connect playback
       if (device.category === 'spotify-connect' && device.spotifyDeviceId) {
+        if (activeOutputId.startsWith('lan-cast-')) {
+          void fetch('/api/cast/stop', { method: 'POST' }).catch(() => undefined);
+        }
         if (castManagerRef.current?.getStatus().isConnected) {
           castManagerRef.current.disconnectSession(true);
           managerRef.current?.setVolume(
@@ -1189,8 +1281,17 @@ export default function App() {
     [
       activeOutputId,
       allOutputDevices,
+      currentTrack.album,
+      currentTrack.artist,
+      currentTrack.coverUrl,
+      currentTrack.isLiveRadio,
+      currentTrack.source,
+      currentTrack.streamUrl,
+      currentTrack.title,
+      handleDisconnectGoogleCast,
       handleSelectSpotifyDevice,
       handleTriggerGoogleCast,
+      isPlaying,
       showToast,
       spotifySdkStatus.sdkDeviceId,
     ]
@@ -1697,12 +1798,23 @@ export default function App() {
         setMuted(syncState.muted);
 
         airPlayController.setVolume(clamped, syncState.muted);
-        if (castManagerRef.current?.getStatus().isConnected) {
-          if (syncState.source !== 'google-cast-sdk') {
-            castManagerRef.current.setRemoteVolume(clamped, syncState.muted);
+        const castMgr = castManagerRef.current;
+        const lanCastDev = getLanCastDevice(
+          activeOutputIdRef.current,
+          allOutputDevicesRef.current
+        );
+        if (castMgr?.getStatus().isConnected) {
+          if (
+            syncState.source !== 'google-cast-sdk' &&
+            syncState.originClientId !== networkVolumeSyncService.clientId
+          ) {
+            castMgr.setRemoteVolume(clamped, syncState.muted);
           }
-          managerRef.current?.setVolume(clamped, true);
-        } else if (airPlayController.getStatus().isActive) {
+          managerRef.current?.setVolume(
+            clamped,
+            castMgr.isUsingFallbackRemotePlayback() ? syncState.muted : true
+          );
+        } else if (airPlayController.getStatus().isActive || lanCastDev) {
           managerRef.current?.setVolume(clamped, true);
         } else {
           managerRef.current?.setVolume(clamped, syncState.muted);
@@ -1717,7 +1829,7 @@ export default function App() {
     return () => {
       networkVolumeSyncService.disconnect();
     };
-  }, []);
+  }, [getLanCastDevice]);
 
   useEffect(() => {
     const activeDevice = allOutputDevices.find((d) => d.id === activeOutputId);
@@ -1810,20 +1922,63 @@ export default function App() {
 
       if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
 
-      const isCasting = Boolean(castManagerRef.current?.getStatus().isConnected);
+      const wasCasting = Boolean(castManagerRef.current?.getStatus().isConnected);
+      if (wasCasting && track.source === 'spotify' && castManagerRef.current) {
+        castManagerRef.current.disconnectSession(true);
+        setActiveOutputId((prev) =>
+          prev === 'google-cast-active-session' ? OUTPUT_DEVICES[0].id : prev
+        );
+        showToast(
+          'Stopped Google Cast for Spotify DRM — use Spotify Connect or Chrome Cast Tab'
+        );
+      }
+      const castMgr = castManagerRef.current;
+      const isCasting =
+        track.source !== 'spotify' && Boolean(castMgr?.getStatus().isConnected);
+      const isFallbackRemoteCast =
+        isCasting && Boolean(castMgr?.isUsingFallbackRemotePlayback());
+      const lanCastDev =
+        track.source !== 'spotify'
+          ? getLanCastDevice(activeOutputIdRef.current, allOutputDevicesRef.current)
+          : null;
+      const shouldMuteLocalOutput =
+        (isCasting && !isFallbackRemoteCast) ||
+        Boolean(lanCastDev) ||
+        airPlayController.getStatus().isActive;
       manager.setVolume(
         latestAudioVolRef.current.volume,
-        isCasting ? true : latestAudioVolRef.current.muted
+        shouldMuteLocalOutput ? true : latestAudioVolRef.current.muted
       );
       if (seekStart > 0 && !track.isLiveRadio) {
         manager.seek(seekStart);
       }
 
-      if (isCasting && castManagerRef.current) {
-        void castManagerRef.current.loadAndCastTrack(track, {
+      if (isCasting && castMgr) {
+        void castMgr.loadAndCastTrack(track, {
           startTime: track.isLiveRadio ? 0 : seekStart,
           autoPlay,
         });
+      } else if (
+        autoPlay &&
+        lanCastDev?.ipAddress &&
+        track.streamUrl &&
+        (track.streamUrl.startsWith('http://') || track.streamUrl.startsWith('https://'))
+      ) {
+        void fetch('/api/cast/play', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            host: lanCastDev.ipAddress,
+            port: lanCastDev.port || 8009,
+            contentUrl: track.streamUrl,
+            title: track.title,
+            artist: track.artist,
+            album: track.album,
+            coverUrl: track.coverUrl,
+            streamType: track.isLiveRadio ? 'LIVE' : 'BUFFERED',
+            currentTime: track.isLiveRadio ? 0 : seekStart,
+          }),
+        }).catch(() => undefined);
       }
 
       if (autoPlay) {
@@ -1848,10 +2003,15 @@ export default function App() {
                 manager.pause();
                 return;
               }
-              const stillCasting = Boolean(castManagerRef.current?.getStatus().isConnected);
+              const liveCastMgr = castManagerRef.current;
+              const muteNow =
+                (Boolean(liveCastMgr?.getStatus().isConnected) &&
+                  !liveCastMgr?.isUsingFallbackRemotePlayback()) ||
+                Boolean(getLanCastDevice(activeOutputIdRef.current, allOutputDevicesRef.current)) ||
+                airPlayController.getStatus().isActive;
               manager.setVolume(
                 latestAudioVolRef.current.volume,
-                stillCasting ? true : latestAudioVolRef.current.muted
+                muteNow ? true : latestAudioVolRef.current.muted
               );
               setLeadInPendingSync(false);
             } else if (track.source === 'spotify') {
@@ -1879,10 +2039,15 @@ export default function App() {
           if (updatedHist) setListeningHistory(updatedHist);
         } catch (err) {
           if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
-          const stillCasting = Boolean(castManagerRef.current?.getStatus().isConnected);
+          const liveCastMgr = castManagerRef.current;
+          const muteNow =
+            (Boolean(liveCastMgr?.getStatus().isConnected) &&
+              !liveCastMgr?.isUsingFallbackRemotePlayback()) ||
+            Boolean(getLanCastDevice(activeOutputIdRef.current, allOutputDevicesRef.current)) ||
+            airPlayController.getStatus().isActive;
           manager.setVolume(
             latestAudioVolRef.current.volume,
-            stillCasting ? true : latestAudioVolRef.current.muted
+            muteNow ? true : latestAudioVolRef.current.muted
           );
           setLeadInPendingSync(false);
           setIsPlaying(false);
@@ -1901,7 +2066,7 @@ export default function App() {
         setIsPlaying(false);
       }
     },
-    [patchTrackInQueue, setLeadInPendingSync, showToast]
+    [getLanCastDevice, patchTrackInQueue, setLeadInPendingSync, showToast]
   );
 
   // Initialize Google Cast Web Sender SDK & sync remote Cast player events
@@ -1936,7 +2101,10 @@ export default function App() {
         const clamped = Math.max(0, Math.min(1, Math.round(remoteVol * 100) / 100));
         setVolume((prev) => (Math.abs(prev - clamped) > 0.004 ? clamped : prev));
         setMuted(remoteMuted);
-        managerRef.current?.setVolume(clamped, true);
+        managerRef.current?.setVolume(
+          clamped,
+          castMgr.isUsingFallbackRemotePlayback() ? remoteMuted : true
+        );
         if (!applyingRemoteSyncRef.current) {
           networkVolumeSyncService.publishVolume(clamped, remoteMuted, 'google-cast-sdk', true);
         }
@@ -2243,17 +2411,41 @@ export default function App() {
   const handleTogglePlay = useCallback(async () => {
     const manager = managerRef.current;
     if (!manager) return;
-    const isCasting = Boolean(castManagerRef.current?.getStatus().isConnected);
+    const castMgr = castManagerRef.current;
+    const rawCasting = Boolean(castMgr?.getStatus().isConnected);
+    if (rawCasting && currentTrack.source === 'spotify' && castMgr) {
+      castMgr.disconnectSession(true);
+      setActiveOutputId((prev) =>
+        prev === 'google-cast-active-session' ? OUTPUT_DEVICES[0].id : prev
+      );
+      manager.setVolume(
+        latestAudioVolRef.current.volume,
+        latestAudioVolRef.current.muted
+      );
+    }
+    const isCasting =
+      currentTrack.source !== 'spotify' && Boolean(castMgr?.getStatus().isConnected);
+    const lanCastDev =
+      currentTrack.source !== 'spotify'
+        ? getLanCastDevice(activeOutputIdRef.current, allOutputDevicesRef.current)
+        : null;
+    const shouldMuteLocal =
+      (isCasting && !castMgr?.isUsingFallbackRemotePlayback()) ||
+      Boolean(lanCastDev) ||
+      airPlayController.getStatus().isActive;
 
     if (isPlaying) {
       playbackRequestIdRef.current += 1;
       manager.pause();
       if (isCasting) {
-        castManagerRef.current?.pauseRemote();
+        castMgr?.pauseRemote();
+      }
+      if (lanCastDev?.ipAddress) {
+        void fetch('/api/cast/stop', { method: 'POST' }).catch(() => undefined);
       }
       manager.setVolume(
         latestAudioVolRef.current.volume,
-        isCasting ? true : latestAudioVolRef.current.muted
+        shouldMuteLocal ? true : latestAudioVolRef.current.muted
       );
       setLeadInPendingSync(false);
       setIsPlaying(false);
@@ -2265,15 +2457,36 @@ export default function App() {
       const requestId = ++playbackRequestIdRef.current;
       const startPos = playbackTimeStore.getSnapshot();
       try {
-        if (isCasting && castManagerRef.current) {
-          if (castManagerRef.current.getStatus().activeCastTrackId !== currentTrack.id) {
-            void castManagerRef.current.loadAndCastTrack(currentTrack, {
+        if (isCasting && castMgr) {
+          if (castMgr.getStatus().activeCastTrackId !== currentTrack.id) {
+            void castMgr.loadAndCastTrack(currentTrack, {
               startTime: currentTrack.isLiveRadio ? 0 : startPos,
               autoPlay: true,
             });
           } else {
-            castManagerRef.current.playRemote();
+            castMgr.playRemote();
           }
+        } else if (
+          lanCastDev?.ipAddress &&
+          currentTrack.streamUrl &&
+          (currentTrack.streamUrl.startsWith('http://') ||
+            currentTrack.streamUrl.startsWith('https://'))
+        ) {
+          void fetch('/api/cast/play', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              host: lanCastDev.ipAddress,
+              port: lanCastDev.port || 8009,
+              contentUrl: currentTrack.streamUrl,
+              title: currentTrack.title,
+              artist: currentTrack.artist,
+              album: currentTrack.album,
+              coverUrl: currentTrack.coverUrl,
+              streamType: currentTrack.isLiveRadio ? 'LIVE' : 'BUFFERED',
+              currentTime: currentTrack.isLiveRadio ? 0 : startPos,
+            }),
+          }).catch(() => undefined);
         }
         manager.prepareForUserGesture(currentTrack.source);
         setIsPlaying(true);
@@ -2295,10 +2508,15 @@ export default function App() {
             manager.pause();
             return;
           }
-          const stillCasting = Boolean(castManagerRef.current?.getStatus().isConnected);
+          const liveCastMgr = castManagerRef.current;
+          const muteAfterLeadIn =
+            (Boolean(liveCastMgr?.getStatus().isConnected) &&
+              !liveCastMgr?.isUsingFallbackRemotePlayback()) ||
+            Boolean(getLanCastDevice(activeOutputIdRef.current, allOutputDevicesRef.current)) ||
+            airPlayController.getStatus().isActive;
           manager.setVolume(
             latestAudioVolRef.current.volume,
-            stillCasting ? true : latestAudioVolRef.current.muted
+            muteAfterLeadIn ? true : latestAudioVolRef.current.muted
           );
           setLeadInPendingSync(false);
         } else if (currentTrack.source === 'spotify') {
@@ -2325,10 +2543,15 @@ export default function App() {
         if (updatedHist) setListeningHistory(updatedHist);
       } catch (err) {
         if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
-        const stillCasting = Boolean(castManagerRef.current?.getStatus().isConnected);
+        const liveCastMgr = castManagerRef.current;
+        const muteOnErr =
+          (Boolean(liveCastMgr?.getStatus().isConnected) &&
+            !liveCastMgr?.isUsingFallbackRemotePlayback()) ||
+          Boolean(getLanCastDevice(activeOutputIdRef.current, allOutputDevicesRef.current)) ||
+          airPlayController.getStatus().isActive;
         manager.setVolume(
           latestAudioVolRef.current.volume,
-          stillCasting ? true : latestAudioVolRef.current.muted
+          muteOnErr ? true : latestAudioVolRef.current.muted
         );
         setLeadInPendingSync(false);
         setIsPlaying(false);
@@ -2339,7 +2562,7 @@ export default function App() {
         );
       }
     }
-  }, [currentTrack, isPlaying, queue.length, setLeadInPendingSync, showToast]);
+  }, [currentTrack, getLanCastDevice, isPlaying, queue.length, setLeadInPendingSync, showToast]);
 
   const handleSeek = useCallback((seconds: number) => {
     managerRef.current?.seek(seconds);
@@ -2349,41 +2572,86 @@ export default function App() {
     playbackTimeStore.reset(seconds);
   }, []);
 
-  const handleVolumeChange = useCallback((nextVol: number) => {
-    const clamped = Math.max(0, Math.min(1, nextVol));
-    setVolume(clamped);
-    const nextMuted = clamped === 0;
-    setMuted(nextMuted);
-    airPlayController.setVolume(clamped, nextMuted);
-    if (castManagerRef.current?.getStatus().isConnected) {
-      castManagerRef.current.setRemoteVolume(clamped, nextMuted);
-      managerRef.current?.setVolume(clamped, true);
-    } else if (airPlayController.getStatus().isActive) {
-      managerRef.current?.setVolume(clamped, true);
-    } else {
-      managerRef.current?.setVolume(clamped, nextMuted);
-    }
-    if (!applyingRemoteSyncRef.current) {
-      networkVolumeSyncService.publishVolume(clamped, nextMuted, 'ui');
-    }
-  }, []);
+  const applyOutputVolume = useCallback(
+    (targetVol: number, targetMuted: boolean, immediateNetwork = false) => {
+      const clamped = Math.max(0, Math.min(1, targetVol));
+      setVolume(clamped);
+      setMuted(targetMuted);
+      airPlayController.setVolume(clamped, targetMuted);
+
+      const castMgr = castManagerRef.current;
+      const castConnected = Boolean(castMgr?.getStatus().isConnected);
+      const lanCastDev = getLanCastDevice(
+        activeOutputIdRef.current,
+        allOutputDevicesRef.current
+      );
+
+      if (castConnected && castMgr) {
+        castMgr.setRemoteVolume(clamped, targetMuted);
+        managerRef.current?.setVolume(
+          clamped,
+          castMgr.isUsingFallbackRemotePlayback() ? targetMuted : true
+        );
+      } else if (lanCastDev) {
+        managerRef.current?.setVolume(clamped, true);
+        if (lanCastDev.ipAddress) {
+          const syncLatest = networkVolumeSyncService.getLatestState();
+          const hubAlreadyAttached =
+            syncLatest?.zoneId === lanCastDev.id && syncLatest?.hardwareConnected;
+          const now = Date.now();
+          if (!hubAlreadyAttached && (immediateNetwork || now - lastDirectCastVolAtRef.current >= 90)) {
+            lastDirectCastVolAtRef.current = now;
+            void fetch('/api/cast/volume', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                host: lanCastDev.ipAddress,
+                port: lanCastDev.port || 8009,
+                volume: clamped,
+                muted: targetMuted,
+                originClientId: networkVolumeSyncService.clientId,
+              }),
+            }).catch(() => undefined);
+          }
+        }
+      } else if (airPlayController.getStatus().isActive) {
+        managerRef.current?.setVolume(clamped, true);
+      } else {
+        managerRef.current?.setVolume(clamped, targetMuted);
+      }
+
+      const activeSpotifyId = activeSpotifyDeviceIdRef.current;
+      const isRemoteSpotifyZone =
+        activeOutputIdRef.current.startsWith('spotify-connect-') ||
+        Boolean(
+          activeSpotifyId &&
+            spotifySdkDeviceIdRef.current &&
+            activeSpotifyId !== spotifySdkDeviceIdRef.current
+        );
+      if (isRemoteSpotifyZone && !castConnected && !lanCastDev && currentTrackRef.current.source !== 'spotify') {
+        managerRef.current?.spotifyAdapter.setRemoteConnectVolume(clamped, targetMuted);
+      }
+
+      if (!applyingRemoteSyncRef.current) {
+        networkVolumeSyncService.publishVolume(clamped, targetMuted, 'ui', immediateNetwork);
+      }
+    },
+    [getLanCastDevice]
+  );
+
+  const handleVolumeChange = useCallback(
+    (nextVol: number) => {
+      const clamped = Math.max(0, Math.min(1, nextVol));
+      applyOutputVolume(clamped, clamped === 0, false);
+    },
+    [applyOutputVolume]
+  );
 
   const handleToggleMute = useCallback(() => {
     const nextMuted = !muted;
-    setMuted(nextMuted);
-    airPlayController.setVolume(volume, nextMuted);
-    if (castManagerRef.current?.getStatus().isConnected) {
-      castManagerRef.current.setRemoteVolume(volume, nextMuted);
-      managerRef.current?.setVolume(volume, true);
-    } else if (airPlayController.getStatus().isActive) {
-      managerRef.current?.setVolume(volume, true);
-    } else {
-      managerRef.current?.setVolume(volume, nextMuted);
-    }
-    if (!applyingRemoteSyncRef.current) {
-      networkVolumeSyncService.publishVolume(volume, nextMuted, 'ui', true);
-    }
-  }, [muted, volume]);
+    const nextVol = !nextMuted && volume <= 0.005 ? 0.15 : volume;
+    applyOutputVolume(nextVol, nextMuted, true);
+  }, [applyOutputVolume, muted, volume]);
 
   const handlePlayTrack = useCallback(
     (track: Track, seekStart = 0) => {
@@ -3599,6 +3867,7 @@ export default function App() {
                     onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
                     onSelectOutput={handleSelectOutput}
                     onScanOutputs={(prompt) => void handleScanOutputDevices(prompt)}
+                    onRefreshSpotifyDevices={spotifyUser ? handleRefreshSpotifyDevices : undefined}
                     onAddCustomOutput={handleAddCustomOutput}
                     onRemoveCustomOutput={handleRemoveCustomOutput}
                     onPlayTrack={handlePlayTrack}
@@ -3809,12 +4078,14 @@ export default function App() {
                       showToast('Signed out');
                     }}
                     isScanningOutputs={isScanningOutputs}
+                    currentTrack={currentTrack}
                     castStatus={castStatus}
                     onTriggerGoogleCast={() => void handleTriggerGoogleCast()}
                     onDisconnectGoogleCast={handleDisconnectGoogleCast}
                     onUpdateSettings={handleUpdateSettings}
                     onSelectOutput={handleSelectOutput}
                     onScanOutputs={(prompt) => void handleScanOutputDevices(prompt)}
+                    onRefreshSpotifyDevices={spotifyUser ? handleRefreshSpotifyDevices : undefined}
                     onRemoveCustomOutput={handleRemoveCustomOutput}
                     onTestPocketbase={() => {
                       void syncPocketBase(settings.pocketbaseUrl).then(() => {
@@ -3890,6 +4161,7 @@ export default function App() {
           onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
           onSelectOutput={handleSelectOutput}
           onScanOutputs={(prompt) => void handleScanOutputDevices(prompt)}
+          onRefreshSpotifyDevices={spotifyUser ? handleRefreshSpotifyDevices : undefined}
           onAddCustomOutput={handleAddCustomOutput}
           onRemoveCustomOutput={handleRemoveCustomOutput}
           onSelectTrackQuality={handleSelectTrackQuality}

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
+import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
@@ -18,6 +19,7 @@ import { createSpotifyRouter } from './server/spotifyAuth.ts';
 import {
   createNetworkVolumeRouter,
   isAllowedLanAudioHost,
+  networkVolumeHub,
 } from './server/networkVolumeSync.ts';
 import {
   classifyRadioMetadataText,
@@ -718,10 +720,49 @@ async function createAppServer() {
     res.status(403).json({ error: 'Forbidden: LAN or loopback access required' });
   };
 
+  app.get('/api/health', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const isProd = process.env.NODE_ENV === 'production';
+    let releaseId: string | null = null;
+    if (isProd) {
+      const distDir = path.join(__dirname, 'dist');
+      const indexPath = path.join(distDir, 'index.html');
+      if (!fs.existsSync(indexPath)) {
+        res.status(503).json({
+          ok: false,
+          status: 'unhealthy',
+          error: 'Production build missing',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+      const manifestPath = path.join(distDir, 'release-manifest.json');
+      try {
+        if (fs.existsSync(manifestPath)) {
+          const raw = fs.readFileSync(manifestPath, 'utf8');
+          const parsed = JSON.parse(raw) as { releaseId?: unknown };
+          if (typeof parsed.releaseId === 'string') {
+            releaseId = parsed.releaseId;
+          }
+        }
+      } catch {
+        // Ignore unreadable manifest
+      }
+    }
+    res.status(200).json({
+      ok: true,
+      status: 'healthy',
+      releaseId,
+      environment: isProd ? 'production' : 'development',
+      uptimeSeconds: Math.round(process.uptime()),
+      timestamp: new Date().toISOString(),
+    });
+  });
+
   // Observe /api/* failures automatically into the sanitized server diagnostic ring buffer
   app.use('/api', (req, res, next) => {
     const reqPath = req.path || '';
-    if (reqPath.startsWith('/diagnostics')) {
+    if (reqPath.startsWith('/diagnostics') || reqPath === '/health') {
       next();
       return;
     }
@@ -2238,6 +2279,46 @@ async function createAppServer() {
     res.json({ ok: true });
   });
 
+  app.post('/api/cast/volume', requireLanOrLoopback, express.json(), async (req, res) => {
+    const body = (req.body || {}) as {
+      host?: unknown;
+      port?: unknown;
+      volume?: unknown;
+      muted?: unknown;
+      originClientId?: unknown;
+    };
+
+    const host = typeof body.host === 'string' ? body.host.trim() : '';
+    if (!host || !isAllowedLanAudioHost(host)) {
+      res.status(400).json({ error: 'Only private LAN or .local Chromecast hosts are permitted' });
+      return;
+    }
+
+    if (typeof body.volume !== 'number' || !Number.isFinite(body.volume)) {
+      res.status(400).json({ error: 'volume must be a finite number between 0 and 1' });
+      return;
+    }
+
+    const port =
+      typeof body.port === 'number' && Number.isInteger(body.port) && body.port >= 1 && body.port <= 65535
+        ? body.port
+        : 8009;
+
+    const result = await networkVolumeHub.setChromecastVolumeDirect({
+      host,
+      port,
+      volume: Math.max(0, Math.min(1, body.volume)),
+      muted: Boolean(body.muted),
+      originClientId: typeof body.originClientId === 'string' ? body.originClientId : undefined,
+    });
+
+    if (!result.ok) {
+      res.status(502).json({ error: result.error || 'Failed to update Chromecast volume', state: result.state });
+      return;
+    }
+    res.json({ ok: true, state: result.state });
+  });
+
   app.get('/api/companion-extension.zip', async (_req, res) => {
     try {
       const zipBuf = await buildCompanionExtensionZip(__dirname);
@@ -2297,7 +2378,9 @@ async function createAppServer() {
         setHeaders: (res, filePath) => {
           if (
             filePath.endsWith(`${path.sep}index.html`) ||
-            filePath.endsWith(`${path.sep}sw.js`)
+            filePath.endsWith(`${path.sep}sw.js`) ||
+            filePath.endsWith(`${path.sep}boot-recovery.js`) ||
+            filePath.endsWith(`${path.sep}release-manifest.json`)
           ) {
             res.setHeader('Cache-Control', 'no-cache, must-revalidate');
           } else if (

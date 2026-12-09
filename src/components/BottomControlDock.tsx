@@ -22,9 +22,9 @@ import type {
   StreamingQualityTier,
   Track,
 } from '../types/media';
-import { formatTime } from '../utils/lrcParser';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
 import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
+import { TrackProgressScrubber } from './TrackProgressScrubber';
 
 interface BottomControlDockProps {
   currentTrack: Track;
@@ -55,6 +55,7 @@ interface BottomControlDockProps {
   onToggleQueue: () => void;
   onSelectOutput: (id: string) => void;
   onScanOutputs?: (requestBrowserPrompt?: boolean) => void;
+  onRefreshSpotifyDevices?: () => Promise<void> | void;
   onAddCustomOutput?: (params: {
     name: string;
     protocol: OutputProtocolType;
@@ -94,82 +95,7 @@ const DockMobileProgressHairline = memo(function DockMobileProgressHairline({
   );
 });
 
-const DockProgressStrip = memo(function DockProgressStrip({
-  duration,
-  fallbackDuration,
-  externalTime,
-  onSeek,
-}: {
-  duration: number;
-  fallbackDuration: number;
-  externalTime?: number;
-  onSeek: (seconds: number) => void;
-}) {
-  const storeTime = usePlaybackTime();
-  const [dragValue, setDragValue] = useState<number | null>(null);
-  const isPointerDraggingRef = useRef(false);
-  const liveTime = externalTime ?? storeTime;
-  const currentTime = dragValue ?? liveTime;
-  const safeDuration = Math.max(1, duration || fallbackDuration);
-  const progressPct = Math.min(100, Math.max(0, (currentTime / safeDuration) * 100));
-  const remaining = Math.max(0, safeDuration - currentTime);
 
-  const commitDrag = (targetVal?: number) => {
-    isPointerDraggingRef.current = false;
-    const finalTime = targetVal ?? dragValue;
-    setDragValue(null);
-    if (finalTime !== null) {
-      onSeek(finalTime);
-    }
-  };
-
-  return (
-    <div className="hidden @min-[520px]/dock:flex items-center gap-3">
-      <span className="font-mono-tabular text-[11px] text-[#9CA3AF] w-10 text-right shrink-0">
-        {formatTime(currentTime)}
-      </span>
-
-      <div className="relative flex-1 flex items-center h-4 group">
-        <div className="verlune-scrub-track h-1.5 w-full rounded-full bg-white/15 overflow-hidden group-hover:h-2 transition-all">
-          <div
-            className="verlune-scrub-fill h-full rounded-full bg-white transition-[width] duration-100"
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
-        <input
-          type="range"
-          aria-label="Seek track position"
-          min={0}
-          max={safeDuration}
-          step={0.1}
-          value={Math.min(currentTime, safeDuration)}
-          onPointerDown={() => {
-            isPointerDraggingRef.current = true;
-          }}
-          onPointerUp={(e) => {
-            commitDrag(Number.parseFloat(e.currentTarget.value));
-          }}
-          onPointerCancel={() => {
-            commitDrag();
-          }}
-          onChange={(e) => {
-            const val = Number.parseFloat(e.target.value);
-            if (isPointerDraggingRef.current) {
-              setDragValue(val);
-            } else {
-              onSeek(val);
-            }
-          }}
-          className="lyssnup-slider absolute inset-0 w-full"
-        />
-      </div>
-
-      <span className="font-mono-tabular text-[11px] text-[#9CA3AF] w-11">
-        -{formatTime(remaining)}
-      </span>
-    </div>
-  );
-});
 
 export const BottomControlDock = memo(function BottomControlDock({
   currentTrack,
@@ -200,6 +126,7 @@ export const BottomControlDock = memo(function BottomControlDock({
   onToggleQueue,
   onSelectOutput,
   onScanOutputs,
+  onRefreshSpotifyDevices,
   onAddCustomOutput,
   onRemoveCustomOutput,
   onSelectTrackQuality,
@@ -299,6 +226,7 @@ export const BottomControlDock = memo(function BottomControlDock({
               onDisconnectGoogleCast={onDisconnectGoogleCast}
               onSelectOutput={onSelectOutput}
               onScanDevices={onScanOutputs}
+              onRefreshSpotifyDevices={onRefreshSpotifyDevices}
               onAddCustomEndpoint={onAddCustomOutput}
               onRemoveCustomEndpoint={onRemoveCustomOutput}
               onClose={() => setShowOutputMenu(false)}
@@ -549,49 +477,43 @@ export const BottomControlDock = memo(function BottomControlDock({
               )}
 
               {onTriggerGoogleCast && (() => {
-                const isCastDisabled =
-                  currentTrack.source === 'spotify' && Boolean(currentTrack.spotifyUri);
-                const isCastActive = !isCastDisabled && Boolean(castStatus?.isConnected);
+                const isSpotifyTrack = currentTrack.source === 'spotify';
+                const isCastActive = Boolean(castStatus?.isConnected);
+                if (isSpotifyTrack && !isCastActive) {
+                  return null;
+                }
                 return (
                   <motion.button
                     type="button"
-                    disabled={isCastDisabled}
-                    aria-disabled={isCastDisabled}
                     animate={{
                       scale: isCastActive ? 1.1 : 1,
                       opacity: 1,
                     }}
-                    whileHover={
-                      isCastDisabled
-                        ? undefined
-                        : { scale: isCastActive ? 1.12 : 1.08 }
-                    }
-                    whileTap={isCastDisabled ? undefined : { scale: 0.9 }}
+                    whileHover={{ scale: isCastActive ? 1.12 : 1.08 }}
+                    whileTap={{ scale: 0.9 }}
                     transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                     onClick={() => {
-                      if (!isCastDisabled) onTriggerGoogleCast();
+                      if (isCastActive && onDisconnectGoogleCast) {
+                        onDisconnectGoogleCast();
+                      } else {
+                        onTriggerGoogleCast();
+                      }
                     }}
                     aria-pressed={isCastActive}
                     aria-label={
-                      isCastDisabled
-                        ? 'Google Cast is unavailable for Spotify DRM streams'
-                        : isCastActive
-                          ? `Stop casting to ${castStatus?.deviceName || 'Google Cast'}`
-                          : 'Cast audio to Google Cast device'
+                      isCastActive
+                        ? `Stop casting to ${castStatus?.deviceName || 'Google Cast'}`
+                        : 'Cast audio to Google Cast device'
                     }
                     title={
-                      isCastDisabled
-                        ? 'Google Cast is unavailable for Spotify DRM streams (use Spotify Connect)'
-                        : isCastActive
-                          ? `Casting to ${castStatus?.deviceName || 'Google Cast'} — Tap to stop casting`
-                          : 'Tap to cast to a Google Cast device'
+                      isCastActive
+                        ? `Casting to ${castStatus?.deviceName || 'Google Cast'} — Tap to stop casting`
+                        : 'Tap to cast to a Google Cast device'
                     }
                     className={`verlune-dock-plain-icon hidden @min-[760px]/dock:flex h-9 w-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-                      isCastDisabled
-                        ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
-                        : isCastActive
-                          ? 'verlune-dock-plain-icon-active text-white'
-                          : 'text-[#9CA3AF] hover:text-white'
+                      isCastActive
+                        ? 'verlune-dock-plain-icon-active text-white'
+                        : 'text-[#9CA3AF] hover:text-white'
                     }`}
                   >
                     <Cast className="h-4 w-4" />
@@ -682,11 +604,12 @@ export const BottomControlDock = memo(function BottomControlDock({
               )}
             </div>
           ) : (
-            <DockProgressStrip
+            <TrackProgressScrubber
               duration={duration}
               fallbackDuration={currentTrack.duration}
               externalTime={currentTime}
               onSeek={onSeek}
+              variant="dock"
             />
           )}
         </div>

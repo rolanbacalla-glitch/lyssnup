@@ -1,10 +1,11 @@
-import { memo } from 'react';
+import { memo, useEffect, useState } from 'react';
 import {
   Activity,
   Cast,
   Cpu,
   Database,
   Disc3,
+  Info,
   Maximize2,
   Minimize2,
   RefreshCw,
@@ -13,6 +14,7 @@ import {
   Trash2,
   Volume2,
   Wifi,
+  X,
 } from 'lucide-react';
 import { debugLogger, useDebugLogs } from '../services/debugLogger';
 import type { GoogleCastStatus } from '../services/googleCastService';
@@ -20,6 +22,7 @@ import type {
   AudioSettings,
   OutputDevice,
   ThemePresetId,
+  Track,
   VisualizerColorMode,
   VisualizerSurfaceMode,
 } from '../types/media';
@@ -78,12 +81,14 @@ interface SettingsViewProps {
   authError?: string | null;
   isSigningIn?: boolean;
   isScanningOutputs?: boolean;
+  currentTrack?: Track;
   castStatus?: GoogleCastStatus;
   onTriggerGoogleCast?: () => void;
   onDisconnectGoogleCast?: () => void;
   onUpdateSettings: (patch: Partial<AudioSettings>) => void;
   onSelectOutput: (id: string) => void;
   onScanOutputs?: (requestBrowserPrompt?: boolean) => void;
+  onRefreshSpotifyDevices?: () => Promise<void> | void;
   onRemoveCustomOutput?: (id: string) => void;
   onTestPocketbase: () => void;
   onGoogleSignIn?: () => void;
@@ -102,12 +107,14 @@ export const SettingsView = memo(function SettingsView({
   authError = null,
   isSigningIn = false,
   isScanningOutputs = false,
+  currentTrack,
   castStatus,
   onTriggerGoogleCast,
   onDisconnectGoogleCast,
   onUpdateSettings,
   onSelectOutput,
   onScanOutputs,
+  onRefreshSpotifyDevices,
   onRemoveCustomOutput,
   onTestPocketbase,
   onGoogleSignIn,
@@ -116,6 +123,16 @@ export const SettingsView = memo(function SettingsView({
   canAccessDiagnostics = false,
   onOpenDiagnostics,
 }: SettingsViewProps) {
+  const [spotifyCastPromptDevice, setSpotifyCastPromptDevice] = useState<string | null>(null);
+  const isSpotifyTrack = currentTrack?.source === 'spotify';
+  const isCastDisabled = Boolean(isSpotifyTrack && !castStatus?.isConnected);
+
+  useEffect(() => {
+    if (!isSpotifyTrack) {
+      setSpotifyCastPromptDevice(null);
+    }
+  }, [isSpotifyTrack]);
+
   const debugLogs = useDebugLogs();
   const diagCounts = debugLogs.reduce(
     (acc, item) => {
@@ -731,13 +748,22 @@ export const SettingsView = memo(function SettingsView({
               {onTriggerGoogleCast && (
                 <button
                   type="button"
+                  disabled={isCastDisabled}
+                  aria-disabled={isCastDisabled}
                   onClick={
                     castStatus?.isConnected && onDisconnectGoogleCast
                       ? onDisconnectGoogleCast
-                      : onTriggerGoogleCast
+                      : isCastDisabled
+                        ? undefined
+                        : onTriggerGoogleCast
                   }
                   aria-pressed={Boolean(castStatus?.isConnected)}
-                  className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                  title={
+                    isCastDisabled
+                      ? 'Spotify DRM tracks use Spotify Connect or Chrome Cast Tab'
+                      : undefined
+                  }
+                  className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
                     castStatus?.isConnected
                       ? 'bg-white border-white text-[#070709] shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
                       : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
@@ -747,7 +773,9 @@ export const SettingsView = memo(function SettingsView({
                   <span>
                     {castStatus?.isConnected
                       ? `Casting: ${castStatus.deviceName || 'Google Cast'} (Tap to Stop)`
-                      : 'Google Cast to Home Devices'}
+                      : isCastDisabled
+                        ? 'Google Cast Unavailable (Spotify DRM)'
+                        : 'Google Cast to Home Devices'}
                   </span>
                 </button>
               )}
@@ -766,9 +794,55 @@ export const SettingsView = memo(function SettingsView({
             </div>
           </div>
 
+          {isSpotifyTrack && spotifyCastPromptDevice && (
+            <div
+              role="alert"
+              className="flex items-start justify-between gap-3 rounded-2xl border border-amber-400/35 bg-amber-500/[0.12] p-4"
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-200" />
+                <div className="space-y-1 text-xs text-white/80">
+                  <p className="font-display text-sm font-semibold text-white">
+                    Use Spotify Connect / Cast Tab for {spotifyCastPromptDevice}
+                  </p>
+                  <p>
+                    Spotify uses Widevine DRM and cannot cast directly to Chromecast receivers. Select a{' '}
+                    <strong className="text-white">Spotify Connect</strong> speaker below, or use Chrome&apos;s{' '}
+                    <span className="font-mono-tabular text-white">⋮ → Cast, save, and share → Cast… → Sources → Cast tab</span>.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSpotifyCastPromptDevice(null)}
+                aria-label="Dismiss Cast guidance"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/75 hover:bg-white/20 hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
             {outputDevices.map((device) => {
               const selected = device.id === activeOutputId;
+              const isCastReceiver =
+                device.id === 'google-cast-active-session' ||
+                device.id.startsWith('lan-cast-') ||
+                device.category === 'chromecast' ||
+                device.protocol === 'Chromecast Built-in';
+              const handleSelect = () => {
+                if (
+                  isSpotifyTrack &&
+                  isCastReceiver &&
+                  !(device.id === 'google-cast-active-session' && castStatus?.isConnected)
+                ) {
+                  setSpotifyCastPromptDevice(device.name);
+                  void onRefreshSpotifyDevices?.();
+                  return;
+                }
+                onSelectOutput(device.id);
+              };
               const qualityColor =
                 device.signalPathQuality === 'lossless'
                   ? 'bg-purple-400 shadow-[0_0_8px_rgba(192,132,252,0.9)]'
@@ -787,7 +861,7 @@ export const SettingsView = memo(function SettingsView({
                 >
                   <button
                     type="button"
-                    onClick={() => onSelectOutput(device.id)}
+                    onClick={handleSelect}
                     className="min-w-0 flex-1 text-left"
                   >
                     <div className="flex items-center gap-2">
@@ -824,10 +898,14 @@ export const SettingsView = memo(function SettingsView({
                     )}
                     <button
                       type="button"
-                      onClick={() => onSelectOutput(device.id)}
+                      onClick={handleSelect}
                       className="font-mono-tabular text-xs text-white/85"
                     >
-                      {selected ? 'Active' : 'Select'}
+                      {selected
+                        ? 'Active'
+                        : isSpotifyTrack && isCastReceiver
+                          ? 'Connect / Tab'
+                          : 'Select'}
                     </button>
                   </div>
                 </div>

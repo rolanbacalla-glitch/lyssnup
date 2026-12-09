@@ -131,10 +131,12 @@ class NetworkVolumeSyncService {
         ) {
           this.callbacks.onRemoteVolumeUpdate?.(data);
         } else if (
-          data.source === 'chromecast' ||
-          data.source === 'upnp' ||
-          data.source === 'openhome' ||
-          data.source === 'roon'
+          allowVolumeApply &&
+          isNewSeq &&
+          (data.source === 'chromecast' ||
+            data.source === 'upnp' ||
+            data.source === 'openhome' ||
+            data.source === 'roon')
         ) {
           // Hardware device reported authoritative volume upon attach/update
           this.callbacks.onRemoteVolumeUpdate?.(data);
@@ -174,7 +176,6 @@ class NetworkVolumeSyncService {
     ].join('|');
 
     if (sig === this.lastAttachedSignature) return;
-    this.lastAttachedSignature = sig;
 
     try {
       const resp = await fetch('/api/network-volume/attach', {
@@ -191,6 +192,7 @@ class NetworkVolumeSyncService {
         }),
       });
       if (resp.ok) {
+        this.lastAttachedSignature = sig;
         const next = (await resp.json()) as NetworkVolumeSyncState;
         this.latestState = next;
         this.callbacks.onSyncStateChange?.(next);

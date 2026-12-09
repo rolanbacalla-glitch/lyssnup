@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { airPlayController, type AirPlayStatus } from '../services/airPlayService';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -7,6 +7,7 @@ import {
   Cast,
   Check,
   Cpu,
+  Info,
   Laptop,
   Plus,
   RefreshCw,
@@ -36,6 +37,7 @@ interface RoonOutputSelectorPopoverProps {
   onDisconnectGoogleCast?: () => void;
   onSelectOutput: (id: string) => void;
   onScanDevices?: (requestBrowserPrompt?: boolean) => void;
+  onRefreshSpotifyDevices?: () => Promise<void> | void;
   onAddCustomEndpoint?: (params: {
     name: string;
     protocol: OutputProtocolType;
@@ -174,6 +176,7 @@ export function RoonOutputSelectorPopover({
   onDisconnectGoogleCast,
   onSelectOutput,
   onScanDevices,
+  onRefreshSpotifyDevices,
   onAddCustomEndpoint,
   onRemoveCustomEndpoint,
   onClose,
@@ -182,11 +185,38 @@ export function RoonOutputSelectorPopover({
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const [showAddForm, setShowAddForm] = useState(false);
   const [showSignalPath, setShowSignalPath] = useState(true);
+  const [isRefreshingSpotify, setIsRefreshingSpotify] = useState(false);
+  const [spotifyCastPromptDevice, setSpotifyCastPromptDevice] = useState<string | null>(null);
+  const bodyScrollRef = useRef<HTMLDivElement>(null);
+  const refreshSpotifyRef = useRef(onRefreshSpotifyDevices);
+  refreshSpotifyRef.current = onRefreshSpotifyDevices;
 
   // Close on Escape key & lock background page scroll while dialog window is open
   const [airPlay, setAirPlay] = useState<AirPlayStatus>(airPlayController.getStatus());
   useEffect(() => airPlayController.subscribe(setAirPlay), []);
-  const airPlayDisabled = currentTrack.source === 'spotify' && Boolean(currentTrack.spotifyUri);
+  const isSpotifyTrack = currentTrack.source === 'spotify';
+  const airPlayDisabled = isSpotifyTrack && Boolean(currentTrack.spotifyUri);
+  const castDisabled = isSpotifyTrack && !castStatus?.isConnected;
+
+  // Auto-refresh Spotify Connect devices whenever Audio Zones opens
+  useEffect(() => {
+    const refresh = refreshSpotifyRef.current;
+    if (!refresh) return;
+    let cancelled = false;
+    setIsRefreshingSpotify(true);
+    void Promise.resolve(refresh()).finally(() => {
+      if (!cancelled) setIsRefreshingSpotify(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isSpotifyTrack) {
+      setSpotifyCastPromptDevice(null);
+    }
+  }, [isSpotifyTrack]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -234,6 +264,39 @@ export function RoonOutputSelectorPopover({
       return true;
     });
   }, [outputDevices, activeTab, searchQuery]);
+
+  const spotifyConnectCount = useMemo(
+    () => outputDevices.filter((dev) => inferCategory(dev) === 'spotify-connect').length,
+    [outputDevices]
+  );
+
+  const isChromecastDevice = (device: OutputDevice) =>
+    device.id === 'google-cast-active-session' ||
+    device.id.startsWith('lan-cast-') ||
+    inferCategory(device) === 'chromecast';
+
+  const triggerSpotifyRefresh = () => {
+    const refresh = refreshSpotifyRef.current;
+    if (!refresh) return;
+    setIsRefreshingSpotify(true);
+    void Promise.resolve(refresh()).finally(() => {
+      setIsRefreshingSpotify(false);
+    });
+  };
+
+  const handleSelectZone = (device: OutputDevice) => {
+    if (
+      isSpotifyTrack &&
+      isChromecastDevice(device) &&
+      !(device.id === 'google-cast-active-session' && castStatus?.isConnected)
+    ) {
+      setSpotifyCastPromptDevice(device.name);
+      triggerSpotifyRefresh();
+      bodyScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    onSelectOutput(device.id);
+  };
 
   const groupedDevices = useMemo(() => {
     const map = new Map<OutputDeviceCategory, OutputDevice[]>();
@@ -342,7 +405,85 @@ export function RoonOutputSelectorPopover({
         </div>
 
         {/* Scrollable Modal Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 py-4 sm:px-6 sm:py-5 space-y-5">
+        <div
+          ref={bodyScrollRef}
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 py-4 sm:px-6 sm:py-5 space-y-5"
+        >
+          {/* Spotify Cast Receiver Guidance Prompt */}
+          <AnimatePresence>
+            {isSpotifyTrack && spotifyCastPromptDevice && (
+              <motion.div
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.16 }}
+                role="alert"
+                className="rounded-2xl border border-amber-400/35 bg-amber-500/[0.12] p-4 text-left"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-amber-300/30 bg-amber-400/15 text-amber-200">
+                      <Info className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 space-y-1.5">
+                      <p className="font-display text-sm font-semibold text-white">
+                        Use Spotify Connect / Cast Tab for {spotifyCastPromptDevice}
+                      </p>
+                      <p className="text-xs leading-relaxed text-white/80">
+                        Spotify streams are Widevine DRM-protected, so browsers and Verlune cannot send raw audio streams to Chromecast receivers directly.
+                      </p>
+                      <ul className="space-y-1 text-xs text-white/80">
+                        <li>
+                          <strong className="text-white">Option 1 — Spotify Connect:</strong> Pick this speaker under{' '}
+                          <span className="font-medium text-white">Spotify Connect</span> (open the Spotify app once on your phone or speaker if it isn&apos;t awake yet).
+                        </li>
+                        <li>
+                          <strong className="text-white">Option 2 — Cast Tab in Chrome:</strong> Open Chrome&apos;s{' '}
+                          <span className="font-mono-tabular text-white">⋮ → Cast, save, and share → Cast… → Sources → Cast tab</span> and choose{' '}
+                          <span className="font-medium text-white">{spotifyCastPromptDevice}</span>.
+                        </li>
+                      </ul>
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveTab('spotify-connect');
+                            triggerSpotifyRefresh();
+                          }}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors"
+                        >
+                          <Speaker className="h-3.5 w-3.5" />
+                          <span>
+                            Show Spotify Connect ({spotifyConnectCount})
+                          </span>
+                        </button>
+                        {onRefreshSpotifyDevices && (
+                          <button
+                            type="button"
+                            onClick={triggerSpotifyRefresh}
+                            disabled={isRefreshingSpotify}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.08] px-3 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-50 transition-colors"
+                          >
+                            <RefreshCw className={`h-3 w-3 ${isRefreshingSpotify ? 'animate-spin' : ''}`} />
+                            <span>{isRefreshingSpotify ? 'Refreshing…' : 'Refresh Speakers'}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSpotifyCastPromptDevice(null)}
+                    aria-label="Dismiss Cast guidance"
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/75 hover:bg-white/20 hover:text-white transition-colors"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           {/* AirPlay (Safari / iOS / macOS) */}
           {airPlay.isSupported && (
             <div
@@ -417,9 +558,11 @@ export function RoonOutputSelectorPopover({
                         <span className="font-mono-tabular text-white/75">
                           {castStatus?.isConnected
                             ? 'Active Session'
-                            : castStatus?.castState === 'NOT_CONNECTED'
-                              ? 'Devices Ready'
-                              : 'Cast Sender SDK'}
+                            : castDisabled
+                              ? 'Unavailable for Spotify DRM'
+                              : castStatus?.castState === 'NOT_CONNECTED'
+                                ? 'Devices Ready'
+                                : 'Cast Sender SDK'}
                         </span>
                         <span aria-hidden="true" className="mx-1.5 text-white/30">·</span>
                         <span>Home Speakers &amp; TV</span>
@@ -429,28 +572,40 @@ export function RoonOutputSelectorPopover({
 
                   <motion.button
                     type="button"
-                    whileHover={{ scale: 1.03 }}
-                    whileTap={{ scale: 0.95 }}
+                    disabled={castDisabled}
+                    aria-disabled={castDisabled}
+                    whileHover={castDisabled ? undefined : { scale: 1.03 }}
+                    whileTap={castDisabled ? undefined : { scale: 0.95 }}
                     onClick={
                       castStatus?.isConnected && onDisconnectGoogleCast
                         ? onDisconnectGoogleCast
-                        : onTriggerGoogleCast
+                        : castDisabled
+                          ? undefined
+                          : onTriggerGoogleCast
                     }
                     aria-pressed={Boolean(castStatus?.isConnected)}
-                    className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
                       castStatus?.isConnected
                         ? 'bg-white text-[#070709] border-white shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
                         : 'bg-white/[0.08] border-white/15 text-white hover:bg-white/15'
                     }`}
                   >
                     <Cast className="h-3.5 w-3.5" />
-                    <span>{castStatus?.isConnected ? 'Stop Cast' : 'Cast Audio'}</span>
+                    <span>
+                      {castStatus?.isConnected
+                        ? 'Stop Cast'
+                        : castDisabled
+                          ? 'Spotify DRM'
+                          : 'Cast Audio'}
+                    </span>
                   </motion.button>
                 </div>
 
                 <p className="text-xs text-[#9CA3AF] leading-relaxed">
-                  {castStatus?.statusMessage ||
-                    'Stream Live Radio, Local Audio & UPnP to Chromecast or Nest Audio devices on your network.'}
+                  {castDisabled
+                    ? 'Spotify streams use Widevine DRM. Select a Spotify Connect speaker below or use Chrome’s ⋮ → Cast → Cast tab.'
+                    : castStatus?.statusMessage ||
+                      'Stream Live Radio, Local Audio & UPnP to Chromecast or Nest Audio devices on your network.'}
                 </p>
               </div>
             )}
@@ -588,7 +743,9 @@ export function RoonOutputSelectorPopover({
                         </span>
                       </div>
                       <span className="font-mono-tabular text-xs text-[#9CA3AF] shrink-0">
-                        {group.devices.length}
+                        {group.category === 'spotify-connect' && isRefreshingSpotify
+                          ? 'Syncing…'
+                          : group.devices.length}
                       </span>
                     </div>
 
@@ -608,7 +765,7 @@ export function RoonOutputSelectorPopover({
                           >
                             <button
                               type="button"
-                              onClick={() => onSelectOutput(device.id)}
+                              onClick={() => handleSelectZone(device)}
                               className="min-w-0 flex-1 text-left focus-visible:outline-none"
                             >
                               <div className="flex items-center gap-2 min-w-0">
@@ -669,10 +826,12 @@ export function RoonOutputSelectorPopover({
                               ) : (
                                 <button
                                   type="button"
-                                  onClick={() => onSelectOutput(device.id)}
+                                  onClick={() => handleSelectZone(device)}
                                   className="rounded-full bg-white/[0.08] border border-white/10 px-3 py-1 text-xs font-medium text-white/85 hover:bg-white hover:text-[#070709] hover:border-white transition-colors whitespace-nowrap"
                                 >
-                                  Select
+                                  {isSpotifyTrack && isChromecastDevice(device)
+                                    ? 'Connect / Tab'
+                                    : 'Select'}
                                 </button>
                               )}
                             </div>

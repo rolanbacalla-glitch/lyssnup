@@ -151,10 +151,14 @@ export class SpotifyAdapter implements PlaybackAdapter {
   private callbacks: PlaybackCallbacks | null = null;
   private onStatusChange: ((status: SpotifyAdapterStatus) => void) | null = null;
   private onGraphChange: (() => void) | null = null;
+  private onVolumeError: ((message: string) => void) | null = null;
 
   private volume = 0.8;
   private muted = false;
   private lastInternalVolumeWriteAt = 0;
+  private pendingRemoteVolume: { percent: number; deviceId: string } | null = null;
+  private remoteVolumeFlushPromise: Promise<void> | null = null;
+  private lastVolumeErrorToastAt = 0;
   private isPlaying = false;
   private userPaused = false;
   private hasStartedCurrentTrack = false;
@@ -209,6 +213,18 @@ export class SpotifyAdapter implements PlaybackAdapter {
     this.onGraphChange = listener;
   }
 
+  setVolumeErrorListener(listener: ((message: string) => void) | null): void {
+    this.onVolumeError = listener;
+  }
+
+  private isLocalSdkDeviceId(deviceId: string | null): boolean {
+    return (
+      !deviceId ||
+      deviceId === this.sdkDeviceId ||
+      this.knownLocalSdkDeviceIds.has(deviceId)
+    );
+  }
+
   isTabCaptureSupported(): boolean {
     return (
       typeof window !== 'undefined' &&
@@ -255,13 +271,30 @@ export class SpotifyAdapter implements PlaybackAdapter {
 
   setPreferredDeviceId(deviceId: string | null): void {
     this.preferredDeviceId = deviceId;
-    const isLocalSdkDevice =
-      !deviceId || deviceId === this.sdkDeviceId || this.knownLocalSdkDeviceIds.has(deviceId);
+    const isLocalSdkDevice = this.isLocalSdkDeviceId(deviceId);
     if (!isLocalSdkDevice && this.isTabCaptureActive()) {
       this.stopTabAudioCapture();
       return;
     }
     this.emitStatus();
+  }
+
+  syncExternalVolumeState(volume: number, muted: boolean): void {
+    this.volume = Math.max(0, Math.min(1, volume));
+    this.muted = Boolean(muted);
+    this.lastInternalVolumeWriteAt = performance.now();
+  }
+
+  notifyDeviceTransferred(toLocalSdk: boolean): void {
+    this.isLocalSdkActive = toLocalSdk;
+    if (this.isSpotifyTarget(this.currentTrack)) {
+      this.startProgressTimers(!toLocalSdk);
+      if (!toLocalSdk) {
+        window.setTimeout(() => {
+          void this.pollConnectPlaybackState();
+        }, 350);
+      }
+    }
   }
 
   private isSpotifyTarget(track: Track | null): boolean {
@@ -1569,11 +1602,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
     }
 
     if (this.hasStartedCurrentTrack) {
-      if (
-        this.sdkPlayer &&
-        this.sdkReady &&
-        (!this.preferredDeviceId || this.preferredDeviceId === this.sdkDeviceId)
-      ) {
+      if (this.sdkPlayer && this.sdkReady && this.isLocalSdkDeviceId(this.preferredDeviceId)) {
         void this.sdkPlayer.seek(ms).catch(() => undefined);
       } else if (this.preferredDeviceId) {
         void spotifyService
@@ -1581,6 +1610,62 @@ export class SpotifyAdapter implements PlaybackAdapter {
           .catch(() => undefined);
       }
     }
+  }
+
+  private enqueueRemoteVolumeWrite(percent: number, deviceId: string): void {
+    const clampedPercent = Math.max(0, Math.min(100, Math.round(percent)));
+    this.pendingRemoteVolume = { percent: clampedPercent, deviceId };
+    if (this.remoteVolumeFlushPromise) return;
+
+    this.remoteVolumeFlushPromise = (async () => {
+      try {
+        while (this.pendingRemoteVolume) {
+          await new Promise<void>((r) => window.setTimeout(r, 60));
+          const next = this.pendingRemoteVolume;
+          this.pendingRemoteVolume = null;
+          if (!next) break;
+          this.lastInternalVolumeWriteAt = performance.now();
+          try {
+            await spotifyService.setVolume(next.percent, next.deviceId);
+          } catch (err) {
+            if (isSpotifyAuthError(err)) {
+              this.handleFatalSdkAuthFailure(
+                err instanceof Error ? err.message : 'Spotify session expired'
+              );
+              continue;
+            }
+            const rawMsg = err instanceof Error ? err.message : 'Unable to adjust speaker volume';
+            const now = performance.now();
+            if (now - this.lastVolumeErrorToastAt > 4000) {
+              this.lastVolumeErrorToastAt = now;
+              if (/disallow|cannot control|403|restricted/i.test(rawMsg)) {
+                this.onVolumeError?.(
+                  'This Spotify Connect speaker controls volume from its own hardware buttons or Google Home app.'
+                );
+              } else if (/not found|no active|404/i.test(rawMsg)) {
+                this.onVolumeError?.(
+                  'Start or wake playback on the Spotify Connect speaker before adjusting its volume.'
+                );
+              } else {
+                this.onVolumeError?.(`Spotify Connect volume: ${rawMsg}`);
+              }
+            }
+          }
+        }
+      } finally {
+        this.remoteVolumeFlushPromise = null;
+      }
+    })();
+  }
+
+  setRemoteConnectVolume(volume: number, muted: boolean): void {
+    this.volume = Math.max(0, Math.min(1, volume));
+    this.muted = Boolean(muted);
+    this.lastInternalVolumeWriteAt = performance.now();
+    if (!this.sdkConfigured || !this.preferredDeviceId) return;
+    if (this.isLocalSdkDeviceId(this.preferredDeviceId)) return;
+    const effective = this.muted ? 0 : this.volume;
+    this.enqueueRemoteVolumeWrite(effective * 100, this.preferredDeviceId);
   }
 
   setVolume(volume: number, muted: boolean): void {
@@ -1594,16 +1679,10 @@ export class SpotifyAdapter implements PlaybackAdapter {
     }
 
     const effective = muted ? 0 : this.volume;
-    if (
-      this.sdkPlayer &&
-      this.sdkReady &&
-      (!this.preferredDeviceId || this.preferredDeviceId === this.sdkDeviceId)
-    ) {
+    if (this.sdkPlayer && this.sdkReady && this.isLocalSdkDeviceId(this.preferredDeviceId)) {
       void this.sdkPlayer.setVolume(effective).catch(() => undefined);
-    } else if (this.isPlaying && this.preferredDeviceId) {
-      void spotifyService
-        .setVolume(effective * 100, this.preferredDeviceId)
-        .catch(() => undefined);
+    } else if (this.sdkConfigured && this.preferredDeviceId) {
+      this.enqueueRemoteVolumeWrite(effective * 100, this.preferredDeviceId);
     }
   }
 
@@ -1630,6 +1709,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
   }
 
   dispose(): void {
+    this.pendingRemoteVolume = null;
     if (this.unsubBridge) {
       this.unsubBridge();
       this.unsubBridge = null;

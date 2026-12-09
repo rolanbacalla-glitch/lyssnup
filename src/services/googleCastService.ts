@@ -308,6 +308,17 @@ export class GoogleCastManager {
   private wasPlayingTrack = false;
   private scriptInjected = false;
   private disposed = false;
+  private lastInternalVolumeWriteAt = 0;
+  private pendingMuteTarget: { muted: boolean; until: number } | null = null;
+  private fallbackRemoteEl: (HTMLAudioElement & {
+    remote?: {
+      state?: string;
+      prompt: () => Promise<void>;
+      addEventListener?: (type: string, cb: () => void) => void;
+      removeEventListener?: (type: string, cb: () => void) => void;
+    };
+  }) | null = null;
+  private fallbackCleanup: (() => void) | null = null;
 
   constructor(callbacks?: GoogleCastTransportCallbacks) {
     if (callbacks) {
@@ -322,11 +333,16 @@ export class GoogleCastManager {
 
   dispose(): void {
     this.disposed = true;
+    this.cleanupFallbackRemote();
     this.callbacks = {};
   }
 
   getStatus(): GoogleCastStatus {
     return { ...this.status };
+  }
+
+  isUsingFallbackRemotePlayback(): boolean {
+    return Boolean(this.fallbackRemoteEl && this.status.isConnected && !this.remoteController);
   }
 
   isInIframe(): boolean {
@@ -460,20 +476,29 @@ export class GoogleCastManager {
 
       this.remoteController.addEventListener(ev.VOLUME_LEVEL_CHANGED, () => {
         if (this.disposed || !this.remotePlayer || !this.status.isConnected) return;
-        const vol = Number(this.remotePlayer.volumeLevel) || 0;
+        const vol = Number(this.remotePlayer.volumeLevel);
+        const safeVol = Number.isFinite(vol) ? Math.max(0, Math.min(1, vol)) : this.status.remoteVolume;
         const muted = Boolean(this.remotePlayer.isMuted);
-        this.status.remoteVolume = vol;
+        this.status.remoteVolume = safeVol;
         this.status.remoteMuted = muted;
-        this.callbacks.onRemoteVolumeChange?.(vol, muted);
+        if (performance.now() - this.lastInternalVolumeWriteAt >= 450) {
+          this.callbacks.onRemoteVolumeChange?.(safeVol, muted);
+        }
       });
 
       this.remoteController.addEventListener(ev.IS_MUTED_CHANGED, () => {
         if (this.disposed || !this.remotePlayer || !this.status.isConnected) return;
-        const vol = Number(this.remotePlayer.volumeLevel) || 0;
+        const vol = Number(this.remotePlayer.volumeLevel);
+        const safeVol = Number.isFinite(vol) ? Math.max(0, Math.min(1, vol)) : this.status.remoteVolume;
         const muted = Boolean(this.remotePlayer.isMuted);
-        this.status.remoteVolume = vol;
+        if (this.pendingMuteTarget && this.pendingMuteTarget.muted === muted) {
+          this.pendingMuteTarget = null;
+        }
+        this.status.remoteVolume = safeVol;
         this.status.remoteMuted = muted;
-        this.callbacks.onRemoteVolumeChange?.(vol, muted);
+        if (performance.now() - this.lastInternalVolumeWriteAt >= 450) {
+          this.callbacks.onRemoteVolumeChange?.(safeVol, muted);
+        }
       });
 
       this.remoteController.addEventListener(ev.PLAYER_STATE_CHANGED, () => {
@@ -607,12 +632,18 @@ export class GoogleCastManager {
     if (fallbackMediaEl && 'remote' in fallbackMediaEl) {
       const remote = (
         fallbackMediaEl as HTMLAudioElement & {
-          remote?: { prompt: () => Promise<void> };
+          remote?: {
+            state?: string;
+            prompt: () => Promise<void>;
+            addEventListener?: (type: string, cb: () => void) => void;
+            removeEventListener?: (type: string, cb: () => void) => void;
+          };
         }
       ).remote;
       if (remote && typeof remote.prompt === 'function') {
         try {
           await remote.prompt();
+          this.attachFallbackRemote(fallbackMediaEl);
           return {
             connected: true,
             deviceName: 'Remote Playback Device',
@@ -635,15 +666,85 @@ export class GoogleCastManager {
     };
   }
 
+  private cleanupFallbackRemote(): void {
+    if (this.fallbackCleanup) {
+      try {
+        this.fallbackCleanup();
+      } catch {
+        // Ignore cleanup errors
+      }
+      this.fallbackCleanup = null;
+    }
+    this.fallbackRemoteEl = null;
+  }
+
+  private attachFallbackRemote(mediaEl: HTMLAudioElement): void {
+    this.cleanupFallbackRemote();
+    const typedEl = mediaEl as NonNullable<typeof this.fallbackRemoteEl>;
+    this.fallbackRemoteEl = typedEl;
+
+    const syncVolumeFromEl = () => {
+      if (this.disposed || !this.fallbackRemoteEl) return;
+      if (performance.now() - this.lastInternalVolumeWriteAt < 300) return;
+      const vol = Number.isFinite(typedEl.volume) ? Math.max(0, Math.min(1, typedEl.volume)) : 0.8;
+      const muted = Boolean(typedEl.muted);
+      this.status.remoteVolume = vol;
+      this.status.remoteMuted = muted;
+      this.callbacks.onRemoteVolumeChange?.(vol, muted);
+    };
+
+    const handleDisconnect = () => {
+      if (this.disposed) return;
+      this.cleanupFallbackRemote();
+      this.emitStatus({
+        isConnected: false,
+        castState: 'NOT_CONNECTED',
+        deviceName: '',
+        sessionId: '',
+        activeCastTrackId: null,
+        isMediaLoaded: false,
+        statusMessage: 'Disconnected from Remote Playback device',
+      });
+    };
+
+    typedEl.addEventListener('volumechange', syncVolumeFromEl);
+    typedEl.remote?.addEventListener?.('disconnect', handleDisconnect);
+
+    this.fallbackCleanup = () => {
+      typedEl.removeEventListener('volumechange', syncVolumeFromEl);
+      typedEl.remote?.removeEventListener?.('disconnect', handleDisconnect);
+    };
+
+    const initialVol = Number.isFinite(typedEl.volume) ? Math.max(0, Math.min(1, typedEl.volume)) : 0.8;
+    const initialMuted = Boolean(typedEl.muted);
+    this.emitStatus({
+      sdkLoaded: true,
+      isAvailable: true,
+      isConnected: true,
+      castState: 'CONNECTED',
+      deviceName: 'Remote Playback Device',
+      sessionId: 'remote-playback',
+      isMediaLoaded: Boolean(typedEl.currentSrc || typedEl.src),
+      isRemotePaused: typedEl.paused,
+      remoteVolume: initialVol,
+      remoteMuted: initialMuted,
+      statusMessage: 'Connected via Browser Remote Playback',
+    });
+    this.callbacks.onRemoteVolumeChange?.(initialVol, initialMuted);
+  }
+
   disconnectSession(stopCasting = true): void {
+    this.cleanupFallbackRemote();
+    this.pendingMuteTarget = null;
     const win = window as CastSenderWindow;
     const framework = win.cast?.framework;
-    if (!framework) return;
-    try {
-      const context = framework.CastContext.getInstance();
-      context.endCurrentSession(stopCasting);
-    } catch {
-      // Ignore
+    if (framework) {
+      try {
+        const context = framework.CastContext.getInstance();
+        context.endCurrentSession(stopCasting);
+      } catch {
+        // Ignore
+      }
     }
     this.wasPlayingTrack = false;
     this.emitStatus({
@@ -852,35 +953,72 @@ export class GoogleCastManager {
   }
 
   playRemote(): void {
-    if (!this.remotePlayer || !this.remoteController || !this.status.isConnected) return;
+    if (!this.status.isConnected) return;
+    if (this.fallbackRemoteEl && !this.remoteController) {
+      void this.fallbackRemoteEl.play().catch(() => undefined);
+      return;
+    }
+    if (!this.remotePlayer || !this.remoteController) return;
     if (this.remotePlayer.isPaused) {
       this.remoteController.playOrPause();
     }
   }
 
   pauseRemote(): void {
-    if (!this.remotePlayer || !this.remoteController || !this.status.isConnected) return;
+    if (!this.status.isConnected) return;
+    if (this.fallbackRemoteEl && !this.remoteController) {
+      this.fallbackRemoteEl.pause();
+      return;
+    }
+    if (!this.remotePlayer || !this.remoteController) return;
     if (!this.remotePlayer.isPaused) {
       this.remoteController.playOrPause();
     }
   }
 
   seekRemote(seconds: number): void {
-    if (!this.remotePlayer || !this.remoteController || !this.status.isConnected) return;
+    if (!this.status.isConnected) return;
+    if (this.fallbackRemoteEl && !this.remoteController) {
+      this.fallbackRemoteEl.currentTime = Math.max(0, seconds);
+      return;
+    }
+    if (!this.remotePlayer || !this.remoteController) return;
     this.remotePlayer.currentTime = Math.max(0, seconds);
     this.remoteController.seek();
   }
 
   setRemoteVolume(volume: number, muted: boolean): void {
-    if (!this.remotePlayer || !this.remoteController || !this.status.isConnected) return;
+    if (!this.status.isConnected) return;
     const clamped = Math.max(0, Math.min(1, volume));
+    const nextMuted = Boolean(muted);
+    this.lastInternalVolumeWriteAt = performance.now();
     this.status.remoteVolume = clamped;
-    this.status.remoteMuted = Boolean(muted);
-    if (Math.abs(this.remotePlayer.volumeLevel - clamped) > 0.005) {
+    this.status.remoteMuted = nextMuted;
+
+    if (this.fallbackRemoteEl && !this.remoteController) {
+      try {
+        this.fallbackRemoteEl.volume = clamped;
+        this.fallbackRemoteEl.muted = nextMuted;
+      } catch {
+        // Ignore read-only volume exceptions on restricted routes
+      }
+      return;
+    }
+
+    if (!this.remotePlayer || !this.remoteController) return;
+    if (Math.abs((this.remotePlayer.volumeLevel ?? clamped) - clamped) > 0.005) {
       this.remotePlayer.volumeLevel = clamped;
       this.remoteController.setVolumeLevel();
     }
-    if (Boolean(this.remotePlayer.isMuted) !== Boolean(muted)) {
+
+    const now = performance.now();
+    const remoteMuted = Boolean(this.remotePlayer.isMuted);
+    const hasPendingSameMute =
+      this.pendingMuteTarget !== null &&
+      this.pendingMuteTarget.until > now &&
+      this.pendingMuteTarget.muted === nextMuted;
+    if (remoteMuted !== nextMuted && !hasPendingSameMute) {
+      this.pendingMuteTarget = { muted: nextMuted, until: now + 500 };
       this.remoteController.muteOrUnmute();
     }
   }

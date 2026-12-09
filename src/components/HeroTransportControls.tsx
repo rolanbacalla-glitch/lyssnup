@@ -12,10 +12,9 @@ import {
   Speaker,
 } from 'lucide-react';
 import type { GoogleCastStatus } from '../services/googleCastService';
-import { usePlaybackTime } from '../services/playbackTimeStore';
 import type { OutputDevice, OutputProtocolType, Track } from '../types/media';
-import { formatTime } from '../utils/lrcParser';
 import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
+import { TrackProgressScrubber } from './TrackProgressScrubber';
 
 interface HeroTransportControlsProps {
   currentTrack: Track;
@@ -46,6 +45,7 @@ interface HeroTransportControlsProps {
   onToggleQueue: () => void;
   onSelectOutput: (id: string) => void;
   onScanOutputs?: (requestBrowserPrompt?: boolean) => void;
+  onRefreshSpotifyDevices?: () => Promise<void> | void;
   onAddCustomOutput?: (params: {
     name: string;
     protocol: OutputProtocolType;
@@ -56,78 +56,7 @@ interface HeroTransportControlsProps {
   onRemoveCustomOutput?: (id: string) => void;
 }
 
-const HeroProgressScrubber = memo(function HeroProgressScrubber({
-  duration,
-  fallbackDuration,
-  externalTime,
-  onSeek,
-}: {
-  duration: number;
-  fallbackDuration: number;
-  externalTime?: number;
-  onSeek: (seconds: number) => void;
-}) {
-  const storeTime = usePlaybackTime();
-  const [dragValue, setDragValue] = useState<number | null>(null);
-  const isPointerDraggingRef = useRef(false);
-  const liveTime = externalTime ?? storeTime;
-  const currentTime = dragValue ?? liveTime;
-  const safeDuration = Math.max(1, duration || fallbackDuration);
-  const progressPct = Math.min(100, Math.max(0, (currentTime / safeDuration) * 100));
-  const remaining = Math.max(0, safeDuration - currentTime);
 
-  const commitDrag = (targetVal?: number) => {
-    isPointerDraggingRef.current = false;
-    const finalTime = targetVal ?? dragValue;
-    setDragValue(null);
-    if (finalTime !== null) {
-      onSeek(finalTime);
-    }
-  };
-
-  return (
-    <div className="space-y-1">
-      <div className="relative flex items-center h-7 sm:h-5 group">
-        <div className="verlune-scrub-track h-1.5 w-full rounded-full bg-white/15 overflow-hidden group-hover:h-2 transition-all">
-          <div
-            className="verlune-scrub-fill h-full rounded-full bg-white transition-[width] duration-100"
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
-        <input
-          type="range"
-          aria-label="Seek track position"
-          min={0}
-          max={safeDuration}
-          step={0.1}
-          value={Math.min(currentTime, safeDuration)}
-          onPointerDown={() => {
-            isPointerDraggingRef.current = true;
-          }}
-          onPointerUp={(e) => {
-            commitDrag(Number.parseFloat(e.currentTarget.value));
-          }}
-          onPointerCancel={() => {
-            commitDrag();
-          }}
-          onChange={(e) => {
-            const val = Number.parseFloat(e.target.value);
-            if (isPointerDraggingRef.current) {
-              setDragValue(val);
-            } else {
-              onSeek(val);
-            }
-          }}
-          className="lyssnup-slider absolute inset-0 w-full h-full"
-        />
-      </div>
-      <div className="flex items-center justify-between font-mono-tabular text-[11px] text-[#9CA3AF]">
-        <span>{formatTime(currentTime)}</span>
-        <span>-{formatTime(remaining)}</span>
-      </div>
-    </div>
-  );
-});
 
 export const HeroTransportControls = memo(function HeroTransportControls({
   currentTrack,
@@ -158,6 +87,7 @@ export const HeroTransportControls = memo(function HeroTransportControls({
   onToggleQueue,
   onSelectOutput,
   onScanOutputs,
+  onRefreshSpotifyDevices,
   onAddCustomOutput,
   onRemoveCustomOutput,
 }: HeroTransportControlsProps) {
@@ -170,11 +100,12 @@ export const HeroTransportControls = memo(function HeroTransportControls({
     <div className="relative space-y-3.5 pt-1">
       {/* Timeline Scrubber directly above transport buttons for seekable audio */}
       {!isLiveRadio && (
-        <HeroProgressScrubber
+        <TrackProgressScrubber
           duration={duration}
           fallbackDuration={currentTrack.duration}
           externalTime={currentTime}
           onSeek={onSeek}
+          variant="hero"
         />
       )}
 
@@ -434,6 +365,7 @@ export const HeroTransportControls = memo(function HeroTransportControls({
                 onDisconnectGoogleCast={onDisconnectGoogleCast}
                 onSelectOutput={onSelectOutput}
                 onScanDevices={onScanOutputs}
+                onRefreshSpotifyDevices={onRefreshSpotifyDevices}
                 onAddCustomEndpoint={onAddCustomOutput}
                 onRemoveCustomEndpoint={onRemoveCustomOutput}
                 onClose={() => setShowOutputMenu(false)}

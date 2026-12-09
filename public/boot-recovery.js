@@ -1,13 +1,48 @@
 (function () {
-  var STORAGE_KEY = 'verlune_debug_logs_v1';
+  var LOG_STORAGE_KEY = 'verlune_debug_logs_v1';
+  var GUARD_STORAGE_KEY = 'verlune_boot_guard_v1';
+  var GUARD_WINDOW_MS = 45000;
+  var SW_TIMEOUT_MS = 1200;
+
   window.__VERLUNE_APP_MOUNTED__ = false;
   window.__VERLUNE_BOOT_ERRORS__ = [];
+
+  var stabilityConfirmed = false;
+  var failureHandlingInProgress = false;
+
+  function getReleaseId() {
+    try {
+      var meta = document.querySelector('meta[name="verlune-release"]');
+      var val = meta && meta.getAttribute('content');
+      return val ? String(val).trim() : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function isExcludedRoute() {
+    try {
+      var isOAuthPopup = Boolean(
+        window.opener &&
+          (window.location.search.indexOf('code=') !== -1 ||
+            window.location.hash.indexOf('access_token=') !== -1)
+      );
+      if (isOAuthPopup) return true;
+      var p = window.location.pathname || '';
+      if (p === '/diagnostics' || p === '/diagnostics/') return true;
+      if (window.location.hash === '#diagnostics') return true;
+    } catch (_) {}
+    return false;
+  }
 
   function redactBoot(str, maxLen) {
     if (!str) return '';
     var out = String(str)
       .replace(/\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [redacted]')
-      .replace(/([?&](?:access_token|refresh_token|token|code|state|client_secret|secret|password|auth|api_key|apikey)=)[^&\s#]+/gi, '$1[redacted]')
+      .replace(
+        /([?&](?:access_token|refresh_token|token|code|state|client_secret|secret|password|auth|api_key|apikey)=)[^&\s#]+/gi,
+        '$1[redacted]'
+      )
       .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[redacted-email]');
     if (maxLen && out.length > maxLen) {
       out = out.slice(0, maxLen) + '... [truncated]';
@@ -15,17 +50,7 @@
     return out;
   }
 
-  function persistBootEntry(entry) {
-    try {
-      var raw = window.localStorage.getItem(STORAGE_KEY);
-      var parsed = raw ? JSON.parse(raw) : [];
-      if (!Array.isArray(parsed)) parsed = [];
-      parsed.unshift(entry);
-      if (parsed.length > 300) parsed.length = 300;
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
-    } catch (_) {
-      // Ignore localStorage failures during boot recovery
-    }
+  function sendBeaconDiagnostic(entry) {
     try {
       var body = JSON.stringify({
         severity: entry.severity,
@@ -35,23 +60,41 @@
         stack: entry.stack,
         route: entry.route,
         timestamp: entry.timestamp,
-        userAgent: navigator.userAgent
+        userAgent: navigator.userAgent,
       });
       if (navigator.sendBeacon) {
-        navigator.sendBeacon('/api/diagnostics/report', new Blob([body], { type: 'application/json' }));
+        navigator.sendBeacon(
+          '/api/diagnostics/report',
+          new Blob([body], { type: 'text/plain;charset=UTF-8' })
+        );
       } else if (window.fetch) {
-        window.fetch('/api/diagnostics/report', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: body,
-          keepalive: true
-        }).catch(function () {});
+        window
+          .fetch('/api/diagnostics/report', {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+            body: body,
+            keepalive: true,
+          })
+          .catch(function () {});
       }
     } catch (_) {}
   }
 
-  function recordBootError(source, message, stack) {
-    if (window.__VERLUNE_APP_MOUNTED__) return;
+  function persistBootEntry(entry) {
+    try {
+      var raw = window.localStorage.getItem(LOG_STORAGE_KEY);
+      var parsed = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(parsed)) parsed = [];
+      parsed.unshift(entry);
+      if (parsed.length > 300) parsed.length = 300;
+      window.localStorage.setItem(LOG_STORAGE_KEY, JSON.stringify(parsed));
+    } catch (_) {
+      // Ignore localStorage failures during boot recovery
+    }
+    sendBeaconDiagnostic(entry);
+  }
+
+  function recordBootError(source, message, stack, severity) {
     var cleanMsg = redactBoot(message || 'Pre-boot failure', 600);
     if (cleanMsg.toLowerCase().indexOf('[vite]') !== -1) return;
     var now = new Date().toISOString();
@@ -60,12 +103,12 @@
       timestamp: now,
       lastSeenAt: now,
       count: 1,
-      severity: 'fatal',
+      severity: severity || 'fatal',
       category: 'crash',
       source: source,
       message: cleanMsg,
       stack: stack ? redactBoot(stack, 2000) : undefined,
-      route: redactBoot(window.location.pathname, 180)
+      route: redactBoot(window.location.pathname, 180),
     };
     window.__VERLUNE_BOOT_ERRORS__.push(entry);
     if (window.__VERLUNE_BOOT_ERRORS__.length > 30) {
@@ -74,65 +117,162 @@
     persistBootEntry(entry);
   }
 
-  window.addEventListener(
-    'error',
-    function (ev) {
-      if (window.__VERLUNE_APP_MOUNTED__) return;
-      if (ev && ev.message) {
-        recordBootError(
-          'boot.onerror',
-          ev.message,
-          ev.error && ev.error.stack ? ev.error.stack : (ev.filename ? ev.filename + ':' + ev.lineno : '')
-        );
-      } else if (ev && ev.target && ev.target.tagName) {
-        var tag = String(ev.target.tagName).toLowerCase();
-        if (tag === 'script' || tag === 'link') {
-          recordBootError('boot.' + tag, 'Failed to load ' + tag + ' asset', ev.target.src || ev.target.href || '');
+  function readGuard() {
+    try {
+      var raw = window.localStorage.getItem(GUARD_STORAGE_KEY);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeGuard(guard) {
+    try {
+      if (!guard) {
+        window.localStorage.removeItem(GUARD_STORAGE_KEY);
+      } else {
+        window.localStorage.setItem(GUARD_STORAGE_KEY, JSON.stringify(guard));
+      }
+    } catch (_) {}
+  }
+
+  function applySafeModeCleanup() {
+    var removed = [];
+    try {
+      var keys = [];
+      for (var i = 0; i < window.localStorage.length; i++) {
+        var k = window.localStorage.key(i);
+        if (k) keys.push(k);
+      }
+      for (var j = 0; j < keys.length; j++) {
+        var key = keys[j];
+        if (
+          key.indexOf('lyssnup_') === 0 ||
+          key === 'verlune:chunk_reload_at'
+        ) {
+          window.localStorage.removeItem(key);
+          removed.push(key);
         }
       }
-    },
-    true
-  );
+    } catch (_) {}
+    try {
+      window.sessionStorage.removeItem('verlune:chunk_reload_at');
+    } catch (_) {}
+    return removed;
+  }
 
-  window.addEventListener('unhandledrejection', function (ev) {
-    if (window.__VERLUNE_APP_MOUNTED__) return;
-    var reason = ev && ev.reason;
-    var msg = reason && reason.message ? reason.message : String(reason || 'Unhandled boot promise rejection');
-    var stack = reason && reason.stack ? reason.stack : '';
-    recordBootError('boot.unhandledrejection', msg, stack);
-  });
+  function sendSwMessage(payload) {
+    return new Promise(function (resolve) {
+      if (!('serviceWorker' in navigator)) {
+        resolve(null);
+        return;
+      }
+
+      var settled = false;
+      var timer = window.setTimeout(function () {
+        if (!settled) {
+          settled = true;
+          resolve(null);
+        }
+      }, SW_TIMEOUT_MS);
+
+      function finish(val) {
+        if (!settled) {
+          settled = true;
+          window.clearTimeout(timer);
+          resolve(val);
+        }
+      }
+
+      try {
+        var target = navigator.serviceWorker.controller;
+        if (target) {
+          var ch = new MessageChannel();
+          ch.port1.onmessage = function (ev) {
+            finish(ev.data || null);
+          };
+          target.postMessage(payload, [ch.port2]);
+          return;
+        }
+
+        navigator.serviceWorker.ready
+          .then(function (reg) {
+            var active = reg && reg.active;
+            if (!active) {
+              finish(null);
+              return;
+            }
+            var ch2 = new MessageChannel();
+            ch2.port1.onmessage = function (ev) {
+              finish(ev.data || null);
+            };
+            active.postMessage(payload, [ch2.port2]);
+          })
+          .catch(function () {
+            finish(null);
+          });
+      } catch (_) {
+        finish(null);
+      }
+    });
+  }
 
   function renderBootRescueOverlay() {
-    if (window.__VERLUNE_APP_MOUNTED__) return;
-    var isOAuthPopup = Boolean(window.opener && (window.location.search.indexOf('code=') !== -1 || window.location.hash.indexOf('access_token=') !== -1));
-    if (isOAuthPopup) return;
+    if (stabilityConfirmed || isExcludedRoute()) return;
     var root = document.getElementById('root') || document.body;
-    if (!root || (root.childElementCount > 0 && document.getElementById('verlune-boot-rescue'))) return;
-    if (root.childElementCount > 0 && window.__VERLUNE_BOOT_ERRORS__.length === 0) return;
+    if (!root || document.getElementById('verlune-boot-rescue')) return;
+
+    while (root.firstChild) {
+      root.removeChild(root.firstChild);
+    }
 
     var container = document.createElement('div');
     container.id = 'verlune-boot-rescue';
-    container.style.cssText = 'min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#070709;color:#ffffff;font-family:system-ui,-apple-system,sans-serif;';
+    container.style.cssText =
+      'min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#070709;color:#ffffff;font-family:system-ui,-apple-system,sans-serif;';
 
     var card = document.createElement('div');
-    card.style.cssText = 'max-width:640px;width:100%;border-radius:20px;border:1px solid rgba(255,255,255,0.16);background:rgba(20,22,28,0.94);padding:24px;box-sizing:border-box;';
+    card.style.cssText =
+      'max-width:640px;width:100%;border-radius:20px;border:1px solid rgba(255,255,255,0.16);background:rgba(20,22,28,0.94);padding:24px;box-sizing:border-box;';
 
     var title = document.createElement('h1');
-    title.textContent = window.__VERLUNE_BOOT_ERRORS__.length > 0 ? 'Verlune failed to start' : 'Verlune did not finish booting';
+    title.textContent =
+      window.__VERLUNE_BOOT_ERRORS__.length > 0
+        ? 'Verlune failed to start'
+        : 'Verlune did not finish booting';
     title.style.cssText = 'margin:0 0 8px 0;font-size:20px;font-weight:700;';
     card.appendChild(title);
 
     var desc = document.createElement('p');
-    desc.textContent = 'A startup or module-loading problem prevented the main interface from rendering. Captured diagnostics are ready below without needing Settings access.';
+    desc.textContent =
+      'Automatic recovery could not finish starting the player. Captured diagnostics are ready below without needing Settings access.';
     desc.style.cssText = 'margin:0 0 16px 0;font-size:13px;line-height:1.5;color:#9CA3AF;';
     card.appendChild(desc);
 
     var pre = document.createElement('pre');
-    pre.style.cssText = 'margin:0 0 16px 0;max-height:220px;overflow:auto;padding:12px;border-radius:12px;background:rgba(0,0,0,0.45);border:1px solid rgba(255,255,255,0.1);font-family:ui-monospace,SFMono-Regular,monospace;font-size:11px;line-height:1.45;color:#E5E7EB;white-space:pre-wrap;word-break:break-word;';
+    pre.style.cssText =
+      'margin:0 0 16px 0;max-height:220px;overflow:auto;padding:12px;border-radius:12px;background:rgba(0,0,0,0.45);border:1px solid rgba(255,255,255,0.1);font-family:ui-monospace,SFMono-Regular,monospace;font-size:11px;line-height:1.45;color:#E5E7EB;white-space:pre-wrap;word-break:break-word;';
     var errs = window.__VERLUNE_BOOT_ERRORS__ || [];
-    pre.textContent = errs.length > 0
-      ? errs.map(function (e) { return '[' + e.timestamp + '] (' + e.source + ') ' + e.message + (e.stack ? '\n' + e.stack : ''); }).join('\n\n')
-      : 'No JS exception was thrown before timeout, but #root remained unmounted at ' + window.location.pathname + '.';
+    pre.textContent =
+      errs.length > 0
+        ? errs
+            .map(function (e) {
+              return (
+                '[' +
+                e.timestamp +
+                '] (' +
+                e.source +
+                ') ' +
+                e.message +
+                (e.stack ? '\n' + e.stack : '')
+              );
+            })
+            .join('\n\n')
+        : 'No JS exception was thrown before timeout, but #root remained unmounted at ' +
+          window.location.pathname +
+          '.';
     card.appendChild(pre);
 
     var row = document.createElement('div');
@@ -141,27 +281,48 @@
     var copyBtn = document.createElement('button');
     copyBtn.type = 'button';
     copyBtn.textContent = 'Copy Boot Report';
-    copyBtn.style.cssText = 'height:38px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.08);color:#fff;font-size:12px;font-weight:600;cursor:pointer;';
+    copyBtn.style.cssText =
+      'height:38px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.08);color:#fff;font-size:12px;font-weight:600;cursor:pointer;';
     copyBtn.onclick = function () {
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(pre.textContent || '').then(function () {
-          copyBtn.textContent = 'Copied Report';
-        }).catch(function () {});
+        navigator.clipboard
+          .writeText(pre.textContent || '')
+          .then(function () {
+            copyBtn.textContent = 'Copied Report';
+          })
+          .catch(function () {});
       }
     };
     row.appendChild(copyBtn);
 
+    var safeBtn = document.createElement('button');
+    safeBtn.type = 'button';
+    safeBtn.textContent = 'Safe Mode Reset';
+    safeBtn.style.cssText =
+      'height:38px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.08);color:#fff;font-size:12px;font-weight:600;cursor:pointer;';
+    safeBtn.onclick = function () {
+      applySafeModeCleanup();
+      writeGuard(null);
+      window.location.reload();
+    };
+    row.appendChild(safeBtn);
+
     var diagLink = document.createElement('a');
     diagLink.href = '/diagnostics';
     diagLink.textContent = 'Open /diagnostics';
-    diagLink.style.cssText = 'display:inline-flex;align-items:center;height:38px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.08);color:#fff;font-size:12px;font-weight:600;text-decoration:none;';
+    diagLink.style.cssText =
+      'display:inline-flex;align-items:center;height:38px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.08);color:#fff;font-size:12px;font-weight:600;text-decoration:none;';
     row.appendChild(diagLink);
 
     var reloadBtn = document.createElement('button');
     reloadBtn.type = 'button';
     reloadBtn.textContent = 'Reload Verlune';
-    reloadBtn.style.cssText = 'height:38px;padding:0 18px;border-radius:999px;border:none;background:#ffffff;color:#070709;font-size:12px;font-weight:700;cursor:pointer;';
-    reloadBtn.onclick = function () { window.location.reload(); };
+    reloadBtn.style.cssText =
+      'height:38px;padding:0 18px;border-radius:999px;border:none;background:#ffffff;color:#070709;font-size:12px;font-weight:700;cursor:pointer;';
+    reloadBtn.onclick = function () {
+      writeGuard(null);
+      window.location.reload();
+    };
     row.appendChild(reloadBtn);
 
     card.appendChild(row);
@@ -169,15 +330,237 @@
     root.appendChild(container);
   }
 
-  window.setTimeout(function () {
-    if (!window.__VERLUNE_APP_MOUNTED__ && window.__VERLUNE_BOOT_ERRORS__.length > 0) {
+  function triggerRecoveryPipeline(reason, source, message, stack) {
+    if (stabilityConfirmed || failureHandlingInProgress || isExcludedRoute()) {
+      return Promise.resolve(false);
+    }
+    failureHandlingInProgress = true;
+
+    var releaseId = getReleaseId();
+    if (!releaseId) {
+      // Dev mode (no release manifest): render diagnostic overlay instead of silently looping
       renderBootRescueOverlay();
+      return Promise.resolve(false);
+    }
+
+    var now = Date.now();
+    var guard = readGuard();
+    if (
+      !guard ||
+      guard.releaseId !== releaseId ||
+      !guard.firstAttemptAt ||
+      now - guard.firstAttemptAt > GUARD_WINDOW_MS
+    ) {
+      guard = {
+        releaseId: releaseId,
+        attempts: 0,
+        firstAttemptAt: now,
+        revertedFrom: guard && guard.releaseId === releaseId ? guard.revertedFrom : null,
+        revertedAt: guard && guard.releaseId === releaseId ? guard.revertedAt : 0,
+        safeModeTriedForRelease:
+          guard && guard.safeModeTriedForRelease === releaseId ? releaseId : null,
+      };
+    }
+
+    guard.attempts = (guard.attempts || 0) + 1;
+
+    // Strike 1 for non-timeout errors: give one quick clean reload in case of transient hiccup
+    if (guard.attempts === 1 && !guard.revertedFrom && reason !== 'mount_timeout') {
+      writeGuard(guard);
+      window.location.reload();
+      return Promise.resolve(true);
+    }
+
+    // Strike 2+ (or mount timeout): attempt silent LKG rollback via Service Worker if not already reverted
+    if (!guard.revertedFrom) {
+      return sendSwMessage({
+        type: 'VERLUNE_ACTIVATE_ROLLBACK',
+        badReleaseId: releaseId,
+        reason: reason + ': ' + redactBoot(message || '', 120),
+      }).then(function (swRes) {
+        if (swRes && swRes.reverted && swRes.toReleaseId) {
+          recordBootError(
+            'auto-rollback',
+            'Silent rollback triggered from release ' +
+              releaseId +
+              ' to Last Known Good ' +
+              swRes.toReleaseId +
+              ' (' +
+              source +
+              ': ' +
+              redactBoot(message || reason, 180) +
+              ')',
+            stack,
+            'warn'
+          );
+          writeGuard({
+            releaseId: swRes.toReleaseId,
+            attempts: 0,
+            firstAttemptAt: Date.now(),
+            revertedFrom: releaseId,
+            revertedAt: Date.now(),
+            safeModeTriedForRelease: guard.safeModeTriedForRelease || null,
+          });
+          window.location.reload();
+          return true;
+        }
+
+        // No LKG available (e.g. first visit): fall back to Safe Mode state reset once before giving up
+        if (guard.safeModeTriedForRelease !== releaseId) {
+          var cleared = applySafeModeCleanup();
+          if (cleared.length > 0) {
+            recordBootError(
+              'safe-mode',
+              'Cleared persisted UI settings (' +
+                cleared.length +
+                ' keys) after startup crash on release ' +
+                releaseId,
+              stack,
+              'warn'
+            );
+            guard.safeModeTriedForRelease = releaseId;
+            writeGuard(guard);
+            window.location.reload();
+            return true;
+          }
+        }
+
+        writeGuard(guard);
+        renderBootRescueOverlay();
+        return false;
+      });
+    }
+
+    // Already reverted to LKG, yet LKG still crashed: try Safe Mode cleanup once before halting
+    if (guard.safeModeTriedForRelease !== releaseId) {
+      var clearedAfterRevert = applySafeModeCleanup();
+      guard.safeModeTriedForRelease = releaseId;
+      writeGuard(guard);
+      if (clearedAfterRevert.length > 0) {
+        recordBootError(
+          'safe-mode',
+          'Cleared persisted UI settings (' +
+            clearedAfterRevert.length +
+            ' keys) after fallback boot crash on ' +
+            releaseId,
+          stack,
+          'warn'
+        );
+        window.location.reload();
+        return Promise.resolve(true);
+      }
+    }
+
+    // Hard stop: prevent infinite reload loop
+    renderBootRescueOverlay();
+    return Promise.resolve(false);
+  }
+
+  window.addEventListener(
+    'error',
+    function (ev) {
+      if (stabilityConfirmed || window.__VERLUNE_APP_MOUNTED__) return;
+      if (ev && ev.message) {
+        var stack =
+          ev.error && ev.error.stack
+            ? ev.error.stack
+            : ev.filename
+              ? ev.filename + ':' + ev.lineno
+              : '';
+        recordBootError('boot.onerror', ev.message, stack, 'fatal');
+        void triggerRecoveryPipeline('boot_error', 'boot.onerror', ev.message, stack);
+      } else if (ev && ev.target && ev.target.tagName) {
+        var tag = String(ev.target.tagName).toLowerCase();
+        if (tag === 'script' || tag === 'link') {
+          var assetSrc = ev.target.src || ev.target.href || '';
+          var msg = 'Failed to load ' + tag + ' asset';
+          recordBootError('boot.' + tag, msg, assetSrc, 'fatal');
+          void triggerRecoveryPipeline('asset_error', 'boot.' + tag, msg, assetSrc);
+        }
+      }
+    },
+    true
+  );
+
+  window.addEventListener('unhandledrejection', function (ev) {
+    if (stabilityConfirmed || window.__VERLUNE_APP_MOUNTED__) return;
+    var reason = ev && ev.reason;
+    var msg =
+      reason && reason.message
+        ? reason.message
+        : String(reason || 'Unhandled boot promise rejection');
+    var stack = reason && reason.stack ? reason.stack : '';
+    recordBootError('boot.unhandledrejection', msg, stack, 'fatal');
+    void triggerRecoveryPipeline('unhandled_rejection', 'boot.unhandledrejection', msg, stack);
+  });
+
+  window.__VERLUNE_RECOVERY__ = {
+    getReleaseId: getReleaseId,
+    isStabilityConfirmed: function () {
+      return stabilityConfirmed;
+    },
+    reportEarlyCrash: function (source, message, stack) {
+      if (stabilityConfirmed) return Promise.resolve(false);
+      recordBootError(source || 'ErrorBoundary', message, stack, 'fatal');
+      return triggerRecoveryPipeline('early_react_crash', source || 'ErrorBoundary', message, stack);
+    },
+    confirmHealthy: function () {
+      if (stabilityConfirmed) return Promise.resolve(null);
+      stabilityConfirmed = true;
+      var releaseId = getReleaseId();
+      var guard = readGuard();
+      var revertNotice = null;
+      if (guard && guard.revertedFrom) {
+        revertNotice = {
+          fromReleaseId: guard.revertedFrom,
+          toReleaseId: releaseId || guard.releaseId,
+        };
+      }
+      writeGuard(null);
+      if (!releaseId) {
+        return Promise.resolve(revertNotice);
+      }
+      return sendSwMessage({
+        type: 'VERLUNE_HEALTH_BEACON',
+        releaseId: releaseId,
+      }).then(function (res) {
+        if (!revertNotice && res && res.revertInfo) {
+          return res.revertInfo;
+        }
+        return revertNotice;
+      });
+    },
+    getSwRecoveryStatus: function () {
+      return sendSwMessage({ type: 'VERLUNE_GET_RECOVERY_STATUS' });
+    },
+    applySafeModeReset: function () {
+      applySafeModeCleanup();
+      writeGuard(null);
+      window.location.reload();
+    },
+  };
+
+  window.setTimeout(function () {
+    if (!stabilityConfirmed && !window.__VERLUNE_APP_MOUNTED__ && window.__VERLUNE_BOOT_ERRORS__.length > 0) {
+      var first = window.__VERLUNE_BOOT_ERRORS__[0];
+      void triggerRecoveryPipeline('boot_error', first.source, first.message, first.stack);
     }
   }, 1200);
 
   window.setTimeout(function () {
-    if (!window.__VERLUNE_APP_MOUNTED__) {
-      renderBootRescueOverlay();
+    if (!stabilityConfirmed && !window.__VERLUNE_APP_MOUNTED__) {
+      recordBootError(
+        'boot.timeout',
+        'Verlune did not finish mounting within 6500ms at ' + window.location.pathname,
+        '',
+        'fatal'
+      );
+      void triggerRecoveryPipeline(
+        'mount_timeout',
+        'boot.timeout',
+        'Root did not mount within 6500ms',
+        ''
+      );
     }
   }, 6500);
 })();

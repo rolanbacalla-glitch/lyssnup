@@ -4,6 +4,7 @@ import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { debugLogger } from './services/debugLogger';
 import { verifyDiagnosticsOwnerSession } from './services/diagnosticsAccess';
+import { confirmBootHealthyIfStable } from './utils/bootRecoveryBridge';
 import { lazyWithRetry, triggerGuardedChunkReload } from './utils/lazyWithRetry';
 
 const StandaloneDiagnosticsPage = lazyWithRetry(() =>
@@ -123,6 +124,22 @@ function RootShell() {
 
   useEffect(() => {
     (window as unknown as { __VERLUNE_APP_MOUNTED__?: boolean }).__VERLUNE_APP_MOUNTED__ = true;
+    const stabilityTimer = window.setTimeout(() => {
+      void confirmBootHealthyIfStable().then((revertInfo) => {
+        if (revertInfo?.fromReleaseId) {
+          debugLogger.warn(
+            'implementation',
+            'AutoRollback',
+            `Recovered silently to release ${revertInfo.toReleaseId} after startup crash on ${revertInfo.fromReleaseId}`,
+            {
+              fromReleaseId: revertInfo.fromReleaseId,
+              toReleaseId: revertInfo.toReleaseId,
+              reason: revertInfo.reason,
+            }
+          );
+        }
+      });
+    }, 6000);
     const syncRoute = () => {
       setRouteMode(resolveRootRoute());
     };
@@ -130,6 +147,7 @@ function RootShell() {
     window.addEventListener('hashchange', syncRoute);
     window.addEventListener('verlune:navigate', syncRoute);
     return () => {
+      window.clearTimeout(stabilityTimer);
       window.removeEventListener('popstate', syncRoute);
       window.removeEventListener('hashchange', syncRoute);
       window.removeEventListener('verlune:navigate', syncRoute);
@@ -208,10 +226,22 @@ if (!handleBrowserOAuthCallbackIfPresent()) {
   );
 
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js').catch(() => {
-        // Ignore service worker registration errors in unsupported contexts
-      });
-    });
+    if (import.meta.env.PROD) {
+      const registerSw = () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {
+          // Ignore service worker registration errors in unsupported contexts
+        });
+      };
+      if (document.readyState === 'complete') {
+        registerSw();
+      } else {
+        window.addEventListener('load', registerSw, { once: true });
+      }
+    } else {
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+        .catch(() => undefined);
+    }
   }
 }

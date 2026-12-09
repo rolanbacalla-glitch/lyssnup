@@ -4,6 +4,12 @@ import {
   type ServerDiagnosticsResponse,
 } from '../services/debugLogger';
 import { hasLocalDiagnosticsOwnerSession } from '../services/diagnosticsAccess';
+import {
+  isBootStabilityConfirmed,
+  markEarlyBootCrashObserved,
+  reportEarlyReactCrash,
+  triggerSafeModeReset,
+} from '../utils/bootRecoveryBridge';
 import { isChunkLoadError, triggerGuardedChunkReload } from '../utils/lazyWithRetry';
 
 interface ErrorBoundaryProps {
@@ -58,6 +64,14 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         .catch(() => {
           // Ignore Sentry forwarding failure
         });
+    }
+    if (!isBootStabilityConfirmed()) {
+      markEarlyBootCrashObserved();
+      void reportEarlyReactCrash(
+        'ErrorBoundary',
+        `${error.name}: ${error.message}`,
+        error.stack
+      );
     }
   }
 
@@ -187,6 +201,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                 </button>
               </>
             )}
+            <button
+              type="button"
+              onClick={triggerSafeModeReset}
+              className="inline-flex h-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] px-4 text-xs font-medium text-white hover:bg-white/15 transition-colors"
+            >
+              Safe Mode Reset
+            </button>
             <button
               type="button"
               onClick={() => window.location.reload()}

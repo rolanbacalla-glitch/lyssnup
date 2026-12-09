@@ -99,6 +99,7 @@ interface NowPlayingStageProps {
   onToggleQueue: () => void;
   onSelectOutput: (id: string) => void;
   onScanOutputs?: (requestBrowserPrompt?: boolean) => void;
+  onRefreshSpotifyDevices?: () => Promise<void> | void;
   onAddCustomOutput?: (params: {
     name: string;
     protocol: OutputProtocolType;
@@ -747,6 +748,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   onToggleQueue,
   onSelectOutput,
   onScanOutputs,
+  onRefreshSpotifyDevices,
   onAddCustomOutput,
   onRemoveCustomOutput,
   onPlayTrack,
@@ -1522,6 +1524,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               onDisconnectGoogleCast={onDisconnectGoogleCast}
               onSelectOutput={onSelectOutput}
               onScanDevices={onScanOutputs}
+              onRefreshSpotifyDevices={onRefreshSpotifyDevices}
               onAddCustomEndpoint={onAddCustomOutput}
               onRemoveCustomEndpoint={onRemoveCustomOutput}
               onClose={() => setIsMobileOutputOpen(false)}
@@ -1870,6 +1873,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                 onToggleQueue={onToggleQueue}
                 onSelectOutput={onSelectOutput}
                 onScanOutputs={onScanOutputs}
+                onRefreshSpotifyDevices={onRefreshSpotifyDevices}
                 onAddCustomOutput={onAddCustomOutput}
                 onRemoveCustomOutput={onRemoveCustomOutput}
               />
