@@ -1,4 +1,5 @@
 import { memo, useEffect, useState } from 'react';
+import { EqualizerPanel } from './EqualizerPanel';
 import {
   Activity,
   Cast,
@@ -647,6 +648,9 @@ export const SettingsView = memo(function SettingsView({
             </section>
           );
         })()}
+
+        {/* Equaliser & Tone Controls */}
+        <EqualizerPanel />
 
         {/* PocketBase Persistence Configuration */}
         <section className="tvos-glass rounded-3xl p-6 space-y-4 md:col-span-2">
