@@ -4088,7 +4088,6 @@ export default function App() {
                     onAddToQueue={handleAddToQueue}
                     onToggleFavorite={(station) => void handleToggleFavoriteStation(station)}
                   />
-                </>
                 )}
 
                 {activeTab === 'upnp' && (
@@ -4111,7 +4110,6 @@ export default function App() {
                     onTriggerFolderPicker={triggerFolderPicker}
                     onOpenLibrary={() => setActiveTab('library')}
                   />
-                </>
                 )}
 
                 {activeTab === 'streaming' && (
@@ -4132,7 +4130,6 @@ export default function App() {
                     onUpdateProvider={handleUpdateProvider}
                     onChangeProviderQuality={handleChangeProviderQuality}
                   />
-                </>
                 )}
 
                 {activeTab === 'library' && (
@@ -4169,7 +4166,6 @@ export default function App() {
                     onTriggerFilePicker={triggerFilePicker}
                     onTriggerFolderPicker={triggerFolderPicker}
                   />
-                </>
                 )}
 
                 {activeTab === 'install' && (
@@ -4177,7 +4173,6 @@ export default function App() {
                     onOpenPlayer={() => setActiveTab('listen-now')}
                     onShowToast={showToast}
                   />
-                </>
                 )}
 
                 {activeTab === 'settings' && (
@@ -4275,7 +4270,6 @@ export default function App() {
                       canAccessDiagnostics ? () => setIsDiagnosticsOpen(true) : undefined
                     }
                   />
-                </>
                 )}
                   </Suspense>
                 )}
