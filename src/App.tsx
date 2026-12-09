@@ -4302,6 +4302,10 @@ export default function App() {
                       setLibraryInitialFilter('spotify');
                       setActiveTab('library');
                     }}
+                    onOpenUpnpSetup={() => setActiveTab('upnp')}
+                    onOpenBridgeInstall={() => setActiveTab('install')}
+                    onOpenOutputSettings={() => setActiveTab('settings')}
+                    onShowToast={showToast}
                     onUpdateProvider={handleUpdateProvider}
                     onChangeProviderQuality={handleChangeProviderQuality}
                   />
