@@ -348,7 +348,7 @@ export const StreamingView = memo(function StreamingView({
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10"
                       style={{ backgroundColor: `${service.accentColor}1a` }}
                     >
-                      <StreamingBrandLogo brand={service.brand} size="sm" />
+                      <StreamingBrandLogo brand={service.brand} size="md" />
                     </div>
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-white truncate">

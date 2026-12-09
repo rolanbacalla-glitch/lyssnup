@@ -114,7 +114,7 @@ export const OTHER_STREAMING_SERVICES: OtherStreamingServiceSpec[] = [
     id: 'apple-music',
     brand: 'apple-music',
     name: 'Apple Music',
-    accentColor: '#FA243C',
+    accentColor: '#FA233B',
     maxQuality: '24-bit / 192 kHz ALAC Lossless',
     apiAccessLabel: 'MusicKit JS v3 (Apple Developer)',
     apiSummary:
@@ -173,7 +173,7 @@ export const OTHER_STREAMING_SERVICES: OtherStreamingServiceSpec[] = [
     id: 'qobuz',
     brand: 'qobuz',
     name: 'Qobuz',
-    accentColor: '#60A5FA',
+    accentColor: '#E5E7EB',
     maxQuality: '24-bit / 192 kHz Hi-Res FLAC',
     apiAccessLabel: 'Partner-Only API · UPnP Recommended',
     apiSummary:
@@ -257,7 +257,7 @@ export const OTHER_STREAMING_SERVICES: OtherStreamingServiceSpec[] = [
     id: 'amazon-music',
     brand: 'amazon-music',
     name: 'Amazon Music',
-    accentColor: '#00A8E1',
+    accentColor: '#25D1DA',
     maxQuality: '24-bit / 192 kHz Ultra HD',
     apiAccessLabel: 'Closed Beta API · Bridge Ready',
     apiSummary:
