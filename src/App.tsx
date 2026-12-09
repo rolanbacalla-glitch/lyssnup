@@ -9,6 +9,7 @@ import { AmbientMeshBackground } from './components/AmbientMeshBackground';
 import { BottomControlDock } from './components/BottomControlDock';
 import { getInitialVisualizerMode, type VisualizerMode } from './components/FrequencyVisualizer';
 import { GlobalDropOverlay } from './components/GlobalDropOverlay';
+import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { LiquidGlassFilter } from './components/LiquidGlassFilter';
 import type { RadioBrowserFilters } from './components/LiveRadioView';
 import { MobilePortraitLock } from './components/MobilePortraitLock';
@@ -67,6 +68,7 @@ import {
   type LiveRadioMetadataPayload,
 } from './services/metadataEnrichmentService';
 import { playbackTimeStore } from './services/playbackTimeStore';
+import { scrobbleTrack } from './services/scrobbleService';
 import {
   createCustomNetworkOutputEndpoint,
   discoverAttachedHardwareOutputs,
@@ -230,6 +232,8 @@ export default function App() {
   const [currentIndex, setCurrentIndex] = useState<number>(restoredIndex);
 
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState<boolean>(false);
+  const scrobbledTrackIdRef = useRef<string | null>(null);
   const [isLeadInPending, setIsLeadInPending] = useState<boolean>(false);
   const [duration, setDuration] = useState<number>(restoredTrack.duration);
   const [volume, setVolume] = useState<number>(initialPlayback?.volume ?? 0.8);
@@ -1733,6 +1737,48 @@ export default function App() {
     currentTrack.artist,
   ]);
 
+  const maybeScrobbleTrack = useCallback((track: Track | undefined | null) => {
+    if (!track || !track.id || track.id === IDLE_EMPTY_TRACK.id || track.isLiveRadio) {
+      return;
+    }
+    if (scrobbledTrackIdRef.current === track.id) {
+      return;
+    }
+    scrobbledTrackIdRef.current = track.id;
+    void scrobbleTrack({
+      title: track.title,
+      artist: track.artist,
+      album: track.album,
+      durationSeconds: track.duration > 0 ? Math.round(track.duration) : undefined,
+    });
+  }, []);
+
+  useEffect(() => {
+    scrobbledTrackIdRef.current = null;
+  }, [currentTrack.id]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '?' || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      setIsShortcutsOpen((prev) => !prev);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   const handleNextRef = useRef<() => void>(() => {});
   const playbackRequestIdRef = useRef(0);
   const isLeadInPendingRef = useRef(false);
@@ -1868,6 +1914,9 @@ export default function App() {
         onTimeUpdate: (time) => {
           if (playbackRequestIdRef.current === requestId) {
             playbackTimeStore.set(time);
+            if (track.duration > 0 && time >= track.duration * 0.5) {
+              maybeScrobbleTrack(track);
+            }
           }
         },
         onDurationChange: (dur) => {
@@ -1877,6 +1926,7 @@ export default function App() {
         },
         onEnded: () => {
           if (playbackRequestIdRef.current === requestId) {
+            maybeScrobbleTrack(track);
             handleNextRef.current();
           }
         },
@@ -2110,6 +2160,7 @@ export default function App() {
         }
       },
       onRemoteTrackEnded: () => {
+        maybeScrobbleTrack(currentTrackRef.current);
         handleNextRef.current();
       },
       onError: (msg) => {
@@ -4196,6 +4247,10 @@ export default function App() {
           />
         </Suspense>
       )}
+      <KeyboardShortcutsModal
+        isOpen={isShortcutsOpen}
+        onClose={() => setIsShortcutsOpen(false)}
+      />
       <Analytics />
     </div>
   );

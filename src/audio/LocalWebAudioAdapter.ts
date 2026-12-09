@@ -1,5 +1,6 @@
 import type { SynthProfile, Track } from '../types/media';
 import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
+import { EqualizerChain, type EqPresetId } from './EqualizerChain';
 
 export class LocalWebAudioAdapter implements PlaybackAdapter {
   readonly id = 'local' as const;
@@ -7,8 +8,10 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
   private audioCtx: AudioContext | null = null;
   private inputBus: GainNode | null = null;
+  private equalizer: EqualizerChain | null = null;
   private gainNode: GainNode | null = null;
   private analyserNode: AnalyserNode | null = null;
+  private eqPreset: EqPresetId | undefined = undefined;
 
   private audioEl: HTMLAudioElement | null = null;
   private mediaSourceNode: MediaElementAudioSourceNode | null = null;
@@ -61,6 +64,15 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
   private activeOscillators: OscillatorNode[] = [];
   private loadSequence = 0;
 
+  setEqPreset(presetId: EqPresetId): void {
+    this.eqPreset = presetId;
+    this.equalizer?.setPreset(presetId);
+  }
+
+  getEqPreset(): EqPresetId {
+    return this.equalizer ? this.equalizer.getPreset() : (this.eqPreset ?? 'flat');
+  }
+
   setGraphChangeListener(listener: (() => void) | null): void {
     this.onGraphChange = listener;
   }
@@ -84,6 +96,7 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
     if (this.audioCtx && this.audioCtx.state === 'closed') {
       this.audioCtx = null;
       this.inputBus = null;
+      this.equalizer = null;
       this.gainNode = null;
       this.analyserNode = null;
       this.mediaSourceNode = null;
@@ -105,9 +118,13 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       this.analyserNode.minDecibels = -88;
       this.analyserNode.maxDecibels = -16;
 
+      this.equalizer = new EqualizerChain(this.audioCtx, this.eqPreset);
+      this.eqPreset = this.equalizer.getPreset();
+
       this.gainNode.gain.value = this.muted ? 0 : this.volume;
-      // Pre-fader routing: inputBus -> analyser -> output gain -> speakers
-      this.inputBus.connect(this.analyserNode);
+      // Pre-fader routing: inputBus -> equalizer -> analyser -> output gain -> speakers
+      this.inputBus.connect(this.equalizer.input);
+      this.equalizer.output.connect(this.analyserNode);
       this.analyserNode.connect(this.gainNode);
       this.gainNode.connect(this.audioCtx.destination);
       if (this.currentSinkId && 'setSinkId' in this.audioCtx) {
