@@ -3963,19 +3963,39 @@ export default function App() {
                   onClose={() => setActiveTab('live-radio')}
                   track={currentTrack}
                   isPlaying={isPlaying}
-                  currentTime={playbackTimeStore.getSnapshot()}
                   duration={duration}
+                  volume={volume}
+                  muted={muted}
                   shuffle={shuffle}
                   repeat={repeat}
+                  isFavourite={isCurrentRadioSaved}
+                  outputDevices={allOutputDevices}
+                  activeOutputId={activeOutputId}
+                  isScanningOutputs={isScanningOutputs}
+                  castStatus={castStatus}
                   onTogglePlay={() => void handleTogglePlay()}
                   onNext={() => void handleNext()}
                   onPrev={() => void handlePrev()}
                   onSeek={handleSeek}
+                  onVolumeChange={handleVolumeChange}
+                  onToggleMute={handleToggleMute}
                   onToggleShuffle={() => setShuffle((prev) => !prev)}
                   onCycleRepeat={() =>
                     setRepeat((prev) => (prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off'))
                   }
+                  onToggleFavourite={
+                    currentTrack.radioStation
+                      ? () => void handleToggleFavoriteStation(currentTrack.radioStation!)
+                      : undefined
+                  }
                   onOpenQueue={() => setIsQueueOpen(true)}
+                  onTriggerGoogleCast={() => void handleTriggerGoogleCast()}
+                  onDisconnectGoogleCast={handleDisconnectGoogleCast}
+                  onSelectOutput={handleSelectOutput}
+                  onScanOutputs={(prompt) => void handleScanOutputDevices(prompt)}
+                  onRefreshSpotifyDevices={spotifyUser ? handleRefreshSpotifyDevices : undefined}
+                  onAddCustomOutput={handleAddCustomOutput}
+                  onRemoveCustomOutput={handleRemoveCustomOutput}
                 />
                 <NowPlayingStage
                   currentTrack={currentTrack}

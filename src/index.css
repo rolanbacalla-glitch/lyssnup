@@ -2558,11 +2558,11 @@ html[data-theme='studio-waveform'] .verlune-dock-plain-icon.verlune-dock-plain-i
   filter: drop-shadow(0 0 7px rgba(255, 85, 0, 0.48));
 }
 
-html[data-theme='silver-hifi'] .verlune-dock-plain-icon:not([data-tap-status]):not(.verlune-plain-heart-active) {
+html[data-theme='silver-hifi'] .verlune-dock-plain-icon:not([data-tap-status]):not(.verlune-plain-heart-active):not(.verlune-dock-plain-icon-active):not(.verlune-dock-plain-icon-disabled) {
   color: #475569 !important;
 }
 
-html[data-theme='silver-hifi'] .verlune-dock-plain-icon:not([data-tap-status]):not(.verlune-plain-heart-active):hover:not(:disabled) {
+html[data-theme='silver-hifi'] .verlune-dock-plain-icon:not([data-tap-status]):not(.verlune-plain-heart-active):not(.verlune-dock-plain-icon-active):not(.verlune-dock-plain-icon-disabled):hover:not(:disabled) {
   color: #0f172a !important;
 }
 
@@ -2906,3 +2906,191 @@ body :where(
     min-width: 44px;
   }
 }
+
+/* Mobile Fullscreen Now Playing View — Theme-Native Surfaces Across All 6 Presets */
+.verlune-mobile-np-shell {
+  background-color: #070709;
+  color: #f9fafb;
+}
+
+.verlune-mobile-np-artbg {
+  opacity: 0.34;
+}
+
+.verlune-mobile-np-scrim {
+  background: radial-gradient(
+    circle at 50% 34%,
+    rgba(9, 9, 11, 0.32) 0%,
+    rgba(9, 9, 11, 0.66) 64%,
+    rgba(7, 7, 9, 0.92) 100%
+  );
+}
+
+.verlune-mobile-np-handle {
+  background-color: rgba(255, 255, 255, 0.28);
+}
+
+.verlune-mobile-np-artwork {
+  background-color: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 60px -14px rgba(0, 0, 0, 0.86);
+}
+
+html[data-theme='glassmorphism'] .verlune-mobile-np-shell {
+  background-color: #070910;
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(96, 165, 250, 0.11) 0%, transparent 46%),
+    radial-gradient(circle at 82% 84%, rgba(167, 139, 250, 0.08) 0%, transparent 50%);
+}
+
+html[data-theme='glassmorphism'] .verlune-mobile-np-artbg {
+  opacity: 0.44;
+  filter: saturate(1.25);
+}
+
+html[data-theme='glassmorphism'] .verlune-mobile-np-scrim {
+  background: radial-gradient(
+    circle at 50% 34%,
+    rgba(7, 10, 18, 0.24) 0%,
+    rgba(7, 10, 18, 0.54) 58%,
+    rgba(7, 9, 16, 0.84) 100%
+  );
+}
+
+html[data-theme='glassmorphism'] .verlune-mobile-np-artwork {
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 24px 60px -14px rgba(0, 0, 0, 0.78);
+}
+
+html[data-theme='ambient-dark'] .verlune-mobile-np-shell {
+  background-color: #0a0a0c;
+  background-image: radial-gradient(
+    circle at 50% 18%,
+    rgba(44, 226, 206, 0.08) 0%,
+    transparent 54%
+  );
+  color: #ffffff;
+}
+
+html[data-theme='ambient-dark'] .verlune-mobile-np-artbg {
+  opacity: 0.30;
+  filter: saturate(1.05);
+}
+
+html[data-theme='ambient-dark'] .verlune-mobile-np-scrim {
+  background: radial-gradient(
+    circle at 50% 34%,
+    rgba(10, 12, 16, 0.36) 0%,
+    rgba(10, 10, 14, 0.72) 60%,
+    rgba(8, 9, 12, 0.94) 100%
+  );
+}
+
+html[data-theme='ambient-dark'] .verlune-mobile-np-artwork {
+  border-color: rgba(44, 226, 206, 0.20);
+  box-shadow:
+    0 24px 60px -14px rgba(0, 0, 0, 0.88),
+    0 0 36px -16px rgba(44, 226, 206, 0.22);
+}
+
+html[data-theme='ambient-dark'] .verlune-mobile-np-play[data-playing='true'] {
+  box-shadow: 0 10px 30px rgba(44, 226, 206, 0.26);
+}
+
+html[data-theme='iridescent-glass'] .verlune-mobile-np-shell {
+  background-color: #0b0b10;
+  background-image:
+    radial-gradient(circle at 16% 14%, rgba(251, 191, 36, 0.10), transparent 45%),
+    radial-gradient(circle at 84% 18%, rgba(167, 139, 250, 0.14), transparent 46%),
+    radial-gradient(circle at 52% 86%, rgba(34, 211, 238, 0.10), transparent 50%);
+}
+
+html[data-theme='iridescent-glass'] .verlune-mobile-np-artbg {
+  opacity: 0.42;
+  filter: saturate(1.28) contrast(1.04);
+}
+
+html[data-theme='iridescent-glass'] .verlune-mobile-np-scrim {
+  background: radial-gradient(
+    circle at 50% 34%,
+    rgba(11, 12, 18, 0.24) 0%,
+    rgba(11, 12, 18, 0.56) 60%,
+    rgba(9, 10, 15, 0.85) 100%
+  );
+}
+
+html[data-theme='iridescent-glass'] .verlune-mobile-np-artwork {
+  border-color: rgba(233, 213, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -1px 0 rgba(165, 243, 252, 0.18),
+    0 24px 60px -14px rgba(0, 0, 0, 0.78);
+}
+
+html[data-theme='silver-hifi'] .verlune-mobile-np-shell {
+  background-color: #d6d9df;
+  background-image: linear-gradient(180deg, #e5e8ed 0%, #d6d9df 48%, #c9ced6 100%);
+  color: #111827;
+}
+
+html[data-theme='silver-hifi'] .verlune-mobile-np-artbg {
+  opacity: 0.14;
+  filter: saturate(1.12) brightness(1.08);
+}
+
+html[data-theme='silver-hifi'] .verlune-mobile-np-scrim {
+  background: radial-gradient(
+    circle at 50% 34%,
+    rgba(229, 232, 237, 0.44) 0%,
+    rgba(214, 217, 223, 0.82) 58%,
+    rgba(201, 206, 214, 0.96) 100%
+  );
+}
+
+html[data-theme='silver-hifi'] .verlune-mobile-np-handle {
+  background-color: rgba(15, 23, 42, 0.22);
+}
+
+html[data-theme='silver-hifi'] .verlune-mobile-np-artwork {
+  background-color: rgba(255, 255, 255, 0.45);
+  border-color: rgba(15, 23, 42, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    0 22px 48px -12px rgba(15, 23, 42, 0.26);
+}
+
+html[data-theme='studio-waveform'] .verlune-mobile-np-shell {
+  background-color: #111111;
+  background-image: radial-gradient(
+    circle at 50% 88%,
+    rgba(255, 85, 0, 0.06) 0%,
+    transparent 55%
+  );
+  color: #eaeaea;
+}
+
+html[data-theme='studio-waveform'] .verlune-mobile-np-artbg {
+  opacity: 0.18;
+  filter: saturate(0.72) contrast(1.06);
+}
+
+html[data-theme='studio-waveform'] .verlune-mobile-np-scrim {
+  background: radial-gradient(
+    circle at 50% 34%,
+    rgba(17, 17, 17, 0.56) 0%,
+    rgba(17, 17, 17, 0.82) 60%,
+    rgba(14, 14, 16, 0.96) 100%
+  );
+}
+
+html[data-theme='studio-waveform'] .verlune-mobile-np-artwork {
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 22px 54px -12px rgba(0, 0, 0, 0.86);
+}
+
+html[data-theme='studio-waveform'] .verlune-mobile-np-play[data-playing='true'] {
+  box-shadow: 0 10px 28px rgba(255, 85, 0, 0.24);
+}
+
