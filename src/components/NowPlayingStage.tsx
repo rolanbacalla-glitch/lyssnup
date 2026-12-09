@@ -936,9 +936,9 @@ export const NowPlayingStage = memo(function NowPlayingStage({
 
   const artworkNode = (sizeClass: string) => (
     <div className={`relative w-full ${sizeClass} select-none space-y-3`}>
-      {/* Shared Fixed-Dimension Frame: Exact Same Size (aspect-[1.12/1] w-full rounded-[22px]) for Vinyl Deck, Plain Artwork & Deck Visualiser */}
+      {/* Shared Fixed-Dimension Frame: Exact Same Size (aspect-[1.12/1] w-full) for Vinyl Deck, Plain Artwork & Deck Visualiser */}
       <div
-        className={`relative aspect-[1.12/1] w-full overflow-hidden rounded-[22px] border ${
+        className={`@container/deck relative aspect-[1.12/1] w-full overflow-hidden rounded-[5.14cqw] border ${
           !isDeckVisualizerActive && isVinylDeckEnabled && deckFinish === 'silver'
             ? 'border-white/80 bg-[#D8DCE3]'
             : 'border-white/15 bg-[#0C0D10]'
@@ -958,7 +958,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.985 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[22px] bg-[#0A0B0F]"
+              className="lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[5.14cqw] bg-[#0A0B0F]"
             >
               <FrequencyVisualizer
                 analyser={analyser}
@@ -985,7 +985,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.985 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute inset-0 h-full w-full overflow-hidden rounded-[22px] bg-[#0C0D10]"
+              className="absolute inset-0 h-full w-full overflow-hidden rounded-[5.14cqw] bg-[#0C0D10]"
             >
               {currentTrack.coverUrl ? (
                 <img
@@ -1015,14 +1015,14 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                     background: `linear-gradient(135deg, ${currentTrack.palette?.primary ?? '#6366f1'}, ${currentTrack.palette?.secondary ?? '#a855f7'})`,
                   }}
                 >
-                  <Disc3 className="h-20 w-20 text-white/40" />
+                  <Disc3 className="h-[18.69cqw] w-[18.69cqw] text-white/40" />
                 </div>
               )}
 
               {/* Subtle Inner Edge Highlight */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 rounded-[22px] ring-1 ring-inset ring-white/15"
+                className="pointer-events-none absolute inset-0 rounded-[5.14cqw] ring-1 ring-inset ring-white/15"
               />
             </motion.div>
           ) : (
@@ -1033,7 +1033,8 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.985 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className={`lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[22px] ${
+              style={{ WebkitTextSizeAdjust: 'none', textSizeAdjust: 'none' }}
+              className={`lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[5.14cqw] ${
                 deckFinish === 'silver'
                   ? 'lyssn-brushed-silver border border-white/70'
                   : 'bg-gradient-to-br from-[#16171B] via-[#0E0F12] to-[#08080A]'
@@ -1118,7 +1119,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                             background: `linear-gradient(135deg, ${currentTrack.palette?.primary ?? '#6366f1'}, ${currentTrack.palette?.secondary ?? '#a855f7'})`,
                           }}
                         >
-                          <Disc3 className="h-16 w-16 text-white/40" />
+                          <Disc3 className="h-[14.95cqw] w-[14.95cqw] text-white/40" />
                         </div>
                       )}
 
@@ -1139,7 +1140,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                   {/* Stationary Precision-Machined Metallic Center Spindle — True IEC 60098 Scale (~7.18mm / 301.6mm LP) */}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 w-[2.85%] min-w-[7.5px] aspect-square flex items-center justify-center"
+                    className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 w-[2.85%] min-w-[5px] aspect-square flex items-center justify-center"
                   >
                     {/* Tapered Vertical Pin Cast Shadow on Label (Matches Overhead Tonearm Light Angle) */}
                     <div className="verlune-vinyl-spindle-cast-shadow absolute inset-[-18%] rounded-full" />
@@ -1168,36 +1169,36 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                 </div>
               </div>
 
-              {/* Right-Hand Hardware Control Column — Vertically Centered Along the 84% Horizontal Axis */}
+              {/* Right-Hand Hardware Control Column — Proportionally Scaled with Deck Width (84% Horizontal Axis) */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute left-[84%] bottom-[8.5%] -translate-x-1/2 flex flex-col items-center gap-3.5 sm:gap-4"
+                className="pointer-events-none absolute left-[84%] bottom-[8.5%] -translate-x-1/2 flex flex-col items-center gap-[3.74cqw]"
               >
                 {/* Power / Speed Toggle Push Button (Centered on Column Axis) */}
-                <div className="flex flex-col items-center gap-1">
-                  <span className="font-mono-tabular text-[5.5px] font-semibold tracking-widest text-white/60 uppercase">
+                <div className="flex flex-col items-center gap-[0.95cqw]">
+                  <span className="font-mono-tabular text-[1.29cqw] leading-none font-semibold tracking-widest text-white/60 uppercase">
                     SPEED
                   </span>
                   <div className="relative flex items-center justify-center">
-                    <span className="absolute right-[calc(100%+5px)] font-mono-tabular text-[5px] text-white/50">
+                    <span className="absolute right-[calc(100%+1.17cqw)] font-mono-tabular text-[1.17cqw] leading-none text-white/50">
                       33
                     </span>
                     <div
-                      className={`flex h-3.5 w-3.5 items-center justify-center rounded-full border ${
+                      className={`flex h-[3.27cqw] w-[3.27cqw] items-center justify-center rounded-full border ${
                         deckFinish === 'silver'
                           ? 'border-slate-400/70 bg-gradient-to-b from-[#ECEFF3] to-[#C8CED8] shadow-[0_2px_5px_rgba(15,23,42,0.22)]'
                           : 'border-white/25 bg-gradient-to-b from-[#2A2C32] to-[#101115] shadow-[0_2px_6px_rgba(0,0,0,0.85)]'
                       }`}
                     >
                       <div
-                        className={`h-1.5 w-1.5 rounded-full transition-colors ${
+                        className={`h-[1.40cqw] w-[1.40cqw] rounded-full transition-colors ${
                           isPlaying
                             ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
                             : 'bg-white/30'
                         }`}
                       />
                     </div>
-                    <span className="absolute left-[calc(100%+5px)] font-mono-tabular text-[5px] text-white/50">
+                    <span className="absolute left-[calc(100%+1.17cqw)] font-mono-tabular text-[1.17cqw] leading-none text-white/50">
                       45
                     </span>
                   </div>
@@ -1205,23 +1206,23 @@ export const NowPlayingStage = memo(function NowPlayingStage({
 
                 {/* Brushed Stainless Steel Pitch / Mode Rotary Knob (Centered on Same Column Axis) */}
                 <div className="flex flex-col items-center">
-                  <span className="mb-1.5 font-mono-tabular text-[5.5px] font-semibold tracking-widest text-white/65 uppercase">
+                  <span className="mb-[1.40cqw] font-mono-tabular text-[1.29cqw] leading-none font-semibold tracking-widest text-white/65 uppercase">
                     PITCH
                   </span>
                   <div className="relative flex items-center justify-center">
-                    <span className="absolute -left-3.5 -top-0.5 font-mono-tabular text-[5px] text-white/55">
+                    <span className="absolute -left-[3.27cqw] -top-[0.47cqw] font-mono-tabular text-[1.17cqw] leading-none text-white/55">
                       33
                     </span>
-                    <span className="absolute -right-3.5 -top-0.5 font-mono-tabular text-[5px] text-white/55">
+                    <span className="absolute -right-[3.27cqw] -top-[0.47cqw] font-mono-tabular text-[1.17cqw] leading-none text-white/55">
                       45
                     </span>
-                    <span className="absolute -right-3.5 bottom-0.5 font-mono-tabular text-[5px] text-white/55">
+                    <span className="absolute -right-[3.27cqw] bottom-[0.47cqw] font-mono-tabular text-[1.17cqw] leading-none text-white/55">
                       78
                     </span>
 
                     {/* Machined Conic Brushed Steel Knob */}
                     <div
-                      className={`relative h-8 w-8 sm:h-9 sm:w-9 rounded-full border ${
+                      className={`relative h-[8.41cqw] w-[8.41cqw] rounded-full border ${
                         deckFinish === 'silver'
                           ? 'border-white/85 shadow-[0_6px_14px_rgba(15,23,42,0.25),0_0_0_2px_rgba(148,163,184,0.55)]'
                           : 'border-white/35 shadow-[0_8px_18px_rgba(0,0,0,0.9),0_0_0_2px_rgba(12,13,16,0.95)]'
@@ -1231,9 +1232,9 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                           'conic-gradient(from 25deg, #d6d3cd 0deg, #6e6c68 45deg, #f3f1ed 92deg, #52514e 142deg, #dedbd5 185deg, #676561 232deg, #f5f3ef 275deg, #4b4a47 320deg, #d6d3cd 360deg)',
                       }}
                     >
-                      <div className="absolute inset-[1.5px] rounded-full border border-white/25" />
+                      <div className="absolute inset-[0.35cqw] rounded-full border border-white/25" />
                       {/* Indicator Notch */}
-                      <div className="absolute left-1/2 top-1 -translate-x-1/2 h-2.5 w-[1.5px] rounded-full bg-[#18181B] shadow-[0_0_1px_rgba(255,255,255,0.6)]" />
+                      <div className="absolute left-1/2 top-[0.93cqw] -translate-x-1/2 h-[2.34cqw] w-[0.35cqw] rounded-full bg-[#18181B] shadow-[0_0_1px_rgba(255,255,255,0.6)]" />
                     </div>
                   </div>
                 </div>
@@ -1242,16 +1243,16 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               {/* Bottom-Left Subtle Deck Wordmark & Status LED */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute bottom-3 left-3.5 z-10 flex items-center gap-1.5"
+                className="pointer-events-none absolute bottom-[2.80cqw] left-[3.27cqw] z-10 flex items-center gap-[1.40cqw]"
               >
                 <span
-                  className={`h-1.5 w-1.5 rounded-full ${
+                  className={`h-[1.40cqw] w-[1.40cqw] rounded-full ${
                     isPlaying
                       ? 'bg-white/80 shadow-[0_0_6px_rgba(255,255,255,0.65)]'
                       : 'bg-white/30'
                   }`}
                 />
-                <span className="font-mono-tabular text-[8px] font-semibold tracking-[0.22em] text-white/50 uppercase">
+                <span className="font-mono-tabular text-[1.87cqw] leading-none font-semibold tracking-[0.22em] text-white/50 uppercase">
                   VERLUNE
                 </span>
               </div>
@@ -1606,15 +1607,15 @@ export const NowPlayingStage = memo(function NowPlayingStage({
         >
           {/* Focal Top-Down Hi-Fi Turntable Deck or Plain Static Album Cover + Vinyl Deck / EQ Pills */}
           {/* Stacked (<860px stage): order-2 sits directly above Playback Controls (order-3); 2-col (>=860px): left column */}
-          <div className="order-2 @min-[860px]/stage:order-none w-full max-w-[260px] sm:max-w-[340px] @min-[860px]/stage:w-[330px] @min-[860px]/stage:max-w-[330px] @min-[1040px]/stage:w-[400px] @min-[1040px]/stage:max-w-[400px] @min-[1100px]/stage:w-[428px] @min-[1100px]/stage:max-w-[428px] shrink-0 mx-auto @min-[860px]/stage:mx-0 @min-[860px]/stage:pt-6 @min-[1040px]/stage:pt-10">
-            {artworkNode('max-w-[260px] sm:max-w-[340px] @min-[860px]/stage:w-[330px] @min-[860px]/stage:max-w-[330px] @min-[1040px]/stage:w-[400px] @min-[1040px]/stage:max-w-[400px] @min-[1100px]/stage:w-[428px] @min-[1100px]/stage:max-w-[428px]')}
+          <div className="order-2 @min-[860px]/stage:order-none w-full max-w-[360px] sm:max-w-[380px] @min-[860px]/stage:w-[330px] @min-[860px]/stage:max-w-[330px] @min-[1040px]/stage:w-[400px] @min-[1040px]/stage:max-w-[400px] @min-[1100px]/stage:w-[428px] @min-[1100px]/stage:max-w-[428px] shrink-0 mx-auto @min-[860px]/stage:mx-0 @min-[860px]/stage:pt-6 @min-[1040px]/stage:pt-10">
+            {artworkNode('max-w-[360px] sm:max-w-[380px] @min-[860px]/stage:w-[330px] @min-[860px]/stage:max-w-[330px] @min-[1040px]/stage:w-[400px] @min-[1040px]/stage:max-w-[400px] @min-[1100px]/stage:w-[428px] @min-[1100px]/stage:max-w-[428px]')}
           </div>
 
           {/* Right Column on Wide Stage; Flat Ordered Blocks on Narrow/Stacked Stage (`contents @min-[860px]/stage:flex`) */}
           <div className="contents @min-[860px]/stage:flex @min-[860px]/stage:flex-1 @min-[860px]/stage:min-w-0 @min-[860px]/stage:flex-col @min-[860px]/stage:gap-5 text-left">
             {/* Stacked Order 1: Track Header (Broadcast / Format Status, Station Anchor & On-Air Metadata) */}
-            <div className="order-1 @min-[860px]/stage:order-1 min-w-0 space-y-2.5 sm:space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 pr-12 md:pr-0">
+            <div className="order-1 @min-[860px]/stage:order-1 min-w-0 pr-12 md:pr-0 space-y-2.5 sm:space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center justify-start gap-2 text-xs text-[#D1D5DB]">
                   {currentTrack.isLiveRadio ? (
                     <>
