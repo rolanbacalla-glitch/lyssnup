@@ -24,7 +24,7 @@ Verlune (`lyssnup`) is a hi-fi web music player and multi-source audio hub featu
 - **Google Cast & AirPlay** (`src/services/googleCastService.ts`, `src/services/airPlayService.ts`).
 - **Roon Output Selector** (`src/components/RoonOutputSelectorPopover.tsx`).
 - **Network Volume Synchronisation** (`server/networkVolumeSync.ts`, `src/services/networkVolumeSyncService.ts`).
-- **PocketBase Persistence** (`src/services/pocketbaseService.ts`): Queue, favourites, playlists, history, and playback state sync.
+- **PocketBase Persistence** (`src/services/pocketbaseService.ts`): Queue, favourites, playlists, history, and playback state sync, gated by `VITE_ALLOWED_GOOGLE_EMAILS` for Google OAuth2 sign-in.
 
 ### UI, Visualisers & Controls
 - **Now Playing Stage** (`src/components/NowPlayingStage.tsx`): Vinyl deck with metallic centre spindle, tonearm choreography, and synced lyrics (`src/utils/lrcParser.ts`).
@@ -67,5 +67,6 @@ Verlune (`lyssnup`) is a hi-fi web music player and multi-source audio hub featu
 - [x] **Graphic / Parametric EQ Presets** (`src/audio/EqualizerChain.ts`, `src/audio/LocalWebAudioAdapter.ts`): Built-in Web Audio `BiquadFilterNode` presets (Flat, Warm Vinyl, Bass Boost, Vocal/Podcast, Late Night) for local streams.
 - [x] **Crossfade & Gapless Playback** (`src/audio/LocalWebAudioAdapter.ts`): Smooth transitions between local/queue tracks.
 - [x] **Offline PWA Caching** (`src/services/offlineCacheService.ts`): Cache favourited tracks or podcast episodes in IndexedDB/Cache Storage for offline listening.
+- [x] **Sync `origin/main` into `dev`** (`c5b5df3`): Merged latest `NowPlayingStage.tsx` updates from AI Studio into `dev`.
 - [x] **Last.fm / ListenBrainz Scrobbling** (`src/services/scrobbleService.ts`, `src/App.tsx`): Optional scrobbling of played tracks.
 - [x] **Keyboard Shortcuts Overlay** (`src/components/KeyboardShortcutsModal.tsx`, `src/App.tsx`): Quick `?` modal for spacebar play/pause, arrow seek/skip, mute, and volume.
