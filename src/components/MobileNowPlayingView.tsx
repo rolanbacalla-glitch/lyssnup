@@ -78,10 +78,11 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
 
   if (!isOpen) return null;
 
-  const title = track.isLiveRadio
+  const isRadioStation = Boolean(track.isLiveRadio || track.source === 'radio');
+  const title = isRadioStation
     ? track.liveTrackTitle || track.liveShowName || track.radioStation?.name || track.title
     : track.title;
-  const subtitle = track.isLiveRadio
+  const subtitle = isRadioStation
     ? track.liveTrackArtist || track.radioStation?.name || track.artist
     : track.artist;
 
@@ -173,14 +174,18 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
         </div>
 
         {/* Scrubber */}
-        {track.isLiveRadio ? (
-          <div className="flex items-center justify-between text-xs font-medium text-white/60">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-rose-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
-              LIVE
-            </span>
-            <span>{track.radioStation?.name || 'Live Radio'}</span>
-          </div>
+        {isRadioStation ? (
+          track.radioStation?.name ? (
+            <div className="flex items-center justify-between gap-3 text-xs font-medium text-white/60">
+              <span className="truncate">{track.radioStation.name}</span>
+              {track.format && (
+                <span className="font-mono-tabular text-[11px] text-white/45 shrink-0">
+                  {track.format}
+                  {track.bitrateKbps ? ` · ${track.bitrateKbps} kbps` : ''}
+                </span>
+              )}
+            </div>
+          ) : null
         ) : (
           <div className="space-y-1.5">
             <input
@@ -274,7 +279,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
           >
             <Cast className="h-5 w-5" />
           </button>
-          {!track.isLiveRadio && (
+          {!isRadioStation && (
             <button
               type="button"
               onClick={onOpenQueue}

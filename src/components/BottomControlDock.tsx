@@ -136,7 +136,7 @@ export const BottomControlDock = memo(function BottomControlDock({
   const [showQualityMenu, setShowQualityMenu] = useState(false);
   const outputButtonRef = useRef<HTMLButtonElement>(null);
 
-  const isLiveRadio = Boolean(currentTrack.isLiveRadio);
+  const isLiveRadio = Boolean(currentTrack.isLiveRadio || currentTrack.source === 'radio');
   const stationName = currentTrack.radioStation?.name || currentTrack.title;
 
   const displayTitle = isLiveRadio
@@ -559,23 +559,25 @@ export const BottomControlDock = memo(function BottomControlDock({
                 <Speaker className="h-4 w-4" />
               </motion.button>
 
-              <motion.button
-                type="button"
-                animate={{ scale: isQueueOpen ? 1.08 : 1 }}
-                whileHover={{ scale: isQueueOpen ? 1.1 : 1.05 }}
-                whileTap={{ scale: 0.94 }}
-                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                onClick={onToggleQueue}
-                aria-label="Toggle Up Next queue"
-                className={`verlune-dock-plain-icon hidden @min-[520px]/dock:inline-flex h-9 items-center gap-1.5 rounded-lg px-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-                  isQueueOpen
-                    ? 'verlune-dock-plain-icon-active text-white font-semibold'
-                    : 'text-[#9CA3AF] hover:text-white'
-                }`}
-              >
-                <ListMusic className="h-4 w-4" />
-                <span className="font-mono-tabular">{queueCount}</span>
-              </motion.button>
+              {!isLiveRadio && (
+                <motion.button
+                  type="button"
+                  animate={{ scale: isQueueOpen ? 1.08 : 1 }}
+                  whileHover={{ scale: isQueueOpen ? 1.1 : 1.05 }}
+                  whileTap={{ scale: 0.94 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                  onClick={onToggleQueue}
+                  aria-label="Toggle Up Next queue"
+                  className={`verlune-dock-plain-icon hidden @min-[520px]/dock:inline-flex h-9 items-center gap-1.5 rounded-lg px-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                    isQueueOpen
+                      ? 'verlune-dock-plain-icon-active text-white font-semibold'
+                      : 'text-[#9CA3AF] hover:text-white'
+                  }`}
+                >
+                  <ListMusic className="h-4 w-4" />
+                  <span className="font-mono-tabular">{queueCount}</span>
+                </motion.button>
+              )}
             </div>
           </div>
 

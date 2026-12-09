@@ -23,6 +23,7 @@ interface SidebarNavProps {
   isExpanded: boolean;
   isMobileOpen: boolean;
   isQueueOpen: boolean;
+  hideQueue?: boolean;
   hideMobileQueue?: boolean;
   queueCount: number;
   onSelectTab: (tab: NavTab) => void;
@@ -235,6 +236,7 @@ export const SidebarNav = memo(function SidebarNav({
   isExpanded,
   isMobileOpen,
   isQueueOpen,
+  hideQueue = false,
   hideMobileQueue = false,
   queueCount,
   onSelectTab,
@@ -244,6 +246,7 @@ export const SidebarNav = memo(function SidebarNav({
   onToggleQueue,
   onTriggerFilePicker,
 }: SidebarNavProps) {
+  const shouldHideQueue = Boolean(hideQueue || hideMobileQueue);
   const prevTabRef = useRef<NavTab>('listen-now');
   const mobileBottomNavRef = useRef<HTMLElement | null>(null);
   const mobileBottomBtnRefs = useRef<Map<NavTab, HTMLButtonElement>>(new Map());
@@ -361,7 +364,7 @@ export const SidebarNav = memo(function SidebarNav({
           <Settings className="h-4.5 w-4.5 stroke-[1.9]" />
         </button>
 
-        {!hideMobileQueue && (
+        {!shouldHideQueue && (
           <button
             type="button"
             onClick={onToggleQueue}
@@ -448,23 +451,25 @@ export const SidebarNav = memo(function SidebarNav({
         </motion.button>
 
         <div className="flex items-center gap-2">
-          <motion.button
-            type="button"
-            animate={{ scale: isQueueOpen ? 1.07 : 1 }}
-            whileTap={{ scale: 0.94 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-            onClick={onToggleQueue}
-            aria-pressed={isQueueOpen}
-            aria-label="Toggle Up Next queue"
-            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors ${
-              isQueueOpen
-                ? 'bg-white text-[#070709] border-white font-semibold shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
-                : 'bg-white/[0.06] border-white/15 text-white/90'
-            }`}
-          >
-            <ListMusic className="h-3.5 w-3.5" />
-            <span className="font-mono-tabular">{queueCount}</span>
-          </motion.button>
+          {!shouldHideQueue && (
+            <motion.button
+              type="button"
+              animate={{ scale: isQueueOpen ? 1.07 : 1 }}
+              whileTap={{ scale: 0.94 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+              onClick={onToggleQueue}
+              aria-pressed={isQueueOpen}
+              aria-label="Toggle Up Next queue"
+              className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors ${
+                isQueueOpen
+                  ? 'bg-white text-[#070709] border-white font-semibold shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
+                  : 'bg-white/[0.06] border-white/15 text-white/90'
+              }`}
+            >
+              <ListMusic className="h-3.5 w-3.5" />
+              <span className="font-mono-tabular">{queueCount}</span>
+            </motion.button>
+          )}
 
           <motion.button
             type="button"
@@ -533,57 +538,59 @@ export const SidebarNav = memo(function SidebarNav({
 
         {/* Bottom Actions: Queue Toggle + Add Audio */}
         <div className="border-t border-white/10 p-3 space-y-2 overflow-x-hidden">
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.015 }}
-            whileTap={{ scale: 0.95 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-            aria-pressed={isQueueOpen}
-            aria-label={!isExpanded ? `Up Next Queue (${queueCount})` : undefined}
-            onClick={() => {
-              setCollapsedTooltip(null);
-              onToggleQueue();
-            }}
-            onMouseEnter={(e) =>
-              showCollapsedTooltip(`Up Next Queue (${queueCount})`, e.currentTarget)
-            }
-            onMouseLeave={() => setCollapsedTooltip(null)}
-            onFocus={(e) =>
-              showCollapsedTooltip(`Up Next Queue (${queueCount})`, e.currentTarget)
-            }
-            onBlur={() => setCollapsedTooltip(null)}
-            className={`group relative flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-              isQueueOpen
-                ? 'border-white bg-white text-[#070709] font-semibold shadow-[0_6px_20px_rgba(255,255,255,0.26)]'
-                : 'border-white/15 bg-white/[0.05] text-white/85 hover:bg-white/[0.12] hover:text-white'
-            } ${isExpanded ? 'justify-between' : 'justify-center'}`}
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <ListMusic className="h-[18px] w-[18px] shrink-0" />
-              {isExpanded && <span className="whitespace-nowrap truncate">Up Next Queue</span>}
-            </div>
-            {isExpanded ? (
-              <span
-                className={`rounded-full px-2 py-0.5 font-mono-tabular text-xs ${
-                  isQueueOpen
-                    ? 'bg-[#070709]/15 text-[#070709] font-bold'
-                    : 'bg-white/10 text-white/85'
-                }`}
-              >
-                {queueCount}
-              </span>
-            ) : (
-              <span
-                className={`absolute top-0.5 right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 font-mono-tabular text-[10px] font-bold ${
-                  isQueueOpen
-                    ? 'bg-[#070709] text-white border border-white'
-                    : 'bg-white text-[#070709]'
-                }`}
-              >
-                {queueCount}
-              </span>
-            )}
-          </motion.button>
+          {!shouldHideQueue && (
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.015 }}
+              whileTap={{ scale: 0.95 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+              aria-pressed={isQueueOpen}
+              aria-label={!isExpanded ? `Up Next Queue (${queueCount})` : undefined}
+              onClick={() => {
+                setCollapsedTooltip(null);
+                onToggleQueue();
+              }}
+              onMouseEnter={(e) =>
+                showCollapsedTooltip(`Up Next Queue (${queueCount})`, e.currentTarget)
+              }
+              onMouseLeave={() => setCollapsedTooltip(null)}
+              onFocus={(e) =>
+                showCollapsedTooltip(`Up Next Queue (${queueCount})`, e.currentTarget)
+              }
+              onBlur={() => setCollapsedTooltip(null)}
+              className={`group relative flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                isQueueOpen
+                  ? 'border-white bg-white text-[#070709] font-semibold shadow-[0_6px_20px_rgba(255,255,255,0.26)]'
+                  : 'border-white/15 bg-white/[0.05] text-white/85 hover:bg-white/[0.12] hover:text-white'
+              } ${isExpanded ? 'justify-between' : 'justify-center'}`}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <ListMusic className="h-[18px] w-[18px] shrink-0" />
+                {isExpanded && <span className="whitespace-nowrap truncate">Up Next Queue</span>}
+              </div>
+              {isExpanded ? (
+                <span
+                  className={`rounded-full px-2 py-0.5 font-mono-tabular text-xs ${
+                    isQueueOpen
+                      ? 'bg-[#070709]/15 text-[#070709] font-bold'
+                      : 'bg-white/10 text-white/85'
+                  }`}
+                >
+                  {queueCount}
+                </span>
+              ) : (
+                <span
+                  className={`absolute top-0.5 right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 font-mono-tabular text-[10px] font-bold ${
+                    isQueueOpen
+                      ? 'bg-[#070709] text-white border border-white'
+                      : 'bg-white text-[#070709]'
+                  }`}
+                >
+                  {queueCount}
+                </span>
+              )}
+            </motion.button>
+          )}
 
           <motion.button
             type="button"
@@ -693,26 +700,28 @@ export const SidebarNav = memo(function SidebarNav({
               />
 
               <div className="border-t border-white/10 p-3 space-y-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onToggleQueue();
-                    onCloseMobile();
-                  }}
-                  className={`flex w-full items-center justify-between rounded-2xl border px-3 py-2.5 text-sm font-medium ${
-                    isQueueOpen
-                      ? 'border-white bg-white text-[#070709] font-semibold'
-                      : 'border-white/15 bg-white/[0.06] text-white'
-                  }`}
-                >
-                  <span className="flex items-center gap-3">
-                    <ListMusic className="h-[18px] w-[18px]" />
-                    <span>Up Next Queue</span>
-                  </span>
-                  <span className="rounded-full bg-white/15 px-2 py-0.5 font-mono-tabular text-xs">
-                    {queueCount}
-                  </span>
-                </button>
+                {!shouldHideQueue && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onToggleQueue();
+                      onCloseMobile();
+                    }}
+                    className={`flex w-full items-center justify-between rounded-2xl border px-3 py-2.5 text-sm font-medium ${
+                      isQueueOpen
+                        ? 'border-white bg-white text-[#070709] font-semibold'
+                        : 'border-white/15 bg-white/[0.06] text-white'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3">
+                      <ListMusic className="h-[18px] w-[18px]" />
+                      <span>Up Next Queue</span>
+                    </span>
+                    <span className="rounded-full bg-white/15 px-2 py-0.5 font-mono-tabular text-xs">
+                      {queueCount}
+                    </span>
+                  </button>
+                )}
 
                 <button
                   type="button"

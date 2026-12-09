@@ -19,6 +19,7 @@ interface TopNavPillProps {
   isSidebarExpanded: boolean;
   isMobileSidebarOpen: boolean;
   isQueueOpen?: boolean;
+  hideQueue?: boolean;
   queueCount: number;
   onToggleSidebar: () => void;
   onToggleMobileSidebar: () => void;
@@ -45,6 +46,7 @@ export function TopNavPill({
   isSidebarExpanded,
   isMobileSidebarOpen,
   isQueueOpen = false,
+  hideQueue = false,
   queueCount,
   onToggleSidebar,
   onToggleMobileSidebar,
@@ -168,33 +170,35 @@ export function TopNavPill({
 
         {/* Zone 3: Clean Compact Right Actions with Enabled/Disabled Scale Transitions */}
         <div className="flex items-center gap-2.5 shrink-0">
-          <motion.button
-            type="button"
-            animate={{
-              scale: isQueueOpen ? 1.06 : 1,
-            }}
-            whileHover={{ scale: isQueueOpen ? 1.07 : 1.03 }}
-            whileTap={{ scale: 0.95 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-            onClick={onToggleQueue}
-            aria-pressed={isQueueOpen}
-            aria-label="Open Up Next queue"
-            className={`inline-flex h-10 items-center gap-2 rounded-full border px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-              isQueueOpen
-                ? 'border-white bg-white text-[#070709] font-semibold shadow-[0_6px_20px_rgba(255,255,255,0.25)]'
-                : 'verlune-chrome-btn border-white/15 bg-[#12131a] text-white/90 hover:bg-white/15'
-            }`}
-          >
-            <ListMusic className="h-4 w-4" />
-            <span className="hidden sm:inline">Queue</span>
-            <span
-              className={`font-mono-tabular ${
-                isQueueOpen ? 'text-[#070709]/80' : 'text-white/70'
+          {!hideQueue && (
+            <motion.button
+              type="button"
+              animate={{
+                scale: isQueueOpen ? 1.06 : 1,
+              }}
+              whileHover={{ scale: isQueueOpen ? 1.07 : 1.03 }}
+              whileTap={{ scale: 0.95 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+              onClick={onToggleQueue}
+              aria-pressed={isQueueOpen}
+              aria-label="Open Up Next queue"
+              className={`inline-flex h-10 items-center gap-2 rounded-full border px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                isQueueOpen
+                  ? 'border-white bg-white text-[#070709] font-semibold shadow-[0_6px_20px_rgba(255,255,255,0.25)]'
+                  : 'verlune-chrome-btn border-white/15 bg-[#12131a] text-white/90 hover:bg-white/15'
               }`}
             >
-              {queueCount}
-            </span>
-          </motion.button>
+              <ListMusic className="h-4 w-4" />
+              <span className="hidden sm:inline">Queue</span>
+              <span
+                className={`font-mono-tabular ${
+                  isQueueOpen ? 'text-[#070709]/80' : 'text-white/70'
+                }`}
+              >
+                {queueCount}
+              </span>
+            </motion.button>
+          )}
 
           <motion.button
             type="button"

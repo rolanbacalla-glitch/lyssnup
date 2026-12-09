@@ -94,7 +94,7 @@ export const HeroTransportControls = memo(function HeroTransportControls({
   const [showOutputMenu, setShowOutputMenu] = useState(false);
   const outputButtonRef = useRef<HTMLButtonElement>(null);
 
-  const isLiveRadio = Boolean(currentTrack.isLiveRadio);
+  const isLiveRadio = Boolean(currentTrack.isLiveRadio || currentTrack.source === 'radio');
 
   return (
     <div className="relative space-y-3.5 pt-1">

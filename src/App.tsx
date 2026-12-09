@@ -3716,7 +3716,7 @@ export default function App() {
       } else if (e.key === 'AudioVolumeMute' || e.key === 'VolumeMute') {
         e.preventDefault();
         handleToggleMute();
-      } else if (e.key.toLowerCase() === 'q') {
+      } else if (e.key.toLowerCase() === 'q' && !currentTrack.isLiveRadio && currentTrack.source !== 'radio') {
         setIsQueueOpen((prev) => !prev);
       }
     };
@@ -3726,6 +3726,7 @@ export default function App() {
   }, [
     canAccessDiagnostics,
     currentTrack.isLiveRadio,
+    currentTrack.source,
     duration,
     handleSeek,
     handleToggleMute,
@@ -3860,6 +3861,16 @@ export default function App() {
     input.click();
   }, []);
 
+  const isCurrentSourceRadio = Boolean(
+    currentTrack.isLiveRadio || currentTrack.source === 'radio'
+  );
+
+  useEffect(() => {
+    if (isCurrentSourceRadio) {
+      setIsQueueOpen(false);
+    }
+  }, [isCurrentSourceRadio]);
+
   const isCurrentRadioSaved = Boolean(
     currentTrack.radioStation &&
       favoriteStations.some(
@@ -3919,7 +3930,8 @@ export default function App() {
           isExpanded={isSidebarExpanded}
           isMobileOpen={isMobileSidebarOpen}
           isQueueOpen={isQueueOpen}
-          hideMobileQueue={activeTab === 'listen-now' && Boolean(currentTrack.isLiveRadio)}
+          hideQueue={isCurrentSourceRadio}
+          hideMobileQueue={isCurrentSourceRadio}
           queueCount={queue.length}
           onSelectTab={(tab) => {
             setActiveTab(tab);
@@ -4333,7 +4345,7 @@ export default function App() {
         />
       )}
 
-      {hasOpenedQueue && (
+      {hasOpenedQueue && !isCurrentSourceRadio && (
         <Suspense fallback={null}>
           <QueueDrawer
             isOpen={isQueueOpen}
