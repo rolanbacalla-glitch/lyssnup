@@ -129,7 +129,7 @@ export const EqualizerPanel: React.FC = () => {
     setPresetId(id);
     const preset = EQUALIZER_PRESETS.find((p) => p.id === id);
     if (preset) {
-      setBands([...preset.gainsDb] as [number, number, number, number, number]);
+      setBands([...preset.gains] as [number, number, number, number, number]);
     }
     try {
       localStorage.setItem(EQ_PRESET_STORAGE_KEY, id);

@@ -5,6 +5,9 @@ export type EqPresetId =
   | 'vocal-podcast'
   | 'late-night';
 
+export type EqualizerPresetId = EqPresetId;
+export { EQ_PRESETS as EQUALIZER_PRESETS };
+
 export interface EqBandConfig {
   frequency: number;
   type: BiquadFilterType;
@@ -30,7 +33,7 @@ const EQ_BANDS: readonly EqBandConfig[] = [
   { frequency: 14000, type: 'highshelf' },
 ] as const;
 
-const EQ_PRESETS: readonly EqPresetDefinition[] = [
+export const EQ_PRESETS: readonly EqPresetDefinition[] = [
   {
     id: 'flat',
     label: 'Flat',
