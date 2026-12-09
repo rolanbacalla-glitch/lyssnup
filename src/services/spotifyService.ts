@@ -91,6 +91,48 @@ const SPOTIFY_DEFAULT_PALETTE: ColorPalette = {
   glow: 'rgba(29, 185, 84, 0.44)',
 };
 
+export class SpotifyApiError extends Error {
+  readonly status: number;
+  readonly isAuthError: boolean;
+  readonly isTransient: boolean;
+
+  constructor(
+    message: string,
+    options: { status: number; isAuthError: boolean; isTransient: boolean }
+  ) {
+    super(message);
+    this.name = 'SpotifyApiError';
+    this.status = options.status;
+    this.isAuthError = options.isAuthError;
+    this.isTransient = options.isTransient;
+  }
+}
+
+export function isSpotifyAuthError(err: unknown): boolean {
+  if (err instanceof SpotifyApiError) {
+    return err.isAuthError;
+  }
+  if (err instanceof Error) {
+    return /not signed in to spotify|spotify sign-in required|session expired|token refresh failed|invalid_grant|revoked/i.test(
+      err.message
+    );
+  }
+  return false;
+}
+
+export function isSpotifyTransientError(err: unknown): boolean {
+  if (err instanceof SpotifyApiError) {
+    return err.isTransient;
+  }
+  if (err instanceof TypeError) {
+    return true; // Network fetch error
+  }
+  if (err instanceof Error) {
+    return /temporary|network|timeout|502|503|504|429/i.test(err.message);
+  }
+  return false;
+}
+
 // Held strictly in JS memory (never localStorage/sessionStorage)
 let inMemorySessionToken: string | null = null;
 
@@ -103,8 +145,53 @@ interface BrowserSpotifySession {
 }
 
 let browserSession: BrowserSpotifySession | null = null;
+let browserRefreshPromise: Promise<BrowserSpotifySession> | null = null;
+let lastBrowserRefreshAt = 0;
 let cachedConfig: SpotifyConfigInfo | null = null;
 let configPromise: Promise<SpotifyConfigInfo> | null = null;
+
+const authExpiredListeners = new Set<(reason: string) => void>();
+const browserTokensUpdatedListeners = new Set<
+  (tokens: { accessToken: string; refreshToken: string; expiresAt: number }) => void
+>();
+let lastAuthExpiredNoticeAt = 0;
+
+function notifyAuthExpired(reason: string): void {
+  const hadSession = Boolean(browserSession || inMemorySessionToken);
+  inMemorySessionToken = null;
+  browserSession = null;
+  const now = Date.now();
+  if (!hadSession && now - lastAuthExpiredNoticeAt < 4000) {
+    return;
+  }
+  if (now - lastAuthExpiredNoticeAt < 2000) {
+    return;
+  }
+  lastAuthExpiredNoticeAt = now;
+  for (const listener of authExpiredListeners) {
+    try {
+      listener(reason);
+    } catch {
+      // Ignore subscriber errors
+    }
+  }
+}
+
+function notifyBrowserTokensUpdated(): void {
+  if (!browserSession?.accessToken || !browserSession?.refreshToken) return;
+  const payload = {
+    accessToken: browserSession.accessToken,
+    refreshToken: browserSession.refreshToken,
+    expiresAt: browserSession.expiresAt,
+  };
+  for (const listener of browserTokensUpdatedListeners) {
+    try {
+      listener(payload);
+    } catch {
+      // Ignore subscriber errors
+    }
+  }
+}
 
 interface PendingBrowserPkce {
   state: string;
@@ -427,7 +514,15 @@ function mapSpotifyAlbum(raw: RawSpotifyAlbum): SpotifySavedAlbum | null {
   };
 }
 
-async function serverApiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+interface ServerRequestOptions {
+  skipAuthEvent?: boolean;
+}
+
+async function serverApiRequest<T>(
+  path: string,
+  init: RequestInit = {},
+  options: ServerRequestOptions = {}
+): Promise<T> {
   const headers = new Headers(init.headers || {});
   headers.set('X-Requested-With', 'Verlune');
   if (inMemorySessionToken && !headers.has('Authorization')) {
@@ -437,14 +532,23 @@ async function serverApiRequest<T>(path: string, init: RequestInit = {}): Promis
     headers.set('Content-Type', 'application/json');
   }
 
-  const res = await fetch(path, {
-    ...init,
-    headers,
-    credentials: 'include',
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      ...init,
+      headers,
+      credentials: 'include',
+    });
+  } catch (netErr) {
+    throw new SpotifyApiError(
+      netErr instanceof Error ? netErr.message : 'Network request to Spotify relay failed',
+      { status: 503, isAuthError: false, isTransient: true }
+    );
+  }
 
   const data = (await res.json().catch(() => ({}))) as T & {
     error?: string | { message?: string };
+    authExpired?: boolean;
   };
 
   if (!res.ok) {
@@ -452,57 +556,168 @@ async function serverApiRequest<T>(path: string, init: RequestInit = {}): Promis
       typeof data.error === 'string'
         ? data.error
         : data.error?.message || `Spotify API error (${res.status})`;
-    throw new Error(errMsg);
+    const isAuthError = res.status === 401;
+    const isTransient = res.status === 429 || res.status >= 500;
+    if (isAuthError && !options.skipAuthEvent) {
+      notifyAuthExpired(
+        errMsg || 'Spotify session expired or credentials were rejected. Please sign in again.'
+      );
+    }
+    throw new SpotifyApiError(errMsg, {
+      status: res.status,
+      isAuthError,
+      isTransient,
+    });
   }
 
   return data;
 }
 
-async function refreshBrowserSessionIfNeeded(): Promise<BrowserSpotifySession> {
-  if (!browserSession) {
-    throw new Error('Not signed in to Spotify');
+interface RefreshBrowserOptions {
+  force?: boolean;
+  failedAccessToken?: string;
+  minRemainingMs?: number;
+}
+
+async function executeBrowserTokenRefresh(
+  session: BrowserSpotifySession
+): Promise<BrowserSpotifySession> {
+  if (!session.refreshToken) {
+    const msg = 'Spotify session expired; please sign in again.';
+    notifyAuthExpired(msg);
+    throw new SpotifyApiError(msg, { status: 401, isAuthError: true, isTransient: false });
   }
-  if (Date.now() < browserSession.expiresAt - 90_000) {
+
+  let lastStatus = 502;
+  let lastErrorCode = '';
+  let lastErrorDesc = '';
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (attempt > 0) {
+      await new Promise((r) => window.setTimeout(r, 400));
+    }
+
+    const body = new URLSearchParams({
+      grant_type: 'refresh_token',
+      refresh_token: session.refreshToken,
+      client_id: session.clientId,
+    });
+
+    let res: Response;
+    try {
+      res = await fetch('https://accounts.spotify.com/api/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body,
+      });
+    } catch (netErr) {
+      lastStatus = 503;
+      lastErrorDesc = netErr instanceof Error ? netErr.message : 'Network error';
+      continue;
+    }
+
+    lastStatus = res.status;
+    const data = (await res.json().catch(() => ({}))) as {
+      access_token?: string;
+      refresh_token?: string;
+      expires_in?: number;
+      error?: string;
+      error_description?: string;
+    };
+
+    if (res.ok && data.access_token) {
+      session.accessToken = data.access_token;
+      if (data.refresh_token) {
+        session.refreshToken = data.refresh_token;
+      }
+      session.expiresAt = Date.now() + (data.expires_in ?? 3600) * 1000;
+      lastBrowserRefreshAt = Date.now();
+      notifyBrowserTokensUpdated();
+      return session;
+    }
+
+    lastErrorCode = typeof data.error === 'string' ? data.error : '';
+    lastErrorDesc = typeof data.error_description === 'string' ? data.error_description : '';
+
+    const isPermanentRejection =
+      (res.status === 400 || res.status === 401) &&
+      (lastErrorCode === 'invalid_grant' ||
+        lastErrorCode === 'invalid_client' ||
+        lastErrorCode === 'unauthorized_client' ||
+        /revoked|expired|invalid/i.test(lastErrorDesc || lastErrorCode));
+
+    if (isPermanentRejection) {
+      const msg = `Spotify session expired or credentials were revoked${
+        lastErrorDesc ? ` (${lastErrorDesc})` : ''
+      }. Please sign in again.`;
+      notifyAuthExpired(msg);
+      throw new SpotifyApiError(msg, { status: 401, isAuthError: true, isTransient: false });
+    }
+
+    if (res.status !== 429 && res.status < 500) {
+      break;
+    }
+  }
+
+  throw new SpotifyApiError(
+    lastErrorDesc || `Temporary Spotify authentication error (${lastStatus})`,
+    {
+      status: lastStatus >= 500 ? 503 : lastStatus,
+      isAuthError: false,
+      isTransient: true,
+    }
+  );
+}
+
+async function refreshBrowserSessionIfNeeded(
+  options: RefreshBrowserOptions = {}
+): Promise<BrowserSpotifySession> {
+  if (!browserSession) {
+    throw new SpotifyApiError('Not signed in to Spotify', {
+      status: 401,
+      isAuthError: true,
+      isTransient: false,
+    });
+  }
+
+  const minRemainingMs = options.minRemainingMs ?? 90_000;
+  const shouldRefreshNow = (s: BrowserSpotifySession) => {
+    const now = Date.now();
+    if (options.failedAccessToken && s.accessToken !== options.failedAccessToken) {
+      return now >= s.expiresAt - 60_000;
+    }
+    if (options.force) {
+      if (
+        lastBrowserRefreshAt > 0 &&
+        now - lastBrowserRefreshAt < 15_000 &&
+        now < s.expiresAt - 60_000
+      ) {
+        return false;
+      }
+      return true;
+    }
+    return now >= s.expiresAt - minRemainingMs;
+  };
+
+  if (!shouldRefreshNow(browserSession)) {
     return browserSession;
   }
-  if (!browserSession.refreshToken) {
-    browserSession = null;
-    throw new Error('Spotify session expired; please sign in again.');
+
+  if (browserRefreshPromise) {
+    const updated = await browserRefreshPromise;
+    if (!shouldRefreshNow(updated)) {
+      return updated;
+    }
   }
 
-  const body = new URLSearchParams({
-    grant_type: 'refresh_token',
-    refresh_token: browserSession.refreshToken,
-    client_id: browserSession.clientId,
+  const targetSession = browserSession;
+  const run = executeBrowserTokenRefresh(targetSession).finally(() => {
+    if (browserRefreshPromise === run) {
+      browserRefreshPromise = null;
+    }
   });
-
-  const res = await fetch('https://accounts.spotify.com/api/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body,
-  });
-
-  if (!res.ok) {
-    browserSession = null;
-    throw new Error('Spotify token refresh failed; please sign in again.');
-  }
-
-  const data = (await res.json()) as {
-    access_token?: string;
-    refresh_token?: string;
-    expires_in?: number;
-  };
-  if (!data.access_token) {
-    browserSession = null;
-    throw new Error('Invalid refresh response from Spotify');
-  }
-
-  browserSession.accessToken = data.access_token;
-  if (data.refresh_token) {
-    browserSession.refreshToken = data.refresh_token;
-  }
-  browserSession.expiresAt = Date.now() + (data.expires_in ?? 3600) * 1000;
-  return browserSession;
+  browserRefreshPromise = run;
+  return run;
 }
 
 async function directSpotifyFetch(
@@ -519,11 +734,19 @@ async function directSpotifyFetch(
     return fetch(url, { ...init, headers });
   };
 
-  let res = await doFetch(session.accessToken);
+  const tokenSent = session.accessToken;
+  let res = await doFetch(tokenSent);
   if (res.status === 401 && session.refreshToken) {
-    session.expiresAt = 0;
-    const refreshed = await refreshBrowserSessionIfNeeded();
+    const refreshed = await refreshBrowserSessionIfNeeded({
+      force: true,
+      failedAccessToken: tokenSent,
+    });
     res = await doFetch(refreshed.accessToken);
+    if (res.status === 401) {
+      notifyAuthExpired(
+        'Spotify credentials were rejected or expired. Please sign in to Spotify again.'
+      );
+    }
   }
   return res;
 }
@@ -541,7 +764,11 @@ async function directSpotifyJson<T>(endpointPath: string, init: RequestInit = {}
       typeof data.error === 'string'
         ? data.error
         : data.error?.message || `Spotify Web API error (${res.status})`;
-    throw new Error(errMsg);
+    throw new SpotifyApiError(errMsg, {
+      status: res.status,
+      isAuthError: res.status === 401,
+      isTransient: res.status === 429 || res.status >= 500,
+    });
   }
   return data;
 }
@@ -619,6 +846,8 @@ async function exchangeBrowserPkceCode(
     expiresAt: Date.now() + (tokenJson.expires_in ?? 3600) * 1000,
     user,
   };
+  lastBrowserRefreshAt = Date.now();
+  notifyBrowserTokensUpdated();
 
   return user;
 }
@@ -638,6 +867,22 @@ interface SwrEntry<T> {
 
 class SpotifyService {
   private feedCache = new Map<string, SwrEntry<unknown>>();
+
+  subscribeAuthExpired(listener: (reason: string) => void): () => void {
+    authExpiredListeners.add(listener);
+    return () => {
+      authExpiredListeners.delete(listener);
+    };
+  }
+
+  subscribeBrowserTokensUpdated(
+    listener: (tokens: { accessToken: string; refreshToken: string; expiresAt: number }) => void
+  ): () => void {
+    browserTokensUpdatedListeners.add(listener);
+    return () => {
+      browserTokensUpdatedListeners.delete(listener);
+    };
+  }
 
   clearFeedCache(): void {
     this.feedCache.clear();
@@ -766,7 +1011,7 @@ class SpotifyService {
         connected: boolean;
         sessionToken?: string;
         user: SpotifyUserProfile | null;
-      }>('/api/spotify/me');
+      }>('/api/spotify/me', {}, { skipAuthEvent: true });
       if (res.connected && res.user) {
         if (res.sessionToken) {
           inMemorySessionToken = res.sessionToken;
@@ -1039,19 +1284,25 @@ class SpotifyService {
       return;
     }
     try {
-      await serverApiRequest('/api/spotify/logout', { method: 'POST' });
+      await serverApiRequest('/api/spotify/logout', { method: 'POST' }, { skipAuthEvent: true });
+    } catch {
+      // Ignore logout errors if server already dropped session
     } finally {
       inMemorySessionToken = null;
     }
   }
 
-  async getSdkAccessToken(): Promise<string> {
+  async getSdkAccessToken(forceRefresh = false): Promise<string> {
     if (await this.isBrowserMode()) {
-      const active = await refreshBrowserSessionIfNeeded();
+      const active = await refreshBrowserSessionIfNeeded({
+        force: forceRefresh,
+        minRemainingMs: 5 * 60_000,
+      });
       return active.accessToken;
     }
+    const qs = forceRefresh ? '?force=1' : '';
     const res = await serverApiRequest<{ accessToken: string; expiresAt: number }>(
-      '/api/spotify/sdk-token'
+      `/api/spotify/sdk-token${qs}`
     );
     return res.accessToken;
   }
@@ -1805,9 +2056,16 @@ class SpotifyService {
           : null;
       }
 
+      const analysisHeaders: Record<string, string> = {
+        Accept: 'application/json',
+        'X-Requested-With': 'Verlune',
+      };
+      if (inMemorySessionToken) {
+        analysisHeaders.Authorization = `Bearer ${inMemorySessionToken}`;
+      }
       const res = await fetch(`/api/spotify/audio-analysis/${encodeURIComponent(trackId)}`, {
         credentials: 'include',
-        headers: { Accept: 'application/json' },
+        headers: analysisHeaders,
       });
       if (!res.ok) return null;
       const data = (await res.json().catch(() => null)) as {
@@ -1868,12 +2126,14 @@ export async function restoreBrowserSpotifySession(tokens: {
         avatarUrl: undefined,
       },
     };
-    const refreshed = await refreshBrowserSessionIfNeeded();
+    const refreshed = await refreshBrowserSessionIfNeeded({ minRemainingMs: 5 * 60_000 });
     const meRes = await fetch('https://api.spotify.com/v1/me', {
       headers: { Authorization: `Bearer ${refreshed.accessToken}` },
     });
     if (!meRes.ok) {
-      browserSession = null;
+      if (meRes.status === 401 || meRes.status === 403) {
+        browserSession = null;
+      }
       return false;
     }
     const me = (await meRes.json()) as {
@@ -1893,9 +2153,9 @@ export async function restoreBrowserSpotifySession(tokens: {
         avatarUrl: me.images?.[0]?.url || undefined,
       },
     };
+    notifyBrowserTokensUpdated();
     return true;
   } catch {
-    browserSession = null;
     return false;
   }
 }

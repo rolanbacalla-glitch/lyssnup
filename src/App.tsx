@@ -644,7 +644,9 @@ export default function App() {
 
   const handleSpotifyLogout = useCallback(async () => {
     await spotifyService.logout();
+    setSpotifyAuthError(null);
     applySpotifyConnectedUser(null);
+    void pbRef.current?.clearSpotifySession();
     showToast('Signed out of Spotify');
   }, [applySpotifyConnectedUser, showToast]);
 
@@ -801,6 +803,30 @@ export default function App() {
       }
     };
   }, [applySpotifyConnectedUser, handleRefreshSpotifyDevices]);
+
+  useEffect(() => {
+    const unsubTokens = spotifyService.subscribeBrowserTokensUpdated((tokens) => {
+      if (pbRef.current?.getAuthenticatedUser()) {
+        void pbRef.current.saveSpotifySession(tokens);
+      }
+    });
+    const unsubAuthExpired = spotifyService.subscribeAuthExpired((reason) => {
+      if (currentTrackRef.current.source === 'spotify') {
+        playbackRequestIdRef.current += 1;
+        managerRef.current?.pause();
+        setIsLeadInPending(false);
+        setIsPlaying(false);
+      }
+      setSpotifyAuthError(reason);
+      applySpotifyConnectedUser(null);
+      debugLogger.warn('integration', 'SpotifyAuth', reason);
+      showToast(reason);
+    });
+    return () => {
+      unsubTokens();
+      unsubAuthExpired();
+    };
+  }, [applySpotifyConnectedUser, showToast]);
 
   const handleScanOutputDevices = useCallback(
     async (requestBrowserPrompt = false) => {
@@ -1609,6 +1635,10 @@ export default function App() {
   const handleNextRef = useRef<() => void>(() => {});
   const playbackRequestIdRef = useRef(0);
   const isLeadInPendingRef = useRef(false);
+  const setLeadInPendingSync = useCallback((pending: boolean) => {
+    isLeadInPendingRef.current = pending;
+    setIsLeadInPending(pending);
+  }, []);
   useEffect(() => {
     isLeadInPendingRef.current = isLeadInPending;
   }, [isLeadInPending]);
@@ -1801,20 +1831,20 @@ export default function App() {
           if (!options?.isInitialRestore) {
             manager.prepareForUserGesture(track.source);
             setIsPlaying(true);
-            setIsLeadInPending(true);
+            setLeadInPendingSync(true);
             const usesHtmlMedia = Boolean(track.isLiveRadio || track.objectUrl || track.streamUrl);
             if (usesHtmlMedia) {
               // Start buffering/playing immediately under user gesture while muted, then unmute 0.7s after animation starts
               manager.setVolume(latestAudioVolRef.current.volume, true);
               await manager.play();
               if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
-                setIsLeadInPending(false);
+                setLeadInPendingSync(false);
                 manager.pause();
                 return;
               }
               await new Promise((resolve) => setTimeout(resolve, 700));
               if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
-                setIsLeadInPending(false);
+                setLeadInPendingSync(false);
                 manager.pause();
                 return;
               }
@@ -1823,25 +1853,25 @@ export default function App() {
                 latestAudioVolRef.current.volume,
                 stillCasting ? true : latestAudioVolRef.current.muted
               );
-              setIsLeadInPending(false);
+              setLeadInPendingSync(false);
             } else if (track.source === 'spotify') {
               await manager.play();
-              setIsLeadInPending(false);
+              setLeadInPendingSync(false);
             } else {
               await new Promise((resolve) => setTimeout(resolve, 700));
               if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
-                setIsLeadInPending(false);
+                setLeadInPendingSync(false);
                 return;
               }
               await manager.play();
-              setIsLeadInPending(false);
+              setLeadInPendingSync(false);
             }
           } else {
-            setIsLeadInPending(false);
+            setLeadInPendingSync(false);
             await manager.play();
           }
           if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
-          setIsLeadInPending(false);
+          setLeadInPendingSync(false);
           setIsPlaying(true);
           const updatedRecent = pbRef.current?.recordRecentPlayback(track, seekStart);
           if (updatedRecent) setRecentItems(updatedRecent);
@@ -1854,7 +1884,7 @@ export default function App() {
             latestAudioVolRef.current.volume,
             stillCasting ? true : latestAudioVolRef.current.muted
           );
-          setIsLeadInPending(false);
+          setLeadInPendingSync(false);
           setIsPlaying(false);
           if (options?.isInitialRestore) {
             showToast(`Restored "${track.title}" — press Play to resume`);
@@ -1867,11 +1897,11 @@ export default function App() {
           }
         }
       } else {
-        setIsLeadInPending(false);
+        setLeadInPendingSync(false);
         setIsPlaying(false);
       }
     },
-    [patchTrackInQueue, showToast]
+    [patchTrackInQueue, setLeadInPendingSync, showToast]
   );
 
   // Initialize Google Cast Web Sender SDK & sync remote Cast player events
@@ -1954,7 +1984,14 @@ export default function App() {
       if (online && repo.getAuthenticatedUser() && !getBrowserSpotifySessionTokens()) {
         const savedSpotify = await repo.loadSpotifySession();
         if (savedSpotify) {
-          await restoreBrowserSpotifySession(savedSpotify);
+          const restored = await restoreBrowserSpotifySession(savedSpotify);
+          if (restored) {
+            const restoredUser = await spotifyService.checkSession();
+            if (restoredUser) {
+              setSpotifyAuthError(null);
+              applySpotifyConnectedUser(restoredUser);
+            }
+          }
         }
       }
 
@@ -2001,7 +2038,7 @@ export default function App() {
         hasCompletedRemoteRestoreRef.current = true;
       }
     },
-    [loadAndPlayIndex]
+    [applySpotifyConnectedUser, loadAndPlayIndex]
   );
 
   useEffect(() => {
@@ -2218,7 +2255,7 @@ export default function App() {
         latestAudioVolRef.current.volume,
         isCasting ? true : latestAudioVolRef.current.muted
       );
-      setIsLeadInPending(false);
+      setLeadInPendingSync(false);
       setIsPlaying(false);
     } else {
       if (queue.length === 0 || currentTrack.id === IDLE_EMPTY_TRACK_ID) {
@@ -2240,7 +2277,7 @@ export default function App() {
         }
         manager.prepareForUserGesture(currentTrack.source);
         setIsPlaying(true);
-        setIsLeadInPending(true);
+        setLeadInPendingSync(true);
         const usesHtmlMedia = Boolean(
           currentTrack.isLiveRadio || currentTrack.objectUrl || currentTrack.streamUrl
         );
@@ -2248,13 +2285,13 @@ export default function App() {
           manager.setVolume(latestAudioVolRef.current.volume, true);
           await manager.play();
           if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
-            setIsLeadInPending(false);
+            setLeadInPendingSync(false);
             manager.pause();
             return;
           }
           await new Promise((resolve) => setTimeout(resolve, 700));
           if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
-            setIsLeadInPending(false);
+            setLeadInPendingSync(false);
             manager.pause();
             return;
           }
@@ -2263,21 +2300,21 @@ export default function App() {
             latestAudioVolRef.current.volume,
             stillCasting ? true : latestAudioVolRef.current.muted
           );
-          setIsLeadInPending(false);
+          setLeadInPendingSync(false);
         } else if (currentTrack.source === 'spotify') {
           await manager.play();
-          setIsLeadInPending(false);
+          setLeadInPendingSync(false);
         } else {
           await new Promise((resolve) => setTimeout(resolve, 700));
           if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
-            setIsLeadInPending(false);
+            setLeadInPendingSync(false);
             return;
           }
           await manager.play();
-          setIsLeadInPending(false);
+          setLeadInPendingSync(false);
         }
         if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
-        setIsLeadInPending(false);
+        setLeadInPendingSync(false);
         setIsPlaying(true);
         const updatedRecent = pbRef.current?.recordRecentPlayback(
           currentTrack,
@@ -2293,7 +2330,7 @@ export default function App() {
           latestAudioVolRef.current.volume,
           stillCasting ? true : latestAudioVolRef.current.muted
         );
-        setIsLeadInPending(false);
+        setLeadInPendingSync(false);
         setIsPlaying(false);
         showToast(
           err instanceof Error && err.message
@@ -2302,7 +2339,7 @@ export default function App() {
         );
       }
     }
-  }, [currentTrack, isPlaying, showToast]);
+  }, [currentTrack, isPlaying, queue.length, setLeadInPendingSync, showToast]);
 
   const handleSeek = useCallback((seconds: number) => {
     managerRef.current?.seek(seconds);
@@ -3739,7 +3776,14 @@ export default function App() {
                           showToast('Signed in with Google');
                           const savedSpotify = await pbRef.current?.loadSpotifySession();
                           if (savedSpotify) {
-                            await restoreBrowserSpotifySession(savedSpotify);
+                            const restored = await restoreBrowserSpotifySession(savedSpotify);
+                            if (restored) {
+                              const restoredUser = await spotifyService.checkSession();
+                              if (restoredUser) {
+                                setSpotifyAuthError(null);
+                                applySpotifyConnectedUser(restoredUser);
+                              }
+                            }
                           } else {
                             const currentTokens = getBrowserSpotifySessionTokens();
                             if (currentTokens) {
