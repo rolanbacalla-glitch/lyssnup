@@ -2,7 +2,6 @@ import { memo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { VolumeKnobPopover } from './VolumeKnobPopover';
 import {
-  Cast,
   ListMusic,
   Pause,
   Play,
@@ -11,8 +10,6 @@ import {
   SkipBack,
   SkipForward,
   Speaker,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import type { GoogleCastStatus } from '../services/googleCastService';
 import { usePlaybackTime } from '../services/playbackTimeStore';

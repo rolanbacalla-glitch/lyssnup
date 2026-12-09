@@ -1062,6 +1062,13 @@ export const LibraryView = memo(function LibraryView({
                   artist: item.artist,
                   album: item.source === 'radio' ? 'Live Radio' : item.title,
                   coverUrl: item.coverUrl,
+                  palette: {
+                    primary: '#6366f1',
+                    secondary: '#4338ca',
+                    tertiary: '#312e81',
+                    glow: 'rgba(99,102,241,0.35)',
+                  },
+                  lrcLyrics: '',
                   duration: 0,
                   source: item.source,
                   qualityBadge: item.source === 'radio' ? 'LIVE' : 'STREAM',

@@ -20,12 +20,13 @@ import {
   RADIO_GENRES,
 } from '../services/localeService';
 import {
-  getStationFallbackCover,
   stationToTrack,
   type RadioCodecFilter,
   type RadioSortBy,
 } from '../services/radioBrowserService';
 import type { RadioStation, StreamingQualityTier, Track } from '../types/media';
+import { resolveStationProgressiveArtwork } from '../utils/stationArtwork';
+import { ProgressiveArtwork } from './ProgressiveArtwork';
 
 export interface RadioBrowserFilters {
   query: string;
@@ -103,6 +104,19 @@ const RadioStationCard = memo(function RadioStationCard({
     [station, preferredStreamingQuality]
   );
 
+  const stationProgressive = useMemo(
+    () =>
+      resolveStationProgressiveArtwork({
+        name: station.name,
+        stationuuid: station.stationuuid,
+        favicon: station.favicon,
+        homepage: station.homepage,
+        countrycode: station.countrycode,
+        tags: station.tags,
+      }),
+    [station]
+  );
+
   return (
     <div
       className={`tvos-glass verlune-browse-card group relative flex items-center gap-3.5 sm:gap-4 overflow-hidden rounded-2xl p-3.5 sm:p-4 transition-[transform,border-color,background-color] duration-200 hover:-translate-y-0.5 hover:scale-[1.015] active:scale-[0.985] ${
@@ -127,18 +141,15 @@ const RadioStationCard = memo(function RadioStationCard({
         aria-label={`Play ${station.name}`}
         className="relative h-12 w-12 sm:h-16 sm:w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
       >
-        <img
-          src={station.favicon || getStationFallbackCover(station)}
+        <ProgressiveArtwork
+          src={stationProgressive.highResUrl}
+          lowResSrc={stationProgressive.lowResUrl}
+          fallbackSvg={stationProgressive.fallbackSvg}
           alt={station.name}
+          shape="none"
           loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={(e) => {
-            if (e.currentTarget.dataset.fallbackApplied) return;
-            e.currentTarget.dataset.fallbackApplied = '1';
-            e.currentTarget.src = getStationFallbackCover(station);
-          }}
-          className={`h-full w-full object-cover transition-transform duration-300 ${
+          className="h-full w-full"
+          imgClassName={`h-full w-full object-cover transition-transform duration-300 ${
             isPlayingNow ? 'scale-105' : 'group-hover:scale-105'
           }`}
         />
@@ -200,7 +211,7 @@ const RadioStationCard = memo(function RadioStationCard({
         <button
           type="button"
           onClick={() => onToggleFavorite(station)}
-          aria-label={isFav ? `Remove ${station.name} from favorites` : `Save ${station.name}`}
+          aria-label={isFav ? `Remove ${station.name} from favourites` : `Save ${station.name}`}
           className={`flex h-9 w-9 items-center justify-center rounded-full border transition-all duration-150 active:scale-90 ${
             isFav
               ? 'scale-105 bg-rose-500/20 border-rose-400/45 text-rose-300 shadow-[0_0_14px_rgba(244,63,94,0.3)]'
@@ -231,7 +242,7 @@ export const LiveRadioView = memo(function LiveRadioView({
   onLoadMoreStations,
   onSurpriseStation,
   onPlayStation,
-  onAddToQueue,
+  onAddToQueue: _onAddToQueue,
   onToggleFavorite,
 }: LiveRadioViewProps) {
   const [draftQuery, setDraftQuery] = useState(filters.query);
@@ -633,9 +644,9 @@ export const LiveRadioView = memo(function LiveRadioView({
         )}
       </div>
 
-      {/* Saved Favorite Stations */}
+      {/* Saved Favourite Stations */}
       {favoriteStations.length > 0 && (
-        <section aria-label="Favorite Stations" className="space-y-4">
+        <section aria-label="Favourite Stations" className="space-y-4">
           <div className="flex items-center justify-between gap-4">
             <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-white">
               Saved Stations

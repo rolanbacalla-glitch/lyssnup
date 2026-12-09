@@ -43,7 +43,8 @@ import type {
   VisualizerSurfaceMode,
 } from '../types/media';
 import { formatTime, parseLRC } from '../utils/lrcParser';
-import { generateStationBrandArtwork } from '../utils/stationArtwork';
+import { generateStationBrandArtwork, resolveStationProgressiveArtwork } from '../utils/stationArtwork';
+import { ProgressiveArtwork } from './ProgressiveArtwork';
 import { FrequencyVisualizer, type VisualizerMode } from './FrequencyVisualizer';
 import { HeroTransportControls } from './HeroTransportControls';
 
@@ -538,6 +539,29 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   const hasMultipleQualities = qualities.length > 1;
   const station = currentTrack.radioStation;
 
+  const stationProgressive = useMemo(() => {
+    if (!currentTrack.isLiveRadio) return null;
+    return resolveStationProgressiveArtwork({
+      name: station?.name || currentTrack.title,
+      stationuuid: station?.stationuuid,
+      favicon: station?.favicon || currentTrack.coverUrl,
+      homepage: station?.homepage,
+      countrycode: station?.countrycode || currentTrack.countryCode,
+      tags: station?.tags,
+    });
+  }, [
+    currentTrack.isLiveRadio,
+    currentTrack.title,
+    currentTrack.coverUrl,
+    currentTrack.countryCode,
+    station?.name,
+    station?.stationuuid,
+    station?.favicon,
+    station?.homepage,
+    station?.countrycode,
+    station?.tags,
+  ]);
+
   const stationDisplayName = station?.name || currentTrack.title;
   const cleanedStationTags = useMemo(
     () => cleanStationTags(station?.tags, station?.country, station?.countrycode),
@@ -619,22 +643,25 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
               className="absolute inset-0 h-full w-full overflow-hidden rounded-[22px] bg-[#0C0D10]"
             >
-              {currentTrack.coverUrl ? (
-                <img
-                  key={currentTrack.coverUrl}
-                  src={currentTrack.coverUrl}
+              {currentTrack.coverUrl || stationProgressive ? (
+                <ProgressiveArtwork
+                  key={stationProgressive?.highResUrl || currentTrack.coverUrl}
+                  src={stationProgressive?.highResUrl || currentTrack.coverUrl}
+                  lowResSrc={stationProgressive?.lowResUrl}
+                  fallbackSvg={
+                    stationProgressive?.fallbackSvg ||
+                    (currentTrack.isLiveRadio
+                      ? generateStationBrandArtwork(
+                          station?.name || currentTrack.title,
+                          station?.countrycode || currentTrack.countryCode,
+                          station?.tags
+                        )
+                      : undefined)
+                  }
                   alt={`${currentTrack.title} album cover`}
-                  referrerPolicy="no-referrer"
-                  onError={(e) => {
-                    if (!currentTrack.isLiveRadio || e.currentTarget.dataset.fallbackApplied) return;
-                    e.currentTarget.dataset.fallbackApplied = '1';
-                    e.currentTarget.src = generateStationBrandArtwork(
-                      station?.name || currentTrack.title,
-                      station?.countrycode || currentTrack.countryCode,
-                      station?.tags
-                    );
-                  }}
-                  className="h-full w-full object-cover"
+                  shape="none"
+                  className="h-full w-full"
+                  imgClassName="h-full w-full object-cover"
                 />
               ) : (
                 <div
@@ -718,22 +745,25 @@ export const NowPlayingStage = memo(function NowPlayingStage({
 
                     {/* Circular Album Cover Artwork Pressed onto Center of Rotating Vinyl Disc */}
                     <div className="absolute inset-[23.5%] overflow-hidden rounded-full border border-white/20 bg-[#070709] shadow-[0_0_28px_rgba(0,0,0,0.92)]">
-                      {currentTrack.coverUrl ? (
-                        <img
-                          key={currentTrack.coverUrl}
-                          src={currentTrack.coverUrl}
+                      {currentTrack.coverUrl || stationProgressive ? (
+                        <ProgressiveArtwork
+                          key={stationProgressive?.highResUrl || currentTrack.coverUrl}
+                          src={stationProgressive?.highResUrl || currentTrack.coverUrl}
+                          lowResSrc={stationProgressive?.lowResUrl}
+                          fallbackSvg={
+                            stationProgressive?.fallbackSvg ||
+                            (currentTrack.isLiveRadio
+                              ? generateStationBrandArtwork(
+                                  station?.name || currentTrack.title,
+                                  station?.countrycode || currentTrack.countryCode,
+                                  station?.tags
+                                )
+                              : undefined)
+                          }
                           alt={`${currentTrack.title} album disc`}
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            if (!currentTrack.isLiveRadio || e.currentTarget.dataset.fallbackApplied) return;
-                            e.currentTarget.dataset.fallbackApplied = '1';
-                            e.currentTarget.src = generateStationBrandArtwork(
-                              station?.name || currentTrack.title,
-                              station?.countrycode || currentTrack.countryCode,
-                              station?.tags
-                            );
-                          }}
-                          className="h-full w-full object-cover"
+                          shape="circle"
+                          className="h-full w-full"
+                          imgClassName="h-full w-full object-cover"
                         />
                       ) : (
                         <div

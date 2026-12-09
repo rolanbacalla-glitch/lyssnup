@@ -111,7 +111,7 @@ export const SettingsView = memo(function SettingsView({
   onTestPocketbase,
   onGoogleSignIn,
   onSignOut,
-  onOpenVisualizerLab,
+  onOpenVisualizerLab: _onOpenVisualizerLab,
   onOpenDiagnostics,
 }: SettingsViewProps) {
   const debugLogs = useDebugLogs();

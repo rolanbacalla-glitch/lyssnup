@@ -23,7 +23,8 @@ import type {
   Track,
 } from '../types/media';
 import { formatTime } from '../utils/lrcParser';
-import { generateStationBrandArtwork } from '../utils/stationArtwork';
+import { generateStationBrandArtwork, resolveStationProgressiveArtwork } from '../utils/stationArtwork';
+import { ProgressiveArtwork } from './ProgressiveArtwork';
 import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
 
 interface BottomControlDockProps {
@@ -326,21 +327,45 @@ export const BottomControlDock = memo(function BottomControlDock({
               onClick={onOpenNowPlaying}
               className="flex min-w-0 flex-1 items-center gap-2.5 @min-[520px]/dock:gap-3 text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-xl"
             >
-              <img
+              <ProgressiveArtwork
                 key={currentTrack.coverUrl}
-                src={currentTrack.coverUrl}
+                src={
+                  isLiveRadio
+                    ? resolveStationProgressiveArtwork({
+                        name: currentTrack.radioStation?.name || currentTrack.title,
+                        stationuuid: currentTrack.radioStation?.stationuuid,
+                        favicon: currentTrack.radioStation?.favicon || currentTrack.coverUrl,
+                        homepage: currentTrack.radioStation?.homepage,
+                        countrycode: currentTrack.radioStation?.countrycode || currentTrack.countryCode,
+                        tags: currentTrack.radioStation?.tags,
+                      }).highResUrl
+                    : currentTrack.coverUrl
+                }
+                lowResSrc={
+                  isLiveRadio
+                    ? resolveStationProgressiveArtwork({
+                        name: currentTrack.radioStation?.name || currentTrack.title,
+                        stationuuid: currentTrack.radioStation?.stationuuid,
+                        favicon: currentTrack.radioStation?.favicon || currentTrack.coverUrl,
+                        homepage: currentTrack.radioStation?.homepage,
+                        countrycode: currentTrack.radioStation?.countrycode || currentTrack.countryCode,
+                        tags: currentTrack.radioStation?.tags,
+                      }).lowResUrl
+                    : undefined
+                }
+                fallbackSvg={
+                  isLiveRadio
+                    ? generateStationBrandArtwork(
+                        currentTrack.radioStation?.name || currentTrack.title,
+                        currentTrack.radioStation?.countrycode || currentTrack.countryCode,
+                        currentTrack.radioStation?.tags
+                      )
+                    : undefined
+                }
                 alt={currentTrack.title}
-                referrerPolicy="no-referrer"
-                onError={(e) => {
-                  if (!isLiveRadio || e.currentTarget.dataset.fallbackApplied) return;
-                  e.currentTarget.dataset.fallbackApplied = '1';
-                  e.currentTarget.src = generateStationBrandArtwork(
-                    currentTrack.radioStation?.name || currentTrack.title,
-                    currentTrack.radioStation?.countrycode || currentTrack.countryCode,
-                    currentTrack.radioStation?.tags
-                  );
-                }}
-                className="h-10 w-10 @min-[520px]/dock:h-11 @min-[520px]/dock:w-11 shrink-0 rounded-xl object-cover border border-white/15 transition-transform duration-200 group-hover:scale-105"
+                shape="none"
+                className="h-10 w-10 @min-[520px]/dock:h-11 @min-[520px]/dock:w-11 shrink-0 rounded-xl border border-white/15 transition-transform duration-200 group-hover:scale-105"
+                imgClassName="h-full w-full object-cover"
               />
               <div className="min-w-0 flex-1">
                 <p className="font-display text-sm font-semibold text-white truncate">

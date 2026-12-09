@@ -1278,11 +1278,20 @@ async function createAppServer() {
 
   // High-Resolution Album Artwork Database Resolver (Minimum Acceptance: 600x600px, Target: 1000x1000px+)
   // Queries iTunes Album/Track API (1000x1000bb), Deezer Public Album API (1000x1000 cover_xl),
-  // and MusicBrainz Cover Art Archive (front-1200)
+  // MusicBrainz Cover Art Archive (front-1200), and Lyssnup 1024x1024 Enhanced Station Emblems
   app.get('/api/highres-artwork', async (req, res) => {
-    const rawArtist = typeof req.query.artist === 'string' ? req.query.artist.trim() : '';
-    const rawAlbum = typeof req.query.album === 'string' ? req.query.album.trim() : '';
-    const rawTitle = typeof req.query.title === 'string' ? req.query.title.trim() : '';
+    const rawStation =
+      typeof req.query.station === 'string'
+        ? req.query.station.trim()
+        : typeof req.query.stationName === 'string'
+          ? req.query.stationName.trim()
+          : typeof req.query.slug === 'string'
+            ? req.query.slug.trim()
+            : typeof req.query.stationuuid === 'string'
+              ? req.query.stationuuid.trim()
+              : typeof req.query.name === 'string'
+                ? req.query.name.trim()
+                : '';
 
     const cleanQueryText = (input: string) =>
       input
@@ -1292,12 +1301,79 @@ async function createAppServer() {
         .replace(/\s+/g, ' ')
         .trim();
 
+    // 0. High-resolution station emblem lookup
+    if (rawStation) {
+      const cleanStation = cleanQueryText(rawStation).toLowerCase();
+      const stationMap: Record<string, { slug: string; name: string; title: string; badge: string; sub: string }> = {
+        'bbc-6music': { slug: 'bbc-6music', name: 'BBC Radio 6 Music', title: '6 Music', badge: 'DAB · BBC SOUNDS · 320 KBPS', sub: 'ALTERNATIVE · INDIE · ELECTRONIC' },
+        'uk-bbc-6music': { slug: 'bbc-6music', name: 'BBC Radio 6 Music', title: '6 Music', badge: 'DAB · BBC SOUNDS · 320 KBPS', sub: 'ALTERNATIVE · INDIE · ELECTRONIC' },
+        'nts-1': { slug: 'nts-1', name: 'NTS Radio 1', title: 'NTS 1', badge: "DON'T ASSUME · LONDON · 256 KBPS", sub: 'UNDERGROUND · AMBIENT · EXPERIMENTAL' },
+        'uk-nts-1': { slug: 'nts-1', name: 'NTS Radio 1', title: 'NTS 1', badge: "DON'T ASSUME · LONDON · 256 KBPS", sub: 'UNDERGROUND · AMBIENT · EXPERIMENTAL' },
+        'kexp': { slug: 'kexp', name: 'KEXP 90.3 FM', title: 'KEXP', badge: '90.3 FM · SEATTLE · 320 KBPS', sub: 'WHERE THE MUSIC MATTERS' },
+        'kexp-90-3': { slug: 'kexp', name: 'KEXP 90.3 FM', title: 'KEXP', badge: '90.3 FM · SEATTLE · 320 KBPS', sub: 'WHERE THE MUSIC MATTERS' },
+        'capital-fm': { slug: 'capital-fm', name: 'Capital FM UK', title: 'Capital', badge: '95.8 FM · LONDON · 128 KBPS', sub: "THE UK'S NO.1 HIT MUSIC STATION" },
+        'uk-capital-fm': { slug: 'capital-fm', name: 'Capital FM UK', title: 'Capital', badge: '95.8 FM · LONDON · 128 KBPS', sub: "THE UK'S NO.1 HIT MUSIC STATION" },
+        'classic-fm': { slug: 'classic-fm', name: 'Classic FM UK', title: 'Classic FM', badge: '100-102 FM · UK · 128 KBPS', sub: 'RELAX WITH THE GREATEST MUSIC' },
+        'uk-classic-fm': { slug: 'classic-fm', name: 'Classic FM UK', title: 'Classic FM', badge: '100-102 FM · UK · 128 KBPS', sub: 'RELAX WITH THE GREATEST MUSIC' },
+        'jazz-london': { slug: 'jazz-london', name: 'Jazz London Radio', title: 'Jazz London', badge: 'LONDON DAB · 256 KBPS', sub: 'JAZZ · SOUL · BLUES · FUNK' },
+        'uk-jazz-london': { slug: 'jazz-london', name: 'Jazz London Radio', title: 'Jazz London', badge: 'LONDON DAB · 256 KBPS', sub: 'JAZZ · SOUL · BLUES · FUNK' },
+        'bbc-radio1': { slug: 'bbc-radio1', name: 'BBC Radio 1', title: 'Radio 1', badge: '97-99 FM · UK · 320 KBPS', sub: 'THE SOUND OF NEW MUSIC' },
+        'uk-bbc-radio1': { slug: 'bbc-radio1', name: 'BBC Radio 1', title: 'Radio 1', badge: '97-99 FM · UK · 320 KBPS', sub: 'THE SOUND OF NEW MUSIC' },
+        'bbc-radio2': { slug: 'bbc-radio2', name: 'BBC Radio 2', title: 'Radio 2', badge: '88-91 FM · UK · 320 KBPS', sub: "THE UK'S MOST LISTENED TO STATION" },
+        'uk-bbc-radio2': { slug: 'bbc-radio2', name: 'BBC Radio 2', title: 'Radio 2', badge: '88-91 FM · UK · 320 KBPS', sub: "THE UK'S MOST LISTENED TO STATION" },
+        'bbc-1xtra': { slug: 'bbc-1xtra', name: 'BBC Radio 1Xtra', title: '1Xtra', badge: 'DAB · UK · 320 KBPS', sub: 'AMPLIFYING BLACK MUSIC & CULTURE' },
+        'uk-bbc-1xtra': { slug: 'bbc-1xtra', name: 'BBC Radio 1Xtra', title: '1Xtra', badge: 'DAB · UK · 320 KBPS', sub: 'AMPLIFYING BLACK MUSIC & CULTURE' },
+        'rinse-fm': { slug: 'rinse-fm', name: 'Rinse FM London', title: 'Rinse FM', badge: '106.8 FM · LONDON · 192 KBPS', sub: 'GRIME · GARAGE · DUBSTEP · HOUSE' },
+        'uk-rinse-fm': { slug: 'rinse-fm', name: 'Rinse FM London', title: 'Rinse FM', badge: '106.8 FM · LONDON · 192 KBPS', sub: 'GRIME · GARAGE · DUBSTEP · HOUSE' },
+        'worldwide-fm': { slug: 'worldwide-fm', name: 'Worldwide FM', title: 'Worldwide', badge: 'LONDON / GLOBAL · 192 KBPS', sub: 'EXPLORING SOUND FROM EVERY CORNER' },
+        'uk-worldwide-fm': { slug: 'worldwide-fm', name: 'Worldwide FM', title: 'Worldwide', badge: 'LONDON / GLOBAL · 192 KBPS', sub: 'EXPLORING SOUND FROM EVERY CORNER' },
+        'fip': { slug: 'fip', name: 'FIP Radio Paris', title: 'FIP', badge: 'PARIS · RADIO FRANCE · 192 KBPS', sub: 'ÉLECTRO · JAZZ · MONDE · ROCK' },
+        'fr-fip-paris': { slug: 'fip', name: 'FIP Radio Paris', title: 'FIP', badge: 'PARIS · RADIO FRANCE · 192 KBPS', sub: 'ÉLECTRO · JAZZ · MONDE · ROCK' },
+      };
+
+      let matchedSlug = stationMap[cleanStation]?.slug;
+      if (!matchedSlug) {
+        if (cleanStation.includes('6music') || cleanStation.includes('6 music')) matchedSlug = 'bbc-6music';
+        else if (cleanStation.includes('nts')) matchedSlug = 'nts-1';
+        else if (cleanStation.includes('kexp')) matchedSlug = 'kexp';
+        else if (cleanStation.includes('capital')) matchedSlug = 'capital-fm';
+        else if (cleanStation.includes('classic')) matchedSlug = 'classic-fm';
+        else if (cleanStation.includes('jazz london') || cleanStation.includes('jazzlondon')) matchedSlug = 'jazz-london';
+        else if (cleanStation.includes('1xtra') || cleanStation.includes('1 xtra')) matchedSlug = 'bbc-1xtra';
+        else if (cleanStation.includes('radio 1') || cleanStation.includes('radio1')) matchedSlug = 'bbc-radio1';
+        else if (cleanStation.includes('radio 2') || cleanStation.includes('radio2')) matchedSlug = 'bbc-radio2';
+        else if (cleanStation.includes('rinse')) matchedSlug = 'rinse-fm';
+        else if (cleanStation.includes('worldwide')) matchedSlug = 'worldwide-fm';
+        else if (cleanStation.includes('fip')) matchedSlug = 'fip';
+      }
+
+      if (matchedSlug) {
+        const info = stationMap[matchedSlug] || { slug: matchedSlug, name: 'Live Radio', title: 'Live Radio', badge: 'HD BROADCAST · 1024 PX', sub: 'STUDIO EMBLEM' };
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.status(200).json({
+          coverUrl: `/assets/stations/${matchedSlug}.png`,
+          resolution: '1024x1024',
+          width: 1024,
+          height: 1024,
+          aspectRatio: '1:1',
+          source: 'Lyssnup Studio 1024x1024 Enhanced Station Emblem',
+          station: info,
+        });
+        return;
+      }
+    }
+
+    const rawArtist = typeof req.query.artist === 'string' ? req.query.artist.trim() : '';
+    const rawAlbum = typeof req.query.album === 'string' ? req.query.album.trim() : '';
+    const rawTitle = typeof req.query.title === 'string' ? req.query.title.trim() : '';
+
     const artist = cleanQueryText(rawArtist);
     const album = cleanQueryText(rawAlbum);
     const title = cleanQueryText(rawTitle);
 
-    if (!artist && !album && !title) {
-      res.status(400).json({ error: 'Missing artist, album, or title query' });
+    if (!artist && !album && !title && !rawStation) {
+      res.status(400).json({ error: 'Missing station, artist, album, or title query' });
       return;
     }
 
