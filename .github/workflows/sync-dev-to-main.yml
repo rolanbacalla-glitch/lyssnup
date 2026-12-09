@@ -27,5 +27,10 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote add dev-repo "https://x-access-token:${SYNC_PAT}@github.com/rolanbacalla-glitch/lyssnup-dev.git"
           git fetch dev-repo main
-          git merge dev-repo/main --allow-unrelated-histories --no-edit
+          git merge dev-repo/main --allow-unrelated-histories -X theirs --no-edit
+          sed -i 's/Verlune (Dev)/Verlune/g' index.html public/manifest.webmanifest
+          if ! git diff --quiet index.html public/manifest.webmanifest; then
+            git add index.html public/manifest.webmanifest
+            git commit --amend --no-edit
+          fi
           git push origin main
