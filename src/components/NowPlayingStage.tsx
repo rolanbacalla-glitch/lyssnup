@@ -1548,20 +1548,36 @@ export const NowPlayingStage = memo(function NowPlayingStage({
 
   const hasVideoCapability = Boolean(currentTrack.videoUrl || currentTrack.hasVideo);
 
+  const deckColumnSizeClass = isDirectDriveModel
+    ? 'max-w-[540px] sm:max-w-[570px] @min-[860px]/stage:w-[470px] @min-[860px]/stage:max-w-[470px] @min-[1040px]/stage:w-[575px] @min-[1040px]/stage:max-w-[575px] @min-[1140px]/stage:w-[618px] @min-[1140px]/stage:max-w-[618px] @min-[1220px]/stage:w-[642px] @min-[1220px]/stage:max-w-[642px]'
+    : 'max-w-[360px] sm:max-w-[380px] @min-[860px]/stage:w-[330px] @min-[860px]/stage:max-w-[330px] @min-[1040px]/stage:w-[400px] @min-[1040px]/stage:max-w-[400px] @min-[1100px]/stage:w-[428px] @min-[1100px]/stage:max-w-[428px]';
+
   return (
-    <div className="mx-auto max-w-[1320px] px-3.5 sm:px-6 pt-3 sm:pt-6 pb-8 sm:pb-12 space-y-10 sm:space-y-16">
+    <div
+      className={`mx-auto ${
+        isDirectDriveModel ? 'max-w-[1440px]' : 'max-w-[1320px]'
+      } px-3.5 sm:px-6 pt-3 sm:pt-6 pb-8 sm:pb-12 space-y-10 sm:space-y-16`}
+    >
       {/* Unified Radio-Station Template Now Playing Stage (Container-Responsive Across All Widths & Sidebar States) */}
       <section
         aria-label="Now Playing"
-        className="verlune-hero-stage @container/stage mx-auto max-w-[1120px] @min-[860px]/stage:min-h-[460px] flex flex-col justify-center"
+        className={`verlune-hero-stage @container/stage mx-auto ${
+          isDirectDriveModel ? 'max-w-[1320px]' : 'max-w-[1120px]'
+        } @min-[860px]/stage:min-h-[460px] flex flex-col justify-center`}
       >
         <div
-          className="flex w-full flex-col @min-[860px]/stage:flex-row items-stretch @min-[860px]/stage:items-start gap-4 sm:gap-7 @min-[860px]/stage:gap-8 @min-[1040px]/stage:gap-12"
+          className="flex w-full flex-col @min-[860px]/stage:flex-row items-stretch @min-[860px]/stage:items-start gap-4 sm:gap-7 @min-[860px]/stage:gap-8 @min-[1040px]/stage:gap-10"
         >
           {/* Focal Top-Down Hi-Fi Turntable Deck or Plain Static Album Cover + Vinyl Deck / EQ Pills */}
           {/* Stacked (<860px stage): order-2 sits directly above Playback Controls (order-3); 2-col (>=860px): left column */}
-          <div className="order-2 @min-[860px]/stage:order-none w-full max-w-[360px] sm:max-w-[380px] @min-[860px]/stage:w-[330px] @min-[860px]/stage:max-w-[330px] @min-[1040px]/stage:w-[400px] @min-[1040px]/stage:max-w-[400px] @min-[1100px]/stage:w-[428px] @min-[1100px]/stage:max-w-[428px] shrink-0 mx-auto @min-[860px]/stage:mx-0 @min-[860px]/stage:pt-6 @min-[1040px]/stage:pt-10">
-            {artworkNode('max-w-[360px] sm:max-w-[380px] @min-[860px]/stage:w-[330px] @min-[860px]/stage:max-w-[330px] @min-[1040px]/stage:w-[400px] @min-[1040px]/stage:max-w-[400px] @min-[1100px]/stage:w-[428px] @min-[1100px]/stage:max-w-[428px]')}
+          <div
+            className={`order-2 @min-[860px]/stage:order-none w-full ${deckColumnSizeClass} shrink-0 mx-auto @min-[860px]/stage:mx-0 ${
+              isDirectDriveModel
+                ? '@min-[860px]/stage:pt-2 @min-[1040px]/stage:pt-4'
+                : '@min-[860px]/stage:pt-6 @min-[1040px]/stage:pt-10'
+            }`}
+          >
+            {artworkNode(deckColumnSizeClass)}
           </div>
 
           {/* Right Column on Wide Stage; Flat Ordered Blocks on Narrow/Stacked Stage (`contents @min-[860px]/stage:flex`) */}
