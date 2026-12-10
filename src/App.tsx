@@ -3122,8 +3122,11 @@ export default function App() {
   const handleUpdateSettings = useCallback(
     (patch: Partial<AudioSettings>) => {
       let normalizedPatch = patch;
-      if (patch.theme === 'silver-hifi' && patch.deckFinish === undefined) {
-        normalizedPatch = { ...normalizedPatch, deckFinish: 'silver' };
+      if (patch.theme !== undefined && patch.deckFinish === undefined) {
+        normalizedPatch = {
+          ...normalizedPatch,
+          deckFinish: patch.theme === 'silver-hifi' ? 'silver' : 'black',
+        };
       }
       if (patch.visualizerSurface !== undefined && patch.visualizerMode === undefined) {
         const curMode = activeVisualizerModeRef.current;

@@ -338,10 +338,9 @@ export const DirectDriveVinylDeck = memo(function DirectDriveVinylDeck({
   isPlaying,
   duration,
   externalTime,
-  deckFinish,
+  deckFinish: _deckFinish,
   tonearmMovementEnabled,
 }: DirectDriveVinylDeckProps) {
-  const isSilver = deckFinish === 'silver';
 
   const platterLeftPct = `${(SPINDLE_X / MASTER_W) * 100}%`;
   const platterTopPct = `${(SPINDLE_Y / MASTER_H) * 100}%`;
@@ -365,11 +364,6 @@ export const DirectDriveVinylDeck = memo(function DirectDriveVinylDeck({
         aria-hidden="true"
         draggable={false}
         className="pointer-events-none absolute inset-0 z-0 h-full w-full select-none object-fill"
-        style={
-          isSilver
-            ? { filter: 'brightness(1.78) contrast(0.86) saturate(0.75)' }
-            : undefined
-        }
       />
 
       {/* Layer 2: Rotating 360-Degree Real Photographic 4-Row Machined Strobe Dots & Double Silver Lips */}
@@ -637,7 +631,7 @@ export const DirectDriveVinylDeck = memo(function DirectDriveVinylDeck({
             x="1244"
             y="1248"
             textAnchor="middle"
-            fill={isSilver ? 'rgba(15, 23, 42, 0.72)' : 'rgba(232, 236, 242, 0.68)'}
+            fill="rgba(232, 236, 242, 0.68)"
             fontSize="27"
             fontWeight="700"
             letterSpacing="10"
@@ -649,7 +643,7 @@ export const DirectDriveVinylDeck = memo(function DirectDriveVinylDeck({
             x="1244"
             y="1272"
             textAnchor="middle"
-            fill={isSilver ? 'rgba(15, 23, 42, 0.45)' : 'rgba(220, 226, 236, 0.34)'}
+            fill="rgba(220, 226, 236, 0.34)"
             fontSize="11.5"
             fontWeight="600"
             letterSpacing="4.8"
