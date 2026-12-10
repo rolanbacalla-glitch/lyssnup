@@ -12,6 +12,7 @@ import type {
 } from '../types/media';
 import {
   isDemoAlbumArtworkUrl,
+  isSynthesizedStationArtworkUrl,
   normalizePersistedRadioStation,
   normalizePersistedRadioTrack,
   resolveStationArtworkUrl,
@@ -648,13 +649,22 @@ export class PocketBaseRepository {
         entry.source === 'radio' &&
         (!entry.coverUrl ||
           isDemoAlbumArtworkUrl(entry.coverUrl) ||
+          isSynthesizedStationArtworkUrl(entry.coverUrl) ||
           entry.coverUrl.startsWith('http://'))
       ) {
+        const inferredUuid = entry.trackId?.startsWith('radio-')
+          ? entry.trackId.slice('radio-'.length)
+          : undefined;
         return {
           ...entry,
           coverUrl: resolveStationArtworkUrl({
-            favicon: isDemoAlbumArtworkUrl(entry.coverUrl) ? '' : entry.coverUrl,
+            favicon:
+              isDemoAlbumArtworkUrl(entry.coverUrl) ||
+              isSynthesizedStationArtworkUrl(entry.coverUrl)
+                ? ''
+                : entry.coverUrl,
             name: entry.title,
+            stationuuid: inferredUuid,
           }),
         };
       }

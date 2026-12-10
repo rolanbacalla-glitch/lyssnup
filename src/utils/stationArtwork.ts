@@ -52,6 +52,50 @@ export function isDemoAlbumArtworkUrl(url?: string | null): boolean {
   return DEMO_ALBUM_ART_MARKERS.some((marker) => lower.includes(marker));
 }
 
+export function isSynthesizedStationArtworkUrl(url?: string | null): boolean {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim().toLowerCase();
+  return (
+    trimmed.startsWith('/assets/stations/') ||
+    trimmed.includes('/assets/stations/')
+  );
+}
+
+const KNOWN_OFFICIAL_STATION_LOGOS: Record<string, { favicon: string; homepage: string }> = {
+  'uk-bbc-6music': {
+    favicon: 'https://sounds.files.bbci.co.uk/3.7.0/networks/bbc_6music/colour_default.svg',
+    homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_6music',
+  },
+  'uk-nts-1': {
+    favicon: 'https://www.nts.live/apple-touch-icon.png',
+    homepage: 'https://www.nts.live',
+  },
+  'uk-capital-fm': {
+    favicon: 'https://www.capitalfm.com/assets_v4r/capital/img/favicon-196x196.png',
+    homepage: 'https://www.capitalfm.com',
+  },
+  'uk-jazz-london': {
+    favicon: 'https://www.jazzlondonradio.com/images/favicon.ico',
+    homepage: 'https://www.jazzlondonradio.com/',
+  },
+  'uk-classic-fm': {
+    favicon: 'https://www.classicfm.com/assets_v4r/classic/img/favicon-196x196.png',
+    homepage: 'https://www.classicfm.com',
+  },
+  'uk-bbc-radio1': {
+    favicon: 'https://sounds.files.bbci.co.uk/3.7.0/networks/bbc_radio_one/colour_default.svg',
+    homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_radio_one',
+  },
+  'uk-bbc-radio2': {
+    favicon: 'https://sounds.files.bbci.co.uk/3.7.0/networks/bbc_radio_two/colour_default.svg',
+    homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_radio_two',
+  },
+  'uk-bbc-1xtra': {
+    favicon: 'https://sounds.files.bbci.co.uk/3.7.0/networks/bbc_1xtra/colour_default.svg',
+    homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_1xtra',
+  },
+};
+
 export function isPlaceholderAvatarUrl(url?: string | null): boolean {
   if (!url || typeof url !== 'string') return false;
   try {
@@ -202,6 +246,7 @@ export function resolveStationProgressiveArtwork(params: {
   const cleanFavicon =
     isValidHttpUrl(rawFavicon) &&
     !isDemoAlbumArtworkUrl(rawFavicon) &&
+    !isSynthesizedStationArtworkUrl(rawFavicon) &&
     !isPlaceholderAvatarUrl(rawFavicon)
       ? rawFavicon
       : '';
@@ -219,23 +264,13 @@ export function resolveStationProgressiveArtwork(params: {
     proxiedLogoUrl = `/api/station-logo?${qs.toString()}`;
   }
 
-  if (manifestItem) {
-    return {
-      highResUrl: manifestItem.artworkUrl,
-      lowResUrl: proxiedLogoUrl || cleanFavicon || fallbackSvg,
-      fallbackSvg,
-      isHighResSynthesized: true,
-      manifestItem,
-      palette: manifestItem.palette,
-    };
-  }
-
   return {
     highResUrl: proxiedLogoUrl || cleanFavicon || fallbackSvg,
     lowResUrl: proxiedLogoUrl || cleanFavicon || fallbackSvg,
     fallbackSvg,
     isHighResSynthesized: false,
-    palette: getStationBrandPalette(params.stationuuid || params.name),
+    manifestItem,
+    palette: manifestItem?.palette ?? getStationBrandPalette(params.stationuuid || params.name),
   };
 }
 
@@ -309,32 +344,29 @@ export function resolveStationArtworkUrl(params: {
   stationuuid?: string | null;
   preferHighRes?: boolean;
 }): string {
-  // 0. Prefer synthesized 1024x1024 studio emblem if station matches artwork manifest
-  if (params.preferHighRes !== false) {
-    const manifestItem = getStationManifestItem({
-      name: params.name,
-      stationuuid: params.stationuuid || undefined,
-      tags: params.tags,
-    });
-    if (manifestItem?.artworkUrl) {
-      return manifestItem.artworkUrl;
-    }
-  }
-
   const rawFavicon = (params.favicon || '').trim();
   const rawHomepage = (params.homepage || '').trim();
+  const knownOfficial = params.stationuuid
+    ? KNOWN_OFFICIAL_STATION_LOGOS[params.stationuuid]
+    : undefined;
 
   if (rawFavicon.startsWith('/api/station-logo?')) {
     return rawFavicon;
   }
 
+  const effectiveRawFavicon = isSynthesizedStationArtworkUrl(rawFavicon)
+    ? knownOfficial?.favicon || ''
+    : rawFavicon || knownOfficial?.favicon || '';
+  const effectiveRawHomepage = rawHomepage || knownOfficial?.homepage || '';
+
   const cleanFavicon =
-    isValidHttpUrl(rawFavicon) &&
-    !isDemoAlbumArtworkUrl(rawFavicon) &&
-    !isPlaceholderAvatarUrl(rawFavicon)
-      ? rawFavicon
+    isValidHttpUrl(effectiveRawFavicon) &&
+    !isDemoAlbumArtworkUrl(effectiveRawFavicon) &&
+    !isSynthesizedStationArtworkUrl(effectiveRawFavicon) &&
+    !isPlaceholderAvatarUrl(effectiveRawFavicon)
+      ? effectiveRawFavicon
       : '';
-  const cleanHomepage = isValidHttpUrl(rawHomepage) ? rawHomepage : '';
+  const cleanHomepage = isValidHttpUrl(effectiveRawHomepage) ? effectiveRawHomepage : '';
 
   if (cleanFavicon || cleanHomepage || params.name.trim()) {
     const qs = new URLSearchParams();
@@ -356,7 +388,7 @@ export function resolveStationArtworkUrl(params: {
 
 /**
  * Upgrades persisted RadioStation records (e.g. saved favourites) that still carry
- * legacy demo album art paths or unproxied `http://` favicon URLs.
+ * legacy demo album art paths, synthesized vinyl placeholders, or unproxied `http://` favicon URLs.
  */
 export function normalizePersistedRadioStation(station: RadioStation): RadioStation {
   if (!station) return station;
@@ -364,27 +396,35 @@ export function normalizePersistedRadioStation(station: RadioStation): RadioStat
   const needsUpgrade =
     !fav ||
     isDemoAlbumArtworkUrl(fav) ||
+    isSynthesizedStationArtworkUrl(fav) ||
     isPlaceholderAvatarUrl(fav) ||
     fav.startsWith('http://') ||
     /\.ico(?:$|\?)/i.test(fav);
 
   if (!needsUpgrade) return station;
 
+  const knownOfficial = KNOWN_OFFICIAL_STATION_LOGOS[station.stationuuid];
+  const fallbackFavicon =
+    isDemoAlbumArtworkUrl(fav) || isSynthesizedStationArtworkUrl(fav)
+      ? knownOfficial?.favicon || ''
+      : fav || knownOfficial?.favicon || '';
+
   return {
     ...station,
     favicon: resolveStationArtworkUrl({
-      favicon: isDemoAlbumArtworkUrl(fav) ? '' : fav,
-      homepage: station.homepage,
+      favicon: fallbackFavicon,
+      homepage: station.homepage || knownOfficial?.homepage,
       name: station.name,
       countrycode: station.countrycode,
       tags: station.tags,
+      stationuuid: station.stationuuid,
     }),
   };
 }
 
 /**
  * Upgrades persisted live-radio Track records (e.g. "Listening to last" / saved queue)
- * that previously stored unrelated demo album covers or blocked HTTP favicons.
+ * that previously stored unrelated demo album covers, synthesized vinyl placeholders, or blocked HTTP favicons.
  */
 export function normalizePersistedRadioTrack(track: Track): Track {
   if (!track || !track.isLiveRadio) return track;
@@ -397,6 +437,7 @@ export function normalizePersistedRadioTrack(track: Track): Track {
   const coverNeedsUpgrade =
     !cover ||
     isDemoAlbumArtworkUrl(cover) ||
+    isSynthesizedStationArtworkUrl(cover) ||
     isPlaceholderAvatarUrl(cover) ||
     cover.startsWith('http://') ||
     /\.ico(?:$|\?)/i.test(cover);
@@ -405,14 +446,25 @@ export function normalizePersistedRadioTrack(track: Track): Track {
     return track;
   }
 
+  const inferredStationUuid =
+    normalizedStation?.stationuuid ||
+    (track.id.startsWith('radio-') ? track.id.slice('radio-'.length) : undefined);
+  const knownOfficial = inferredStationUuid
+    ? KNOWN_OFFICIAL_STATION_LOGOS[inferredStationUuid]
+    : undefined;
+
   const upgradedCover = coverNeedsUpgrade
     ? normalizedStation?.favicon ||
       resolveStationArtworkUrl({
-        favicon: isDemoAlbumArtworkUrl(cover) ? '' : cover,
-        homepage: normalizedStation?.homepage,
+        favicon:
+          isDemoAlbumArtworkUrl(cover) || isSynthesizedStationArtworkUrl(cover)
+            ? knownOfficial?.favicon || ''
+            : cover || knownOfficial?.favicon || '',
+        homepage: normalizedStation?.homepage || knownOfficial?.homepage,
         name: normalizedStation?.name || track.title,
         countrycode: normalizedStation?.countrycode || track.countryCode,
         tags: normalizedStation?.tags,
+        stationuuid: inferredStationUuid,
       })
     : cover;
 

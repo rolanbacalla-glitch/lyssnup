@@ -1450,6 +1450,7 @@ export default function App() {
           name: track.radioStation.name,
           countrycode: track.radioStation.countrycode,
           tags: track.radioStation.tags,
+          stationuuid: track.radioStation.stationuuid,
         })
       : track.coverUrl || generateStationBrandArtwork(track.title, track.countryCode);
     stationBaseCoverRef.current.set(track.id, baseCover);
