@@ -1087,7 +1087,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                     station={station ?? null}
                     isPlaying={isPlaying}
                     labelRingDiameterPct={33.6}
-                    outerBevelInset="1.2%"
+                    outerBevelInset="0%"
                   />
 
                   {/* Stationary Precision-Machined Metallic Center Spindle — True IEC 60098 Scale (~7.18mm / 301.6mm LP) */}
