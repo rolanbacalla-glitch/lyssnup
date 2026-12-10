@@ -170,6 +170,12 @@ export interface Track {
   spotifyContextUri?: string;
   spotifyContextTitle?: string;
   spotifyContextType?: 'playlist' | 'album' | 'artist';
+  collectionKey?: string;
+  collectionType?: PlaybackCollectionType;
+  collectionTitle?: string;
+  collectionSubtitle?: string;
+  collectionCoverUrl?: string;
+  collectionTrackCount?: number;
   isExplicit?: boolean;
   audioProfile?: TrackAudioProfile;
 }
@@ -353,10 +359,25 @@ export interface PersistedPlaybackState {
   updatedAt: string;
 }
 
+export type PlaybackCollectionType =
+  | 'radio'
+  | 'playlist'
+  | 'album'
+  | 'artist'
+  | 'folder'
+  | 'upnp';
+
 export interface RecentPlaybackItem {
   track: Track;
   playedAt: string;
   progressSeconds: number;
+  collectionKey?: string;
+  collectionType?: PlaybackCollectionType;
+  collectionTitle?: string;
+  collectionSubtitle?: string;
+  collectionCoverUrl?: string;
+  collectionTrackCount?: number;
+  collectionTracks?: Track[];
 }
 
 export interface SpotifyUserProfile {

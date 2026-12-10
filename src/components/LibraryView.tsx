@@ -36,6 +36,7 @@ import type {
 import { groupTracksIntoAlbums, type AlbumGroup } from '../utils/albumGrouping';
 import { getSupportedAudioFormatsMatrix } from '../utils/audioFileAnalyzer';
 import { formatTime } from '../utils/lrcParser';
+import { attachCollectionToTracks } from '../utils/playbackCollection';
 import { SpotifyBrowserPanel } from './SpotifyBrowserPanel';
 import { StreamingBrandLogo, type StreamingBrandId } from './StreamingBrandLogo';
 
@@ -585,7 +586,19 @@ export const LibraryView = memo(function LibraryView({
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.96 }}
-                    onClick={() => onPlayAlbum(activeAlbum.tracks, 0)}
+                    onClick={() =>
+                      onPlayAlbum(
+                        attachCollectionToTracks(activeAlbum.tracks, {
+                          key: `local-album:${activeAlbum.key}`,
+                          type: 'album',
+                          title: activeAlbum.album,
+                          subtitle: activeAlbum.artist,
+                          coverUrl: activeAlbum.coverUrl,
+                          trackCount: activeAlbum.tracks.length,
+                        }),
+                        0
+                      )
+                    }
                     className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-2.5 text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors shadow-lg"
                   >
                     <Play className="h-4 w-4 fill-current translate-x-[1px]" />
@@ -650,7 +663,14 @@ export const LibraryView = memo(function LibraryView({
                               type="button"
                               onClick={() =>
                                 onPlayAlbum(
-                                  activeAlbum.tracks,
+                                  attachCollectionToTracks(activeAlbum.tracks, {
+                                    key: `local-album:${activeAlbum.key}`,
+                                    type: 'album',
+                                    title: activeAlbum.album,
+                                    subtitle: activeAlbum.artist,
+                                    coverUrl: activeAlbum.coverUrl,
+                                    trackCount: activeAlbum.tracks.length,
+                                  }),
                                   overallIndex >= 0 ? overallIndex : 0
                                 )
                               }
@@ -668,7 +688,14 @@ export const LibraryView = memo(function LibraryView({
                               type="button"
                               onClick={() =>
                                 onPlayAlbum(
-                                  activeAlbum.tracks,
+                                  attachCollectionToTracks(activeAlbum.tracks, {
+                                    key: `local-album:${activeAlbum.key}`,
+                                    type: 'album',
+                                    title: activeAlbum.album,
+                                    subtitle: activeAlbum.artist,
+                                    coverUrl: activeAlbum.coverUrl,
+                                    trackCount: activeAlbum.tracks.length,
+                                  }),
                                   overallIndex >= 0 ? overallIndex : 0
                                 )
                               }
@@ -792,7 +819,17 @@ export const LibraryView = memo(function LibraryView({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          onPlayAlbum(album.tracks, 0);
+                          onPlayAlbum(
+                            attachCollectionToTracks(album.tracks, {
+                              key: `local-album:${album.key}`,
+                              type: 'album',
+                              title: album.album,
+                              subtitle: album.artist,
+                              coverUrl: album.coverUrl,
+                              trackCount: album.tracks.length,
+                            }),
+                            0
+                          );
                         }}
                         title={`Play album ${album.album}`}
                         aria-label={`Play album ${album.album}`}

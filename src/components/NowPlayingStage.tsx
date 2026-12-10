@@ -43,6 +43,7 @@ import type {
   VisualizerSurfaceMode,
 } from '../types/media';
 import { formatTime, hasSubstantiveLyrics, parseLRC } from '../utils/lrcParser';
+import { resolveTrackCollection } from '../utils/playbackCollection';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
 import { DirectDriveVinylDeck } from './DirectDriveVinylDeck';
 import { FrequencyVisualizer, type VisualizerMode } from './FrequencyVisualizer';
@@ -1966,7 +1967,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
         </AnimatePresence>
       </section>
 
-      {/* Listening to last — tvOS Continue Listening & Previous Sources Shelf */}
+      {/* Listening to last — tvOS Continue Listening Collections & Stations Shelf */}
       <section aria-label="Listening to last" className="space-y-6 pt-2">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -1974,170 +1975,162 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               Listening to last
             </h2>
             <p className="mt-1 text-sm text-[#9CA3AF]">
-              Pick up your previous live radio station, UPnP stream, or track right where you left off
+              Pick up your previous album, playlist, artist mix, or live radio station right where you left off
             </p>
           </div>
         </div>
 
-        {recentItems.length === 0 ? (
-          <div className="tvos-glass rounded-2xl px-6 py-5 text-sm text-[#9CA3AF]">
-            Stations and tracks you listen to will appear here so you can resume any previous source with one click.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
-            {recentItems.slice(0, 8).map((item) => {
-              const { track, playedAt, progressSeconds } = item;
-              const isCurrent = track.id === currentTrack.id;
-              const hasProgress =
-                !track.isLiveRadio && track.duration > 0 && progressSeconds >= 2;
-              const progressPct = hasProgress
-                ? Math.min(100, Math.max(4, (progressSeconds / track.duration) * 100))
-                : 0;
-              const filteredRadioTags = cleanStationTags(
-                track.radioStation?.tags,
-                track.radioStation?.country,
-                track.radioStation?.countrycode
-              );
-              const hasNamedAlbum =
-                Boolean(track.album) &&
-                track.album !== 'Unknown Album' &&
-                track.album !== 'Single';
-              const recentTitle = track.isLiveRadio
-                ? track.radioStation?.name || track.title
-                : track.spotifyContextTitle || (hasNamedAlbum ? track.album : track.title);
-              const contextKindLabel =
-                track.spotifyContextType === 'playlist'
-                  ? 'Playlist'
-                  : track.spotifyContextType === 'album'
-                    ? 'Album'
-                    : track.spotifyContextType === 'artist'
-                      ? 'Artist Mix'
-                      : null;
-              const recentSubtitle = track.isLiveRadio
-                ? track.liveTrackTitle
-                  ? track.liveTrackArtist
-                    ? `${track.liveTrackArtist} — ${track.liveTrackTitle}`
-                    : track.liveTrackTitle
-                  : track.liveShowName
-                    ? track.livePresenter
-                      ? `${track.liveShowName} · ${track.livePresenter}`
-                      : track.liveShowName
-                    : filteredRadioTags.slice(0, 3).join(' · ') || 'Live Radio Station'
-                : contextKindLabel
-                  ? `${contextKindLabel} · ${track.title}`
-                  : hasNamedAlbum
-                    ? `Album · ${track.artist} — ${track.title}`
-                    : track.artist;
+        {(() => {
+          const currentCollection = resolveTrackCollection(currentTrack);
+          const recentCollections = recentItems
+            .map((item) => ({
+              item,
+              collection: resolveTrackCollection(item.track, item),
+            }))
+            .filter(
+              (
+                entry
+              ): entry is {
+                item: RecentPlaybackItem;
+                collection: NonNullable<ReturnType<typeof resolveTrackCollection>>;
+              } => entry.collection !== null
+            )
+            .slice(0, 8);
 
-              const isActivelyStreaming = isCurrent && isPlaying;
+          if (recentCollections.length === 0) {
+            return (
+              <div className="tvos-glass rounded-2xl px-6 py-5 text-sm text-[#9CA3AF]">
+                Albums, playlists, and live radio stations you listen to will appear here so you can resume any collection with one click.
+              </div>
+            );
+          }
 
-              return (
-                <div
-                  key={track.id}
-                  className={`verlune-browse-card tvos-glass group relative flex flex-col overflow-hidden rounded-2xl p-3 sm:p-4 transition-[transform,border-color,background-color,opacity] duration-200 hover:-translate-y-0.5 hover:scale-[1.015] active:scale-[0.985] ${
-                    isActivelyStreaming
-                      ? 'border-white/35 bg-white/[0.1] z-10 -translate-y-0.5 scale-[1.025]'
-                      : isCurrent
-                        ? 'border-white/20 bg-white/[0.06] scale-[1.01]'
-                        : 'opacity-85 hover:opacity-100 hover:border-white/20'
-                  }`}
-                  style={{
-                    boxShadow: isActivelyStreaming
-                      ? `0 24px 52px -12px ${(track.palette?.glow ?? 'rgba(255,255,255,0.25)')}`
-                      : undefined,
-                  }}
-                >
-                  <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-white/[0.03]">
-                    <button
-                      type="button"
-                      onClick={() => onResumeRecentItem(item)}
-                      aria-label={`Resume ${recentTitle}`}
-                      className="verlune-artwork-trigger block h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-                    >
-                      {track.coverUrl ? (
-                        <img
-                          src={track.coverUrl}
-                          alt={`${recentTitle} artwork`}
-                          loading="lazy"
-                          decoding="async"
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            if (!track.isLiveRadio || e.currentTarget.dataset.fallbackApplied) return;
-                            e.currentTarget.dataset.fallbackApplied = '1';
-                            e.currentTarget.src = generateStationBrandArtwork(
-                              track.radioStation?.name || track.title,
-                              track.radioStation?.countrycode || track.countryCode,
-                              track.radioStation?.tags
-                            );
-                          }}
-                          className={`h-full w-full object-cover transition-transform duration-300 ${
-                            isActivelyStreaming ? 'scale-[1.03]' : 'group-hover:scale-105'
-                          }`}
-                        />
-                      ) : (
-                        <div
-                          className="flex h-full w-full items-center justify-center"
-                          style={{
-                            background: `linear-gradient(135deg, ${track.palette?.primary ?? '#6366f1'}, ${track.palette?.secondary ?? '#a855f7'})`,
-                          }}
-                        >
-                          <Disc3 className="h-10 w-10 text-white/40" />
-                        </div>
-                      )}
+          return (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+              {recentCollections.map(({ item, collection }) => {
+                const { track, playedAt } = item;
+                const isCurrent = Boolean(
+                  currentCollection && currentCollection.key === collection.key
+                );
+                const filteredRadioTags = cleanStationTags(
+                  track.radioStation?.tags,
+                  track.radioStation?.country,
+                  track.radioStation?.countrycode
+                );
+                const recentTitle = collection.title;
+                const recentCoverUrl = collection.coverUrl || track.coverUrl;
+                const recentSubtitle =
+                  collection.type === 'radio'
+                    ? track.liveShowName
+                      ? track.livePresenter
+                        ? `${track.liveShowName} · ${track.livePresenter}`
+                        : track.liveShowName
+                      : filteredRadioTags.slice(0, 3).join(' · ') || 'Live Radio Station'
+                    : collection.subtitle &&
+                        collection.subtitle.toLowerCase() !== collection.typeLabel.toLowerCase()
+                      ? `${collection.typeLabel} · ${collection.subtitle}`
+                      : collection.typeLabel;
 
-                    </button>
+                const isActivelyStreaming = isCurrent && isPlaying;
 
-                    <button
-                      type="button"
-                      onClick={() => onRemoveRecentItem(track.id)}
-                      aria-label={`Remove ${recentTitle} from Listening to last`}
-                      title="Remove from Listening to last"
-                      className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white/75 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/85 hover:text-white transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-
-                    {hasProgress && (
-                      <div
-                        aria-hidden="true"
-                        className="absolute inset-x-0 bottom-0 h-[3px] bg-white/15"
+                return (
+                  <div
+                    key={collection.key}
+                    className={`verlune-browse-card tvos-glass group relative flex flex-col overflow-hidden rounded-2xl p-3 sm:p-4 transition-[transform,border-color,background-color,opacity] duration-200 hover:-translate-y-0.5 hover:scale-[1.015] active:scale-[0.985] ${
+                      isActivelyStreaming
+                        ? 'border-white/35 bg-white/[0.1] z-10 -translate-y-0.5 scale-[1.025]'
+                        : isCurrent
+                          ? 'border-white/20 bg-white/[0.06] scale-[1.01]'
+                          : 'opacity-85 hover:opacity-100 hover:border-white/20'
+                    }`}
+                    style={{
+                      boxShadow: isActivelyStreaming
+                        ? `0 24px 52px -12px ${(track.palette?.glow ?? 'rgba(255,255,255,0.25)')}`
+                        : undefined,
+                    }}
+                  >
+                    <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-white/[0.03]">
+                      <button
+                        type="button"
+                        onClick={() => onResumeRecentItem(item)}
+                        aria-label={`Resume ${recentTitle}`}
+                        className="verlune-artwork-trigger block h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                       >
-                        <div
-                          className="h-full bg-white transition-all"
-                          style={{ width: `${progressPct}%` }}
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="mt-3 flex items-start justify-between gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => onResumeRecentItem(item)}
-                      className="min-w-0 flex-1 text-left focus-visible:outline-none"
-                    >
-                      <p className="font-display text-sm font-semibold text-white truncate">
-                        {recentTitle}
-                      </p>
-                      <p className="mt-0.5 text-xs text-white truncate capitalize">
-                        {recentSubtitle}
-                      </p>
-                      <p className="mt-1.5 font-mono-tabular text-[11px] text-[#9CA3AF] truncate">
-                        {formatRelativeTime(playedAt)}
-                        {!track.isLiveRadio && (
-                          <>
-                            <span aria-hidden="true"> · </span>
-                            {formatTime(track.duration)}
-                          </>
+                        {recentCoverUrl ? (
+                          <img
+                            src={recentCoverUrl}
+                            alt={`${recentTitle} artwork`}
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              if (!track.isLiveRadio || e.currentTarget.dataset.fallbackApplied) return;
+                              e.currentTarget.dataset.fallbackApplied = '1';
+                              e.currentTarget.src = generateStationBrandArtwork(
+                                track.radioStation?.name || track.title,
+                                track.radioStation?.countrycode || track.countryCode,
+                                track.radioStation?.tags
+                              );
+                            }}
+                            className={`h-full w-full object-cover transition-transform duration-300 ${
+                              isActivelyStreaming ? 'scale-[1.03]' : 'group-hover:scale-105'
+                            }`}
+                          />
+                        ) : (
+                          <div
+                            className="flex h-full w-full items-center justify-center"
+                            style={{
+                              background: `linear-gradient(135deg, ${track.palette?.primary ?? '#6366f1'}, ${track.palette?.secondary ?? '#a855f7'})`,
+                            }}
+                          >
+                            <Disc3 className="h-10 w-10 text-white/40" />
+                          </div>
                         )}
-                      </p>
-                    </button>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onRemoveRecentItem(collection.key)}
+                        aria-label={`Remove ${recentTitle} from Listening to last`}
+                        title="Remove from Listening to last"
+                        className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white/75 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/85 hover:text-white transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="mt-3 flex items-start justify-between gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => onResumeRecentItem(item)}
+                        className="min-w-0 flex-1 text-left focus-visible:outline-none"
+                      >
+                        <p className="font-display text-sm font-semibold text-white truncate">
+                          {recentTitle}
+                        </p>
+                        <p className="mt-0.5 text-xs text-white/85 truncate">
+                          {recentSubtitle}
+                        </p>
+                        <p className="mt-1.5 font-mono-tabular text-[11px] text-[#9CA3AF] truncate">
+                          {formatRelativeTime(playedAt)}
+                          {collection.type !== 'radio' &&
+                            typeof collection.trackCount === 'number' &&
+                            collection.trackCount > 0 && (
+                              <>
+                                <span aria-hidden="true"> · </span>
+                                {collection.trackCount}{' '}
+                                {collection.trackCount === 1 ? 'track' : 'tracks'}
+                              </>
+                            )}
+                        </p>
+                      </button>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                );
+              })}
+            </div>
+          );
+        })()}
       </section>
 
       {/* Contextual Broadcast / Artist Details & Related Listening Shelf */}

@@ -45,6 +45,7 @@ import type {
   SpotifyUserProfile,
   Track,
 } from '../types/media';
+import { attachCollectionToTracks } from '../utils/playbackCollection';
 import { formatTime } from '../utils/lrcParser';
 import { StreamingBrandLogo } from './StreamingBrandLogo';
 
@@ -449,7 +450,17 @@ export function SpotifyBrowserPanel({
     try {
       const res = await spotifyService.getPlaylistTracks(pl.id, 0, 50);
       if (res.tracks.length > 0) {
-        onPlayCollection(res.tracks, 0);
+        onPlayCollection(
+          attachCollectionToTracks(res.tracks, {
+            key: `spotify:playlist:${pl.id}`,
+            type: 'playlist',
+            title: pl.name,
+            subtitle: pl.ownerName ? `By ${pl.ownerName}` : 'Spotify Playlist',
+            coverUrl: pl.coverUrl,
+            trackCount: pl.totalTracks || res.tracks.length,
+          }),
+          0
+        );
       } else {
         onPlaySpotifyContext({
           uri: pl.uri || `spotify:playlist:${pl.id}`,
@@ -474,8 +485,16 @@ export function SpotifyBrowserPanel({
 
   const handleQuickPlayAlbum = async (album: SpotifySavedAlbum, e?: React.MouseEvent) => {
     e?.stopPropagation();
+    const albumMeta = {
+      key: `spotify-album:${album.id}`,
+      type: 'album' as const,
+      title: album.name,
+      subtitle: album.artist,
+      coverUrl: album.coverUrl,
+      trackCount: album.totalTracks || album.tracks.length,
+    };
     if (album.tracks.length > 0) {
-      onPlayCollection(album.tracks, 0);
+      onPlayCollection(attachCollectionToTracks(album.tracks, albumMeta), 0);
       return;
     }
     setStartingContextId(album.id);
@@ -483,7 +502,13 @@ export function SpotifyBrowserPanel({
     try {
       const full = await spotifyService.getAlbumTracks(album.id);
       if (full.tracks.length > 0) {
-        onPlayCollection(full.tracks, 0);
+        onPlayCollection(
+          attachCollectionToTracks(full.tracks, {
+            ...albumMeta,
+            trackCount: album.totalTracks || full.tracks.length,
+          }),
+          0
+        );
       } else {
         onPlaySpotifyContext({
           uri: album.uri || `spotify:album:${album.id}`,
@@ -1019,7 +1044,17 @@ export function SpotifyBrowserPanel({
                     type="button"
                     onClick={() =>
                       album.tracks.length > 0
-                        ? onPlayCollection(album.tracks, 0)
+                        ? onPlayCollection(
+                            attachCollectionToTracks(album.tracks, {
+                              key: `spotify-album:${album.id}`,
+                              type: 'album',
+                              title: album.name,
+                              subtitle: album.artist,
+                              coverUrl: album.coverUrl,
+                              trackCount: album.totalTracks || album.tracks.length,
+                            }),
+                            0
+                          )
                         : onPlaySpotifyContext({
                             uri: album.uri || `spotify:album:${album.id}`,
                             title: album.name,
@@ -1038,7 +1073,17 @@ export function SpotifyBrowserPanel({
                       type="button"
                       onClick={() => {
                         const shuffled = [...album.tracks].sort(() => Math.random() - 0.5);
-                        onPlayCollection(shuffled, 0);
+                        onPlayCollection(
+                          attachCollectionToTracks(shuffled, {
+                            key: `spotify-album:${album.id}`,
+                            type: 'album',
+                            title: album.name,
+                            subtitle: album.artist,
+                            coverUrl: album.coverUrl,
+                            trackCount: album.totalTracks || album.tracks.length,
+                          }),
+                          0
+                        );
                       }}
                       className="inline-flex items-center justify-center gap-2 rounded-full bg-white/[0.1] border border-white/20 px-4 py-2.5 text-xs font-medium text-white hover:bg-white/15 transition-colors"
                     >
@@ -1056,7 +1101,19 @@ export function SpotifyBrowserPanel({
               <SpotifyTrackList
                 tracks={album.tracks}
                 currentTrackId={currentTrackId}
-                onPlayTrack={(idx) => onPlayCollection(album.tracks, idx)}
+                onPlayTrack={(idx) =>
+                  onPlayCollection(
+                    attachCollectionToTracks(album.tracks, {
+                      key: `spotify-album:${album.id}`,
+                      type: 'album',
+                      title: album.name,
+                      subtitle: album.artist,
+                      coverUrl: album.coverUrl,
+                      trackCount: album.totalTracks || album.tracks.length,
+                    }),
+                    idx
+                  )
+                }
                 onAddToQueue={onAddToQueue}
                 onOpenArtist={(artistId, name) => handleOpenArtist(artistId, name)}
               />
@@ -1114,7 +1171,17 @@ export function SpotifyBrowserPanel({
                     type="button"
                     onClick={() => {
                       if (activePlaylistTracks.length > 0) {
-                        onPlayCollection(activePlaylistTracks, 0);
+                        onPlayCollection(
+                          attachCollectionToTracks(activePlaylistTracks, {
+                            key: `spotify:playlist:${pl.id}`,
+                            type: 'playlist',
+                            title: pl.name,
+                            subtitle: pl.ownerName ? `By ${pl.ownerName}` : 'Spotify Playlist',
+                            coverUrl: pl.coverUrl,
+                            trackCount: activePlaylistTotal || pl.totalTracks || activePlaylistTracks.length,
+                          }),
+                          0
+                        );
                       } else {
                         onPlaySpotifyContext({
                           uri: pl.uri || `spotify:playlist:${pl.id}`,
@@ -1153,7 +1220,19 @@ export function SpotifyBrowserPanel({
               <SpotifyTrackList
                 tracks={activePlaylistTracks}
                 currentTrackId={currentTrackId}
-                onPlayTrack={(idx) => onPlayCollection(activePlaylistTracks, idx)}
+                onPlayTrack={(idx) =>
+                  onPlayCollection(
+                    attachCollectionToTracks(activePlaylistTracks, {
+                      key: `spotify:playlist:${pl.id}`,
+                      type: 'playlist',
+                      title: pl.name,
+                      subtitle: pl.ownerName ? `By ${pl.ownerName}` : 'Spotify Playlist',
+                      coverUrl: pl.coverUrl,
+                      trackCount: activePlaylistTotal || pl.totalTracks || activePlaylistTracks.length,
+                    }),
+                    idx
+                  )
+                }
                 onAddToQueue={onAddToQueue}
                 onOpenArtist={(artistId, name) => handleOpenArtist(artistId, name)}
               />
@@ -1244,7 +1323,17 @@ export function SpotifyBrowserPanel({
                     type="button"
                     onClick={() => {
                       if (tracks.length > 0) {
-                        onPlayCollection(tracks, 0);
+                        onPlayCollection(
+                          attachCollectionToTracks(tracks, {
+                            key: `spotify:artist:${artist?.id || route.artistId}`,
+                            type: 'artist',
+                            title: artist?.name || route.nameHint || 'Artist',
+                            subtitle: 'Popular Tracks',
+                            coverUrl: artist?.coverUrl || tracks[0]?.coverUrl,
+                            trackCount: tracks.length,
+                          }),
+                          0
+                        );
                       } else if (artist) {
                         onPlaySpotifyContext({
                           uri: artist.uri,
@@ -1286,7 +1375,19 @@ export function SpotifyBrowserPanel({
                     <SpotifyTrackList
                       tracks={tracks}
                       currentTrackId={currentTrackId}
-                      onPlayTrack={(idx) => onPlayCollection(tracks, idx)}
+                      onPlayTrack={(idx) =>
+                        onPlayCollection(
+                          attachCollectionToTracks(tracks, {
+                            key: `spotify:artist:${artist?.id || route.artistId}`,
+                            type: 'artist',
+                            title: artist?.name || route.nameHint || 'Artist',
+                            subtitle: 'Popular Tracks',
+                            coverUrl: artist?.coverUrl || tracks[0]?.coverUrl,
+                            trackCount: tracks.length,
+                          }),
+                          idx
+                        )
+                      }
                       onAddToQueue={onAddToQueue}
                       onOpenArtist={(artistId, name) => handleOpenArtist(artistId, name)}
                     />
@@ -1336,7 +1437,19 @@ export function SpotifyBrowserPanel({
             {categoryContent && categoryContent.tracks.length > 0 && (
               <button
                 type="button"
-                onClick={() => onPlayCollection(categoryContent.tracks, 0)}
+                onClick={() =>
+                  onPlayCollection(
+                    attachCollectionToTracks(categoryContent.tracks, {
+                      key: `spotify:category:${route.category.id}`,
+                      type: 'playlist',
+                      title: `${route.category.name} Mix`,
+                      subtitle: 'Spotify Genre Mix',
+                      coverUrl: categoryContent.tracks[0]?.coverUrl,
+                      trackCount: categoryContent.tracks.length,
+                    }),
+                    0
+                  )
+                }
                 className="inline-flex items-center gap-2 rounded-full bg-[#1DB954] px-5 py-2.5 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] w-fit shrink-0"
               >
                 <Play className="h-4 w-4 fill-current" />
@@ -1393,7 +1506,19 @@ export function SpotifyBrowserPanel({
                   <SpotifyTrackList
                     tracks={categoryContent.tracks}
                     currentTrackId={currentTrackId}
-                    onPlayTrack={(idx) => onPlayCollection(categoryContent.tracks, idx)}
+                    onPlayTrack={(idx) =>
+                      onPlayCollection(
+                        attachCollectionToTracks(categoryContent.tracks, {
+                          key: `spotify:category:${route.category.id}`,
+                          type: 'playlist',
+                          title: `${route.category.name} Mix`,
+                          subtitle: 'Spotify Genre Mix',
+                          coverUrl: categoryContent.tracks[0]?.coverUrl,
+                          trackCount: categoryContent.tracks.length,
+                        }),
+                        idx
+                      )
+                    }
                     onAddToQueue={onAddToQueue}
                     onOpenArtist={(artistId, name) => handleOpenArtist(artistId, name)}
                   />
@@ -1600,7 +1725,19 @@ export function SpotifyBrowserPanel({
                     </div>
                     <button
                       type="button"
-                      onClick={() => onPlayCollection(topTracks, 0)}
+                      onClick={() =>
+                        onPlayCollection(
+                          attachCollectionToTracks(topTracks, {
+                            key: 'spotify:top-tracks',
+                            type: 'playlist',
+                            title: 'On Repeat · Your Top Tracks',
+                            subtitle: 'Spotify Mix',
+                            coverUrl: topTracks[0]?.coverUrl,
+                            trackCount: topTracks.length,
+                          }),
+                          0
+                        )
+                      }
                       className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-4 py-2 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" />
@@ -1610,7 +1747,19 @@ export function SpotifyBrowserPanel({
                   <SpotifyTrackList
                     tracks={topTracks.slice(0, homeFilter === 'top-tracks' ? 16 : 8)}
                     currentTrackId={currentTrackId}
-                    onPlayTrack={(idx) => onPlayCollection(topTracks, idx)}
+                    onPlayTrack={(idx) =>
+                      onPlayCollection(
+                        attachCollectionToTracks(topTracks, {
+                          key: 'spotify:top-tracks',
+                          type: 'playlist',
+                          title: 'On Repeat · Your Top Tracks',
+                          subtitle: 'Spotify Mix',
+                          coverUrl: topTracks[0]?.coverUrl,
+                          trackCount: topTracks.length,
+                        }),
+                        idx
+                      )
+                    }
                     onAddToQueue={onAddToQueue}
                     onOpenArtist={(artistId, name) => handleOpenArtist(artistId, name)}
                   />
@@ -1774,7 +1923,19 @@ export function SpotifyBrowserPanel({
             {savedTracks.length > 0 && (
               <button
                 type="button"
-                onClick={() => onPlayCollection(savedTracks, 0)}
+                onClick={() =>
+                  onPlayCollection(
+                    attachCollectionToTracks(savedTracks, {
+                      key: 'spotify:liked-songs',
+                      type: 'playlist',
+                      title: 'Liked Songs',
+                      subtitle: 'Spotify Library',
+                      coverUrl: savedTracks[0]?.coverUrl,
+                      trackCount: savedTracksTotal || savedTracks.length,
+                    }),
+                    0
+                  )
+                }
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-4 py-2 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760]"
               >
                 <Play className="h-3.5 w-3.5 fill-current" />
@@ -1792,7 +1953,19 @@ export function SpotifyBrowserPanel({
               <SpotifyTrackList
                 tracks={savedTracks}
                 currentTrackId={currentTrackId}
-                onPlayTrack={(idx) => onPlayCollection(savedTracks, idx)}
+                onPlayTrack={(idx) =>
+                  onPlayCollection(
+                    attachCollectionToTracks(savedTracks, {
+                      key: 'spotify:liked-songs',
+                      type: 'playlist',
+                      title: 'Liked Songs',
+                      subtitle: 'Spotify Library',
+                      coverUrl: savedTracks[0]?.coverUrl,
+                      trackCount: savedTracksTotal || savedTracks.length,
+                    }),
+                    idx
+                  )
+                }
                 onAddToQueue={onAddToQueue}
                 onOpenArtist={(artistId, name) => handleOpenArtist(artistId, name)}
               />

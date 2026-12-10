@@ -17,6 +17,11 @@ import {
   normalizePersistedRadioTrack,
   resolveStationArtworkUrl,
 } from '../utils/stationArtwork';
+import {
+  compactTrackForRecentStorage,
+  extractCollectionTracksForStorage,
+  resolveTrackCollection,
+} from '../utils/playbackCollection';
 
 const STORAGE_KEYS = {
   favorites: 'lyssnup_favorite_stations',
@@ -200,52 +205,126 @@ export class PocketBaseRepository {
     }
   }
 
-  private getPlaybackContextKey(track: Track): string {
-  if (track.isLiveRadio) {
-    return track.radioStation?.stationuuid ? `radio:${track.radioStation.stationuuid}` : track.id;
-  }
-  if (track.spotifyContextUri) {
-    return `spotify:${track.spotifyContextUri}`;
-  }
-  if (track.folderName) {
-    return `folder:${track.folderName}`;
-  }
-  if (track.upnpServerName && track.album && track.album !== 'Unknown Album') {
-    return `upnp:${track.upnpServerName}:${track.album}`;
-  }
-  if (track.album && track.album !== 'Unknown Album' && track.album !== 'Single') {
-    return `album:${track.artist || 'unknown'}::${track.album}`;
-  }
-  return track.id;
-}
+  private normalizeRecentPlaybackList(items: RecentPlaybackItem[]): {
+    normalized: RecentPlaybackItem[];
+    changed: boolean;
+  } {
+    const seenKeys = new Set<string>();
+    const normalized: RecentPlaybackItem[] = [];
+    let changed = false;
 
-  // --- recent_playback ("Listening to last") ---
+    for (const rawItem of items) {
+      if (!rawItem?.track || !isPersistentTrack(rawItem.track)) {
+        changed = true;
+        continue;
+      }
+
+      const normalizedTrack = normalizePersistedRadioTrack(rawItem.track);
+      const collection = resolveTrackCollection(normalizedTrack, rawItem);
+      if (!collection) {
+        // Drop standalone tracks that do not belong to an album, playlist, artist mix, folder, UPnP album, or radio station.
+        changed = true;
+        continue;
+      }
+
+      if (seenKeys.has(collection.key)) {
+        // Collapse legacy duplicates belonging to the same collection into the most recent entry.
+        changed = true;
+        continue;
+      }
+      seenKeys.add(collection.key);
+
+      const cleanTracks = Array.isArray(rawItem.collectionTracks)
+        ? rawItem.collectionTracks.filter(isPersistentTrack)
+        : undefined;
+
+      const nextItem: RecentPlaybackItem = {
+        ...rawItem,
+        track: normalizedTrack,
+        collectionKey: collection.key,
+        collectionType: collection.type,
+        collectionTitle: collection.title,
+        collectionSubtitle: collection.subtitle,
+        collectionCoverUrl: collection.coverUrl || normalizedTrack.coverUrl,
+        collectionTrackCount:
+          collection.trackCount ?? (cleanTracks && cleanTracks.length > 0 ? cleanTracks.length : undefined),
+        collectionTracks: cleanTracks && cleanTracks.length > 0 ? cleanTracks : undefined,
+      };
+
+      if (
+        rawItem.collectionKey !== nextItem.collectionKey ||
+        rawItem.collectionType !== nextItem.collectionType ||
+        rawItem.collectionTitle !== nextItem.collectionTitle
+      ) {
+        changed = true;
+      }
+
+      normalized.push(nextItem);
+    }
+
+    return { normalized: normalized.slice(0, 12), changed };
+  }
+
+  // --- recent_playback ("Listening to last" — Collections & Stations Only) ---
   getCachedRecentPlayback(): RecentPlaybackItem[] {
     const items = readLocal<RecentPlaybackItem[]>(STORAGE_KEYS.recentPlayback, []);
     if (!Array.isArray(items)) return [];
-    return items
-      .filter((item) => item?.track && isPersistentTrack(item.track))
-      .map((item) => ({
-        ...item,
-        track: normalizePersistedRadioTrack(item.track),
-      }));
+    const { normalized, changed } = this.normalizeRecentPlaybackList(items);
+    if (changed) {
+      writeLocal(STORAGE_KEYS.recentPlayback, normalized);
+    }
+    return normalized;
   }
 
-  recordRecentPlayback(track: Track, progressSeconds = 0): RecentPlaybackItem[] {
-    if (!isPersistentTrack(track)) {
-      return this.getCachedRecentPlayback();
-    }
+  recordRecentPlayback(
+    track: Track,
+    progressSeconds = 0,
+    sourceQueue?: Track[]
+  ): RecentPlaybackItem[] {
     const current = this.getCachedRecentPlayback();
+    if (!isPersistentTrack(track)) {
+      return current;
+    }
+
+    const collection = resolveTrackCollection(track);
+    if (!collection) {
+      // Never record raw standalone tracks without a collection.
+      return current;
+    }
+
     const cleanProgress = track.isLiveRadio
       ? 0
       : Math.max(0, Math.min(track.duration || 0, progressSeconds));
+
+    const existing = current.find(
+      (item) =>
+        (item.collectionKey || resolveTrackCollection(item.track, item)?.key) === collection.key
+    );
+
+    const nextCollectionTracks =
+      extractCollectionTracksForStorage(track, sourceQueue) ?? existing?.collectionTracks;
+
     const nextItem: RecentPlaybackItem = {
-      track,
+      track: compactTrackForRecentStorage(track),
       playedAt: new Date().toISOString(),
       progressSeconds: cleanProgress,
+      collectionKey: collection.key,
+      collectionType: collection.type,
+      collectionTitle: collection.title,
+      collectionSubtitle: collection.subtitle || existing?.collectionSubtitle,
+      collectionCoverUrl:
+        collection.coverUrl || existing?.collectionCoverUrl || track.coverUrl,
+      collectionTrackCount:
+        collection.trackCount ??
+        nextCollectionTracks?.length ??
+        existing?.collectionTrackCount,
+      collectionTracks: nextCollectionTracks,
     };
-    const targetKey = this.getPlaybackContextKey(track);
-    const deduped = current.filter((item) => this.getPlaybackContextKey(item.track) !== targetKey);
+
+    const deduped = current.filter(
+      (item) =>
+        (item.collectionKey || resolveTrackCollection(item.track, item)?.key) !== collection.key
+    );
     const updated = [nextItem, ...deduped].slice(0, 12);
     writeLocal(STORAGE_KEYS.recentPlayback, updated);
     return updated;
@@ -253,24 +332,50 @@ export class PocketBaseRepository {
 
   updateRecentProgress(trackId: string, progressSeconds: number, trackPatch?: Track): void {
     const current = this.getCachedRecentPlayback();
-    const idx = current.findIndex((item) => item.track.id === trackId);
+    const patchCollection = trackPatch ? resolveTrackCollection(trackPatch) : null;
+    const idx = current.findIndex((item) => {
+      if (patchCollection) {
+        const itemKey = item.collectionKey || resolveTrackCollection(item.track, item)?.key;
+        if (itemKey === patchCollection.key) return true;
+      }
+      return item.track.id === trackId;
+    });
     if (idx < 0) return;
+
     const item = current[idx];
-    const nextTrack = trackPatch && isPersistentTrack(trackPatch) ? trackPatch : item.track;
+    const nextTrack =
+      trackPatch && isPersistentTrack(trackPatch)
+        ? compactTrackForRecentStorage(trackPatch)
+        : item.track;
     const cleanProgress = nextTrack.isLiveRadio
       ? 0
       : Math.max(0, Math.min(nextTrack.duration || 0, progressSeconds));
+    const nextCollection = resolveTrackCollection(nextTrack, item);
+
     const updated = current.map((entry, i) =>
       i === idx
-        ? { ...entry, track: nextTrack, progressSeconds: cleanProgress }
+        ? {
+            ...entry,
+            track: nextTrack,
+            progressSeconds: cleanProgress,
+            collectionKey: nextCollection?.key || entry.collectionKey,
+            collectionType: nextCollection?.type || entry.collectionType,
+            collectionTitle: nextCollection?.title || entry.collectionTitle,
+            collectionSubtitle: nextCollection?.subtitle || entry.collectionSubtitle,
+            collectionCoverUrl:
+              entry.collectionCoverUrl || nextCollection?.coverUrl || nextTrack.coverUrl,
+          }
         : entry
     );
     writeLocal(STORAGE_KEYS.recentPlayback, updated);
   }
 
-  removeRecentPlayback(trackId: string): RecentPlaybackItem[] {
+  removeRecentPlayback(keyOrTrackId: string): RecentPlaybackItem[] {
     const current = this.getCachedRecentPlayback();
-    const updated = current.filter((item) => item.track.id !== trackId);
+    const updated = current.filter((item) => {
+      const itemKey = item.collectionKey || resolveTrackCollection(item.track, item)?.key;
+      return itemKey !== keyOrTrackId && item.track.id !== keyOrTrackId;
+    });
     writeLocal(STORAGE_KEYS.recentPlayback, updated);
     return updated;
   }
