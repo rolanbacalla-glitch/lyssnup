@@ -357,7 +357,7 @@ export const DirectDriveVinylDeck = memo(function DirectDriveVinylDeck({
       exit={{ opacity: 0, scale: 0.985 }}
       transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
       style={{ WebkitTextSizeAdjust: 'none', textSizeAdjust: 'none' }}
-      className="lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[4px] bg-[#16171A]"
+      className="lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[5px] bg-[#16171A]"
     >
       {/* Layer 1: Exact 1:1 Studio-Lit Bead-Blasted Aluminum Plinth & Hardware Controls */}
       <img

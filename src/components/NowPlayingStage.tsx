@@ -938,18 +938,15 @@ export const NowPlayingStage = memo(function NowPlayingStage({
     visualizerMode !== 'analog-vu' &&
     visualizerMode !== 'linear-vu-optical';
 
-  const isDirectDriveDeckVisible =
-    !isDeckVisualizerActive && isVinylDeckEnabled && deckModel === 'direct-drive';
+  const isDirectDriveModel = deckModel === 'direct-drive';
+  const deckFrameAspectClass = isDirectDriveModel ? 'aspect-[1689/1325]' : 'aspect-[1.12/1]';
+  const deckFrameRadiusClass = isDirectDriveModel ? 'rounded-[5px]' : 'rounded-[22px]';
 
   const artworkNode = (sizeClass: string) => (
     <div className={`relative w-full ${sizeClass} select-none space-y-3`}>
-      {/* Shared Frame: Exact 1:1 1689/1325 Hardware Aspect & Crisp Chamfered Corners for Direct-Drive Deck 2; 1.12/1 Rounded Frame for Deck 1, Artwork & Visualiser */}
+      {/* Shared Frame: Exact Same Shape, Dimensions & Edge Roundness as Selected Deck (Deck 2: 1689/1325 & 5px; Deck 1: 1.12/1 & 22px) */}
       <div
-        className={`@container/deck relative w-full overflow-hidden border transition-[border-radius] duration-300 ${
-          isDirectDriveDeckVisible
-            ? 'aspect-[1689/1325] rounded-[5px]'
-            : 'aspect-[1.12/1] rounded-[22px]'
-        } ${
+        className={`@container/deck relative w-full overflow-hidden border ${deckFrameAspectClass} ${deckFrameRadiusClass} ${
           !isDeckVisualizerActive && isVinylDeckEnabled && deckFinish === 'silver'
             ? 'border-white/80 bg-[#D8DCE3]'
             : 'border-white/15 bg-[#0C0D10]'
@@ -969,7 +966,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.985 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[22px] bg-[#0A0B0F]"
+              className={`lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden ${deckFrameRadiusClass} bg-[#0A0B0F]`}
             >
               <FrequencyVisualizer
                 analyser={analyser}
@@ -989,14 +986,14 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               />
             </motion.div>
           ) : !isVinylDeckEnabled ? (
-            /* Disabled Vinyl Deck -> Normal Plain Artwork Fitted to the Exact Deck Dimensions */
+            /* Disabled Vinyl Deck -> Normal Plain Artwork Fitted to the Exact Selected Deck Shape & Edge Roundness */
             <motion.div
               key="plain-artwork"
               initial={{ opacity: 0, scale: 0.985 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.985 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute inset-0 h-full w-full overflow-hidden rounded-[22px] bg-[#0C0D10]"
+              className={`absolute inset-0 h-full w-full overflow-hidden ${deckFrameRadiusClass} bg-[#0C0D10]`}
             >
               {currentTrack.coverUrl ? (
                 <img
@@ -1033,7 +1030,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               {/* Subtle Inner Edge Highlight */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 rounded-[22px] ring-1 ring-inset ring-white/15"
+                className={`pointer-events-none absolute inset-0 ${deckFrameRadiusClass} ring-1 ring-inset ring-white/15`}
               />
             </motion.div>
           ) : deckModel === 'direct-drive' ? (
