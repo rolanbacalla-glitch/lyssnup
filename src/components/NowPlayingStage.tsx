@@ -1211,10 +1211,10 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                       }`}
                     >
                       <div
-                        className={`h-[1.40cqw] w-[1.40cqw] rounded-full transition-colors ${
+                        className={`h-[1.40cqw] w-[1.40cqw] rounded-full transition-all duration-300 ${
                           isPlaying
                             ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
-                            : 'bg-white/30'
+                            : 'bg-[#20232A] ring-1 ring-white/10 shadow-none'
                         }`}
                       />
                     </div>
@@ -1266,10 +1266,10 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                 className="pointer-events-none absolute bottom-[2.80cqw] left-[3.27cqw] z-10 flex items-center gap-[1.40cqw]"
               >
                 <span
-                  className={`h-[1.40cqw] w-[1.40cqw] rounded-full ${
+                  className={`h-[1.40cqw] w-[1.40cqw] rounded-full transition-all duration-300 ${
                     isPlaying
-                      ? 'bg-white/80 shadow-[0_0_6px_rgba(255,255,255,0.65)]'
-                      : 'bg-white/30'
+                      ? 'bg-white/85 shadow-[0_0_6px_rgba(255,255,255,0.7)]'
+                      : 'bg-[#20232A] ring-1 ring-white/10 shadow-none'
                   }`}
                 />
                 <span className="font-mono-tabular text-[1.87cqw] leading-none font-semibold tracking-[0.22em] text-white/50 uppercase">

@@ -394,23 +394,48 @@ export const DirectDriveVinylDeck = memo(function DirectDriveVinylDeck({
         />
       </div>
 
-      {/* Layer 2B: Stationary Studio Lighting, Warm 7:45 Amber Strobe Glow, 5:00 Target Beam & Factory VERLUNE Silkscreen */}
+      {/* Layer 2B: Hardware Lights (ON when Playing / OFF when Idle), Stationary Rim Shade & Factory VERLUNE Silkscreen */}
       <svg
         aria-hidden="true"
         viewBox={`0 0 ${MASTER_W} ${MASTER_H}`}
         className="pointer-events-none absolute inset-0 z-20 h-full w-full"
       >
         <defs>
+          {/* Warm Amber-Orange Strobe Light Reflected onto 7:45 Machined Strobe Dots */}
           <radialGradient id="dd2AmberStrobe" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="rgba(255, 168, 86, 0.72)" />
-            <stop offset="48%" stopColor="rgba(255, 134, 52, 0.28)" />
-            <stop offset="100%" stopColor="rgba(255, 120, 40, 0)" />
+            <stop offset="0%" stopColor="rgba(255, 162, 74, 0.92)" />
+            <stop offset="38%" stopColor="rgba(255, 118, 38, 0.56)" />
+            <stop offset="72%" stopColor="rgba(255, 92, 24, 0.16)" />
+            <stop offset="100%" stopColor="rgba(255, 80, 20, 0)" />
           </radialGradient>
 
+          {/* Warm Incandescent Strobe Tower Pilot Slit Bloom */}
+          <radialGradient id="dd2StrobePilotHalo" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="rgba(255, 150, 64, 0.78)" />
+            <stop offset="52%" stopColor="rgba(255, 102, 28, 0.28)" />
+            <stop offset="100%" stopColor="rgba(255, 90, 20, 0)" />
+          </radialGradient>
+
+          {/* Warm Tungsten Pop-Up Stylus Target Light Beam on 5:00 Platter Rim */}
           <radialGradient id="dd2TargetTungsten" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="rgba(255, 224, 178, 0.68)" />
-            <stop offset="50%" stopColor="rgba(255, 192, 120, 0.24)" />
-            <stop offset="100%" stopColor="rgba(255, 176, 98, 0)" />
+            <stop offset="0%" stopColor="rgba(255, 232, 186, 0.92)" />
+            <stop offset="40%" stopColor="rgba(255, 198, 128, 0.52)" />
+            <stop offset="74%" stopColor="rgba(255, 174, 92, 0.14)" />
+            <stop offset="100%" stopColor="rgba(255, 160, 80, 0)" />
+          </radialGradient>
+
+          {/* Ruby-Red 33 RPM Indicator LED Bloom */}
+          <radialGradient id="dd2RedLedHalo" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="rgba(255, 68, 58, 0.85)" />
+            <stop offset="45%" stopColor="rgba(239, 68, 68, 0.32)" />
+            <stop offset="100%" stopColor="rgba(239, 68, 68, 0)" />
+          </radialGradient>
+
+          {/* Emerald-Green Quartz Lock 0% Pitch LED Bloom */}
+          <radialGradient id="dd2GreenLedHalo" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="rgba(74, 222, 128, 0.88)" />
+            <stop offset="45%" stopColor="rgba(34, 197, 94, 0.34)" />
+            <stop offset="100%" stopColor="rgba(34, 197, 94, 0)" />
           </radialGradient>
 
           <linearGradient id="dd2PlatterShade" x1="12%" y1="8%" x2="88%" y2="92%">
@@ -419,11 +444,18 @@ export const DirectDriveVinylDeck = memo(function DirectDriveVinylDeck({
             <stop offset="100%" stopColor="rgba(0,0,0,0.34)" />
           </linearGradient>
 
-          {/* Clip stationary rim shade strictly to the strobe ring annulus */}
-          <mask id="dd2StrobeMask">
+          {/* Exact userSpaceOnUse Annulus Mask Confined Strictly to the 4-Row Machined Strobe Rim */}
+          <mask
+            id="dd2StrobeMask"
+            maskUnits="userSpaceOnUse"
+            x="0"
+            y="0"
+            width={MASTER_W}
+            height={MASTER_H}
+          >
             <rect width={MASTER_W} height={MASTER_H} fill="black" />
-            <circle cx={SPINDLE_X} cy={SPINDLE_Y} r="627" fill="white" />
-            <circle cx={SPINDLE_X} cy={SPINDLE_Y} r="561" fill="black" />
+            <circle cx={SPINDLE_X} cy={SPINDLE_Y} r="624.5" fill="white" />
+            <circle cx={SPINDLE_X} cy={SPINDLE_Y} r="563.5" fill="black" />
           </mask>
         </defs>
 
@@ -431,34 +463,134 @@ export const DirectDriveVinylDeck = memo(function DirectDriveVinylDeck({
         <circle
           cx={SPINDLE_X}
           cy={SPINDLE_Y}
-          r="628"
+          r="626"
           fill="url(#dd2PlatterShade)"
           mask="url(#dd2StrobeMask)"
         />
 
-        {/* Warm Amber Strobe Illuminator Reflection on 7:45 Platter Rim */}
-        <ellipse
-          cx="188"
-          cy="975"
-          rx="118"
-          ry="92"
-          transform="rotate(-32 188 975)"
-          fill="url(#dd2AmberStrobe)"
-          mask="url(#dd2StrobeMask)"
-          opacity={isPlaying ? 0.95 : 0.35}
+        {/* 1. Bottom-Left Strobe Illuminator Tower: Smoked-Off Lens when Idle, Warm Amber Lamp + 7:45 Rim Beam when ON */}
+        {/* Dark unlit smoked lens covering the baked warm rim slit whenever deck is OFF/paused */}
+        <path
+          d="M 131 1004 A 55 55 0 0 1 143 1068"
+          fill="none"
+          stroke="#191B1F"
+          strokeWidth="12.5"
+          strokeLinecap="round"
+          style={{
+            opacity: isPlaying ? 0 : 0.9,
+            transition: 'opacity 260ms ease',
+          }}
         />
+        {/* Active warm amber pilot lamp + soft screen-blended reflection across 7:45 strobe dots */}
+        <g
+          style={{
+            opacity: isPlaying ? 1 : 0,
+            transition: 'opacity 300ms ease',
+            mixBlendMode: 'screen',
+          }}
+        >
+          <ellipse
+            cx="143"
+            cy="1036"
+            rx="34"
+            ry="44"
+            transform="rotate(-18 143 1036)"
+            fill="url(#dd2StrobePilotHalo)"
+          />
+          <path
+            d="M 131 1005 A 55 55 0 0 1 143 1067"
+            fill="none"
+            stroke="#FF9B4A"
+            strokeWidth="8.5"
+            strokeLinecap="round"
+            opacity="0.92"
+          />
+          <path
+            d="M 133 1010 A 55 55 0 0 1 144 1062"
+            fill="none"
+            stroke="#FFE2B8"
+            strokeWidth="3.2"
+            strokeLinecap="round"
+            opacity="0.88"
+          />
+          <ellipse
+            cx="186"
+            cy="982"
+            rx="116"
+            ry="88"
+            transform="rotate(-34 186 982)"
+            fill="url(#dd2AmberStrobe)"
+            mask="url(#dd2StrobeMask)"
+          />
+        </g>
 
-        {/* Warm Tungsten Stylus Target Light Beam on 5:00 Platter Rim */}
-        <ellipse
-          cx="962"
-          cy="1192"
-          rx="116"
-          ry="74"
-          transform="rotate(-24 962 1192)"
-          fill="url(#dd2TargetTungsten)"
-          mask="url(#dd2StrobeMask)"
-          opacity={isPlaying ? 0.92 : 0.3}
-        />
+        {/* 2. Bottom-Left 33 RPM Speed Selector Indicator LED (Ruby Red when ON, Dark Unlit when OFF) */}
+        <g
+          style={{
+            opacity: isPlaying ? 1 : 0,
+            transition: 'opacity 260ms ease',
+          }}
+        >
+          <ellipse
+            cx="277"
+            cy="1271"
+            rx="24"
+            ry="14"
+            fill="url(#dd2RedLedHalo)"
+            style={{ mixBlendMode: 'screen' }}
+          />
+          <rect x="269" y="1268" width="16" height="6" rx="1.6" fill="#EF4444" />
+          <rect x="270.5" y="1269.4" width="13" height="3.2" rx="1" fill="#FCA5A5" opacity="0.92" />
+        </g>
+
+        {/* 3. Bottom-Center Pop-Up Stylus Target Light (Warm Tungsten Bulb & 5:00 Platter Rim Beam when ON, OFF when Idle) */}
+        <g
+          style={{
+            opacity: isPlaying ? 1 : 0,
+            transition: 'opacity 300ms ease',
+            mixBlendMode: 'screen',
+          }}
+        >
+          {/* Warm incandescent hotspot at upper-left lens rim of chrome target cylinder */}
+          <ellipse
+            cx="982"
+            cy="1236"
+            rx="22"
+            ry="14"
+            transform="rotate(-32 982 1236)"
+            fill="url(#dd2TargetTungsten)"
+          />
+          <circle cx="984" cy="1239" r="4.5" fill="#FFF3D6" opacity="0.9" />
+          {/* Warm tungsten beam reflected cleanly onto the 5:00 machined strobe dots */}
+          <ellipse
+            cx="954"
+            cy="1194"
+            rx="122"
+            ry="82"
+            transform="rotate(-28 954 1194)"
+            fill="url(#dd2TargetTungsten)"
+            mask="url(#dd2StrobeMask)"
+          />
+        </g>
+
+        {/* 4. Bottom-Right Quartz Lock 0% Pitch Detent Indicator LED (Emerald Green when ON, Unlit when OFF) */}
+        <g
+          style={{
+            opacity: isPlaying ? 1 : 0,
+            transition: 'opacity 260ms ease',
+          }}
+        >
+          <ellipse
+            cx="1499.5"
+            cy="930"
+            rx="26"
+            ry="16"
+            fill="url(#dd2GreenLedHalo)"
+            style={{ mixBlendMode: 'screen' }}
+          />
+          <rect x="1490" y="926" width="19" height="8" rx="1.6" fill="#22C55E" />
+          <rect x="1492" y="927.8" width="15" height="4.4" rx="1" fill="#BBF7D0" opacity="0.92" />
+        </g>
 
         {/* Factory Pad-Printed VERLUNE Branding — Lower-Right Unobstructed Anodized Plateau */}
         <g>
