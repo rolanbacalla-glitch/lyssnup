@@ -38,11 +38,13 @@ import type {
   StreamingQualityTier,
   Track,
   VinylDeckFinish,
+  VinylDeckModel,
   VisualizerColorMode,
   VisualizerSurfaceMode,
 } from '../types/media';
 import { formatTime, hasSubstantiveLyrics, parseLRC } from '../utils/lrcParser';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
+import { DirectDriveVinylDeck } from './DirectDriveVinylDeck';
 import { FrequencyVisualizer, type VisualizerMode } from './FrequencyVisualizer';
 import { HeroTransportControls } from './HeroTransportControls';
 
@@ -87,6 +89,7 @@ interface NowPlayingStageProps {
   isFavoriteStation: boolean;
   isEnrichingMetadata: boolean;
   preferredStreamingQuality: StreamingQualityTier;
+  deckModel?: VinylDeckModel;
   deckFinish?: VinylDeckFinish;
   tonearmMovementEnabled?: boolean;
   onTogglePlay: () => void;
@@ -736,6 +739,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   isFavoriteStation,
   isEnrichingMetadata,
   preferredStreamingQuality,
+  deckModel = 'direct-drive',
   deckFinish = 'black',
   tonearmMovementEnabled = true,
   onTogglePlay,
@@ -934,11 +938,18 @@ export const NowPlayingStage = memo(function NowPlayingStage({
     visualizerMode !== 'analog-vu' &&
     visualizerMode !== 'linear-vu-optical';
 
+  const isDirectDriveDeckVisible =
+    !isDeckVisualizerActive && isVinylDeckEnabled && deckModel === 'direct-drive';
+
   const artworkNode = (sizeClass: string) => (
     <div className={`relative w-full ${sizeClass} select-none space-y-3`}>
-      {/* Shared Fixed-Dimension Frame: Exact Same Size (aspect-[1.12/1] w-full) for Vinyl Deck, Plain Artwork & Deck Visualiser */}
+      {/* Shared Frame: Exact 1:1 1689/1325 Hardware Aspect & Crisp Chamfered Corners for Direct-Drive Deck 2; 1.12/1 Rounded Frame for Deck 1, Artwork & Visualiser */}
       <div
-        className={`@container/deck relative aspect-[1.12/1] w-full overflow-hidden rounded-[22px] border ${
+        className={`@container/deck relative w-full overflow-hidden border transition-[border-radius] duration-300 ${
+          isDirectDriveDeckVisible
+            ? 'aspect-[1689/1325] rounded-[5px]'
+            : 'aspect-[1.12/1] rounded-[22px]'
+        } ${
           !isDeckVisualizerActive && isVinylDeckEnabled && deckFinish === 'silver'
             ? 'border-white/80 bg-[#D8DCE3]'
             : 'border-white/15 bg-[#0C0D10]'
@@ -1025,10 +1036,22 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                 className="pointer-events-none absolute inset-0 rounded-[22px] ring-1 ring-inset ring-white/15"
               />
             </motion.div>
+          ) : deckModel === 'direct-drive' ? (
+            /* Enabled Vinyl Deck 2 -> 1:1 Direct-Drive Turntable with 4-Row Strobe Rim, S-Shaped Tonearm & Verlune Silkscreen */
+            <DirectDriveVinylDeck
+              key="vinyl-deck-direct-drive"
+              track={currentTrack}
+              station={station}
+              isPlaying={isPlaying}
+              duration={duration}
+              externalTime={currentTime}
+              deckFinish={deckFinish}
+              tonearmMovementEnabled={tonearmMovementEnabled}
+            />
           ) : (
-            /* Enabled Vinyl Deck -> Top-Down Matte-Black Hi-Fi Turntable Plinth Deck with Rotating Vinyl Disc */
+            /* Enabled Vinyl Deck 1 -> Top-Down Matte-Black Hi-Fi Turntable Plinth Deck with Rotating Vinyl Disc */
             <motion.div
-              key="vinyl-deck"
+              key="vinyl-deck-studio"
               initial={{ opacity: 0, scale: 0.985 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.985 }}

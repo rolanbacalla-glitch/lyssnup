@@ -279,6 +279,8 @@ export type ThemePresetId =
 
 export type VinylDeckFinish = 'black' | 'silver';
 
+export type VinylDeckModel = 'studio' | 'direct-drive';
+
 export type VisualizerMode =
   | 'analog-vu'
   | 'linear-vu-optical'
@@ -305,6 +307,7 @@ export type ScreenWakeLockMode = 'always' | 'playing' | 'off';
 
 export interface AudioSettings {
   theme?: ThemePresetId;
+  deckModel?: VinylDeckModel;
   deckFinish?: VinylDeckFinish;
   tonearmMovementEnabled?: boolean;
   visualizerMode?: VisualizerMode;

@@ -3,6 +3,7 @@ import { EqualizerPanel } from './EqualizerPanel';
 import {
   Activity,
   Cast,
+  Check,
   Cpu,
   Database,
   Disc3,
@@ -218,9 +219,112 @@ export const SettingsView = memo(function SettingsView({
                 Vinyl Deck
               </h3>
               <p className="text-xs text-[#9CA3AF]">
-                Customize the turntable plinth finish and tonearm animation behavior.
+                Choose between Deck 1 and Deck 2, plinth finish, and tonearm animation behavior.
               </p>
             </div>
+          </div>
+
+          {/* Deck 1 & Deck 2 Selection Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4" role="radiogroup" aria-label="Vinyl deck model">
+            {(
+              [
+                {
+                  id: 'studio' as const,
+                  name: 'Deck 1',
+                  tag: 'Studio',
+                  subtitle: 'Minimalist anodized plinth with straight tonearm and classic red cartridge.',
+                },
+                {
+                  id: 'direct-drive' as const,
+                  name: 'Deck 2',
+                  tag: 'Direct-Drive',
+                  subtitle: '1:1 direct-drive strobe platter with S-shaped tonearm, target light, and pitch fader.',
+                },
+              ]
+            ).map((deck) => {
+              const active = (settings.deckModel ?? 'direct-drive') === deck.id;
+              return (
+                <button
+                  key={deck.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => onUpdateSettings({ deckModel: deck.id })}
+                  className={`flex items-center gap-3.5 rounded-2xl border p-3.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                    active
+                      ? 'border-white/50 bg-white/[0.12] shadow-lg'
+                      : 'border-white/10 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.07]'
+                  }`}
+                >
+                  {/* Miniature Deck Preview */}
+                  <div className="relative h-14 w-[70px] shrink-0 overflow-hidden rounded-lg border border-white/15 bg-[#111216]">
+                    {deck.id === 'direct-drive' ? (
+                      <div className="relative h-full w-full">
+                        <img
+                          src="/assets/deck2/plinth-base.webp"
+                          alt=""
+                          aria-hidden="true"
+                          className="absolute inset-0 h-full w-full object-fill"
+                        />
+                        <img
+                          src="/assets/deck2/strobe-ring.webp"
+                          alt=""
+                          aria-hidden="true"
+                          className="absolute left-[40.35%] top-[49.9%] aspect-square w-[74.8%] -translate-x-1/2 -translate-y-1/2 object-contain"
+                        />
+                        <img
+                          src="/assets/deck2/vinyl-disc.webp"
+                          alt=""
+                          aria-hidden="true"
+                          className="absolute left-[40.35%] top-[49.9%] aspect-square w-[66.9%] -translate-x-1/2 -translate-y-1/2 object-contain"
+                        />
+                        <img
+                          src="/assets/deck2/tonearm.webp"
+                          alt=""
+                          aria-hidden="true"
+                          className="absolute left-[56.84%] top-[3.77%] h-[80%] w-[40.26%] object-fill"
+                        />
+                      </div>
+                    ) : (
+                      <svg viewBox="0 0 112 100" aria-hidden="true" className="h-full w-full">
+                        <rect width="112" height="100" fill="#131418" />
+                        <circle cx="46" cy="50" r="38" fill="#08090B" stroke="rgba(255,255,255,0.28)" strokeWidth="1.5" />
+                        <circle cx="46" cy="50" r="14" fill="#2A2D36" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
+                        <circle cx="46" cy="50" r="2.2" fill="#E5E7EB" />
+                        <circle cx="94" cy="20" r="7" fill="#1F222A" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
+                        <line x1="94" y1="20" x2="84" y2="68" stroke="#CBD5E1" strokeWidth="2.4" strokeLinecap="round" />
+                        <rect x="78" y="64" width="9" height="11" rx="1.5" transform="rotate(20 82 69)" fill="#0D0E12" stroke="#EF4444" strokeWidth="1" />
+                      </svg>
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <p className="font-display text-sm font-semibold text-white">
+                          {deck.name}
+                        </p>
+                        <span className="text-[11px] font-medium text-[#9CA3AF]">
+                          {deck.tag}
+                        </span>
+                      </div>
+                      <span
+                        className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                          active
+                            ? 'border-white bg-white text-[#070709]'
+                            : 'border-white/25 bg-transparent text-transparent'
+                        }`}
+                      >
+                        <Check className="h-3 w-3 stroke-[3]" />
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-[#9CA3AF] line-clamp-2">
+                      {deck.subtitle}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

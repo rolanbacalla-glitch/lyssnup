@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import type { AudioSettings, ColorPalette } from '../types/media';
 import { loadArtworkAsset } from '../utils/colorExtractor';
 
@@ -11,7 +11,7 @@ interface AmbientMeshBackgroundProps {
   luminance?: number;
   /** 'global' = fixed full-viewport shell behind the app; 'mobile-sheet' = embedded inside MobileNowPlayingView */
   variant?: 'global' | 'mobile-sheet';
-  /** Kept for caller compatibility; static backdrop uses zero idle GPU/CPU when occluded */
+  /** Kept for caller compatibility; static backdrop uses zero idle GPU/CPU */
   suspended?: boolean;
 }
 
@@ -59,10 +59,6 @@ function supportsCanvasFilter(ctx: CanvasRenderingContext2D): boolean {
   return supported;
 }
 
-/**
- * Builds an offscreen radially feathered blurred bloom sprite from the source artwork.
- * Works safely even for non-CORS tainted radio favicons (never calls getImageData).
- */
 function buildFeatheredBloom(
   source: CanvasImageSource,
   srcW: number,
@@ -107,9 +103,8 @@ function buildFeatheredBloom(
 }
 
 /**
- * Paints a single, static, richly blurred artwork backdrop onto a canvas.
- * Runs ONCE per track/theme change — zero continuous animation frames, so
- * glassmorphism backdrop-filter surfaces stay cached at full 60/120fps during navigation.
+ * Paints a completely static blurred artwork backdrop once onto a single canvas.
+ * Zero animations, zero transitions, zero rAF loops — keeping navigation and glassmorphism crisp.
  */
 function paintStaticBlurredBackdrop(
   canvas: HTMLCanvasElement,
@@ -140,7 +135,6 @@ function paintStaticBlurredBackdrop(
   if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
     const useFilter = supportsCanvasFilter(ctx);
 
-    // Optical pre-downsample gives ultra-creamy blur on every engine (including Safari/WebKit)
     const midSize = 64;
     const midCanvas = document.createElement('canvas');
     midCanvas.width = midSize;
@@ -156,7 +150,6 @@ function paintStaticBlurredBackdrop(
     let blurSourceSize = midSize;
 
     if (!useFilter) {
-      // Fallback multi-step optical softening for engines without ctx.filter
       const softSize = 24;
       const softCanvas = document.createElement('canvas');
       softCanvas.width = softSize;
@@ -171,7 +164,6 @@ function paintStaticBlurredBackdrop(
       }
     }
 
-    // 1. Oversized full-bleed blurred base (eliminates dark edge clamping)
     const overscan = 1.28;
     const coverDim = Math.max(width, height) * overscan;
     const drawX = (width - coverDim) * 0.5;
@@ -187,7 +179,6 @@ function paintStaticBlurredBackdrop(
     ctx.drawImage(blurSource, 0, 0, blurSourceSize, blurSourceSize, drawX, drawY, coverDim, coverDim);
     ctx.restore();
 
-    // 2. Subtle offset radial blooms for organic, borderless tonal depth
     const bloom = buildFeatheredBloom(blurSource, blurSourceSize, blurSourceSize, useFilter);
     if (bloom) {
       const bloomDiam = Math.max(width, height) * 0.95;
@@ -218,7 +209,6 @@ function paintStaticBlurredBackdrop(
     return;
   }
 
-  // Idle / fallback: smooth static 3-orb radial color mesh from the active palette
   const orbs = [
     { x: width * 0.28, y: height * 0.30, r: Math.max(width, height) * 0.72, color: palette.primary, alpha: 0.78 },
     { x: width * 0.76, y: height * 0.42, r: Math.max(width, height) * 0.68, color: palette.secondary, alpha: 0.68 },
@@ -246,12 +236,7 @@ export const AmbientMeshBackground = memo(function AmbientMeshBackground({
   variant = 'global',
 }: AmbientMeshBackgroundProps) {
   const shellRef = useRef<HTMLDivElement | null>(null);
-  const layer0Ref = useRef<HTMLCanvasElement | null>(null);
-  const layer1Ref = useRef<HTMLCanvasElement | null>(null);
-
-  const [activeLayer, setActiveLayer] = useState<0 | 1>(0);
-  const activeLayerRef = useRef<0 | 1>(0);
-  const hasPaintedRef = useRef<boolean>(false);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const lastLoadedUrlRef = useRef<string | null>(null);
   const lastImageRef = useRef<HTMLImageElement | null>(null);
   const paletteRef = useRef<ColorPalette>(palette);
@@ -261,29 +246,20 @@ export const AmbientMeshBackground = memo(function AmbientMeshBackground({
   paletteRef.current = palette;
   themeRef.current = theme;
 
-  const commitStaticBackdrop = (img: HTMLImageElement | null, crossfade: boolean) => {
-    const c0 = layer0Ref.current;
-    const c1 = layer1Ref.current;
-    if (!c0 || !c1) return;
-
-    const { width, height } = sizeRef.current;
+  const repaint = (img: HTMLImageElement | null) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
     lastImageRef.current = img;
-
-    if (!crossfade || !hasPaintedRef.current) {
-      const target = activeLayerRef.current === 0 ? c0 : c1;
-      paintStaticBlurredBackdrop(target, img, paletteRef.current, themeRef.current, width, height);
-      hasPaintedRef.current = true;
-      return;
-    }
-
-    const nextLayer: 0 | 1 = activeLayerRef.current === 0 ? 1 : 0;
-    const target = nextLayer === 0 ? c0 : c1;
-    paintStaticBlurredBackdrop(target, img, paletteRef.current, themeRef.current, width, height);
-    activeLayerRef.current = nextLayer;
-    setActiveLayer(nextLayer);
+    paintStaticBlurredBackdrop(
+      canvas,
+      img,
+      paletteRef.current,
+      themeRef.current,
+      sizeRef.current.width,
+      sizeRef.current.height
+    );
   };
 
-  // 1. Track shell aspect bucket (only repaints on meaningful orientation/size changes)
   useEffect(() => {
     const shell = shellRef.current;
     if (!shell) return;
@@ -303,9 +279,7 @@ export const AmbientMeshBackground = memo(function AmbientMeshBackground({
     };
 
     measure();
-    if (!hasPaintedRef.current) {
-      commitStaticBackdrop(lastImageRef.current, false);
-    }
+    repaint(lastImageRef.current);
 
     let timer: number | null = null;
     let resizeObserver: ResizeObserver | null = null;
@@ -316,7 +290,7 @@ export const AmbientMeshBackground = memo(function AmbientMeshBackground({
         timer = window.setTimeout(() => {
           timer = null;
           if (measure()) {
-            commitStaticBackdrop(lastImageRef.current, false);
+            repaint(lastImageRef.current);
           }
         }, 180);
       });
@@ -329,33 +303,28 @@ export const AmbientMeshBackground = memo(function AmbientMeshBackground({
     };
   }, []);
 
-  // 2. Repaint active canvas immediately when theme changes (no crossfade flicker)
   useEffect(() => {
-    if (!hasPaintedRef.current) return;
-    commitStaticBackdrop(lastImageRef.current, false);
+    repaint(lastImageRef.current);
   }, [theme]);
 
-  // 3. Load artwork once via shared decoded cache and trigger ONE smooth CSS opacity crossfade per coverUrl
   useEffect(() => {
     const cleanUrl = (coverUrl || '').trim();
-    if (hasPaintedRef.current && lastLoadedUrlRef.current === cleanUrl) {
+    if (lastLoadedUrlRef.current === cleanUrl) {
       return;
     }
 
     let cancelled = false;
 
     if (!cleanUrl) {
-      const shouldCrossfade = hasPaintedRef.current && lastLoadedUrlRef.current !== null;
       lastLoadedUrlRef.current = cleanUrl;
-      commitStaticBackdrop(null, shouldCrossfade);
+      repaint(null);
       return;
     }
 
     void loadArtworkAsset(cleanUrl).then((asset) => {
       if (cancelled) return;
-      const shouldCrossfade = hasPaintedRef.current && lastLoadedUrlRef.current !== null;
       lastLoadedUrlRef.current = cleanUrl;
-      commitStaticBackdrop(asset ? asset.image : null, shouldCrossfade);
+      repaint(asset ? asset.image : null);
     });
 
     return () => {
@@ -363,14 +332,11 @@ export const AmbientMeshBackground = memo(function AmbientMeshBackground({
     };
   }, [coverUrl]);
 
-  // 4. Reflect palette updates cleanly when no artwork URL is active
   useEffect(() => {
     if (coverUrl?.trim()) return;
-    commitStaticBackdrop(null, hasPaintedRef.current);
+    repaint(null);
   }, [coverUrl, palette]);
 
-  // Luminance-aware adaptive contrast boost: darkens scrim gently on bright/white covers
-  // so white Now Playing typography always maintains crisp WCAG AA readability.
   const isLightTheme = theme === 'silver-hifi';
   const brightCoverExtraScrim =
     !isLightTheme && luminance > 0.5
@@ -384,20 +350,10 @@ export const AmbientMeshBackground = memo(function AmbientMeshBackground({
 
   return (
     <div ref={shellRef} aria-hidden="true" className={shellClassName}>
-      <div className="lyssn-ambient-canvas absolute inset-0 h-full w-full">
-        <canvas
-          ref={layer0Ref}
-          className={`absolute inset-0 block h-full w-full transition-opacity duration-700 ease-out motion-reduce:transition-none ${
-            activeLayer === 0 ? 'opacity-100' : 'opacity-0'
-          }`}
-        />
-        <canvas
-          ref={layer1Ref}
-          className={`absolute inset-0 block h-full w-full transition-opacity duration-700 ease-out motion-reduce:transition-none ${
-            activeLayer === 1 ? 'opacity-100' : 'opacity-0'
-          }`}
-        />
-      </div>
+      <canvas
+        ref={canvasRef}
+        className="lyssn-ambient-canvas absolute inset-0 block h-full w-full"
+      />
 
       {variant === 'global' && (
         <div
@@ -411,7 +367,7 @@ export const AmbientMeshBackground = memo(function AmbientMeshBackground({
 
       {brightCoverExtraScrim > 0.005 && (
         <div
-          className="pointer-events-none absolute inset-0 transition-opacity duration-700"
+          className="pointer-events-none absolute inset-0"
           style={{
             backgroundColor: '#070709',
             opacity: brightCoverExtraScrim,

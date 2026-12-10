@@ -416,6 +416,7 @@ export default function App() {
 
   const [settings, setSettings] = useState<AudioSettings>(() => {
     let savedTheme: AudioSettings['theme'] = 'default';
+    let savedDeckModel: AudioSettings['deckModel'] = 'direct-drive';
     let savedDeckFinish: AudioSettings['deckFinish'] | undefined;
     let savedTonearmMovement = true;
     let savedSurface: AudioSettings['visualizerSurface'] = 'strip-compact';
@@ -424,6 +425,10 @@ export default function App() {
     try {
       const stored = window.localStorage.getItem('lyssnup_theme');
       if (stored) savedTheme = stored as AudioSettings['theme'];
+      const storedDeckModel = window.localStorage.getItem('lyssnup_deck_model');
+      if (storedDeckModel === 'studio' || storedDeckModel === 'direct-drive') {
+        savedDeckModel = storedDeckModel;
+      }
       const storedDeckFinish = window.localStorage.getItem('lyssnup_deck_finish');
       if (storedDeckFinish === 'black' || storedDeckFinish === 'silver') {
         savedDeckFinish = storedDeckFinish;
@@ -464,6 +469,7 @@ export default function App() {
     }
     return {
       theme: savedTheme,
+      deckModel: savedDeckModel,
       deckFinish: savedDeckFinish ?? (savedTheme === 'silver-hifi' ? 'silver' : 'black'),
       tonearmMovementEnabled: savedTonearmMovement,
       visualizerMode: activeVisualizerModeRef.current,
@@ -3195,6 +3201,14 @@ export default function App() {
         }
       }
 
+      if (normalizedPatch.deckModel !== undefined) {
+        try {
+          window.localStorage.setItem('lyssnup_deck_model', normalizedPatch.deckModel);
+        } catch {
+          // Ignore storage errors
+        }
+      }
+
       if (normalizedPatch.deckFinish !== undefined) {
         try {
           window.localStorage.setItem('lyssnup_deck_finish', normalizedPatch.deckFinish);
@@ -4174,6 +4188,7 @@ export default function App() {
                     isFavoriteStation={isCurrentRadioSaved}
                     isEnrichingMetadata={isEnrichingMetadata}
                     preferredStreamingQuality={settings.preferredStreamingQuality}
+                    deckModel={settings.deckModel ?? 'direct-drive'}
                     deckFinish={settings.deckFinish ?? 'black'}
                     tonearmMovementEnabled={settings.tonearmMovementEnabled ?? true}
                     onTogglePlay={() => void handleTogglePlay()}
