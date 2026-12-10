@@ -47,6 +47,7 @@ import { generateStationBrandArtwork } from '../utils/stationArtwork';
 import { DirectDriveVinylDeck } from './DirectDriveVinylDeck';
 import { FrequencyVisualizer, type VisualizerMode } from './FrequencyVisualizer';
 import { HeroTransportControls } from './HeroTransportControls';
+import { VinylPictureDiscArtwork } from './VinylPictureDiscArtwork';
 
 const SyncedLyricsPanel = lazy(() =>
   import('./SyncedLyricsPanel').then((m) => ({ default: m.SyncedLyricsPanel }))
@@ -1080,81 +1081,13 @@ export const NowPlayingStage = memo(function NowPlayingStage({
 
                 {/* Inner Dark Platter Recess */}
                 <div className="relative h-full w-full rounded-full bg-[#060608] p-[2.2%] shadow-[inset_0_0_18px_rgba(0,0,0,0.95)]">
-                  {/* Clockwise Rotating Vinyl Record + Pressed Album Artwork */}
-                  <div
-                    className="lyssnup-disc-spin relative h-full w-full overflow-hidden rounded-full border border-white/15 lyssnup-vinyl-grooves shadow-[0_8px_24px_rgba(0,0,0,0.9)]"
-                    style={{
-                      animationPlayState: isPlaying ? 'running' : 'paused',
-                    }}
-                  >
-                    {/* Concentric Vinyl Track Band Grooves Across Outer Dark Vinyl Area */}
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-[3.5%] rounded-full border border-white/[0.08]"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-[7.5%] rounded-full border border-white/[0.06]"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-[11.5%] rounded-full border border-white/[0.09]"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-[15.5%] rounded-full border border-white/[0.06]"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-[19.5%] rounded-full border border-white/[0.08]"
-                    />
-
-                    {/* Circular Album Cover Artwork Pressed onto Center of Rotating Vinyl Disc */}
-                    <div className="absolute inset-[23.5%] overflow-hidden rounded-full border border-white/20 bg-[#070709] shadow-[0_0_28px_rgba(0,0,0,0.92)]">
-                      {currentTrack.coverUrl ? (
-                        <img
-                          src={currentTrack.coverUrl}
-                          alt={`${currentTrack.title} album disc`}
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            if (
-                              !currentTrack.isLiveRadio ||
-                              e.currentTarget.dataset.fallbackFor === currentTrack.coverUrl
-                            ) {
-                              return;
-                            }
-                            e.currentTarget.dataset.fallbackFor = currentTrack.coverUrl;
-                            e.currentTarget.src = generateStationBrandArtwork(
-                              station?.name || currentTrack.title,
-                              station?.countrycode || currentTrack.countryCode,
-                              station?.tags
-                            );
-                          }}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div
-                          className="flex h-full w-full items-center justify-center"
-                          style={{
-                            background: `linear-gradient(135deg, ${currentTrack.palette?.primary ?? '#6366f1'}, ${currentTrack.palette?.secondary ?? '#a855f7'})`,
-                          }}
-                        >
-                          <Disc3 className="h-[14.95cqw] w-[14.95cqw] text-white/40" />
-                        </div>
-                      )}
-
-                      {/* Subtle Circular Edge Rim on the Album Cover */}
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-inset ring-white/20"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Stationary Anisotropic Vinyl Light Sheen Across Grooves */}
-                  <div
-                    aria-hidden="true"
-                    className="lyssnup-vinyl-sheen pointer-events-none absolute inset-[2.2%] rounded-full mix-blend-screen opacity-90"
+                  {/* Clockwise Rotating Full-Vinyl Picture-Disc Artwork with Visible Micro-Grooves */}
+                  <VinylPictureDiscArtwork
+                    track={currentTrack}
+                    station={station ?? null}
+                    isPlaying={isPlaying}
+                    labelRingDiameterPct={33.6}
+                    outerBevelInset="1.2%"
                   />
 
                   {/* Stationary Precision-Machined Metallic Center Spindle — True IEC 60098 Scale (~7.18mm / 301.6mm LP) */}

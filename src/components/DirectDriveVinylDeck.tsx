@@ -1,9 +1,8 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { Disc3 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { usePlaybackTime } from '../services/playbackTimeStore';
 import type { RadioStation, Track, VinylDeckFinish } from '../types/media';
-import { generateStationBrandArtwork } from '../utils/stationArtwork';
+import { VinylPictureDiscArtwork } from './VinylPictureDiscArtwork';
 
 interface DirectDriveVinylDeckProps {
   track: Track;
@@ -621,7 +620,7 @@ export const DirectDriveVinylDeck = memo(function DirectDriveVinylDeck({
         </g>
       </svg>
 
-      {/* Layer 3: Real Photographic Vinyl LP + Spinning Center Album Artwork Label + 3D Chrome Spindle */}
+      {/* Layer 3: Full-Vinyl Picture-Disc Artwork with Visible Micro-Grooves + 3D Chrome Spindle */}
       <div
         className="pointer-events-none absolute z-10 aspect-square -translate-x-1/2 -translate-y-1/2"
         style={{
@@ -630,80 +629,12 @@ export const DirectDriveVinylDeck = memo(function DirectDriveVinylDeck({
           width: vinylWidthPct,
         }}
       >
-        {/* Stationary Photographic Black LP Grooves (Preserves Authentic Overhead Bow-Tie Specular Sheen) */}
-        <img
-          src="/assets/deck2/vinyl-disc.webp"
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          className="h-full w-full select-none rounded-full object-contain"
-        />
-
-        {/* Subtle Rotating Micro-Groove Texture Overlay so Vinyl Motion Reads Organically */}
-        <div
-          aria-hidden="true"
-          className="lyssnup-disc-spin pointer-events-none absolute inset-[1.2%] rounded-full opacity-[0.14]"
-          style={{
-            background:
-              'conic-gradient(from 0deg, transparent 0deg, rgba(255,255,255,0.22) 18deg, transparent 48deg, transparent 180deg, rgba(255,255,255,0.18) 198deg, transparent 228deg)',
-            animationPlayState: isPlaying ? 'running' : 'paused',
-          }}
-        />
-
-        {/* Spinning Pressed Center Album Artwork Label */}
-        <div
-          className="lyssnup-disc-spin absolute left-1/2 top-1/2 aspect-square -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-full border border-white/15 bg-[#2B2B2D] shadow-[0_0_20px_rgba(0,0,0,0.85)]"
-          style={{
-            width: `${LABEL_DIAMETER_PCT}%`,
-            animationPlayState: isPlaying ? 'running' : 'paused',
-          }}
-        >
-          {track.coverUrl ? (
-            <img
-              src={track.coverUrl}
-              alt={`${track.title} vinyl center label`}
-              referrerPolicy="no-referrer"
-              onError={(e) => {
-                if (
-                  !track.isLiveRadio ||
-                  e.currentTarget.dataset.fallbackFor === track.coverUrl
-                ) {
-                  return;
-                }
-                e.currentTarget.dataset.fallbackFor = track.coverUrl;
-                e.currentTarget.src = generateStationBrandArtwork(
-                  station?.name || track.title,
-                  station?.countrycode || track.countryCode,
-                  station?.tags
-                );
-              }}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div
-              className="flex h-full w-full items-center justify-center"
-              style={{
-                background: `linear-gradient(135deg, ${track.palette?.primary ?? '#3f3f46'}, ${track.palette?.secondary ?? '#18181b'})`,
-              }}
-            >
-              <Disc3 className="h-[34%] w-[34%] text-white/35" />
-            </div>
-          )}
-          {/* Authentic Pressed Label Step Rings & Subtle Matte Paper Lighting */}
-          <div className="pointer-events-none absolute inset-[11%] rounded-full border border-white/15" />
-          <div className="pointer-events-none absolute inset-[36%] rounded-full border border-black/25" />
-          <div className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-inset ring-black/45" />
-        </div>
-
-        {/* Stationary Subtle Overhead Satin Glare Across Center Label */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute left-1/2 top-1/2 aspect-square -translate-x-1/2 -translate-y-1/2 rounded-full"
-          style={{
-            width: `${LABEL_DIAMETER_PCT}%`,
-            background:
-              'linear-gradient(135deg, rgba(255,255,255,0.14) 0%, transparent 44%, rgba(0,0,0,0.22) 100%)',
-          }}
+        <VinylPictureDiscArtwork
+          track={track}
+          station={station ?? null}
+          isPlaying={isPlaying}
+          labelRingDiameterPct={LABEL_DIAMETER_PCT}
+          outerBevelInset="1.15%"
         />
 
         {/* Stationary Exact Photographic 3D Machined Chrome Spindle Pin */}
