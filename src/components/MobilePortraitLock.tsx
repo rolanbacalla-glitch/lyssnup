@@ -10,33 +10,36 @@ import {
 
 interface MobilePortraitLockProps {
   theme?: ThemePresetId;
+  allowLandscape?: boolean;
 }
 
 /**
  * Device-specific orientation behavior across all operating systems:
- * - Mobile phones: Portrait-only by default (with an optional tablet override if misidentified).
+ * - Mobile phones: Portrait-only by default (with an optional tablet override, and unrestricted in Car Mode / Kiosk Mode).
  * - Tablet devices (iPadOS, Android tablets, HarmonyOS, FireOS, ChromeOS, Windows 2-in-1s,
  *   and unfolded foldables): Unrestricted — both portrait and landscape views are allowed.
  * - Desktop / Laptop: Unrestricted.
  */
-export function MobilePortraitLock({ theme = 'default' }: MobilePortraitLockProps) {
+export function MobilePortraitLock({
+  theme = 'default',
+  allowLandscape = false,
+}: MobilePortraitLockProps) {
   const [allowLandscapeOverride, setAllowLandscapeOverride] = useState<boolean>(() =>
     hasUserLandscapeOverride()
   );
 
-  const computeShouldLock = useCallback(
-    (overrideAllowed: boolean) => {
-      if (overrideAllowed) return false;
-      return detectDeviceFormFactor() === 'phone' && isViewportLandscape();
-    },
-    []
-  );
+  const isLandscapeAllowed = allowLandscape || allowLandscapeOverride;
+
+  const computeShouldLock = useCallback((allowed: boolean) => {
+    if (allowed) return false;
+    return detectDeviceFormFactor() === 'phone' && isViewportLandscape();
+  }, []);
 
   const [isLockedLandscape, setIsLockedLandscape] = useState<boolean>(() =>
-    computeShouldLock(hasUserLandscapeOverride())
+    computeShouldLock(isLandscapeAllowed)
   );
 
-  const syncNativeOrientationLock = useCallback(async (overrideAllowed: boolean) => {
+  const syncNativeOrientationLock = useCallback(async (allowed: boolean) => {
     const orientation = window.screen?.orientation as
       | (ScreenOrientation & {
           lock?: (orientation: string) => Promise<void>;
@@ -48,9 +51,8 @@ export function MobilePortraitLock({ theme = 'default' }: MobilePortraitLockProp
     const isLandscape = isViewportLandscape();
 
     if (typeof document !== 'undefined') {
-      document.documentElement.dataset.deviceFormFactor = overrideAllowed
-        ? 'tablet'
-        : formFactor;
+      document.documentElement.dataset.deviceFormFactor =
+        allowLandscapeOverride ? 'tablet' : formFactor;
       document.documentElement.dataset.orientation = isLandscape
         ? 'landscape'
         : 'portrait';
@@ -58,8 +60,8 @@ export function MobilePortraitLock({ theme = 'default' }: MobilePortraitLockProp
 
     if (!orientation) return;
 
-    // Explicitly unlock native screen orientation on tablets, desktops, unfolded foldables, or user override
-    if (overrideAllowed || formFactor !== 'phone') {
+    // Explicitly unlock native screen orientation on tablets, desktops, unfolded foldables, Car/Kiosk modes, or user override
+    if (allowed || formFactor !== 'phone') {
       try {
         orientation.unlock?.();
       } catch {
@@ -78,19 +80,19 @@ export function MobilePortraitLock({ theme = 'default' }: MobilePortraitLockProp
         // Expected on iOS Safari / non-fullscreen browser tabs
       }
     }
-  }, []);
+  }, [allowLandscapeOverride]);
 
   useEffect(() => {
     const syncOrientationState = () => {
-      const shouldLock = computeShouldLock(allowLandscapeOverride);
+      const shouldLock = computeShouldLock(isLandscapeAllowed);
       setIsLockedLandscape(shouldLock);
-      void syncNativeOrientationLock(allowLandscapeOverride);
+      void syncNativeOrientationLock(isLandscapeAllowed);
     };
 
     syncOrientationState();
 
     const handleGestureLock = () => {
-      void syncNativeOrientationLock(allowLandscapeOverride);
+      void syncNativeOrientationLock(isLandscapeAllowed);
     };
 
     window.addEventListener('resize', syncOrientationState, { passive: true });
@@ -106,7 +108,7 @@ export function MobilePortraitLock({ theme = 'default' }: MobilePortraitLockProp
       window.screen?.orientation?.removeEventListener?.('change', syncOrientationState);
       window.removeEventListener('pointerdown', handleGestureLock);
     };
-  }, [allowLandscapeOverride, computeShouldLock, syncNativeOrientationLock]);
+  }, [computeShouldLock, isLandscapeAllowed, syncNativeOrientationLock]);
 
   useEffect(() => {
     if (!isLockedLandscape) return;

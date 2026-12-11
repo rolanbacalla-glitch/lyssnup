@@ -116,6 +116,7 @@ import {
 } from './services/spotifyService';
 import { networkVolumeSyncService } from './services/networkVolumeSyncService';
 import {
+  PLAYBACK_SPEED_STEPS,
   readSavedPlaybackSpeed,
   savePlaybackSpeed,
   saveSpokenResumeProgress,
@@ -1861,6 +1862,14 @@ export default function App() {
     [isCurrentTrackSpokenWord, showToast]
   );
 
+  const handleCyclePlaybackSpeed = useCallback(() => {
+    const idx = PLAYBACK_SPEED_STEPS.findIndex(
+      (step) => Math.abs(step - playbackSpeedRef.current) < 0.02
+    );
+    const nextIdx = idx >= 0 ? (idx + 1) % PLAYBACK_SPEED_STEPS.length : 1;
+    handleChangePlaybackSpeed(PLAYBACK_SPEED_STEPS[nextIdx]);
+  }, [handleChangePlaybackSpeed]);
+
   // Keep audio playbackRate matched to spoken-word speed (1.0x for music tracks)
   useEffect(() => {
     managerRef.current?.setPlaybackRate(isCurrentTrackSpokenWord ? playbackSpeed : 1.0);
@@ -2733,7 +2742,10 @@ export default function App() {
       />
 
       <LiquidGlassFilter enabled={(settings.theme ?? 'default') === 'glassmorphism'} />
-      <MobilePortraitLock theme={settings.theme} />
+      <MobilePortraitLock
+        theme={settings.theme}
+        allowLandscape={isCarModeOpen || isKioskOpen}
+      />
 
       <AmbientMeshBackground
         coverUrl={currentTrack.coverUrl}
@@ -2945,6 +2957,7 @@ export default function App() {
                       }
                     }}
                     onOpenKiosk={() => setIsKioskOpen(true)}
+                    onOpenCarMode={() => setIsCarModeOpen(true)}
                   />
                 )
               )}
@@ -3486,6 +3499,8 @@ export default function App() {
             muted={muted}
             isFavourite={isCurrentRadioSaved}
             canSkipTracks={queue.length > 1 || Boolean(currentTrack.spotifyContextUri)}
+            playbackSpeed={playbackSpeed}
+            onCyclePlaybackSpeed={handleCyclePlaybackSpeed}
             onTogglePlay={() => void handleTogglePlay()}
             onPrev={handlePrev}
             onNext={handleNext}

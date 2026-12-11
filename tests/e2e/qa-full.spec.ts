@@ -161,10 +161,17 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
 
     // Launch Car Mode via Command Palette
     await page.keyboard.press('Control+k');
-    const paletteInput = page.getByPlaceholder(/Jump to stations/i);
+    const paletteDialog = page.getByRole('dialog', { name: /Verlune Command Palette/i });
+    const paletteInput = paletteDialog.getByPlaceholder(/Jump to stations/i);
     await expect(paletteInput).toBeVisible();
     await paletteInput.fill('Car Mode');
-    await page.getByRole('button', { name: /Open Car Mode/i }).first().click();
+    await paletteDialog.getByRole('button', { name: /Open Car Mode/i }).click();
+    await expect(page.getByRole('dialog', { name: /Car Mode/i })).toBeVisible();
+    await page.getByRole('button', { name: /Exit Car Mode/i }).click();
+    await expect(page.getByRole('dialog', { name: /Car Mode/i })).toBeHidden();
+
+    // Also launch Car Mode from the 1-tap Now Playing hero trigger
+    await page.getByRole('button', { name: /Open Car Mode driving controls/i }).click();
     await expect(page.getByRole('dialog', { name: /Car Mode/i })).toBeVisible();
     await page.getByRole('button', { name: /Exit Car Mode/i }).click();
     await expect(page.getByRole('dialog', { name: /Car Mode/i })).toBeHidden();
@@ -214,5 +221,151 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
     expect(libraryOverflow).toBe(false);
 
     expect(pageErrors).toEqual([]);
+  });
+
+  test('Car Mode renders without clipping on small Portrait (360x640) and unlocks two-column Landscape (844x390) on phones', async ({
+    browser,
+  }) => {
+    const ANDROID_PHONE_UA =
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
+    const context = await browser.newContext({
+      viewport: { width: 360, height: 640 },
+      hasTouch: true,
+      isMobile: true,
+      userAgent: ANDROID_PHONE_UA,
+    });
+    const page = await context.newPage();
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+
+    // First verify Live Radio Car Mode on compact portrait (360x640) & landscape (844x390)
+    const carBtn = page.getByRole('button', { name: /Open Car Mode/i }).first();
+    if (!(await carBtn.isVisible().catch(() => false))) {
+      const openFullPlayerBtn = page.getByRole('button', { name: /Open full player/i }).first();
+      await expect(openFullPlayerBtn).toBeVisible();
+      await openFullPlayerBtn.click();
+    }
+    await expect(carBtn).toBeVisible();
+    await carBtn.click();
+
+    const carDialog = page.getByRole('dialog', { name: /Car Mode Driving Controls/i });
+    await expect(carDialog).toBeVisible();
+    await expect(carDialog).toHaveAttribute('data-layout-mode', 'portrait-compact');
+    await expect(carDialog.getByRole('button', { name: /Save/i })).toBeEnabled();
+
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(carDialog).toHaveAttribute('data-layout-mode', 'landscape-compact');
+    await expect(page.locator('#verlune-portrait-lock-title')).toHaveCount(0);
+    await carDialog.getByRole('button', { name: /Exit Car Mode/i }).click();
+    await expect(carDialog).toBeHidden();
+    await page.setViewportSize({ width: 360, height: 640 });
+
+    // Import a local audio track so Car Mode renders non-radio progress slider & secondary strip
+    const fileInput = page.locator('input[type="file"][accept*="audio"]').first();
+    const wavSize = 44 + 8000;
+    const wav = Buffer.alloc(wavSize);
+    wav.write('RIFF', 0);
+    wav.writeUInt32LE(36 + 8000, 4);
+    wav.write('WAVE', 8);
+    wav.write('fmt ', 12);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(8000, 24);
+    wav.writeUInt32LE(16000, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write('data', 36);
+    wav.writeUInt32LE(8000, 40);
+    await fileInput.setInputFiles({
+      name: 'Highway Horizon Car Test.wav',
+      mimeType: 'audio/wav',
+      buffer: wav,
+    });
+
+    // Open Mobile Now Playing -> Car Mode
+    if (!(await carBtn.isVisible().catch(() => false))) {
+      await page.getByRole('button', { name: /Open full player/i }).first().click();
+    }
+    await expect(carBtn).toBeVisible();
+    await carBtn.click();
+
+    await expect(carDialog).toBeVisible();
+    await expect(carDialog).toHaveAttribute('data-layout-mode', 'portrait-compact');
+
+    // Assert zero clipping in compact 360x640 portrait
+    const portraitMetrics = await page.evaluate(() => {
+      const dlg = document.querySelector('[aria-label="Car Mode Driving Controls"]');
+      if (!dlg) return null;
+      const header = dlg.querySelector('header')?.getBoundingClientRect();
+      const artwork = dlg.querySelector('main > div > div:first-child')?.getBoundingClientRect();
+      const progress = dlg.querySelector('[role="slider"]')?.getBoundingClientRect();
+      const footer = dlg.querySelector('footer')?.getBoundingClientRect();
+      const clippedBtns = Array.from(dlg.querySelectorAll('footer button')).filter((b) => {
+        const r = b.getBoundingClientRect();
+        return r.bottom > window.innerHeight + 1 || r.top < 0;
+      });
+      return {
+        artworkClippedTop: Boolean(header && artwork && artwork.top < header.bottom - 1),
+        progressClippedBottom: Boolean(footer && progress && progress.bottom > footer.top + 1),
+        clippedBtnCount: clippedBtns.length,
+        hasDisabledSave: Array.from(dlg.querySelectorAll('footer button')).some(
+          (b) => b.textContent?.includes('Save') && (b as HTMLButtonElement).disabled
+        ),
+      };
+    });
+    expect(portraitMetrics).toEqual({
+      artworkClippedTop: false,
+      progressClippedBottom: false,
+      clippedBtnCount: 0,
+      hasDisabledSave: false,
+    });
+
+    // Rotate phone into Landscape (844x390) -> must NOT trigger Portrait View Only lock!
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(page.locator('#verlune-portrait-lock-title')).toHaveCount(0);
+    await expect(carDialog).toBeVisible();
+    await expect(carDialog).toHaveAttribute('data-layout-mode', 'landscape-compact');
+
+    // Assert zero clipping across header, artwork, progress bar, and footer buttons in landscape
+    const landscapeMetrics = await page.evaluate(() => {
+      const dlg = document.querySelector('[aria-label="Car Mode Driving Controls"]');
+      if (!dlg) return null;
+      const header = dlg.querySelector('header')?.getBoundingClientRect();
+      const artwork = dlg.querySelector('main > div > div:first-child')?.getBoundingClientRect();
+      const progress = dlg.querySelector('[role="slider"]')?.getBoundingClientRect();
+      const footer = dlg.querySelector('footer')?.getBoundingClientRect();
+      const clippedBtns = Array.from(dlg.querySelectorAll('button')).filter((b) => {
+        const r = b.getBoundingClientRect();
+        return r.bottom > window.innerHeight + 1 || r.top < 0 || r.right > window.innerWidth + 1;
+      });
+      return {
+        twoColSideBySide: Boolean(
+          dlg.querySelector('main')?.getBoundingClientRect().right! <
+            (footer?.left ?? 0) + 4
+        ),
+        artworkClippedTop: Boolean(header && artwork && artwork.top < header.bottom - 1),
+        progressClippedBottom: Boolean(progress && progress.bottom > window.innerHeight + 1),
+        clippedBtnCount: clippedBtns.length,
+      };
+    });
+    expect(landscapeMetrics).toEqual({
+      twoColSideBySide: true,
+      artworkClippedTop: false,
+      progressClippedBottom: false,
+      clippedBtnCount: 0,
+    });
+
+    // Exiting Car Mode in landscape restores normal phone portrait lock; rotating back unlocks
+    await carDialog.getByRole('button', { name: /Exit Car Mode/i }).click();
+    await expect(carDialog).toBeHidden();
+    await expect(page.locator('#verlune-portrait-lock-title')).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('#verlune-portrait-lock-title')).toHaveCount(0);
+
+    expect(pageErrors).toEqual([]);
+    await context.close();
   });
 });

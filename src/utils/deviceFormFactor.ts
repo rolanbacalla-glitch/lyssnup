@@ -82,6 +82,11 @@ export function isTabletDevice(): boolean {
   const hasTouch = touchPoints > 0 || isCoarsePointer || hasAnyCoarsePointer;
   const metrics = getNormalizedDisplayMetrics();
 
+  // Explicit phones (iPhone UAs contain "like Mac OS X" + multi-touch and must never match iPadOS)
+  if (/iPhone|iPod/i.test(ua) || LEGACY_MOBILE_PHONE_PATTERN.test(ua)) {
+    return false;
+  }
+
   // 1. iPadOS (classic iPad UA + modern iPadOS 13+ reporting MacIntel with multi-touch)
   if (/iPad/i.test(ua) || ((/Macintosh|Mac OS X/i.test(ua) || platform === 'MacIntel') && touchPoints > 1)) {
     return true;
@@ -155,18 +160,18 @@ export function detectDeviceFormFactor(): DeviceFormFactor {
   const hasTouch = touchPoints > 0;
   const metrics = getNormalizedDisplayMetrics();
 
-  // Desktop / Laptop OSes (Windows NT, macOS, ChromeOS, Linux desktop) are never locked as phones
-  if (ALWAYS_LANDSCAPE_OS_PATTERN.test(ua) && !LEGACY_MOBILE_PHONE_PATTERN.test(ua)) {
-    return 'desktop';
-  }
-
-  // Explicit phone OSes / UAs (iPhone, iPod, legacy mobile OSes, Android Mobile after tablet geometry check)
+  // Explicit phone OSes / UAs (must run BEFORE desktop OS check because iPhone UAs include "like Mac OS X")
   if (/iPhone|iPod/i.test(ua) || LEGACY_MOBILE_PHONE_PATTERN.test(ua)) {
     return 'phone';
   }
 
   if (/(Android|HarmonyOS|OpenHarmony)/i.test(ua) && /Mobile/i.test(ua)) {
     return 'phone';
+  }
+
+  // Desktop / Laptop OSes (Windows NT, macOS, ChromeOS, Linux desktop) are never locked as phones
+  if (ALWAYS_LANDSCAPE_OS_PATTERN.test(ua) && !LEGACY_MOBILE_PHONE_PATTERN.test(ua)) {
+    return 'desktop';
   }
 
   if (nav.userAgentData?.mobile === true) {

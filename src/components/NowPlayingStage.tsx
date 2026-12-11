@@ -4,6 +4,7 @@ import { VolumeKnobPopover } from './VolumeKnobPopover';
 import {
   ArrowUpRight,
   AudioLines,
+  CarFront,
   Check,
   ChevronDown,
   Disc3,
@@ -126,6 +127,7 @@ interface NowPlayingStageProps {
   onExploreRadioTag: (tag: string) => void;
   onOpenSourceView: (source: AudioSourceType) => void;
   onOpenKiosk?: () => void;
+  onOpenCarMode?: () => void;
 }
 
 function formatSourceLabel(source: AudioSourceType): string {
@@ -771,6 +773,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   onExploreRadioTag,
   onOpenSourceView,
   onOpenKiosk,
+  onOpenCarMode,
 }: NowPlayingStageProps) {
 
   const [artworkDisplayMode, setArtworkDisplayMode] = useState<ArtworkDisplayMode>(() => {
@@ -1792,6 +1795,20 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                         <span className="hidden xs:inline">Identify</span>
                       </motion.button>
                     </>
+                  )}
+
+                  {onOpenCarMode && (
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.94 }}
+                      onClick={onOpenCarMode}
+                      title="Car Mode (High-Contrast Driving Controls)"
+                      aria-label="Open Car Mode driving controls"
+                      data-tap-feedback="true"
+                      className="verlune-hero-ghost-pill inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border text-[#D1D5DB] hover:text-white transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                    >
+                      <CarFront className="h-4 w-4" />
+                    </motion.button>
                   )}
 
                   {onOpenKiosk && (
