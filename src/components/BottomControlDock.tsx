@@ -161,8 +161,8 @@ export const BottomControlDock = memo(function BottomControlDock({
 
   return (
     <div
-      className={`hidden sm:block pointer-events-none fixed inset-x-0 bottom-[5.25rem] md:bottom-6 z-40 px-3 sm:px-6 transition-[padding] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-        isSidebarExpanded ? 'md:pl-[264px]' : 'md:pl-[96px]'
+      className={`hidden sm:block pointer-events-none fixed inset-x-0 bottom-4 md:bottom-6 z-40 px-3 sm:px-5 md:px-6 transition-[padding] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        isSidebarExpanded ? 'sm:pl-[256px] md:pl-[264px]' : 'sm:pl-[80px] md:pl-[96px]'
       }`}
     >
       <div className="@container/dock pointer-events-auto relative mx-auto max-w-[1160px]">

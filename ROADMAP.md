@@ -19,6 +19,8 @@
 - [x] Collection-grouped "Listening to last" history (albums, playlists, radio stations)
 - [x] Dedicated mobile phone shell (`< 640px`): Home hub, sticky top bar, fused 4-tab bottom dock + Ambient Mini-Player, swipeable Now Playing sheet (`Cover | Vinyl | VU Meter`, Walk Focus, slide-up Lyrics/Info/Quality), native bottom sheets for Queue & Output
 - [x] 6-theme WCAG 2.1 AA/AAA accessibility pass (AI Studio): fixed `glassmorphism` dark-ink leak on mobile nav, added structural active pill + top indicator across all 6 themes, lifted `iridescent-glass` light pill opacity, fixed `silver-hifi` peek sheet & artwork overlay contrast
+- [x] Owner-only gating for Other Streaming Services setup + Owner Workspace & *Preview as Public User* toggle in Settings (AI Studio)
+- [x] Pixel-exact Dark Silver anodized titanium finish for Deck 2 auto-paired with the Silver Hi-Fi theme (AI Studio)
 - [x] PWA Service Worker with Last-Known-Good (LKG) rollback, Sentry, ErrorBoundary, and `/diagnostics`
 
 ---
@@ -61,11 +63,31 @@
 
 ---
 
+## Phase 2.5 — Desktop & Landscape Architecture & Polish (`v1.0.x`)
+*Target: 1 week · Goal: Bring desktop, laptop, widescreen, and landscape tablet views (`≥ 640px`) up to the same ergonomic and visual rigor as the mobile phone shell.*
+
+### Wave 1 — Layout Fixes, Accessibility & Cleanup
+- [x] **Height-Aware Hero Scaling** *(AI Studio)*: Clamp `NowPlayingStage` turntable sizing using viewport height alongside width (e.g. `min(514px, 52dvh)`) so the deck, metadata, visualiser, and transport stay cleanly above the fold on `720p`/`768p` laptops and landscape tablets
+- [x] **Unified `640px–767px` Landscape Rail** *(AI Studio)*: Replace the 3-layer floating tablet fallback (bottom 5-tab pill + top-right floating stack + floating `BottomControlDock`) with a slim `64px` left icon rail so small landscape tablets, foldables, and split-screen windows keep generous vertical space and reach all tabs
+- [x] **Touch-Visible Card Actions on Landscape Tablets** *(AI Studio)*: Make the `Listening to last` remove (`×`) button accessible on touch-only landscape tablets (`@media (hover: none)` / touch fallback) instead of hover-only `opacity-0`
+- [x] **Keyboard Shortcuts Modal Sync & Light-Theme Contrast** *(AI Studio)*: Add missing shortcuts (`M` Mute, `N`/`P` Next/Prev, `Q` Queue, `⌘B` Sidebar, `⌘⇧D` Owner Diagnostics), adapt modal surface/text contrast for `silver-hifi`, and add a discoverable trigger button in `SidebarNav` / `SettingsView`
+- [x] **Dead Code & Staging String Cleanup** *(AI Studio)*: Remove unused `TopNavPill.tsx` and strip remaining `Verlune (Dev)` strings from `SidebarNav.tsx`, `SpotifyBrowserPanel.tsx`, `SpotifyAdapter.ts`, `DesktopAppInstallView.tsx`, `App.tsx`, and `debugLogger.ts`
+
+### Wave 2 — Desktop Multitasking & Toolbar Ergonomics
+- [ ] **Side-by-Side Synced Lyrics Stage (`≥ 1200px`)**: Slide the turntable left and display live scrolling lyrics beside the deck inside the hero viewport instead of pushing a collapsible drawer below the fold
+- [ ] **Pinnable Non-Blocking Queue Rail (`≥ 1280px`) + Drag-to-Reorder**: Allow docking `QueueDrawer` as a persistent right-hand panel on wide screens without dimming/blocking Radio or Library browsing, with pointer drag-to-reorder alongside arrow controls
+- [ ] **Balanced Discovery Toolbars (`1024px–1280px`)**: Refine `LiveRadioView` and `LibraryView` header control rows so Search, Country, Filters, Surprise, and Refresh align cleanly without awkward two-line wrapping when the `240px` sidebar is expanded
+
+### Wave 3 — Signature Desktop & Second-Screen Experiences
+- [ ] **Desktop Command Palette (`⌘K`)**: Global keyboard quick-switcher to jump straight to local tracks/albums, saved radio stations, live radio search, output DACs/Cast zones, themes, and deck finishes from any tab
+- [ ] **Living-Room / Desk Kiosk Mode (`F` Key & 1-Click Toggle)**: Full-screen ambient stage (Turntable, Analog VU, or Synced Lyrics) with auto-hiding chrome after 3s idle for second monitors, laptops, and docked tablets
+
+---
+
 ## Phase 3 — Signature Listening Modes & Mobile/Display Polish (`v1.1`)
 *Target: 2 weeks · Goal: Double down on Verlune's unfair advantage ("Tactile Calm" + Second-Screen Hi-Fi).*
 
 - [ ] **Mobile Car Mode (`CarModeView`)**: Oversized, high-contrast driving controls paired with `useMobileWakeLock` and `MediaSession` steering-wheel skip (`-15s` / `+30s` / next)
-- [ ] **Living-Room / Desk Kiosk Mode**: One-tap full-screen ambient display (Vinyl Deck, Analog VU, or Synced Lyrics) with auto-hiding chrome for iPads, second monitors, and TVs
 - [ ] **Persistent Local Library Handles**: Store File System Access API handles / OPFS metadata in IndexedDB with a clean 1-tap "Reconnect Folder" prompt after reload
 - [ ] **Offline Pinning UI**: Surface `offlineCacheService.ts` with a clear storage meter, "Available Offline" badges, and offline playback fallback
 

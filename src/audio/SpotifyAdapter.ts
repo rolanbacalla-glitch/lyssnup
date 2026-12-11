@@ -547,7 +547,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
         }
 
         const player = new window.Spotify.Player({
-          name: 'Verlune (Dev) Spatial Player',
+          name: 'Verlune Spatial Player',
           getOAuthToken: (cb) => {
             void this.provideSdkOAuthToken(cb);
           },

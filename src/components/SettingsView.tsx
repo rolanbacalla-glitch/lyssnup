@@ -103,6 +103,7 @@ interface SettingsViewProps {
   isOwnerPublicPreview?: boolean;
   onToggleOwnerPublicPreview?: () => void;
   onOpenOtherStreamingServices?: () => void;
+  onOpenShortcuts?: () => void;
 }
 
 export const SettingsView = memo(function SettingsView({
@@ -132,6 +133,7 @@ export const SettingsView = memo(function SettingsView({
   isOwnerPublicPreview = false,
   onToggleOwnerPublicPreview,
   onOpenOtherStreamingServices,
+  onOpenShortcuts,
 }: SettingsViewProps) {
   const [spotifyCastPromptDevice, setSpotifyCastPromptDevice] = useState<string | null>(null);
   const isSpotifyTrack = currentTrack?.source === 'spotify';
@@ -1122,7 +1124,7 @@ export const SettingsView = memo(function SettingsView({
             })}
           </div>
 
-          <div className="hidden sm:flex border-t border-white/10 pt-4 flex-wrap gap-x-6 gap-y-2 text-xs text-[#9CA3AF]">
+          <div className="hidden sm:flex border-t border-white/10 pt-4 flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#9CA3AF]">
             <span>
               <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tabular text-white">
                 Space
@@ -1143,6 +1145,12 @@ export const SettingsView = memo(function SettingsView({
             </span>
             <span>
               <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tabular text-white">
+                M
+              </kbd>{' '}
+              Mute
+            </span>
+            <span>
+              <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tabular text-white">
                 Q
               </kbd>{' '}
               Toggle Queue
@@ -1154,6 +1162,18 @@ export const SettingsView = memo(function SettingsView({
                 </kbd>{' '}
                 Diagnostics
               </span>
+            )}
+            {onOpenShortcuts && (
+              <button
+                type="button"
+                onClick={onOpenShortcuts}
+                className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-white/85 hover:bg-white/15 hover:text-white transition-colors"
+              >
+                <kbd className="rounded bg-white/10 px-1 py-0.5 font-mono-tabular text-[10px] text-white">
+                  ?
+                </kbd>
+                <span>All Shortcuts</span>
+              </button>
             )}
           </div>
         </section>

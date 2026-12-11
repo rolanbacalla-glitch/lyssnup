@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Disc3,
   FolderPlus,
+  Keyboard,
   Library,
   ListMusic,
   MonitorDown,
@@ -31,6 +32,7 @@ interface SidebarNavProps {
   onCloseMobile: () => void;
   onToggleQueue: () => void;
   onTriggerFilePicker: () => void;
+  onOpenShortcuts?: () => void;
 }
 
 const SIDEBAR_ITEMS: {
@@ -244,16 +246,9 @@ export const SidebarNav = memo(function SidebarNav({
   onCloseMobile,
   onToggleQueue,
   onTriggerFilePicker,
+  onOpenShortcuts,
 }: SidebarNavProps) {
   const shouldHideQueue = Boolean(hideQueue || hideMobileQueue);
-  const prevTabRef = useRef<NavTab>('listen-now');
-  const mobileBottomNavRef = useRef<HTMLElement | null>(null);
-  const mobileBottomBtnRefs = useRef<Map<NavTab, HTMLButtonElement>>(new Map());
-  const [mobilePill, setMobilePill] = useState<{ left: number; width: number; ready: boolean }>({
-    left: 0,
-    width: 0,
-    ready: false,
-  });
   const [collapsedTooltip, setCollapsedTooltip] = useState<CollapsedTooltipState | null>(null);
 
   useEffect(() => {
@@ -286,12 +281,6 @@ export const SidebarNav = memo(function SidebarNav({
   );
 
   useEffect(() => {
-    if (activeTab !== 'settings') {
-      prevTabRef.current = activeTab;
-    }
-  }, [activeTab]);
-
-  useEffect(() => {
     if (!isMobileOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCloseMobile();
@@ -303,145 +292,19 @@ export const SidebarNav = memo(function SidebarNav({
   const reduceMotion = Boolean(useReducedMotion());
   const { isInstalled } = usePWAInstall();
 
-  const measureMobilePill = useCallback(() => {
-    const activeBtn = mobileBottomBtnRefs.current.get(activeTab);
-    if (!activeBtn) {
-      setMobilePill((prev) => (prev.ready ? { ...prev, ready: false } : prev));
-      return;
-    }
-    const nextLeft = activeBtn.offsetLeft;
-    const nextWidth = activeBtn.offsetWidth;
-    setMobilePill((prev) => {
-      if (
-        prev.ready &&
-        Math.abs(prev.left - nextLeft) < 0.5 &&
-        Math.abs(prev.width - nextWidth) < 0.5
-      ) {
-        return prev;
-      }
-      return { left: nextLeft, width: nextWidth, ready: true };
-    });
-  }, [activeTab]);
-
-  useLayoutEffect(() => {
-    measureMobilePill();
-    const raf = window.requestAnimationFrame(measureMobilePill);
-    return () => window.cancelAnimationFrame(raf);
-  }, [measureMobilePill]);
-
-  useEffect(() => {
-    const navEl = mobileBottomNavRef.current;
-    const ro =
-      navEl && typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => measureMobilePill())
-        : null;
-    if (navEl && ro) ro.observe(navEl);
-    window.addEventListener('resize', measureMobilePill, { passive: true });
-    window.addEventListener('orientationchange', measureMobilePill, { passive: true });
-    return () => {
-      ro?.disconnect();
-      window.removeEventListener('resize', measureMobilePill);
-      window.removeEventListener('orientationchange', measureMobilePill);
-    };
-  }, [measureMobilePill]);
-
   return (
     <>
-      {/* Tablet-Only (640-767px) Floating Top-Right Settings & Queue Stack */}
-      <div className="fixed top-[max(0.75rem,calc(env(safe-area-inset-top)+0.5rem))] right-[max(0.75rem,env(safe-area-inset-right))] z-40 hidden sm:flex md:hidden flex-col gap-2">
-        <button
-          type="button"
-          onClick={() => onSelectTab(activeTab === 'settings' ? prevTabRef.current : 'settings')}
-          aria-label={activeTab === 'settings' ? 'Close Settings' : 'Open Settings'}
-          aria-pressed={activeTab === 'settings'}
-          className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-2xl transition-colors ${
-            activeTab === 'settings'
-              ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
-              : 'verlune-floating-button bg-white/[0.08] text-white/90 border-white/20 hover:bg-white/[0.14]'
-          }`}
-        >
-          <Settings className="h-4.5 w-4.5 stroke-[1.9]" />
-        </button>
-
-        {!shouldHideQueue && (
-          <button
-            type="button"
-            onClick={onToggleQueue}
-            aria-label="Toggle Up Next queue"
-            aria-expanded={isQueueOpen}
-            className={`flex h-10 w-10 items-center justify-center rounded-full border backdrop-blur-2xl transition-colors ${
-              isQueueOpen
-                ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
-                : 'verlune-floating-button bg-white/[0.08] text-white/90 border-white/20 hover:bg-white/[0.14]'
-            }`}
-          >
-            <ListMusic className="h-4.5 w-4.5 stroke-[1.9]" />
-          </button>
-        )}
-      </div>
-
-      {/* Tablet-Only (640-767px) Apple Music Liquid Glass Floating 5-Tab Bottom Pill */}
-      <nav
-        ref={mobileBottomNavRef}
-        aria-label="Tablet navigation"
-        className="verlune-floating-pill fixed inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-40 hidden sm:flex md:hidden items-center justify-around overflow-x-hidden rounded-full border border-white/20 bg-white/[0.08] backdrop-blur-3xl shadow-[0_18px_48px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-1.5 py-1.5"
-      >
-        {mobilePill.ready && (
-          <motion.span
-            aria-hidden="true"
-            initial={false}
-            animate={{
-              x: mobilePill.left,
-              width: mobilePill.width,
-            }}
-            transition={
-              reduceMotion
-                ? { duration: 0 }
-                : { type: 'spring', stiffness: 440, damping: 32, mass: 0.85 }
-            }
-            className="verlune-mobile-nav-active pointer-events-none absolute left-0 top-1.5 bottom-1.5 rounded-full bg-white/[0.16] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.25)]"
-          />
-        )}
-        {SIDEBAR_ITEMS.filter((item) => item.id !== 'settings' && item.id !== 'install').map((item) => {
-          const Icon = item.icon;
-          const isActive = activeTab === item.id;
-          return (
-            <motion.button
-              key={item.id}
-              ref={(el) => {
-                if (el) {
-                  mobileBottomBtnRefs.current.set(item.id, el);
-                } else {
-                  mobileBottomBtnRefs.current.delete(item.id);
-                }
-              }}
-              type="button"
-              onClick={() => onSelectTab(item.id)}
-              whileTap={{ scale: 0.94 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 28, mass: 0.8 }}
-              aria-current={isActive ? 'page' : undefined}
-              className={`relative z-10 flex flex-1 min-w-0 flex-col items-center justify-center gap-1 rounded-full px-1.5 py-1.5 text-[10px] tracking-tight transition-colors duration-200 ${
-                isActive ? 'font-semibold text-white' : 'font-medium text-[#9CA3AF] hover:text-white'
-              }`}
-            >
-              <Icon className={`relative h-[18px] w-[18px] shrink-0 ${isActive ? 'stroke-[2]' : 'stroke-[1.6]'}`} />
-              <span className="relative max-w-full truncate leading-none">{item.id === 'upnp' ? 'UPnP' : item.label}</span>
-            </motion.button>
-          );
-        })}
-      </nav>
-
-      {/* Desktop Full-Height Collapsible Icon-Rail / Expanded Sidebar (Verlune Icon & Text Toggles Sidebar) */}
+      {/* Unified Landscape Tablet & Desktop Full-Height Collapsible Icon-Rail / Expanded Sidebar (>= 640px) */}
       <aside
         id="verlune-sidebar"
         aria-label="Primary Sidebar"
-        className={`verlune-glass-chrome hidden md:flex fixed left-0 top-0 bottom-0 h-dvh pt-[env(safe-area-inset-top)] z-30 flex-col overflow-x-hidden overflow-y-hidden touch-pan-y border-r border-white/15 bg-[#070709]/95 backdrop-blur-2xl transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-          isExpanded ? 'w-60' : 'w-[76px]'
+        className={`verlune-glass-chrome hidden sm:flex fixed left-0 top-0 bottom-0 h-dvh pt-[env(safe-area-inset-top)] z-30 flex-col overflow-x-hidden overflow-y-hidden touch-pan-y border-r border-white/15 bg-[#070709]/95 backdrop-blur-2xl transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          isExpanded ? 'w-60' : 'w-[64px] md:w-[76px]'
         }`}
       >
         {/* Top Sidebar Brand Button -> Opens / Closes Sidebar Menu */}
         <div
-          className={`flex items-center border-b border-white/10 px-3 py-4 overflow-x-hidden ${
+          className={`flex items-center border-b border-white/10 px-2.5 md:px-3 py-4 overflow-x-hidden ${
             isExpanded ? 'justify-start' : 'justify-center'
           }`}
         >
@@ -467,7 +330,7 @@ export const SidebarNav = memo(function SidebarNav({
             }`}
           >
             <VerluneLogo className="h-8 w-8 shrink-0" />
-            {isExpanded && <span className="truncate whitespace-nowrap">Verlune (Dev)</span>}
+            {isExpanded && <span className="truncate whitespace-nowrap">Verlune</span>}
           </motion.button>
         </div>
 
@@ -561,6 +424,37 @@ export const SidebarNav = memo(function SidebarNav({
             {isExpanded && <span className="whitespace-nowrap truncate">Add Audio</span>}
           </motion.button>
 
+          {onOpenShortcuts && (
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.015 }}
+              whileTap={{ scale: 0.95 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+              aria-label={!isExpanded ? 'Keyboard Shortcuts (?)' : undefined}
+              onClick={() => {
+                setCollapsedTooltip(null);
+                onOpenShortcuts();
+              }}
+              onMouseEnter={(e) => showCollapsedTooltip('Keyboard Shortcuts (?)', e.currentTarget)}
+              onMouseLeave={() => setCollapsedTooltip(null)}
+              onFocus={(e) => showCollapsedTooltip('Keyboard Shortcuts (?)', e.currentTarget)}
+              onBlur={() => setCollapsedTooltip(null)}
+              className={`group relative flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-xs font-medium text-[#9CA3AF] hover:bg-white/[0.07] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                isExpanded ? 'justify-between' : 'justify-center'
+              }`}
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <Keyboard className="h-4 w-4 shrink-0" />
+                {isExpanded && <span className="whitespace-nowrap truncate">Shortcuts</span>}
+              </span>
+              {isExpanded && (
+                <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tabular text-[10px] text-white/80">
+                  ?
+                </kbd>
+              )}
+            </motion.button>
+          )}
+
           {isExpanded && (
             <p className="px-2 pt-0.5 text-[11px] text-[#9CA3AF] flex items-center justify-between">
               <span>Toggle Sidebar</span>
@@ -593,15 +487,15 @@ export const SidebarNav = memo(function SidebarNav({
       {/* Flex-row spacer matching fixed sidebar width so main content never slides underneath */}
       <div
         aria-hidden="true"
-        className={`hidden md:block shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-          isExpanded ? 'w-60' : 'w-[76px]'
+        className={`hidden sm:block shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          isExpanded ? 'w-60' : 'w-[64px] md:w-[76px]'
         }`}
       />
 
       {/* Mobile Slide-Over Sidebar Drawer */}
       <AnimatePresence>
         {isMobileOpen && (
-          <div className="fixed inset-0 z-50 flex md:hidden">
+          <div className="fixed inset-0 z-50 flex sm:hidden">
             <motion.div
               aria-hidden="true"
               initial={{ opacity: 0 }}
@@ -623,7 +517,7 @@ export const SidebarNav = memo(function SidebarNav({
                 <div className="inline-flex items-center gap-2.5">
                   <VerluneLogo className="h-7 w-7" />
                   <span className="font-display text-base font-bold text-white whitespace-nowrap">
-                    Verlune (Dev)
+                    Verlune
                   </span>
                 </div>
                 <button

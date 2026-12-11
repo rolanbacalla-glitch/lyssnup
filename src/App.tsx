@@ -788,7 +788,7 @@ export default function App() {
       if (dev) {
         showToast(`Spotify Connect routed to ${dev.name}`);
       } else if (isLocalSdk) {
-        showToast('Spotify playback routed to Verlune (Dev) Spatial Player');
+        showToast('Spotify playback routed to Verlune Spatial Player');
       }
     },
     [
@@ -4188,7 +4188,40 @@ export default function App() {
       } else if (e.key === 'AudioVolumeMute' || e.key === 'VolumeMute') {
         e.preventDefault();
         handleToggleMute();
-      } else if (e.key.toLowerCase() === 'q' && !currentTrack.isLiveRadio && currentTrack.source !== 'radio') {
+      } else if (
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === 'm'
+      ) {
+        e.preventDefault();
+        handleToggleMute();
+      } else if (
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === 'n' &&
+        !currentTrack.isLiveRadio
+      ) {
+        e.preventDefault();
+        handleNext();
+      } else if (
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === 'p' &&
+        !currentTrack.isLiveRadio
+      ) {
+        e.preventDefault();
+        handlePrev();
+      } else if (
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === 'q' &&
+        !currentTrack.isLiveRadio &&
+        currentTrack.source !== 'radio'
+      ) {
         setIsQueueOpen((prev) => !prev);
       }
     };
@@ -4200,6 +4233,8 @@ export default function App() {
     currentTrack.isLiveRadio,
     currentTrack.source,
     duration,
+    handleNext,
+    handlePrev,
     handleSeek,
     handleToggleMute,
     handleTogglePlay,
@@ -4393,14 +4428,14 @@ export default function App() {
       <GlobalDropOverlay visible={isDraggingFile} />
 
       {toastMessage && (
-        <div className="pointer-events-none fixed top-[calc(env(safe-area-inset-top)+3.75rem)] sm:top-[max(0.75rem,calc(env(safe-area-inset-top)+0.5rem))] left-1/2 -translate-x-1/2 md:left-auto md:translate-x-0 md:top-6 md:right-6 z-50 max-w-[calc(100vw-2rem)] sm:max-w-[calc(100vw-8.5rem)] md:max-w-md">
+        <div className="pointer-events-none fixed top-[calc(env(safe-area-inset-top)+3.75rem)] left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:top-6 sm:right-6 z-50 max-w-[calc(100vw-2rem)] sm:max-w-md">
           <div className="tvos-glass-elevated rounded-full px-4 py-2 text-xs font-medium text-white shadow-xl truncate">
             {toastMessage}
           </div>
         </div>
       )}
 
-      <div className="relative z-10 flex flex-1 flex-col md:flex-row">
+      <div className="relative z-10 flex flex-1 flex-col sm:flex-row">
         <SidebarNav
           activeTab={activeTab}
           isExpanded={isSidebarExpanded}
@@ -4426,6 +4461,7 @@ export default function App() {
           onOpenMobile={() => setIsMobileSidebarOpen(true)}
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
           onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
+          onOpenShortcuts={() => setIsShortcutsOpen(true)}
           onTriggerFilePicker={triggerFilePicker}
         />
 
@@ -4801,6 +4837,7 @@ export default function App() {
                           }
                         : undefined
                     }
+                    onOpenShortcuts={() => setIsShortcutsOpen(true)}
                   />
                 )}
                   </Suspense>
@@ -4811,8 +4848,8 @@ export default function App() {
           <footer
             className={`px-6 pt-4 text-center ${
               activeTab === 'listen-now' || queue.length === 0
-                ? 'pb-36 sm:pb-24 md:pb-10'
-                : 'pb-40 sm:pb-44 md:pb-40'
+                ? 'pb-36 sm:pb-10'
+                : 'pb-40 sm:pb-36 md:pb-40'
             }`}
           >
             <p className="text-xs text-[#9CA3AF]">
@@ -4961,6 +4998,8 @@ export default function App() {
       <KeyboardShortcutsModal
         isOpen={isShortcutsOpen}
         onClose={() => setIsShortcutsOpen(false)}
+        isLightTheme={(settings.theme ?? 'default') === 'silver-hifi'}
+        canAccessDiagnostics={canAccessDiagnostics}
       />
       <Analytics />
     </div>

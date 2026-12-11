@@ -1560,21 +1560,21 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   const hasVideoCapability = Boolean(currentTrack.videoUrl || currentTrack.hasVideo);
 
   const deckColumnSizeClass = isDirectDriveModel
-    ? 'max-w-[432px] sm:max-w-[456px] @min-[860px]/stage:w-[376px] @min-[860px]/stage:max-w-[376px] @min-[1040px]/stage:w-[460px] @min-[1040px]/stage:max-w-[460px] @min-[1140px]/stage:w-[494px] @min-[1140px]/stage:max-w-[494px] @min-[1220px]/stage:w-[514px] @min-[1220px]/stage:max-w-[514px]'
-    : 'max-w-[360px] sm:max-w-[380px] @min-[860px]/stage:w-[330px] @min-[860px]/stage:max-w-[330px] @min-[1040px]/stage:w-[400px] @min-[1040px]/stage:max-w-[400px] @min-[1100px]/stage:w-[428px] @min-[1100px]/stage:max-w-[428px]';
+    ? 'max-w-[min(432px,68dvh)] sm:max-w-[min(456px,68dvh)] @min-[860px]/stage:w-[min(376px,66dvh)] @min-[860px]/stage:max-w-[min(376px,66dvh)] @min-[1040px]/stage:w-[min(460px,66dvh)] @min-[1040px]/stage:max-w-[min(460px,66dvh)] @min-[1140px]/stage:w-[min(494px,66dvh)] @min-[1140px]/stage:max-w-[min(494px,66dvh)] @min-[1220px]/stage:w-[min(514px,66dvh)] @min-[1220px]/stage:max-w-[min(514px,66dvh)]'
+    : 'max-w-[min(360px,60dvh)] sm:max-w-[min(380px,60dvh)] @min-[860px]/stage:w-[min(330px,58dvh)] @min-[860px]/stage:max-w-[min(330px,58dvh)] @min-[1040px]/stage:w-[min(400px,58dvh)] @min-[1040px]/stage:max-w-[min(400px,58dvh)] @min-[1100px]/stage:w-[min(428px,58dvh)] @min-[1100px]/stage:max-w-[min(428px,58dvh)]';
 
   return (
     <div
       className={`mx-auto ${
         isDirectDriveModel ? 'max-w-[1360px]' : 'max-w-[1320px]'
-      } px-3.5 sm:px-6 pt-3 sm:pt-6 pb-8 sm:pb-12 space-y-10 sm:space-y-16`}
+      } px-3.5 sm:px-6 pt-3 sm:pt-5 lg:pt-6 pb-8 sm:pb-12 space-y-10 sm:space-y-14 lg:space-y-16`}
     >
       {/* Unified Radio-Station Template Now Playing Stage (Container-Responsive Across All Widths & Sidebar States) */}
       <section
         aria-label="Now Playing"
         className={`verlune-hero-stage @container/stage mx-auto ${
           isDirectDriveModel ? 'max-w-[1220px]' : 'max-w-[1120px]'
-        } @min-[860px]/stage:min-h-[460px] flex flex-col justify-center`}
+        } @min-[860px]/stage:min-h-[min(460px,68dvh)] flex flex-col justify-center`}
       >
         <div
           className="flex w-full flex-col @min-[860px]/stage:flex-row items-stretch @min-[860px]/stage:items-start gap-4 sm:gap-7 @min-[860px]/stage:gap-8 @min-[1040px]/stage:gap-11"
@@ -1584,8 +1584,8 @@ export const NowPlayingStage = memo(function NowPlayingStage({
           <div
             className={`order-2 @min-[860px]/stage:order-none w-full ${deckColumnSizeClass} shrink-0 mx-auto @min-[860px]/stage:mx-0 ${
               isDirectDriveModel
-                ? '@min-[860px]/stage:pt-4 @min-[1040px]/stage:pt-7'
-                : '@min-[860px]/stage:pt-6 @min-[1040px]/stage:pt-10'
+                ? '@min-[860px]/stage:pt-3 @min-[1040px]/stage:pt-5'
+                : '@min-[860px]/stage:pt-4 @min-[1040px]/stage:pt-7'
             }`}
           >
             {artworkNode(deckColumnSizeClass)}
@@ -1594,7 +1594,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
           {/* Right Column on Wide Stage; Flat Ordered Blocks on Narrow/Stacked Stage (`contents @min-[860px]/stage:flex`) */}
           <div className="contents @min-[860px]/stage:flex @min-[860px]/stage:flex-1 @min-[860px]/stage:min-w-0 @min-[860px]/stage:flex-col @min-[860px]/stage:gap-5 text-left">
             {/* Stacked Order 1: Track Header (Broadcast / Format Status, Station Anchor & On-Air Metadata) */}
-            <div className="order-1 @min-[860px]/stage:order-1 min-w-0 pr-12 md:pr-0 space-y-2.5 sm:space-y-3">
+            <div className="order-1 @min-[860px]/stage:order-1 min-w-0 space-y-2.5 sm:space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center justify-start gap-2 text-xs text-[#D1D5DB]">
                   {currentTrack.isLiveRadio ? (
@@ -2101,7 +2101,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                         onClick={() => onRemoveRecentItem(collection.key)}
                         aria-label={`Remove ${recentTitle} from Listening to last`}
                         title="Remove from Listening to last"
-                        className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white/75 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/85 hover:text-white transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                        className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white/80 opacity-0 [@media(hover:none)]:opacity-90 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/85 hover:text-white transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
