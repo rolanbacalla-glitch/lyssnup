@@ -3022,6 +3022,7 @@ export default function App() {
                     onPlayStation={handlePlayTrack}
                     onAddToQueue={handleAddToQueue}
                     onToggleFavorite={(station) => void handleToggleFavoriteStation(station)}
+                    onShowToast={showToast}
                   />
                 )}
 

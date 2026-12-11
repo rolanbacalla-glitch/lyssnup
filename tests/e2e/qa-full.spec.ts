@@ -32,7 +32,7 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
     expect(ssrfAbs.status()).toBe(400);
   });
 
-  test('Curated Radio Packs load cleanly on Live Radio view with zero overflow', async ({
+  test('Curated Radio Packs load cleanly on desktop and mobile with active controls and zero overflow', async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -47,14 +47,40 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
     await expect(page.getByText('Ambient Focus').first()).toBeVisible();
     await expect(page.getByText('Tokyo FM').first()).toBeVisible();
 
-    // Activate Tokyo FM curated pack
+    // Activate Tokyo FM curated pack -> surfaces active bar & Play Top Station / Shuffle / Clear
     await page.getByRole('button', { name: /Tokyo FM/i }).first().click();
     await expect(page.getByText('Active').first()).toBeVisible();
+    const activeRegion = page.getByRole('region', { name: /Active Curated Pack: Tokyo FM/i });
+    await expect(activeRegion).toBeVisible();
+    await expect(activeRegion.getByRole('button', { name: /Play Top Station/i })).toBeVisible();
+    await expect(activeRegion.getByRole('button', { name: /Shuffle/i })).toBeVisible();
+    await expect(activeRegion.getByRole('button', { name: /^Clear$/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Japan Stations/i })).toBeVisible();
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 2
     );
     expect(overflow).toBe(false);
+
+    // Clear restores cleanly
+    await activeRegion.getByRole('button', { name: /^Clear$/i }).click();
+    await expect(activeRegion).toBeHidden();
+
+    // Mobile 390x844: horizontal snap rail keeps directory stations accessible & tapping a pack scrolls active controls into view
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: /Late Night Jazz/i }).first().click();
+    const mobileActiveRegion = page.getByRole('region', {
+      name: /Active Curated Pack: Late Night Jazz/i,
+    });
+    await expect(mobileActiveRegion).toBeVisible();
+    await expect(mobileActiveRegion.getByRole('button', { name: /Play Top Station/i })).toBeEnabled({
+      timeout: 15000,
+    });
+
+    const mobileOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 2
+    );
+    expect(mobileOverflow).toBe(false);
     expect(pageErrors).toEqual([]);
   });
 

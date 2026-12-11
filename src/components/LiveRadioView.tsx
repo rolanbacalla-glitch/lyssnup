@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ChevronDown,
@@ -55,6 +55,7 @@ interface LiveRadioViewProps {
   onPlayStation: (track: Track) => void;
   onAddToQueue: (track: Track) => void;
   onToggleFavorite: (station: RadioStation) => void;
+  onShowToast?: (msg: string) => void;
 }
 
 const SORT_OPTIONS: { id: RadioSortBy; label: string }[] = [
@@ -234,6 +235,7 @@ export const LiveRadioView = memo(function LiveRadioView({
   onPlayStation,
   onAddToQueue: _onAddToQueue,
   onToggleFavorite,
+  onShowToast,
 }: LiveRadioViewProps) {
   const [draftQuery, setDraftQuery] = useState(filters.query);
   const [showFilterBrowser, setShowFilterBrowser] = useState(false);
@@ -241,6 +243,11 @@ export const LiveRadioView = memo(function LiveRadioView({
   const [showAllHighlights, setShowAllHighlights] = useState(false);
   const [showAllFavorites, setShowAllFavorites] = useState(false);
   const [savedOnly, setSavedOnly] = useState(false);
+  const resultsAnchorRef = useRef<HTMLDivElement>(null);
+  const prePackStateRef = useRef<{
+    countryCode: string;
+    filters: RadioBrowserFilters;
+  } | null>(null);
 
   useEffect(() => {
     setDraftQuery(filters.query);
@@ -364,7 +371,21 @@ export const LiveRadioView = memo(function LiveRadioView({
 
   const hasAnyActiveFilter = activeFilterCount > 0 || draftQuery.trim().length > 0;
 
+  const activePack = useMemo(
+    () =>
+      !isSearchActive && !savedOnly && filters.codec === 'ALL'
+        ? CURATED_RADIO_PACKS.find(
+            (pack) =>
+              countryCode === pack.countryCode &&
+              filters.tag.toLowerCase() === pack.tag.toLowerCase() &&
+              filters.minBitrate === pack.minBitrate
+          ) ?? null
+        : null,
+    [countryCode, filters.codec, filters.minBitrate, filters.tag, isSearchActive, savedOnly]
+  );
+
   const resetAllFilters = () => {
+    prePackStateRef.current = null;
     setDraftQuery('');
     setSavedOnly(false);
     onFiltersChange({
@@ -374,6 +395,65 @@ export const LiveRadioView = memo(function LiveRadioView({
       codec: 'ALL',
       sortBy: 'clickcount',
     });
+  };
+
+  const handleSelectPack = (pack: CuratedRadioPack) => {
+    if (!activePack) {
+      prePackStateRef.current = {
+        countryCode,
+        filters: { ...filters },
+      };
+    }
+    setDraftQuery(pack.query);
+    setSavedOnly(false);
+    onCountryChange(pack.countryCode);
+    onFiltersChange({
+      query: pack.query,
+      tag: pack.tag,
+      minBitrate: pack.minBitrate,
+      codec: 'ALL',
+      sortBy: pack.sortBy,
+    });
+    onShowToast?.(`Filtered stations to "${pack.title}" (${pack.metaLine})`);
+    window.requestAnimationFrame(() => {
+      resultsAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  const handleClearActivePack = () => {
+    const prev = prePackStateRef.current;
+    prePackStateRef.current = null;
+    setDraftQuery(prev?.filters.query ?? '');
+    setSavedOnly(false);
+    if (prev) {
+      onCountryChange(prev.countryCode);
+      onFiltersChange(prev.filters);
+    } else {
+      onFiltersChange({
+        query: '',
+        tag: 'All',
+        minBitrate: 0,
+        codec: 'ALL',
+        sortBy: 'clickcount',
+      });
+    }
+    onShowToast?.('Cleared curated radio pack filter');
+  };
+
+  const handlePlayPackStation = (random: boolean) => {
+    if (locallyFilteredStations.length === 0) return;
+    let chosen = locallyFilteredStations[0];
+    if (random && locallyFilteredStations.length > 1) {
+      const candidates = locallyFilteredStations.filter(
+        (s) => `radio-${s.stationuuid}` !== currentTrackId
+      );
+      const pool = candidates.length > 0 ? candidates : locallyFilteredStations;
+      chosen = pool[Math.floor(Math.random() * pool.length)];
+    }
+    onPlayStation(stationToTrack(chosen, preferredStreamingQuality));
+    if (activePack) {
+      onShowToast?.(`Tuned into ${chosen.name} (${activePack.title})`);
+    }
   };
 
   const renderStationCard = (station: RadioStation) => (
@@ -648,7 +728,7 @@ export const LiveRadioView = memo(function LiveRadioView({
                 Curated Radio Packs
               </h2>
               <p className="text-xs text-[#9CA3AF]">
-                One-click editorial starter collections tuned for mood, bitrate, and region.
+                Tap a pack to filter the Radio Directory below by mood, bitrate, and region.
               </p>
             </div>
             <span className="hidden sm:inline text-xs font-mono-tabular text-[#9CA3AF]">
@@ -656,34 +736,21 @@ export const LiveRadioView = memo(function LiveRadioView({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="-mx-4 px-4 flex flex-nowrap gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory sm:mx-0 sm:px-0 sm:grid sm:grid-cols-2 lg:grid-cols-3 sm:overflow-visible">
             {CURATED_RADIO_PACKS.map((pack: CuratedRadioPack) => {
-              const isPackActive =
-                countryCode === pack.countryCode &&
-                filters.tag.toLowerCase() === pack.tag.toLowerCase() &&
-                filters.minBitrate === pack.minBitrate;
+              const isPackActive = activePack?.id === pack.id;
               return (
                 <button
                   key={pack.id}
                   type="button"
-                  onClick={() => {
-                    setDraftQuery(pack.query);
-                    setSavedOnly(false);
-                    onCountryChange(pack.countryCode);
-                    onFiltersChange({
-                      query: pack.query,
-                      tag: pack.tag,
-                      minBitrate: pack.minBitrate,
-                      codec: 'ALL',
-                      sortBy: pack.sortBy,
-                    });
-                  }}
+                  aria-pressed={isPackActive}
+                  onClick={() => handleSelectPack(pack)}
                   style={{
                     backgroundImage: `linear-gradient(135deg, ${pack.accentFrom}44 0%, ${pack.accentTo}88 100%)`,
                   }}
-                  className={`group relative flex flex-col justify-between gap-2.5 rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                  className={`group relative flex w-[272px] shrink-0 snap-start sm:w-auto flex-col justify-between gap-2.5 rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
                     isPackActive
-                      ? 'border-white/55 shadow-lg'
+                      ? 'border-white/60 shadow-lg'
                       : 'border-white/12 hover:border-white/30'
                   }`}
                 >
@@ -692,7 +759,11 @@ export const LiveRadioView = memo(function LiveRadioView({
                       <span className="font-display text-sm font-semibold text-white truncate">
                         {pack.title}
                       </span>
-                      <span className="text-[11px] font-medium text-white/75 whitespace-nowrap shrink-0">
+                      <span
+                        className={`text-[11px] font-medium whitespace-nowrap shrink-0 ${
+                          isPackActive ? 'text-white font-semibold' : 'text-white/75'
+                        }`}
+                      >
                         {isPackActive ? 'Active' : 'Explore'}
                       </span>
                     </div>
@@ -737,6 +808,67 @@ export const LiveRadioView = memo(function LiveRadioView({
           </div>
         </section>
       )}
+
+      {/* Results Anchor for Curated Pack Scroll & Active Pack Summary */}
+      <div ref={resultsAnchorRef} className="scroll-mt-20 sm:scroll-mt-24 space-y-8">
+        {activePack && (
+          <div
+            role="region"
+            aria-label={`Active Curated Pack: ${activePack.title}`}
+            style={{
+              backgroundImage: `linear-gradient(135deg, ${activePack.accentFrom}42 0%, ${activePack.accentTo}85 100%)`,
+            }}
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-white/20 p-4 sm:p-5"
+          >
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <h2 className="font-display text-base sm:text-lg font-semibold text-white">
+                  {activePack.title}
+                </h2>
+                <span className="text-xs font-mono-tabular text-[#D1D5DB]">
+                  {isSearchSettling
+                    ? 'Loading stations…'
+                    : `${locallyFilteredStations.length} ${
+                        locallyFilteredStations.length === 1 ? 'station' : 'stations'
+                      }`}
+                </span>
+              </div>
+              <p className="text-xs text-[#E5E7EB]/85">{activePack.curatorNote}</p>
+              <p className="text-[11px] font-mono-tabular text-[#D1D5DB]/80">
+                {activePack.metaLine}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => handlePlayPackStation(false)}
+                disabled={isSearchSettling || locallyFilteredStations.length === 0}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors disabled:opacity-50 whitespace-nowrap"
+              >
+                <Play className="h-3.5 w-3.5 fill-current" />
+                <span>Play Top Station</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePlayPackStation(true)}
+                disabled={isSearchSettling || locallyFilteredStations.length === 0}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-white/10 border border-white/20 px-4 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap"
+              >
+                <Shuffle className="h-3.5 w-3.5" />
+                <span>Shuffle</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleClearActivePack}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-black/30 border border-white/15 px-3.5 py-2 text-xs font-medium text-white/85 hover:bg-black/45 hover:text-white transition-colors whitespace-nowrap"
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>Clear</span>
+              </button>
+            </div>
+          </div>
+        )}
 
       {/* UK Highlighted Stations when in GB */}
       {countryCode === 'GB' && ukFlagships.length > 0 && (
@@ -863,6 +995,7 @@ export const LiveRadioView = memo(function LiveRadioView({
           </>
         )}
       </section>
+      </div>
     </div>
   );
 });
