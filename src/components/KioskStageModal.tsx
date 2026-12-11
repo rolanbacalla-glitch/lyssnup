@@ -22,6 +22,7 @@ import type {
 } from '../types/media';
 import { hasSubstantiveLyrics, parseLRC } from '../utils/lrcParser';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
+import { formatUnifiedTrackSignalLine } from '../utils/audioSpecFormatter';
 import { DirectDriveVinylDeck } from './DirectDriveVinylDeck';
 import { FrequencyVisualizer } from './FrequencyVisualizer';
 import { TrackProgressScrubber } from './TrackProgressScrubber';
@@ -384,13 +385,10 @@ export const KioskStageModal = memo(function KioskStageModal({
                       {displaySubtitle}
                     </p>
                     <p className="font-mono-tabular text-xs text-white/45 tracking-wider uppercase">
-                      {isLiveRadio
-                        ? [isPlaying ? 'On Air' : 'Paused', currentTrack.format, currentTrack.bitrateKbps ? `${currentTrack.bitrateKbps} kbps` : null]
-                            .filter(Boolean)
-                            .join(' · ')
-                        : [currentTrack.qualityBadge, currentTrack.sampleRate, currentTrack.bitDepth]
-                            .filter(Boolean)
-                            .join(' · ')}
+                      {formatUnifiedTrackSignalLine(currentTrack, {
+                        isPlaying,
+                        uppercase: true,
+                      })}
                     </p>
                   </div>
                 </motion.div>

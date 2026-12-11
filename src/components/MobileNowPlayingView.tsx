@@ -57,6 +57,10 @@ import type {
   VinylDeckModel,
 } from '../types/media';
 import { findActiveChapter } from '../utils/audiobookChapterParser';
+import {
+  formatQualityOptionSpec,
+  formatTechnicalSpecOnly,
+} from '../utils/audioSpecFormatter';
 import { formatTime, hasSubstantiveLyrics, parseLRC } from '../utils/lrcParser';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
 import { AmbientMeshBackground } from './AmbientMeshBackground';
@@ -926,12 +930,11 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                       className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.08] px-2.5 py-0.5 font-mono-tabular text-[11px] text-white"
                     >
                       <Sliders className="h-3 w-3" />
-                      <span>{track.format || 'Stream'}</span>
+                      <span>{formatTechnicalSpecOnly(track) || track.format || 'Stream'}</span>
                     </button>
-                  ) : track.format ? (
+                  ) : formatTechnicalSpecOnly(track) ? (
                     <span className="font-mono-tabular text-[11px] text-[#9CA3AF]">
-                      {track.format}
-                      {track.bitrateKbps ? ` · ${track.bitrateKbps} kbps` : ''}
+                      {formatTechnicalSpecOnly(track)}
                     </span>
                   ) : null}
                 </div>
@@ -1326,7 +1329,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                           <div className="min-w-0 pr-3">
                             <p className="text-sm font-semibold text-white truncate">{q.label}</p>
                             <p className="font-mono-tabular text-xs text-[#9CA3AF] truncate">
-                              {q.format} · {q.sampleRate} · {q.bitDepth}
+                              {formatQualityOptionSpec(q)}
                             </p>
                           </div>
                           {selected && <Check className="h-4 w-4 shrink-0 text-white" />}
@@ -1342,14 +1345,8 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                     <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 space-y-1.5">
                       <p className="text-xs font-medium text-[#9CA3AF]">Audio Signal</p>
                       <p className="font-mono-tabular text-xs text-white">
-                        {[
-                          track.format,
-                          track.bitrateKbps ? `${track.bitrateKbps} kbps` : null,
-                          track.bitDepth,
-                          track.sampleRate,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ') || 'Standard Stream'}
+                        {formatTechnicalSpecOnly(track, { includeStreamType: true }) ||
+                          'Standard Stream'}
                       </p>
                       {track.radioStation?.homepage && (
                         <a

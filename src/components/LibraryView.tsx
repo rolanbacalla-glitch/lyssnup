@@ -60,6 +60,13 @@ import type {
 } from '../types/media';
 import { groupTracksIntoAlbums, type AlbumGroup } from '../utils/albumGrouping';
 import { getSupportedAudioFormatsMatrix } from '../utils/audioFileAnalyzer';
+import {
+  extractCodecLabel,
+  extractEffectiveBitrateKbps,
+  formatBitrateKbps,
+  formatDepthAndSampleRate,
+  formatUnifiedTrackSignalLine,
+} from '../utils/audioSpecFormatter';
 import { formatTime } from '../utils/lrcParser';
 import { attachCollectionToTracks } from '../utils/playbackCollection';
 import { SpotifyBrowserPanel } from './SpotifyBrowserPanel';
@@ -1306,11 +1313,14 @@ export const LibraryView = memo(function LibraryView({
                         );
                         const trackNumDisplay =
                           track.trackNumber ?? idxInDisc + 1;
-                        const bitrateText = track.bitrateKbps
-                          ? `${track.bitrateKbps.toLocaleString()} kbps${
-                              track.bitrateMode ? ` ${track.bitrateMode}` : ''
-                            }`
-                          : track.bitDepth;
+                        const effectiveBitrate = extractEffectiveBitrateKbps(track);
+                        const bitrateText =
+                          formatBitrateKbps(effectiveBitrate, { mode: track.bitrateMode }) ??
+                          '';
+                        const depthAndRate = formatDepthAndSampleRate(
+                          track.bitDepth,
+                          track.sampleRate
+                        );
 
                         return (
                           <div
@@ -1379,11 +1389,13 @@ export const LibraryView = memo(function LibraryView({
 
                             <div className="hidden sm:flex items-center gap-2 font-mono-tabular text-xs">
                               <span className="rounded-full bg-white/[0.06] border border-white/10 px-2.5 py-1 text-white/90">
-                                {track.format} · {bitrateText}
+                                {[extractCodecLabel(track) || track.format, bitrateText]
+                                  .filter(Boolean)
+                                  .join(' · ')}
                               </span>
-                              <span className="text-[#9CA3AF]">
-                                {track.bitDepth} / {track.sampleRate}
-                              </span>
+                              {depthAndRate && (
+                                <span className="text-[#9CA3AF]">{depthAndRate}</span>
+                              )}
                             </div>
 
                             <span className="font-mono-tabular text-xs text-[#9CA3AF] w-12 text-right shrink-0">
@@ -1579,7 +1591,12 @@ export const LibraryView = memo(function LibraryView({
                         {album.tracks.length === 1 ? 'track' : 'tracks'}
                       </p>
                       <p className="hidden sm:block font-mono-tabular text-[11px] text-[#9CA3AF] truncate pt-0.5">
-                        {album.bitDepth} / {album.sampleRate} · {formatTime(album.totalDuration)}
+                        {[
+                          formatDepthAndSampleRate(album.bitDepth, album.sampleRate),
+                          formatTime(album.totalDuration),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                         {album.tracks.length > 0 &&
                         album.tracks.every((t) => pinnedIds.has(t.id)) ? (
                           <span className="text-emerald-300 font-medium"> · Offline</span>
@@ -1607,11 +1624,7 @@ export const LibraryView = memo(function LibraryView({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
           {filteredTracks.map((track) => {
             const isActive = track.id === currentTrackId;
-            const bitrateDisplay = track.bitrateKbps
-              ? `${track.bitrateKbps.toLocaleString()} kbps${
-                  track.bitrateMode ? ` ${track.bitrateMode}` : ''
-                }`
-              : track.bitDepth;
+            const summaryLine = formatUnifiedTrackSignalLine(track);
 
             return (
               <div
@@ -1640,10 +1653,7 @@ export const LibraryView = memo(function LibraryView({
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-70 group-hover:opacity-95 transition-opacity" />
 
-                  <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
-                    <span className="font-mono-tabular text-[11px] font-medium text-white/95 bg-black/75 px-2.5 py-1 rounded-full border border-white/15 truncate">
-                      {track.qualityBadge}
-                    </span>
+                  <div className="absolute bottom-3 left-3 right-3 flex items-center justify-end gap-2">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#070709] shadow-lg opacity-0 group-hover:opacity-100 transition-opacity">
                       <Play className="h-4 w-4 fill-current translate-x-[1px]" />
                     </span>
@@ -1663,19 +1673,15 @@ export const LibraryView = memo(function LibraryView({
                       {track.artist} · {track.album}
                     </p>
                     <div className="pt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono-tabular text-[11px] text-white/75">
-                      <span className="font-semibold text-white">{track.format}</span>
-                      <span aria-hidden="true" className="text-white/30">
-                        ·
-                      </span>
-                      <span>{bitrateDisplay}</span>
-                      <span aria-hidden="true" className="text-white/30">
-                        ·
-                      </span>
-                      <span>{track.sampleRate}</span>
-                      <span aria-hidden="true" className="text-white/30">
-                        ·
-                      </span>
-                      <span>{formatTime(track.duration)}</span>
+                      <span>{summaryLine}</span>
+                      {track.duration > 0 && (
+                        <>
+                          <span aria-hidden="true" className="text-white/30">
+                            ·
+                          </span>
+                          <span>{formatTime(track.duration)}</span>
+                        </>
+                      )}
                       {pinnedIds.has(track.id) && (
                         <>
                           <span aria-hidden="true" className="text-white/30">

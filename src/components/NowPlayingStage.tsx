@@ -32,6 +32,14 @@ import {
 } from '../services/radioBrowserService';
 import type { GoogleCastStatus } from '../services/googleCastService';
 import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
+import {
+  extractEffectiveBitrateKbps,
+  formatBitrateKbps,
+  formatQualityOptionSpec,
+  formatQualitySelectorPillLabel,
+  formatTechnicalSpecOnly,
+  formatUnifiedTrackSignalLine,
+} from '../utils/audioSpecFormatter';
 import type {
   AudioSourceType,
   OutputDevice,
@@ -1544,7 +1552,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
         aria-label="Change streaming quality"
         className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.1] border border-white/20 px-3 py-1 font-mono-tabular text-[11px] font-medium tracking-wider text-white uppercase shadow-[inset_0_1px_0_0_rgba(255,255,255,0.14)] hover:bg-white/[0.18] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
       >
-        <span>{currentTrack.qualityBadge}</span>
+        <span>{formatQualitySelectorPillLabel(currentTrack)}</span>
         <ChevronDown className="h-3.5 w-3.5 text-white/80" />
       </button>
 
@@ -1575,7 +1583,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                       {q.label}
                     </p>
                     <p className="font-mono-tabular text-[10px] text-[#9CA3AF]">
-                      {q.bitDepth} · {q.sampleRate} {q.format}
+                      {formatQualityOptionSpec(q)}
                     </p>
                   </div>
                   {selected && <Check className="h-3.5 w-3.5 shrink-0 text-white" />}
@@ -1588,7 +1596,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
     </div>
   ) : (
     <span className="font-mono-tabular text-[11px] font-medium tracking-wider text-white/85 uppercase whitespace-nowrap">
-      {currentTrack.qualityBadge}
+      {formatUnifiedTrackSignalLine(currentTrack, { uppercase: true })}
     </span>
   );
 
@@ -1678,21 +1686,19 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                         />
                         <span>{isPlaying ? 'On Air' : 'Paused'}</span>
                       </span>
-                      {(currentTrack.bitrateKbps || currentTrack.format) && (
-                        <>
-                          <span aria-hidden="true" className="text-white/30">
-                            ·
-                          </span>
-                          <span className="font-mono-tabular text-[#9CA3AF] whitespace-nowrap">
-                            {[
-                              currentTrack.bitrateKbps ? `${currentTrack.bitrateKbps} kbps` : null,
-                              currentTrack.format || null,
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </span>
-                        </>
-                      )}
+                      {(() => {
+                        const radioTech = formatTechnicalSpecOnly(currentTrack);
+                        return radioTech ? (
+                          <>
+                            <span aria-hidden="true" className="text-white/30">
+                              ·
+                            </span>
+                            <span className="font-mono-tabular text-[#9CA3AF] whitespace-nowrap">
+                              {radioTech}
+                            </span>
+                          </>
+                        ) : null;
+                      })()}
                       {hasMultipleQualities && (
                         <>
                           <span aria-hidden="true" className="text-white/25">
@@ -1702,17 +1708,25 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                         </>
                       )}
                     </>
-                  ) : (
+                  ) : hasMultipleQualities ? (
                     <>
                       {qualitySelectorNode}
-                      <span aria-hidden="true" className="text-white/25">
-                        ·
-                      </span>
-                      <span className="font-mono-tabular text-[#9CA3AF]">
-                        {currentTrack.sampleRate} · {currentTrack.bitDepth}
-                        {currentTrack.bitrateKbps ? ` · ${currentTrack.bitrateKbps} kbps` : ''}
-                      </span>
+                      {(() => {
+                        const techLine = formatTechnicalSpecOnly(currentTrack);
+                        return techLine ? (
+                          <>
+                            <span aria-hidden="true" className="text-white/25">
+                              ·
+                            </span>
+                            <span className="font-mono-tabular text-[#9CA3AF]">
+                              {techLine}
+                            </span>
+                          </>
+                        ) : null;
+                      })()}
                     </>
+                  ) : (
+                    qualitySelectorNode
                   )}
                 </div>
 
@@ -2586,7 +2600,10 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                       : ` · ${formatSourceLabel(currentTrack.source)}`}
                     {' · '}
                     <span className="font-mono-tabular">
-                      {currentTrack.bitDepth} / {currentTrack.sampleRate} {currentTrack.format}
+                      {formatTechnicalSpecOnly(currentTrack, { includeStreamType: true }) ||
+                        (extractEffectiveBitrateKbps(currentTrack)
+                          ? formatBitrateKbps(extractEffectiveBitrateKbps(currentTrack))
+                          : currentTrack.qualityBadge)}
                     </span>
                   </p>
                 </div>

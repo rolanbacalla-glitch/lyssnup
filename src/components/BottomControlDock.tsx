@@ -23,6 +23,10 @@ import type {
   Track,
 } from '../types/media';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
+import {
+  formatQualityOptionSpec,
+  formatTechnicalSpecOnly,
+} from '../utils/audioSpecFormatter';
 import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
 import { TrackProgressScrubber } from './TrackProgressScrubber';
 
@@ -204,7 +208,7 @@ export const BottomControlDock = memo(function BottomControlDock({
                         {q.label}
                       </p>
                       <p className="font-mono-tabular text-xs text-[#9CA3AF] truncate">
-                        {q.bitDepth} · {q.sampleRate} {q.format}
+                        {formatQualityOptionSpec(q)}
                       </p>
                     </div>
                     {selected && <Check className="h-4 w-4 shrink-0 text-white" />}
@@ -589,15 +593,15 @@ export const BottomControlDock = memo(function BottomControlDock({
               <span className={isPlaying ? 'text-white/80 font-medium' : 'text-[#9CA3AF]'}>
                 {isPlaying ? 'On Air' : 'Paused'}
               </span>
-              {currentTrack.format && (
-                <>
-                  <span aria-hidden="true" className="text-white/25">·</span>
-                  <span>
-                    {currentTrack.format}
-                    {currentTrack.bitrateKbps ? ` · ${currentTrack.bitrateKbps} kbps` : ''}
-                  </span>
-                </>
-              )}
+              {(() => {
+                const radioSpec = formatTechnicalSpecOnly(currentTrack);
+                return radioSpec ? (
+                  <>
+                    <span aria-hidden="true" className="text-white/25">·</span>
+                    <span>{radioSpec}</span>
+                  </>
+                ) : null;
+              })()}
               {currentTrack.radioStation?.country && (
                 <>
                   <span aria-hidden="true" className="text-white/25">·</span>

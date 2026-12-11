@@ -1,4 +1,16 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+async function dismissSplashIfVisible(page: Page): Promise<void> {
+  const splash = page.locator('[data-verlune-splash-open="true"]');
+  if (await splash.isVisible().catch(() => false)) {
+    const continueBtn = splash
+      .getByRole('button', { name: /^Continue$/i })
+      .and(page.locator(':visible'))
+      .first();
+    await continueBtn.click();
+    await expect(splash).toBeHidden();
+  }
+}
 
 test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
   test('backend spoken-word APIs respond cleanly and block SSRF / cloud metadata targets', async ({
@@ -40,6 +52,7 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await dismissSplashIfVisible(page);
 
     await page.getByRole('button', { name: /^Radio$/i }).first().click();
     await expect(page.getByRole('heading', { name: /Curated Radio Packs/i })).toBeVisible();
@@ -92,6 +105,7 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await dismissSplashIfVisible(page);
 
     // Open Podcasts & Books from sidebar
     await page.getByRole('button', { name: /Podcasts & Books/i }).first().click();
@@ -171,6 +185,7 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await dismissSplashIfVisible(page);
 
     // Open Product Tour via Sidebar and step through all 5 steps
     await page.getByRole('button', { name: /Product Tour|Interactive Product Tour/i }).first().click();
@@ -224,6 +239,7 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await dismissSplashIfVisible(page);
 
     const mobileNav = page.getByRole('navigation', { name: /Mobile navigation/i });
     await expect(mobileNav).toBeVisible();
@@ -292,6 +308,7 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
     await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await dismissSplashIfVisible(page);
 
     // First verify Live Radio Car Mode on compact portrait (360x640) & landscape (844x390)
     const carBtn = page.getByRole('button', { name: /Open Car Mode/i }).first();
@@ -474,6 +491,7 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await dismissSplashIfVisible(page);
 
     await page.getByRole('button', { name: /^Streaming$/i }).first().click();
 
@@ -519,6 +537,7 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await dismissSplashIfVisible(page);
 
     // 1. Favourite a SoundCloud curated track in Sources & Streaming
     await page.getByRole('button', { name: /^Streaming$/i }).first().click();
@@ -591,6 +610,7 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
 
     // 4. Reload browser -> verify multi-source favourites persist cleanly without blob URLs
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await dismissSplashIfVisible(page);
     await page.getByRole('button', { name: /^Library$/i }).first().click();
     await page.getByRole('button', { name: /^Favourites/i }).first().click();
     const reloadedFavRegion = page.getByRole('region', { name: /Unified Favourites/i });
@@ -636,6 +656,176 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
       () => document.documentElement.scrollWidth > window.innerWidth + 2
     );
     expect(mobileLibOverflow).toBe(false);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Splash Screen replaces boot loading logo, presents marketing introduction + Continue CTA on Desktop & Mobile with zero overflow', async ({
+    page,
+    request,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    // 1. Verify initial HTML #verlune-boot-splash no longer renders a separate loading logo <img> or wordmark SVG
+    const htmlRes = await request.get('/');
+    expect(htmlRes.ok()).toBe(true);
+    const html = await htmlRes.text();
+    const bootSplashMatch = html.match(/id="verlune-boot-splash"[\s\S]*?<\/div>/i);
+    expect(bootSplashMatch).toBeTruthy();
+    expect(bootSplashMatch![0]).not.toMatch(/<img/i);
+    expect(bootSplashMatch![0]).not.toMatch(/<svg/i);
+
+    // 2. Desktop 1440x900 Splash Screen with /splash-screen.svg, marketing intro, 4 capability pillars, and Continue CTA
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+
+    const splashDialog = page.locator('[data-verlune-splash-open="true"]');
+    await expect(splashDialog).toBeVisible();
+    await expect(
+      splashDialog.getByRole('heading', { name: /Pure listening, built around the turntable/i })
+    ).toBeVisible();
+    await expect(splashDialog.getByText(/01\./i)).toBeVisible();
+    await expect(splashDialog.getByText(/04\./i)).toBeVisible();
+
+    const splashImg = splashDialog.locator('img[src="/splash-screen.svg"]');
+    await expect(splashImg).toBeVisible();
+    const imgLoaded = await splashImg.evaluate(
+      (img) =>
+        (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0
+    );
+    expect(imgLoaded).toBe(true);
+
+    const continueBtn = splashDialog.getByRole('button', { name: /^Continue$/i }).first();
+    await expect(continueBtn).toBeVisible();
+    const btnBox = await continueBtn.boundingBox();
+    expect(btnBox?.height).toBeGreaterThanOrEqual(44);
+
+    const desktopOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 2
+    );
+    expect(desktopOverflow).toBe(false);
+
+    // Clicking Continue enters the studio cleanly
+    await continueBtn.click();
+    await expect(splashDialog).toBeHidden();
+    await expect(page.getByRole('button', { name: /^Listen Now$/i }).first()).toBeVisible();
+
+    // Command Palette can reopen Welcome Splash Screen
+    await page.keyboard.press('Control+k');
+    const palette = page.getByRole('dialog', { name: /Verlune Command Palette/i });
+    await palette.getByPlaceholder(/Jump to stations/i).fill('Splash');
+    await palette.getByRole('button', { name: /Open Welcome Splash Screen/i }).click();
+    await expect(splashDialog).toBeVisible();
+
+    // 3. Mobile 390x844 thumb-zone Continue CTA + zero horizontal overflow
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(150);
+    const mobileContinue = splashDialog.getByRole('button', { name: /^Continue$/i }).last();
+    await expect(mobileContinue).toBeVisible();
+    const mobileBox = await mobileContinue.boundingBox();
+    expect(mobileBox?.height).toBeGreaterThanOrEqual(44);
+    expect(mobileBox!.y + mobileBox!.height).toBeLessThanOrEqual(845);
+
+    const mobileSplashOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 2
+    );
+    expect(mobileSplashOverflow).toBe(false);
+
+    await mobileContinue.click();
+    await expect(splashDialog).toBeHidden();
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Kiosk Mode and Desktop Stage deduplicate bitrate, codec, sampleRate, and bitDepth even on cached Spotify Connect tracks', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.addInitScript(() => {
+      const cachedState = {
+        queue: [
+          {
+            id: 'spotify-better-reb-fountain',
+            title: 'Better',
+            artist: 'Reb Fountain',
+            album: 'Water for Gasoline',
+            duration: 215,
+            coverUrl: '',
+            palette: {
+              primary: '#1DB954',
+              secondary: '#062c18',
+              tertiary: '#4ade80',
+              glow: 'rgba(29, 185, 84, 0.44)',
+            },
+            source: 'spotify',
+            qualityBadge: '24-BIT / 44.1KHZ FLAC · SPOTIFY CONNECT',
+            sampleRate: '44.1 kHz',
+            bitDepth: '24-bit',
+            format: 'FLAC',
+            bitrateKbps: 1411,
+            selectedQualityId: 'best',
+            availableQualities: [
+              {
+                id: 'best',
+                label: 'Lossless (Spotify Connect)',
+                badge: 'SPOTIFY CONNECT',
+                sampleRate: '44.1 kHz',
+                bitDepth: '24-bit',
+                format: 'FLAC',
+                bitrateKbps: 1411,
+              },
+              {
+                id: 'high',
+                label: 'Web Player High (Browser SDK)',
+                badge: 'SPOTIFY WEB SDK',
+                sampleRate: '44.1 kHz',
+                bitDepth: '',
+                format: 'AAC',
+                bitrateKbps: 256,
+              },
+            ],
+            lrcLyrics: '',
+            spotifyUri: 'spotify:track:testbetter123',
+          },
+        ],
+        currentIndex: 0,
+        currentTime: 0,
+        volume: 0.8,
+        muted: false,
+        wasPlaying: false,
+        updatedAt: new Date().toISOString(),
+      };
+      window.localStorage.setItem('lyssnup_playback_state', JSON.stringify(cachedState));
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/?skipSplash=1', { waitUntil: 'domcontentloaded' });
+    await dismissSplashIfVisible(page);
+
+    // 1. Desktop Now Playing Stage: pill reads "SPOTIFY CONNECT" and adjacent line does NOT duplicate 24-bit / 44.1 kHz
+    const qualityPill = page.getByRole('button', { name: /Change streaming quality/i });
+    await expect(qualityPill).toHaveText(/SPOTIFY CONNECT/i);
+    await expect(qualityPill).not.toHaveText(/24-BIT\s*\/\s*44\.1KHZ/i);
+
+    const stageHeroText = await page.getByRole('region', { name: /^Now Playing$/i }).innerText();
+    expect(stageHeroText.match(/24-bit/gi)?.length).toBe(1);
+    expect(stageHeroText.match(/44\.1\s*khz/gi)?.length).toBe(1);
+    expect(stageHeroText.match(/\bFLAC\b/gi)?.length).toBe(1);
+
+    // Quality dropdown menu shows "AAC · 256 kbps · 44.1 kHz" (no duplicate 256 kbps)
+    await qualityPill.click();
+    await expect(page.getByText('AAC · 256 kbps · 44.1 kHz')).toBeVisible();
+    await qualityPill.click();
+
+    // 2. Kiosk Stage Modal: displays single unified spec line ("SPOTIFY CONNECT · FLAC · 24-BIT · 44.1 KHZ · 1,411 KBPS")
+    await page.getByRole('button', { name: /Enter Living-Room Kiosk Mode/i }).click();
+    const kioskModal = page.getByRole('dialog', { name: /Living-Room Kiosk Mode/i });
+    await expect(kioskModal).toBeVisible();
+    await expect(
+      kioskModal.getByText('SPOTIFY CONNECT · FLAC · 24-BIT · 44.1 KHZ · 1,411 KBPS')
+    ).toBeVisible();
+
     expect(pageErrors).toEqual([]);
   });
 });

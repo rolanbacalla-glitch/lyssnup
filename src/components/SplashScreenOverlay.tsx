@@ -1,0 +1,234 @@
+import { memo, useEffect, useRef } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { ArrowRight, Compass, Disc3 } from 'lucide-react';
+import { VERLUNE_SPLASH_SVG_SRC } from './VerluneLogo';
+
+export interface SplashScreenOverlayProps {
+  isOpen: boolean;
+  onContinue: () => void;
+  onExploreTour?: () => void;
+}
+
+const CAPABILITY_PILLARS: {
+  index: string;
+  title: string;
+  description: string;
+}[] = [
+  {
+    index: '01.',
+    title: 'Tactile Hi-Fi Stage',
+    description:
+      'Switch between Direct-Drive and Studio vinyl plinths, 16 real-time visualisers, synced LRC lyrics, and hearing-safe rotary output metering.',
+  },
+  {
+    index: '02.',
+    title: 'Local & NAS Sovereignty',
+    description:
+      'Mount lossless FLAC, WAV, and ALAC folders with one-tap reconnection, browse UPnP/DLNA servers, and pin favourites offline.',
+  },
+  {
+    index: '03.',
+    title: 'Global Radio & Spoken Word',
+    description:
+      'Explore 40,000+ live stations and curated packs with track identification, alongside RSS podcasts, chaptered M4B books, and Audiobookshelf.',
+  },
+  {
+    index: '04.',
+    title: 'Every Room & Screen',
+    description:
+      'Move effortlessly between the desktop studio, full-screen Living-Room Kiosk, oversized Car Mode, Google Cast, and AirPlay 2.',
+  },
+];
+
+export const SplashScreenOverlay = memo(function SplashScreenOverlay({
+  isOpen,
+  onContinue,
+  onExploreTour,
+}: SplashScreenOverlayProps) {
+  const reduceMotion = Boolean(useReducedMotion());
+  const continueBtnRef = useRef<HTMLButtonElement | null>(null);
+  const onContinueRef = useRef(onContinue);
+  onContinueRef.current = onContinue;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+
+    const raf = window.requestAnimationFrame(() => {
+      continueBtnRef.current?.focus({ preventScroll: true });
+    });
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || (e.key === 'Enter' && e.target === document.body)) {
+        e.preventDefault();
+        onContinueRef.current();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('keydown', handleKeyDown);
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+    };
+  }, [isOpen]);
+
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="verlune-splash-title"
+          aria-describedby="verlune-splash-intro"
+          data-verlune-splash-open="true"
+          initial={reduceMotion ? { opacity: 1 } : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -10 }}
+          transition={
+            reduceMotion
+              ? { duration: 0.12 }
+              : { duration: 0.28, ease: [0.16, 1, 0.3, 1] }
+          }
+          className="fixed inset-0 z-[90] flex flex-col overflow-y-auto overscroll-contain text-white"
+          style={{
+            background:
+              'radial-gradient(125% 95% at 50% 0%, #0E1442 0%, #05071E 54%, #020310 100%)',
+          }}
+        >
+          <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-5 pt-6 pb-4 sm:px-8 sm:py-10 lg:px-12">
+            {/* Editorial Two-Column Hero Split */}
+            <div className="grid grid-cols-1 items-center gap-7 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
+              {/* Splash SVG Focal Centerpiece */}
+              <div className="lg:order-2">
+                <div className="relative aspect-[3/2] w-full overflow-hidden rounded-3xl border border-white/15 bg-[#05071E] shadow-[0_28px_72px_-18px_rgba(0,0,0,0.88)]">
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 flex items-center justify-center bg-[#05071E]"
+                  >
+                    <Disc3 className="h-10 w-10 text-white/20" />
+                  </div>
+                  <img
+                    src={VERLUNE_SPLASH_SVG_SRC}
+                    alt="Verlune splash artwork with calibrated vinyl platter rings"
+                    width={1200}
+                    height={800}
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    className="relative z-10 h-full w-full object-cover select-none"
+                  />
+                </div>
+              </div>
+
+              {/* Researched Marketing Introduction & Continue Action */}
+              <div className="space-y-5 lg:order-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-[#CBD5E1]">
+                  <span>Spatial Listening Studio</span>
+                  <span aria-hidden="true" className="text-white/35">·</span>
+                  <span>Lossless Local</span>
+                  <span aria-hidden="true" className="text-white/35">·</span>
+                  <span>Global Radio</span>
+                  <span aria-hidden="true" className="text-white/35">·</span>
+                  <span>Spoken Word</span>
+                </div>
+
+                <h1
+                  id="verlune-splash-title"
+                  className="font-display text-[clamp(1.95rem,3.9vw,3.35rem)] font-bold tracking-[-0.03em] leading-[1.08] text-white text-balance"
+                >
+                  Pure listening, built around the turntable.
+                </h1>
+
+                <p
+                  id="verlune-splash-intro"
+                  className="max-w-[58ch] text-sm sm:text-[15px] leading-relaxed text-[#D1D5DB]"
+                >
+                  Verlune unites your high-resolution local FLAC and ALAC folders, 40,000+ live
+                  global broadcasts, Mixcloud DJ mixes, SoundCloud streams, RSS podcasts, chaptered
+                  audiobooks, and Spotify into one tactile room—complete with calibrated analog VU
+                  metering, 10-band parametric EQ, and bit-perfect network routing.
+                </p>
+
+                {/* Desktop & Tablet Actions */}
+                <div className="hidden sm:flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    ref={continueBtnRef}
+                    type="button"
+                    onClick={onContinue}
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2.5 rounded-full bg-white px-7 py-3 text-sm font-semibold text-[#070709] shadow-[0_14px_34px_-10px_rgba(255,255,255,0.45)] hover:bg-white/92 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#05071E]"
+                  >
+                    <span>Continue</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+
+                  {onExploreTour && (
+                    <button
+                      type="button"
+                      onClick={onExploreTour}
+                      className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-5 py-3 text-sm font-medium text-white/85 hover:bg-white/[0.1] hover:text-white transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Compass className="h-4 w-4 text-white/75" aria-hidden="true" />
+                      <span>Explore Feature Tour</span>
+                    </button>
+                  )}
+                </div>
+
+                <p className="hidden sm:block text-xs text-[#9CA3AF]">
+                  Unlocks Web Audio studio routing and enters your listening room immediately.
+                </p>
+              </div>
+            </div>
+
+            {/* 4-Pillar Architectural Overview (Unboxed Hairline Strip) */}
+            <div className="mt-8 border-t border-white/10 pt-6 lg:mt-11 lg:pt-8">
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 lg:gap-7">
+                {CAPABILITY_PILLARS.map((pillar) => (
+                  <div key={pillar.index} className="space-y-1.5 min-w-0">
+                    <h2 className="font-display text-sm font-semibold tracking-[-0.01em] text-white">
+                      <span className="mr-1.5 font-mono-tabular text-xs font-medium text-[#9CA3AF]">
+                        {pillar.index}
+                      </span>
+                      {pillar.title}
+                    </h2>
+                    <p className="text-xs leading-relaxed text-[#9CA3AF]">
+                      {pillar.description}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Mobile Sticky Thumb-Zone CTA Bar */}
+          <div className="sm:hidden sticky bottom-0 left-0 right-0 z-20 px-5 pt-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] bg-gradient-to-t from-[#020310] via-[#05071E]/95 to-transparent">
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={onContinue}
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-[#070709] shadow-xl active:scale-[0.98] transition-transform whitespace-nowrap"
+              >
+                <span>Continue</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+
+              {onExploreTour && (
+                <button
+                  type="button"
+                  onClick={onExploreTour}
+                  className="flex min-h-[44px] w-full items-center justify-center gap-1.5 text-xs font-medium text-[#CBD5E1] hover:text-white active:opacity-80"
+                >
+                  <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Explore Interactive Feature Tour</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+});

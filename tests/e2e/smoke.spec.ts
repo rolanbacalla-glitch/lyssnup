@@ -1,4 +1,16 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+async function dismissSplashIfVisible(page: Page): Promise<void> {
+  const splash = page.locator('[data-verlune-splash-open="true"]');
+  if (await splash.isVisible().catch(() => false)) {
+    const continueBtn = splash
+      .getByRole('button', { name: /^Continue$/i })
+      .and(page.locator(':visible'))
+      .first();
+    await continueBtn.click();
+    await expect(splash).toBeHidden();
+  }
+}
 
 const THEME_IDS = [
   'default',
@@ -50,6 +62,7 @@ test.describe('Verlune Phase 2 E2E Smoke Suite', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#root')).not.toBeEmpty();
+    await dismissSplashIfVisible(page);
 
     // Navigate to Live Radio and confirm locale stations populate
     const radioNav = page.getByRole('button', { name: /Live Radio|Radio/i }).first();
@@ -74,6 +87,7 @@ test.describe('Verlune Phase 2 E2E Smoke Suite', () => {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await dismissSplashIfVisible(page);
 
     // Confirm mobile bottom dock renders without horizontal scroll bleed
     const hasOverflow = await page.evaluate(
@@ -90,6 +104,7 @@ test.describe('Verlune Phase 2 E2E Smoke Suite', () => {
 
     // Verify bottom navigation tabs remain accessible on Home
     await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await dismissSplashIfVisible(page);
     await expect(page.getByRole('button', { name: /Radio/i }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: /Library/i }).first()).toBeVisible();
 
@@ -103,6 +118,7 @@ test.describe('Verlune Phase 2 E2E Smoke Suite', () => {
     ]) {
       await page.setViewportSize(vp);
       await page.goto('/', { waitUntil: 'domcontentloaded' });
+      await dismissSplashIfVisible(page);
       await page.waitForTimeout(400);
 
       const overflow = await page.evaluate(
@@ -120,6 +136,7 @@ test.describe('Verlune Phase 2 E2E Smoke Suite', () => {
   test('all 6 themes render cleanly with silver-hifi light surface contrast', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await dismissSplashIfVisible(page);
 
     for (const themeId of THEME_IDS) {
       await page.evaluate((id) => {
@@ -140,6 +157,7 @@ test.describe('Verlune Phase 2 E2E Smoke Suite', () => {
   test('local audio file import, playback state, seek, and EQ toggles', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await dismissSplashIfVisible(page);
 
     const fileInput = page.locator('input[type="file"][accept*="audio"]').first();
     if ((await fileInput.count()) > 0) {

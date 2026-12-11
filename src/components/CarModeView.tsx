@@ -21,6 +21,10 @@ import {
 import { usePlaybackTime } from '../services/playbackTimeStore';
 import type { AudioSettings, Track } from '../types/media';
 import { formatTime } from '../utils/lrcParser';
+import {
+  formatTechnicalSpecOnly,
+  formatUnifiedTrackSignalLine,
+} from '../utils/audioSpecFormatter';
 
 export interface CarModeViewProps {
   isOpen: boolean;
@@ -252,7 +256,9 @@ export const CarModeView: React.FC<CarModeViewProps> = ({
               {isPlaying ? 'On Air' : 'Paused'}
             </span>
             <span className={mutedTextClass}>
-              {track.qualityBadge || 'Live Stream'}
+              {formatTechnicalSpecOnly(track) ||
+                formatUnifiedTrackSignalLine(track) ||
+                'Live Stream'}
             </span>
           </div>
         ) : (

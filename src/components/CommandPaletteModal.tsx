@@ -67,6 +67,7 @@ export interface CommandPaletteModalProps {
   onToggleKiosk: () => void;
   onToggleCarMode?: () => void;
   onOpenWalkthrough?: () => void;
+  onOpenSplash?: () => void;
   onSelectCuratedRadioPack?: (packId: string) => void;
   onCopySharePresetUrl?: () => void;
   onSurpriseStation: () => void;
@@ -135,6 +136,7 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
   onToggleKiosk,
   onToggleCarMode,
   onOpenWalkthrough,
+  onOpenSplash,
   onSelectCuratedRadioPack,
   onCopySharePresetUrl,
   onSurpriseStation,
@@ -267,6 +269,19 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
               icon: Compass,
               keywords: 'tour walkthrough demo onboarding guide launch help features',
               onSelect: runAndClose(onOpenWalkthrough),
+            },
+          ]
+        : []),
+      ...(onOpenSplash
+        ? [
+            {
+              id: 'action-splash-welcome',
+              group: 'Quick Actions' as const,
+              title: 'Open Welcome Splash Screen',
+              subtitle: 'View Verlune marketing introduction and studio capabilities overview',
+              icon: Disc3,
+              keywords: 'splash welcome intro marketing overview about continue',
+              onSelect: runAndClose(onOpenSplash),
             },
           ]
         : []),
@@ -535,6 +550,7 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
     onClose,
     onCopySharePresetUrl,
     onOpenShortcuts,
+    onOpenSplash,
     onOpenWalkthrough,
     onPlayAlbum,
     onPlayFavoriteEntry,

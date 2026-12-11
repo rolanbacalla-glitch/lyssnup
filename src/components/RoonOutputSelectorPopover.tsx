@@ -26,6 +26,7 @@ import type {
   OutputProtocolType,
   Track,
 } from '../types/media';
+import { formatTechnicalSpecOnly } from '../utils/audioSpecFormatter';
 
 interface RoonOutputSelectorPopoverProps {
   outputDevices: OutputDevice[];
@@ -642,8 +643,9 @@ export function RoonOutputSelectorPopover({
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-[#9CA3AF] shrink-0">Source</span>
                     <span className="font-mono-tabular text-white font-medium truncate">
-                      {currentTrack.format} · {currentTrack.sampleRate} · {currentTrack.bitDepth}
-                      {currentTrack.bitrateKbps ? ` (${currentTrack.bitrateKbps} kbps)` : ''}
+                      {formatTechnicalSpecOnly(currentTrack, { includeStreamType: true }) ||
+                        currentTrack.qualityBadge ||
+                        'Standard Stream'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-3">

@@ -17,6 +17,7 @@ import { MobilePortraitLock } from './components/MobilePortraitLock';
 import { NowPlayingStage } from './components/NowPlayingStage';
 import { MobileNowPlayingView } from './components/MobileNowPlayingView';
 import { SidebarNav } from './components/SidebarNav';
+import { SplashScreenOverlay } from './components/SplashScreenOverlay';
 import { SpokenWordControlBar } from './components/SpokenWordControlBar';
 
 const CarModeView = lazyWithRetry(() =>
@@ -173,6 +174,7 @@ import {
   generateStationBrandArtwork,
   resolveStationArtworkUrl,
 } from './utils/stationArtwork';
+import { formatQualityOptionSpec } from './utils/audioSpecFormatter';
 
 function applyQualityToTrack(track: Track, tier: StreamingQualityTier): Track {
   const chosen = pickQualityOption(track.availableQualities, tier);
@@ -184,6 +186,9 @@ function applyQualityToTrack(track: Track, tier: StreamingQualityTier): Track {
     sampleRate: chosen.sampleRate,
     bitDepth: chosen.bitDepth,
     format: chosen.format,
+    ...(typeof chosen.bitrateKbps === 'number' && chosen.bitrateKbps > 0
+      ? { bitrateKbps: chosen.bitrateKbps }
+      : {}),
     ...(chosen.streamUrl ? { streamUrl: chosen.streamUrl } : {}),
   };
 }
@@ -262,6 +267,16 @@ export default function App() {
   const [hasOpenedCarMode, setHasOpenedCarMode] = useState<boolean>(false);
   const [isWalkthroughOpen, setIsWalkthroughOpen] = useState<boolean>(false);
   const [hasOpenedWalkthrough, setHasOpenedWalkthrough] = useState<boolean>(false);
+  const [isSplashOpen, setIsSplashOpen] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const p = window.location.pathname;
+    if (p === '/install' || p === '/install/') return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('view') === 'install') return false;
+    if (params.get('skipSplash') === '1') return false;
+    if (parsePresetFromUrl(window.location.search)) return false;
+    return true;
+  });
   const scrobbledTrackIdRef = useRef<string | null>(null);
   const [isLeadInPending, setIsLeadInPending] = useState<boolean>(false);
   const [duration, setDuration] = useState<number>(restoredTrack.duration);
@@ -1492,6 +1507,9 @@ export default function App() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (document.querySelector('[data-verlune-splash-open="true"]')) {
+        return;
+      }
       if (event.key !== '?' || event.ctrlKey || event.metaKey || event.altKey) {
         return;
       }
@@ -2377,7 +2395,7 @@ export default function App() {
             ...p,
             selectedQuality: tier,
             qualitySpec: chosen
-              ? `${chosen.bitDepth} / ${chosen.sampleRate} ${chosen.format} · ${chosen.label}`
+              ? `${formatQualityOptionSpec(chosen)} · ${chosen.label}`
               : p.qualitySpec,
           };
         })
@@ -2515,7 +2533,7 @@ export default function App() {
               ...p,
               selectedQuality: nextTier,
               qualitySpec: chosen
-                ? `${chosen.bitDepth} / ${chosen.sampleRate} ${chosen.format} · ${chosen.label}`
+                ? `${formatQualityOptionSpec(chosen)} · ${chosen.label}`
                 : p.qualitySpec,
             };
           })
@@ -3607,6 +3625,7 @@ export default function App() {
             onToggleKiosk={() => setIsKioskOpen((prev) => !prev)}
             onToggleCarMode={() => setIsCarModeOpen((prev) => !prev)}
             onOpenWalkthrough={() => setIsWalkthroughOpen(true)}
+            onOpenSplash={() => setIsSplashOpen(true)}
             onSelectCuratedRadioPack={handleSelectCuratedRadioPack}
             onCopySharePresetUrl={handleCopyCurrentPresetUrl}
             onSurpriseStation={() => void handleSurpriseStation()}
@@ -3696,6 +3715,14 @@ export default function App() {
           />
         </Suspense>
       )}
+      <SplashScreenOverlay
+        isOpen={isSplashOpen}
+        onContinue={() => setIsSplashOpen(false)}
+        onExploreTour={() => {
+          setIsSplashOpen(false);
+          setIsWalkthroughOpen(true);
+        }}
+      />
       <Analytics />
     </div>
   );

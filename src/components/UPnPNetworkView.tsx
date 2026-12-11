@@ -29,6 +29,7 @@ import { MIN_ACCEPTABLE_ARTWORK_PX, TARGET_HD_ARTWORK_PX } from '../services/met
 import type { FolderImportSummary, Track, UPnPServer } from '../types/media';
 import { groupTracksIntoAlbums, type AlbumGroup } from '../utils/albumGrouping';
 import { getSupportedAudioFormatsMatrix } from '../utils/audioFileAnalyzer';
+import { formatDepthAndSampleRate } from '../utils/audioSpecFormatter';
 import { formatTime } from '../utils/lrcParser';
 import { attachCollectionToTracks } from '../utils/playbackCollection';
 
@@ -671,9 +672,11 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                                       {track.format}
                                       {bitrateText ? ` · ${bitrateText}` : ''}
                                     </span>
-                                    <span className="text-[11px] text-[#9CA3AF]">
-                                      {track.bitDepth} / {track.sampleRate}
-                                    </span>
+                                    {formatDepthAndSampleRate(track.bitDepth, track.sampleRate) && (
+                                      <span className="text-[11px] text-[#9CA3AF]">
+                                        {formatDepthAndSampleRate(track.bitDepth, track.sampleRate)}
+                                      </span>
+                                    )}
                                   </div>
 
                                   <span className="font-mono-tabular text-xs text-[#9CA3AF] w-11 text-right shrink-0">
@@ -907,9 +910,11 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                               {track.format}
                               {bitrateText ? ` · ${bitrateText}` : ''}
                             </span>
-                            <span className="text-[11px] text-[#9CA3AF]">
-                              {track.bitDepth} / {track.sampleRate}
-                            </span>
+                            {formatDepthAndSampleRate(track.bitDepth, track.sampleRate) && (
+                              <span className="text-[11px] text-[#9CA3AF]">
+                                {formatDepthAndSampleRate(track.bitDepth, track.sampleRate)}
+                              </span>
+                            )}
                           </div>
 
                           <span className="font-mono-tabular text-xs text-[#9CA3AF] w-11 text-right shrink-0">

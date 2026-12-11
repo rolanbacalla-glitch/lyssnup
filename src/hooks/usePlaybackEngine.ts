@@ -499,6 +499,9 @@ export function usePlaybackEngine({
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('[data-verlune-splash-open="true"]')) {
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'd') {
         if (!canAccessDiagnostics) return;
         e.preventDefault();
