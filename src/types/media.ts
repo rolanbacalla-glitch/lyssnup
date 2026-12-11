@@ -170,6 +170,12 @@ export interface Track {
   spotifyContextUri?: string;
   spotifyContextTitle?: string;
   spotifyContextType?: 'playlist' | 'album' | 'artist';
+  collectionKey?: string;
+  collectionType?: PlaybackCollectionType;
+  collectionTitle?: string;
+  collectionSubtitle?: string;
+  collectionCoverUrl?: string;
+  collectionTrackCount?: number;
   isExplicit?: boolean;
   audioProfile?: TrackAudioProfile;
 }
@@ -279,6 +285,8 @@ export type ThemePresetId =
 
 export type VinylDeckFinish = 'black' | 'silver';
 
+export type VinylDeckModel = 'studio' | 'direct-drive';
+
 export type VisualizerMode =
   | 'analog-vu'
   | 'linear-vu-optical'
@@ -305,6 +313,7 @@ export type ScreenWakeLockMode = 'always' | 'playing' | 'off';
 
 export interface AudioSettings {
   theme?: ThemePresetId;
+  deckModel?: VinylDeckModel;
   deckFinish?: VinylDeckFinish;
   tonearmMovementEnabled?: boolean;
   visualizerMode?: VisualizerMode;
@@ -350,10 +359,25 @@ export interface PersistedPlaybackState {
   updatedAt: string;
 }
 
+export type PlaybackCollectionType =
+  | 'radio'
+  | 'playlist'
+  | 'album'
+  | 'artist'
+  | 'folder'
+  | 'upnp';
+
 export interface RecentPlaybackItem {
   track: Track;
   playedAt: string;
   progressSeconds: number;
+  collectionKey?: string;
+  collectionType?: PlaybackCollectionType;
+  collectionTitle?: string;
+  collectionSubtitle?: string;
+  collectionCoverUrl?: string;
+  collectionTrackCount?: number;
+  collectionTracks?: Track[];
 }
 
 export interface SpotifyUserProfile {

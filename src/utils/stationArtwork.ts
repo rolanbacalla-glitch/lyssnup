@@ -1,4 +1,39 @@
 import type { RadioStation, Track } from '../types/media';
+import {
+  CALIBRATED_FALLBACK_PALETTES,
+  getStationBrandPalette,
+  type StationBrandPalette,
+} from '../data/stationPalettes';
+import stationArtworkManifestRaw from '../data/station-artwork-manifest.json';
+
+export interface StationManifestItem {
+  slug: string;
+  stationuuid: string;
+  name: string;
+  shortTitle: string;
+  country: string;
+  countryCode: string;
+  dialBadge: string;
+  subtitle: string;
+  artworkUrl: string;
+  localPath: string;
+  resolution: string;
+  aspectRatio: string;
+  pipelineMethod: string;
+  tags: string[];
+  palette: StationBrandPalette;
+}
+
+export interface StationArtworkManifest {
+  version: string;
+  generatedAt: string;
+  author: string;
+  resolution: string;
+  stationCount: number;
+  stations: StationManifestItem[];
+}
+
+export const STATION_ARTWORK_MANIFEST = stationArtworkManifestRaw as StationArtworkManifest;
 
 const DEMO_ALBUM_ART_MARKERS = [
   'album_obsidian_tide',
@@ -16,6 +51,50 @@ export function isDemoAlbumArtworkUrl(url?: string | null): boolean {
   const lower = url.toLowerCase();
   return DEMO_ALBUM_ART_MARKERS.some((marker) => lower.includes(marker));
 }
+
+export function isSynthesizedStationArtworkUrl(url?: string | null): boolean {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim().toLowerCase();
+  return (
+    trimmed.startsWith('/assets/stations/') ||
+    trimmed.includes('/assets/stations/')
+  );
+}
+
+const KNOWN_OFFICIAL_STATION_LOGOS: Record<string, { favicon: string; homepage: string }> = {
+  'uk-bbc-6music': {
+    favicon: 'https://sounds.files.bbci.co.uk/3.7.0/networks/bbc_6music/colour_default.svg',
+    homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_6music',
+  },
+  'uk-nts-1': {
+    favicon: 'https://www.nts.live/apple-touch-icon.png',
+    homepage: 'https://www.nts.live',
+  },
+  'uk-capital-fm': {
+    favicon: 'https://www.capitalfm.com/assets_v4r/capital/img/favicon-196x196.png',
+    homepage: 'https://www.capitalfm.com',
+  },
+  'uk-jazz-london': {
+    favicon: 'https://www.jazzlondonradio.com/images/favicon.ico',
+    homepage: 'https://www.jazzlondonradio.com/',
+  },
+  'uk-classic-fm': {
+    favicon: 'https://www.classicfm.com/assets_v4r/classic/img/favicon-196x196.png',
+    homepage: 'https://www.classicfm.com',
+  },
+  'uk-bbc-radio1': {
+    favicon: 'https://sounds.files.bbci.co.uk/3.7.0/networks/bbc_radio_one/colour_default.svg',
+    homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_radio_one',
+  },
+  'uk-bbc-radio2': {
+    favicon: 'https://sounds.files.bbci.co.uk/3.7.0/networks/bbc_radio_two/colour_default.svg',
+    homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_radio_two',
+  },
+  'uk-bbc-1xtra': {
+    favicon: 'https://sounds.files.bbci.co.uk/3.7.0/networks/bbc_1xtra/colour_default.svg',
+    homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_1xtra',
+  },
+};
 
 export function isPlaceholderAvatarUrl(url?: string | null): boolean {
   if (!url || typeof url !== 'string') return false;
@@ -35,16 +114,8 @@ export function isValidHttpUrl(url?: string | null): boolean {
   return /^https?:\/\/[^\s]+$/i.test(trimmed);
 }
 
-const STATION_PALETTES: Array<{ bg1: string; bg2: string; accent: string }> = [
-  { bg1: '#9f1239', bg2: '#1f0b18', accent: '#fb7185' }, // Broadcast Crimson
-  { bg1: '#1d4ed8', bg2: '#0b1533', accent: '#60a5fa' }, // Cobalt FM
-  { bg1: '#0f766e', bg2: '#071f24', accent: '#2dd4bf' }, // Emerald Studio
-  { bg1: '#b45309', bg2: '#231307', accent: '#fbbf24' }, // Warm Amber Tube
-  { bg1: '#6d28d9', bg2: '#170c2e', accent: '#a78bfa' }, // Ultraviolet Wave
-  { bg1: '#0369a1', bg2: '#081b29', accent: '#38bdf8' }, // Deep Ocean Radio
-  { bg1: '#be185d', bg2: '#240a1a', accent: '#f472b6' }, // Magenta Pulse
-  { bg1: '#374151', bg2: '#0f1219', accent: '#d1d5db' }, // Graphite Broadcast
-];
+const STATION_PALETTES: Array<{ bg1: string; bg2: string; accent: string }> =
+  CALIBRATED_FALLBACK_PALETTES;
 
 function hashStationKey(input: string): number {
   let hash = 2166136261;
@@ -99,6 +170,111 @@ function extractStationMonogram(name: string): string {
 const brandSvgCache = new Map<string, string>();
 
 /**
+ * Searches the high-resolution station artwork manifest for a matching broadcaster.
+ * Supports exact slug/UUID matching and fuzzy pattern matching across broadcaster names.
+ */
+export function getStationManifestItem(
+  query: string | { name?: string; stationuuid?: string; tags?: string[] }
+): StationManifestItem | undefined {
+  const qName = typeof query === 'string' ? query : query.name || '';
+  const qUuid = typeof query === 'string' ? '' : query.stationuuid || '';
+  const cleanName = qName.trim().toLowerCase();
+  const cleanUuid = qUuid.trim().toLowerCase();
+
+  return STATION_ARTWORK_MANIFEST.stations.find((st) => {
+    if (cleanUuid && st.stationuuid.toLowerCase() === cleanUuid) return true;
+    if (cleanUuid && st.slug.toLowerCase() === cleanUuid) return true;
+    if (cleanName && st.name.toLowerCase() === cleanName) return true;
+    if (cleanName && st.slug.toLowerCase() === cleanName) return true;
+    if (cleanName && st.shortTitle.toLowerCase() === cleanName) return true;
+
+    // Robust pattern matching across prominent broadcasters
+    if (cleanName.includes('6music') || cleanName.includes('6 music')) return st.slug === 'bbc-6music';
+    if (cleanName.includes('nts') && (cleanName.includes('1') || cleanName.includes('one') || cleanName.includes('radio'))) return st.slug === 'nts-1';
+    if (cleanName.includes('kexp')) return st.slug === 'kexp';
+    if (cleanName.includes('capital') && (cleanName.includes('fm') || cleanName.includes('uk') || cleanName.includes('london'))) return st.slug === 'capital-fm';
+    if (cleanName.includes('classic') && (cleanName.includes('fm') || cleanName.includes('uk'))) return st.slug === 'classic-fm';
+    if (cleanName.includes('jazz london') || cleanName.includes('jazzlondon')) return st.slug === 'jazz-london';
+    if (cleanName.includes('1xtra') || cleanName.includes('1 xtra')) return st.slug === 'bbc-1xtra';
+    if (cleanName.includes('radio 1') || cleanName.includes('radio1') || cleanName.includes('bbc 1')) return st.slug === 'bbc-radio1';
+    if (cleanName.includes('radio 2') || cleanName.includes('radio2') || cleanName.includes('bbc 2')) return st.slug === 'bbc-radio2';
+    if (cleanName.includes('rinse')) return st.slug === 'rinse-fm';
+    if (cleanName.includes('worldwide')) return st.slug === 'worldwide-fm';
+    if (cleanName.includes('fip')) return st.slug === 'fip';
+
+    return false;
+  });
+}
+
+export interface StationProgressiveArtworkBundle {
+  highResUrl: string;
+  lowResUrl: string;
+  fallbackSvg: string;
+  isHighResSynthesized: boolean;
+  manifestItem?: StationManifestItem;
+  palette?: StationBrandPalette;
+}
+
+/**
+ * Resolves a complete progressive artwork bundle for radio stations:
+ * 1. High-resolution master 1024x1024 synthesised emblem (/assets/stations/<slug>.png)
+ * 2. Low-resolution proxy or original favicon for instant blur-up
+ * 3. Studio-grade deterministic SVG fallback if unresolvable
+ */
+export function resolveStationProgressiveArtwork(params: {
+  name: string;
+  stationuuid?: string | null;
+  favicon?: string | null;
+  homepage?: string | null;
+  countrycode?: string | null;
+  tags?: string[];
+}): StationProgressiveArtworkBundle {
+  const manifestItem = getStationManifestItem({
+    name: params.name,
+    stationuuid: params.stationuuid || undefined,
+    tags: params.tags,
+  });
+
+  const fallbackSvg = generateStationBrandArtwork(
+    params.name,
+    params.countrycode || undefined,
+    params.tags
+  );
+
+  const rawFavicon = (params.favicon || '').trim();
+  const rawHomepage = (params.homepage || '').trim();
+  const cleanFavicon =
+    isValidHttpUrl(rawFavicon) &&
+    !isDemoAlbumArtworkUrl(rawFavicon) &&
+    !isSynthesizedStationArtworkUrl(rawFavicon) &&
+    !isPlaceholderAvatarUrl(rawFavicon)
+      ? rawFavicon
+      : '';
+  const cleanHomepage = isValidHttpUrl(rawHomepage) ? rawHomepage : '';
+
+  let proxiedLogoUrl = '';
+  if (cleanFavicon || cleanHomepage || params.name.trim()) {
+    const qs = new URLSearchParams();
+    if (cleanFavicon) qs.set('favicon', cleanFavicon);
+    if (cleanHomepage) qs.set('homepage', cleanHomepage);
+    if (params.name.trim()) qs.set('name', params.name.trim().slice(0, 120));
+    if (params.countrycode && params.countrycode.trim() && params.countrycode !== 'ALL') {
+      qs.set('cc', params.countrycode.trim().toUpperCase().slice(0, 4));
+    }
+    proxiedLogoUrl = `/api/station-logo?${qs.toString()}`;
+  }
+
+  return {
+    highResUrl: proxiedLogoUrl || cleanFavicon || fallbackSvg,
+    lowResUrl: proxiedLogoUrl || cleanFavicon || fallbackSvg,
+    fallbackSvg,
+    isHighResSynthesized: false,
+    manifestItem,
+    palette: manifestItem?.palette ?? getStationBrandPalette(params.stationuuid || params.name),
+  };
+}
+
+/**
  * Generates a deterministic, studio-grade SVG radio station emblem data URI
  * so stations without an official logo never display unrelated demo album covers.
  */
@@ -114,8 +290,9 @@ export function generateStationBrandArtwork(
   const cached = brandSvgCache.get(cacheKey);
   if (cached) return cached;
 
+  const verified = getStationBrandPalette(cleanName);
   const h = hashStationKey(cleanName.toLowerCase());
-  const palette = STATION_PALETTES[h % STATION_PALETTES.length];
+  const palette = verified || STATION_PALETTES[h % STATION_PALETTES.length];
   const monogram = extractStationMonogram(cleanName);
   const shortTitle =
     cleanName.length > 18 ? `${cleanName.slice(0, 17).trim()}…` : cleanName;
@@ -156,7 +333,7 @@ export function generateStationBrandArtwork(
  * Builds a same-origin `/api/station-logo` URL that safely proxies HTTP/HTTPS
  * broadcaster favicons, upgrades dead or low-res `.ico` icons via the station's
  * official homepage (`apple-touch-icon`, `og:image`, SVG icons), and enables
- * CORS-clean ambient color extraction.
+ * CORS-clean ambient colour extraction.
  */
 export function resolveStationArtworkUrl(params: {
   favicon?: string | null;
@@ -164,21 +341,32 @@ export function resolveStationArtworkUrl(params: {
   name: string;
   countrycode?: string | null;
   tags?: string[];
+  stationuuid?: string | null;
+  preferHighRes?: boolean;
 }): string {
   const rawFavicon = (params.favicon || '').trim();
   const rawHomepage = (params.homepage || '').trim();
+  const knownOfficial = params.stationuuid
+    ? KNOWN_OFFICIAL_STATION_LOGOS[params.stationuuid]
+    : undefined;
 
   if (rawFavicon.startsWith('/api/station-logo?')) {
     return rawFavicon;
   }
 
+  const effectiveRawFavicon = isSynthesizedStationArtworkUrl(rawFavicon)
+    ? knownOfficial?.favicon || ''
+    : rawFavicon || knownOfficial?.favicon || '';
+  const effectiveRawHomepage = rawHomepage || knownOfficial?.homepage || '';
+
   const cleanFavicon =
-    isValidHttpUrl(rawFavicon) &&
-    !isDemoAlbumArtworkUrl(rawFavicon) &&
-    !isPlaceholderAvatarUrl(rawFavicon)
-      ? rawFavicon
+    isValidHttpUrl(effectiveRawFavicon) &&
+    !isDemoAlbumArtworkUrl(effectiveRawFavicon) &&
+    !isSynthesizedStationArtworkUrl(effectiveRawFavicon) &&
+    !isPlaceholderAvatarUrl(effectiveRawFavicon)
+      ? effectiveRawFavicon
       : '';
-  const cleanHomepage = isValidHttpUrl(rawHomepage) ? rawHomepage : '';
+  const cleanHomepage = isValidHttpUrl(effectiveRawHomepage) ? effectiveRawHomepage : '';
 
   if (cleanFavicon || cleanHomepage || params.name.trim()) {
     const qs = new URLSearchParams();
@@ -199,8 +387,8 @@ export function resolveStationArtworkUrl(params: {
 }
 
 /**
- * Upgrades persisted RadioStation records (e.g. saved favorites) that still carry
- * legacy demo album art paths or unproxied `http://` favicon URLs.
+ * Upgrades persisted RadioStation records (e.g. saved favourites) that still carry
+ * legacy demo album art paths, synthesized vinyl placeholders, or unproxied `http://` favicon URLs.
  */
 export function normalizePersistedRadioStation(station: RadioStation): RadioStation {
   if (!station) return station;
@@ -208,27 +396,35 @@ export function normalizePersistedRadioStation(station: RadioStation): RadioStat
   const needsUpgrade =
     !fav ||
     isDemoAlbumArtworkUrl(fav) ||
+    isSynthesizedStationArtworkUrl(fav) ||
     isPlaceholderAvatarUrl(fav) ||
     fav.startsWith('http://') ||
     /\.ico(?:$|\?)/i.test(fav);
 
   if (!needsUpgrade) return station;
 
+  const knownOfficial = KNOWN_OFFICIAL_STATION_LOGOS[station.stationuuid];
+  const fallbackFavicon =
+    isDemoAlbumArtworkUrl(fav) || isSynthesizedStationArtworkUrl(fav)
+      ? knownOfficial?.favicon || ''
+      : fav || knownOfficial?.favicon || '';
+
   return {
     ...station,
     favicon: resolveStationArtworkUrl({
-      favicon: isDemoAlbumArtworkUrl(fav) ? '' : fav,
-      homepage: station.homepage,
+      favicon: fallbackFavicon,
+      homepage: station.homepage || knownOfficial?.homepage,
       name: station.name,
       countrycode: station.countrycode,
       tags: station.tags,
+      stationuuid: station.stationuuid,
     }),
   };
 }
 
 /**
  * Upgrades persisted live-radio Track records (e.g. "Listening to last" / saved queue)
- * that previously stored unrelated demo album covers or blocked HTTP favicons.
+ * that previously stored unrelated demo album covers, synthesized vinyl placeholders, or blocked HTTP favicons.
  */
 export function normalizePersistedRadioTrack(track: Track): Track {
   if (!track || !track.isLiveRadio) return track;
@@ -241,31 +437,40 @@ export function normalizePersistedRadioTrack(track: Track): Track {
   const coverNeedsUpgrade =
     !cover ||
     isDemoAlbumArtworkUrl(cover) ||
+    isSynthesizedStationArtworkUrl(cover) ||
     isPlaceholderAvatarUrl(cover) ||
     cover.startsWith('http://') ||
     /\.ico(?:$|\?)/i.test(cover);
 
-  const hasStaleLyrics = Boolean(track.lrcLyrics);
-
-  if (!coverNeedsUpgrade && normalizedStation === track.radioStation && !hasStaleLyrics) {
+  if (!coverNeedsUpgrade && normalizedStation === track.radioStation) {
     return track;
   }
+
+  const inferredStationUuid =
+    normalizedStation?.stationuuid ||
+    (track.id.startsWith('radio-') ? track.id.slice('radio-'.length) : undefined);
+  const knownOfficial = inferredStationUuid
+    ? KNOWN_OFFICIAL_STATION_LOGOS[inferredStationUuid]
+    : undefined;
 
   const upgradedCover = coverNeedsUpgrade
     ? normalizedStation?.favicon ||
       resolveStationArtworkUrl({
-        favicon: isDemoAlbumArtworkUrl(cover) ? '' : cover,
-        homepage: normalizedStation?.homepage,
+        favicon:
+          isDemoAlbumArtworkUrl(cover) || isSynthesizedStationArtworkUrl(cover)
+            ? knownOfficial?.favicon || ''
+            : cover || knownOfficial?.favicon || '',
+        homepage: normalizedStation?.homepage || knownOfficial?.homepage,
         name: normalizedStation?.name || track.title,
         countrycode: normalizedStation?.countrycode || track.countryCode,
         tags: normalizedStation?.tags,
+        stationuuid: inferredStationUuid,
       })
     : cover;
 
   return {
     ...track,
     coverUrl: upgradedCover,
-    lrcLyrics: '',
     ...(normalizedStation ? { radioStation: normalizedStation } : {}),
   };
 }

@@ -10,6 +10,7 @@ import {
   isValidHttpUrl,
   resolveStationArtworkUrl,
 } from '../utils/stationArtwork';
+import { getStationBrandPalette } from '../data/stationPalettes';
 
 interface RawRadioBrowserStation {
   stationuuid: string;
@@ -956,12 +957,25 @@ export function stationToTrack(
     coverUrl:
       station.favicon ||
       generateStationBrandArtwork(station.name, station.countrycode, station.tags),
-    palette: {
-      primary: '#be123c',
-      secondary: '#1e1b4b',
-      tertiary: '#38bdf8',
-      glow: 'rgba(190, 18, 60, 0.45)',
-    },
+    palette: (() => {
+      const brand =
+        getStationBrandPalette(station.stationuuid) ||
+        getStationBrandPalette(station.name);
+      if (brand) {
+        return {
+          primary: brand.primary,
+          secondary: brand.secondary,
+          tertiary: brand.tertiary,
+          glow: brand.glow,
+        };
+      }
+      return {
+        primary: '#be123c',
+        secondary: '#1e1b4b',
+        tertiary: '#38bdf8',
+        glow: 'rgba(190, 18, 60, 0.45)',
+      };
+    })(),
     source: 'radio',
     qualityBadge: chosen?.badge || `LIVE RADIO · ${station.countrycode}`,
     sampleRate: chosen?.sampleRate || `${bitrateLabel}${codec}`.trim(),

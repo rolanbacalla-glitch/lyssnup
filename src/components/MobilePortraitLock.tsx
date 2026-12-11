@@ -1,158 +1,112 @@
-import { useEffect, useState } from 'react';
-import { RotateCcw, Smartphone } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { RotateCcw, Smartphone, Tablet } from 'lucide-react';
 import type { ThemePresetId } from '../types/media';
-
-/**
- * Identifies tablet devices (iPadOS, Android tablets, Kindle/Fire/PlayBook),
- * which are explicitly allowed to use both portrait and landscape orientations.
- */
-function isTabletDevice(): boolean {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
-
-  const ua = navigator.userAgent || '';
-  const touchPoints = navigator.maxTouchPoints ?? 0;
-
-  if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && touchPoints > 1)) {
-    return true;
-  }
-
-  if (/Android/i.test(ua) && !/Mobile/i.test(ua)) {
-    return true;
-  }
-
-  if (/Tablet|Silk|Kindle|PlayBook/i.test(ua)) {
-    return true;
-  }
-
-  return false;
-}
-
-/**
- * Identifies mobile phone / handheld viewports (excluding desktop browsers and tablets).
- */
-function isMobilePhoneViewport(): boolean {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
-  if (isTabletDevice()) return false;
-
-  const ua = navigator.userAgent || '';
-  const shortEdge = Math.min(window.innerWidth, window.innerHeight);
-
-  if (/iPhone|iPod/i.test(ua)) {
-    return true;
-  }
-
-  if (/Android/i.test(ua) && /Mobile/i.test(ua)) {
-    return true;
-  }
-
-  if (/Windows Phone|IEMobile|Opera Mini|BlackBerry/i.test(ua)) {
-    return true;
-  }
-
-  const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-  const hasFinePointer = window.matchMedia?.('(pointer: fine)').matches ?? false;
-  const hasTouch = (navigator.maxTouchPoints ?? 0) > 0;
-  if ((isCoarsePointer || (hasTouch && !hasFinePointer)) && shortEdge > 0 && shortEdge < 600) {
-    return true;
-  }
-
-  return false;
-}
-
-function isViewportLandscape(): boolean {
-  if (typeof window === 'undefined') return false;
-
-  if (window.innerWidth <= window.innerHeight) {
-    return false;
-  }
-
-  const orientationType = window.screen?.orientation?.type;
-  if (orientationType && orientationType.startsWith('portrait')) {
-    return false;
-  }
-
-  const legacyWindow = window as Window & { orientation?: number };
-  if (typeof legacyWindow.orientation === 'number' && legacyWindow.orientation === 0) {
-    return false;
-  }
-
-  const activeTag = document.activeElement?.tagName;
-  if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') {
-    return false;
-  }
-
-  return true;
-}
+import {
+  detectDeviceFormFactor,
+  hasUserLandscapeOverride,
+  isViewportLandscape,
+  setUserLandscapeOverride,
+} from '../utils/deviceFormFactor';
 
 interface MobilePortraitLockProps {
   theme?: ThemePresetId;
 }
 
 /**
- * Device-specific orientation behavior:
- * - Mobile phones: Portrait-only (disables landscape view).
- * - Tablet devices: Unrestricted (allows both portrait and landscape views).
+ * Device-specific orientation behavior across all operating systems:
+ * - Mobile phones: Portrait-only by default (with an optional tablet override if misidentified).
+ * - Tablet devices (iPadOS, Android tablets, HarmonyOS, FireOS, ChromeOS, Windows 2-in-1s,
+ *   and unfolded foldables): Unrestricted — both portrait and landscape views are allowed.
  * - Desktop / Laptop: Unrestricted.
  */
 export function MobilePortraitLock({ theme = 'default' }: MobilePortraitLockProps) {
-  const [isLockedLandscape, setIsLockedLandscape] = useState<boolean>(() => {
-    return isMobilePhoneViewport() && isViewportLandscape();
-  });
+  const [allowLandscapeOverride, setAllowLandscapeOverride] = useState<boolean>(() =>
+    hasUserLandscapeOverride()
+  );
+
+  const computeShouldLock = useCallback(
+    (overrideAllowed: boolean) => {
+      if (overrideAllowed) return false;
+      return detectDeviceFormFactor() === 'phone' && isViewportLandscape();
+    },
+    []
+  );
+
+  const [isLockedLandscape, setIsLockedLandscape] = useState<boolean>(() =>
+    computeShouldLock(hasUserLandscapeOverride())
+  );
+
+  const syncNativeOrientationLock = useCallback(async (overrideAllowed: boolean) => {
+    const orientation = window.screen?.orientation as
+      | (ScreenOrientation & {
+          lock?: (orientation: string) => Promise<void>;
+          unlock?: () => void;
+        })
+      | undefined;
+
+    const formFactor = detectDeviceFormFactor();
+    const isLandscape = isViewportLandscape();
+
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.deviceFormFactor = overrideAllowed
+        ? 'tablet'
+        : formFactor;
+      document.documentElement.dataset.orientation = isLandscape
+        ? 'landscape'
+        : 'portrait';
+    }
+
+    if (!orientation) return;
+
+    // Explicitly unlock native screen orientation on tablets, desktops, unfolded foldables, or user override
+    if (overrideAllowed || formFactor !== 'phone') {
+      try {
+        orientation.unlock?.();
+      } catch {
+        // Ignore unlock errors on unsupported browsers (e.g. iOS Safari)
+      }
+      return;
+    }
+
+    if (typeof orientation.lock !== 'function') return;
+    try {
+      await orientation.lock('portrait-primary');
+    } catch {
+      try {
+        await orientation.lock('portrait');
+      } catch {
+        // Expected on iOS Safari / non-fullscreen browser tabs
+      }
+    }
+  }, []);
 
   useEffect(() => {
     const syncOrientationState = () => {
-      setIsLockedLandscape(isMobilePhoneViewport() && isViewportLandscape());
-    };
-
-    const tryNativePortraitLock = async () => {
-      const orientation = window.screen?.orientation as
-        | (ScreenOrientation & {
-            lock?: (orientation: string) => Promise<void>;
-            unlock?: () => void;
-          })
-        | undefined;
-      if (!orientation) return;
-
-      if (!isMobilePhoneViewport()) {
-        try {
-          orientation.unlock?.();
-        } catch {
-          // Ignore unlock errors on unsupported browsers
-        }
-        return;
-      }
-
-      if (typeof orientation.lock !== 'function') return;
-      try {
-        await orientation.lock('portrait-primary');
-      } catch {
-        try {
-          await orientation.lock('portrait');
-        } catch {
-          // Expected on iOS Safari / non-fullscreen browser tabs
-        }
-      }
+      const shouldLock = computeShouldLock(allowLandscapeOverride);
+      setIsLockedLandscape(shouldLock);
+      void syncNativeOrientationLock(allowLandscapeOverride);
     };
 
     syncOrientationState();
-    void tryNativePortraitLock();
 
     const handleGestureLock = () => {
-      void tryNativePortraitLock();
+      void syncNativeOrientationLock(allowLandscapeOverride);
     };
 
     window.addEventListener('resize', syncOrientationState, { passive: true });
     window.addEventListener('orientationchange', syncOrientationState, { passive: true });
+    window.visualViewport?.addEventListener('resize', syncOrientationState, { passive: true });
     window.screen?.orientation?.addEventListener?.('change', syncOrientationState);
     window.addEventListener('pointerdown', handleGestureLock, { passive: true, once: true });
 
     return () => {
       window.removeEventListener('resize', syncOrientationState);
       window.removeEventListener('orientationchange', syncOrientationState);
+      window.visualViewport?.removeEventListener('resize', syncOrientationState);
       window.screen?.orientation?.removeEventListener?.('change', syncOrientationState);
       window.removeEventListener('pointerdown', handleGestureLock);
     };
-  }, []);
+  }, [allowLandscapeOverride, computeShouldLock, syncNativeOrientationLock]);
 
   useEffect(() => {
     if (!isLockedLandscape) return;
@@ -165,6 +119,13 @@ export function MobilePortraitLock({ theme = 'default' }: MobilePortraitLockProp
       document.body.style.overflow = prevBodyOverflow;
     };
   }, [isLockedLandscape]);
+
+  const handleAllowTabletLandscape = () => {
+    setUserLandscapeOverride(true);
+    setAllowLandscapeOverride(true);
+    setIsLockedLandscape(false);
+    void syncNativeOrientationLock(true);
+  };
 
   if (!isLockedLandscape) return null;
 
@@ -217,8 +178,20 @@ export function MobilePortraitLock({ theme = 'default' }: MobilePortraitLockProp
             isLightTheme ? 'text-slate-600' : 'text-[#9CA3AF]'
           }`}
         >
-          Landscape orientation is disabled for mobile view. Rotate your device back to portrait to continue.
+          Landscape orientation is disabled on phones. Rotate your device back to portrait to continue.
         </p>
+        <button
+          type="button"
+          onClick={handleAllowTabletLandscape}
+          className={`mt-5 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition-colors ${
+            isLightTheme
+              ? 'border-slate-900/15 bg-slate-900/[0.06] text-slate-800 hover:bg-slate-900/10'
+              : 'border-white/15 bg-white/[0.08] text-white/90 hover:bg-white/15'
+          }`}
+        >
+          <Tablet className="h-3.5 w-3.5" />
+          <span>Using a tablet? Allow landscape view</span>
+        </button>
       </div>
     </div>
   );

@@ -38,13 +38,17 @@ import type {
   StreamingQualityTier,
   Track,
   VinylDeckFinish,
+  VinylDeckModel,
   VisualizerColorMode,
   VisualizerSurfaceMode,
 } from '../types/media';
 import { formatTime, hasSubstantiveLyrics, parseLRC } from '../utils/lrcParser';
+import { resolveTrackCollection } from '../utils/playbackCollection';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
+import { DirectDriveVinylDeck } from './DirectDriveVinylDeck';
 import { FrequencyVisualizer, type VisualizerMode } from './FrequencyVisualizer';
 import { HeroTransportControls } from './HeroTransportControls';
+import { VinylPictureDiscArtwork } from './VinylPictureDiscArtwork';
 
 const SyncedLyricsPanel = lazy(() =>
   import('./SyncedLyricsPanel').then((m) => ({ default: m.SyncedLyricsPanel }))
@@ -87,6 +91,7 @@ interface NowPlayingStageProps {
   isFavoriteStation: boolean;
   isEnrichingMetadata: boolean;
   preferredStreamingQuality: StreamingQualityTier;
+  deckModel?: VinylDeckModel;
   deckFinish?: VinylDeckFinish;
   tonearmMovementEnabled?: boolean;
   onTogglePlay: () => void;
@@ -736,6 +741,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   isFavoriteStation,
   isEnrichingMetadata,
   preferredStreamingQuality,
+  deckModel = 'direct-drive',
   deckFinish = 'black',
   tonearmMovementEnabled = true,
   onTogglePlay,
@@ -934,14 +940,20 @@ export const NowPlayingStage = memo(function NowPlayingStage({
     visualizerMode !== 'analog-vu' &&
     visualizerMode !== 'linear-vu-optical';
 
+  const isDirectDriveModel = deckModel === 'direct-drive';
+  const deckFrameAspectClass = isDirectDriveModel ? 'aspect-[1689/1325]' : 'aspect-[1.12/1]';
+  const deckFrameRadiusClass = isDirectDriveModel ? 'rounded-[5px]' : 'rounded-[22px]';
+
   const artworkNode = (sizeClass: string) => (
     <div className={`relative w-full ${sizeClass} select-none space-y-3`}>
-      {/* Shared Fixed-Dimension Frame: Exact Same Size (aspect-[1.12/1] w-full) for Vinyl Deck, Plain Artwork & Deck Visualiser */}
+      {/* Shared Frame: Exact Same Shape, Dimensions & Edge Roundness as Selected Deck (Deck 2: 1689/1325 & 5px; Deck 1: 1.12/1 & 22px) */}
       <div
-        className={`@container/deck relative aspect-[1.12/1] w-full overflow-hidden rounded-[22px] border ${
-          !isDeckVisualizerActive && isVinylDeckEnabled && deckFinish === 'silver'
+        className={`lyssn-vinyl-deck @container/deck relative w-full overflow-hidden border ${deckFrameAspectClass} ${deckFrameRadiusClass} ${
+          !isDirectDriveModel && !isDeckVisualizerActive && isVinylDeckEnabled && deckFinish === 'silver'
             ? 'border-white/80 bg-[#D8DCE3]'
-            : 'border-white/15 bg-[#0C0D10]'
+            : isDirectDriveModel && isLightSurface
+              ? 'border-black/25 bg-[#16171A]'
+              : 'border-white/15 bg-[#0C0D10]'
         }`}
         style={{
           boxShadow:
@@ -958,7 +970,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.985 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[22px] bg-[#0A0B0F]"
+              className={`lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden ${deckFrameRadiusClass} bg-[#0A0B0F]`}
             >
               <FrequencyVisualizer
                 analyser={analyser}
@@ -978,14 +990,14 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               />
             </motion.div>
           ) : !isVinylDeckEnabled ? (
-            /* Disabled Vinyl Deck -> Normal Plain Artwork Fitted to the Exact Deck Dimensions */
+            /* Disabled Vinyl Deck -> Normal Plain Artwork Fitted to the Exact Selected Deck Shape & Edge Roundness */
             <motion.div
               key="plain-artwork"
               initial={{ opacity: 0, scale: 0.985 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.985 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute inset-0 h-full w-full overflow-hidden rounded-[22px] bg-[#0C0D10]"
+              className={`absolute inset-0 h-full w-full overflow-hidden ${deckFrameRadiusClass} bg-[#0C0D10]`}
             >
               {currentTrack.coverUrl ? (
                 <img
@@ -1022,13 +1034,25 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               {/* Subtle Inner Edge Highlight */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 rounded-[22px] ring-1 ring-inset ring-white/15"
+                className={`pointer-events-none absolute inset-0 ${deckFrameRadiusClass} ring-1 ring-inset ring-white/15`}
               />
             </motion.div>
+          ) : deckModel === 'direct-drive' ? (
+            /* Enabled Vinyl Deck 2 -> 1:1 Direct-Drive Turntable with 4-Row Strobe Rim, S-Shaped Tonearm & Verlune Silkscreen */
+            <DirectDriveVinylDeck
+              key="vinyl-deck-direct-drive"
+              track={currentTrack}
+              station={station}
+              isPlaying={isPlaying}
+              duration={duration}
+              externalTime={currentTime}
+              deckFinish={deckFinish}
+              tonearmMovementEnabled={tonearmMovementEnabled}
+            />
           ) : (
-            /* Enabled Vinyl Deck -> Top-Down Matte-Black Hi-Fi Turntable Plinth Deck with Rotating Vinyl Disc */
+            /* Enabled Vinyl Deck 1 -> Top-Down Matte-Black Hi-Fi Turntable Plinth Deck with Rotating Vinyl Disc */
             <motion.div
-              key="vinyl-deck"
+              key="vinyl-deck-studio"
               initial={{ opacity: 0, scale: 0.985 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.985 }}
@@ -1060,81 +1084,13 @@ export const NowPlayingStage = memo(function NowPlayingStage({
 
                 {/* Inner Dark Platter Recess */}
                 <div className="relative h-full w-full rounded-full bg-[#060608] p-[2.2%] shadow-[inset_0_0_18px_rgba(0,0,0,0.95)]">
-                  {/* Clockwise Rotating Vinyl Record + Pressed Album Artwork */}
-                  <div
-                    className="lyssnup-disc-spin relative h-full w-full overflow-hidden rounded-full border border-white/15 lyssnup-vinyl-grooves shadow-[0_8px_24px_rgba(0,0,0,0.9)]"
-                    style={{
-                      animationPlayState: isPlaying ? 'running' : 'paused',
-                    }}
-                  >
-                    {/* Concentric Vinyl Track Band Grooves Across Outer Dark Vinyl Area */}
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-[3.5%] rounded-full border border-white/[0.08]"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-[7.5%] rounded-full border border-white/[0.06]"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-[11.5%] rounded-full border border-white/[0.09]"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-[15.5%] rounded-full border border-white/[0.06]"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-[19.5%] rounded-full border border-white/[0.08]"
-                    />
-
-                    {/* Circular Album Cover Artwork Pressed onto Center of Rotating Vinyl Disc */}
-                    <div className="absolute inset-[23.5%] overflow-hidden rounded-full border border-white/20 bg-[#070709] shadow-[0_0_28px_rgba(0,0,0,0.92)]">
-                      {currentTrack.coverUrl ? (
-                        <img
-                          src={currentTrack.coverUrl}
-                          alt={`${currentTrack.title} album disc`}
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            if (
-                              !currentTrack.isLiveRadio ||
-                              e.currentTarget.dataset.fallbackFor === currentTrack.coverUrl
-                            ) {
-                              return;
-                            }
-                            e.currentTarget.dataset.fallbackFor = currentTrack.coverUrl;
-                            e.currentTarget.src = generateStationBrandArtwork(
-                              station?.name || currentTrack.title,
-                              station?.countrycode || currentTrack.countryCode,
-                              station?.tags
-                            );
-                          }}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div
-                          className="flex h-full w-full items-center justify-center"
-                          style={{
-                            background: `linear-gradient(135deg, ${currentTrack.palette?.primary ?? '#6366f1'}, ${currentTrack.palette?.secondary ?? '#a855f7'})`,
-                          }}
-                        >
-                          <Disc3 className="h-[14.95cqw] w-[14.95cqw] text-white/40" />
-                        </div>
-                      )}
-
-                      {/* Subtle Circular Edge Rim on the Album Cover */}
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-inset ring-white/20"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Stationary Anisotropic Vinyl Light Sheen Across Grooves */}
-                  <div
-                    aria-hidden="true"
-                    className="lyssnup-vinyl-sheen pointer-events-none absolute inset-[2.2%] rounded-full mix-blend-screen opacity-90"
+                  {/* Clockwise Rotating Full-Vinyl Picture-Disc Artwork with Visible Micro-Grooves */}
+                  <VinylPictureDiscArtwork
+                    track={currentTrack}
+                    station={station ?? null}
+                    isPlaying={isPlaying}
+                    labelRingDiameterPct={33.6}
+                    outerBevelInset="0%"
                   />
 
                   {/* Stationary Precision-Machined Metallic Center Spindle — True IEC 60098 Scale (~7.18mm / 301.6mm LP) */}
@@ -1191,10 +1147,10 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                       }`}
                     >
                       <div
-                        className={`h-[1.40cqw] w-[1.40cqw] rounded-full transition-colors ${
+                        className={`h-[1.40cqw] w-[1.40cqw] rounded-full transition-all duration-300 ${
                           isPlaying
                             ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
-                            : 'bg-white/30'
+                            : 'bg-[#20232A] ring-1 ring-white/10 shadow-none'
                         }`}
                       />
                     </div>
@@ -1246,10 +1202,10 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                 className="pointer-events-none absolute bottom-[2.80cqw] left-[3.27cqw] z-10 flex items-center gap-[1.40cqw]"
               >
                 <span
-                  className={`h-[1.40cqw] w-[1.40cqw] rounded-full ${
+                  className={`h-[1.40cqw] w-[1.40cqw] rounded-full transition-all duration-300 ${
                     isPlaying
-                      ? 'bg-white/80 shadow-[0_0_6px_rgba(255,255,255,0.65)]'
-                      : 'bg-white/30'
+                      ? 'bg-white/85 shadow-[0_0_6px_rgba(255,255,255,0.7)]'
+                      : 'bg-[#20232A] ring-1 ring-white/10 shadow-none'
                   }`}
                 />
                 <span className="font-mono-tabular text-[1.87cqw] leading-none font-semibold tracking-[0.22em] text-white/50 uppercase">
@@ -1595,20 +1551,36 @@ export const NowPlayingStage = memo(function NowPlayingStage({
 
   const hasVideoCapability = Boolean(currentTrack.videoUrl || currentTrack.hasVideo);
 
+  const deckColumnSizeClass = isDirectDriveModel
+    ? 'max-w-[432px] sm:max-w-[456px] @min-[860px]/stage:w-[376px] @min-[860px]/stage:max-w-[376px] @min-[1040px]/stage:w-[460px] @min-[1040px]/stage:max-w-[460px] @min-[1140px]/stage:w-[494px] @min-[1140px]/stage:max-w-[494px] @min-[1220px]/stage:w-[514px] @min-[1220px]/stage:max-w-[514px]'
+    : 'max-w-[360px] sm:max-w-[380px] @min-[860px]/stage:w-[330px] @min-[860px]/stage:max-w-[330px] @min-[1040px]/stage:w-[400px] @min-[1040px]/stage:max-w-[400px] @min-[1100px]/stage:w-[428px] @min-[1100px]/stage:max-w-[428px]';
+
   return (
-    <div className="mx-auto max-w-[1320px] px-3.5 sm:px-6 pt-3 sm:pt-6 pb-8 sm:pb-12 space-y-10 sm:space-y-16">
+    <div
+      className={`mx-auto ${
+        isDirectDriveModel ? 'max-w-[1360px]' : 'max-w-[1320px]'
+      } px-3.5 sm:px-6 pt-3 sm:pt-6 pb-8 sm:pb-12 space-y-10 sm:space-y-16`}
+    >
       {/* Unified Radio-Station Template Now Playing Stage (Container-Responsive Across All Widths & Sidebar States) */}
       <section
         aria-label="Now Playing"
-        className="verlune-hero-stage @container/stage mx-auto max-w-[1120px] @min-[860px]/stage:min-h-[460px] flex flex-col justify-center"
+        className={`verlune-hero-stage @container/stage mx-auto ${
+          isDirectDriveModel ? 'max-w-[1220px]' : 'max-w-[1120px]'
+        } @min-[860px]/stage:min-h-[460px] flex flex-col justify-center`}
       >
         <div
-          className="flex w-full flex-col @min-[860px]/stage:flex-row items-stretch @min-[860px]/stage:items-start gap-4 sm:gap-7 @min-[860px]/stage:gap-8 @min-[1040px]/stage:gap-12"
+          className="flex w-full flex-col @min-[860px]/stage:flex-row items-stretch @min-[860px]/stage:items-start gap-4 sm:gap-7 @min-[860px]/stage:gap-8 @min-[1040px]/stage:gap-11"
         >
           {/* Focal Top-Down Hi-Fi Turntable Deck or Plain Static Album Cover + Vinyl Deck / EQ Pills */}
           {/* Stacked (<860px stage): order-2 sits directly above Playback Controls (order-3); 2-col (>=860px): left column */}
-          <div className="order-2 @min-[860px]/stage:order-none w-full max-w-[360px] sm:max-w-[380px] @min-[860px]/stage:w-[330px] @min-[860px]/stage:max-w-[330px] @min-[1040px]/stage:w-[400px] @min-[1040px]/stage:max-w-[400px] @min-[1100px]/stage:w-[428px] @min-[1100px]/stage:max-w-[428px] shrink-0 mx-auto @min-[860px]/stage:mx-0 @min-[860px]/stage:pt-6 @min-[1040px]/stage:pt-10">
-            {artworkNode('max-w-[360px] sm:max-w-[380px] @min-[860px]/stage:w-[330px] @min-[860px]/stage:max-w-[330px] @min-[1040px]/stage:w-[400px] @min-[1040px]/stage:max-w-[400px] @min-[1100px]/stage:w-[428px] @min-[1100px]/stage:max-w-[428px]')}
+          <div
+            className={`order-2 @min-[860px]/stage:order-none w-full ${deckColumnSizeClass} shrink-0 mx-auto @min-[860px]/stage:mx-0 ${
+              isDirectDriveModel
+                ? '@min-[860px]/stage:pt-4 @min-[1040px]/stage:pt-7'
+                : '@min-[860px]/stage:pt-6 @min-[1040px]/stage:pt-10'
+            }`}
+          >
+            {artworkNode(deckColumnSizeClass)}
           </div>
 
           {/* Right Column on Wide Stage; Flat Ordered Blocks on Narrow/Stacked Stage (`contents @min-[860px]/stage:flex`) */}
@@ -1995,7 +1967,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
         </AnimatePresence>
       </section>
 
-      {/* Listening to last — tvOS Continue Listening & Previous Sources Shelf */}
+      {/* Listening to last — tvOS Continue Listening Collections & Stations Shelf */}
       <section aria-label="Listening to last" className="space-y-6 pt-2">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -2003,170 +1975,162 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               Listening to last
             </h2>
             <p className="mt-1 text-sm text-[#9CA3AF]">
-              Pick up your previous live radio station, UPnP stream, or track right where you left off
+              Pick up your previous album, playlist, artist mix, or live radio station right where you left off
             </p>
           </div>
         </div>
 
-        {recentItems.length === 0 ? (
-          <div className="tvos-glass rounded-2xl px-6 py-5 text-sm text-[#9CA3AF]">
-            Stations and tracks you listen to will appear here so you can resume any previous source with one click.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
-            {recentItems.slice(0, 8).map((item) => {
-              const { track, playedAt, progressSeconds } = item;
-              const isCurrent = track.id === currentTrack.id;
-              const hasProgress =
-                !track.isLiveRadio && track.duration > 0 && progressSeconds >= 2;
-              const progressPct = hasProgress
-                ? Math.min(100, Math.max(4, (progressSeconds / track.duration) * 100))
-                : 0;
-              const filteredRadioTags = cleanStationTags(
-                track.radioStation?.tags,
-                track.radioStation?.country,
-                track.radioStation?.countrycode
-              );
-              const hasNamedAlbum =
-                Boolean(track.album) &&
-                track.album !== 'Unknown Album' &&
-                track.album !== 'Single';
-              const recentTitle = track.isLiveRadio
-                ? track.radioStation?.name || track.title
-                : track.spotifyContextTitle || (hasNamedAlbum ? track.album : track.title);
-              const contextKindLabel =
-                track.spotifyContextType === 'playlist'
-                  ? 'Playlist'
-                  : track.spotifyContextType === 'album'
-                    ? 'Album'
-                    : track.spotifyContextType === 'artist'
-                      ? 'Artist Mix'
-                      : null;
-              const recentSubtitle = track.isLiveRadio
-                ? track.liveTrackTitle
-                  ? track.liveTrackArtist
-                    ? `${track.liveTrackArtist} — ${track.liveTrackTitle}`
-                    : track.liveTrackTitle
-                  : track.liveShowName
-                    ? track.livePresenter
-                      ? `${track.liveShowName} · ${track.livePresenter}`
-                      : track.liveShowName
-                    : filteredRadioTags.slice(0, 3).join(' · ') || 'Live Radio Station'
-                : contextKindLabel
-                  ? `${contextKindLabel} · ${track.title}`
-                  : hasNamedAlbum
-                    ? `Album · ${track.artist} — ${track.title}`
-                    : track.artist;
+        {(() => {
+          const currentCollection = resolveTrackCollection(currentTrack);
+          const recentCollections = recentItems
+            .map((item) => ({
+              item,
+              collection: resolveTrackCollection(item.track, item),
+            }))
+            .filter(
+              (
+                entry
+              ): entry is {
+                item: RecentPlaybackItem;
+                collection: NonNullable<ReturnType<typeof resolveTrackCollection>>;
+              } => entry.collection !== null
+            )
+            .slice(0, 8);
 
-              const isActivelyStreaming = isCurrent && isPlaying;
+          if (recentCollections.length === 0) {
+            return (
+              <div className="tvos-glass rounded-2xl px-6 py-5 text-sm text-[#9CA3AF]">
+                Albums, playlists, and live radio stations you listen to will appear here so you can resume any collection with one click.
+              </div>
+            );
+          }
 
-              return (
-                <div
-                  key={track.id}
-                  className={`verlune-browse-card tvos-glass group relative flex flex-col overflow-hidden rounded-2xl p-3 sm:p-4 transition-[transform,border-color,background-color,opacity] duration-200 hover:-translate-y-0.5 hover:scale-[1.015] active:scale-[0.985] ${
-                    isActivelyStreaming
-                      ? 'border-white/35 bg-white/[0.1] z-10 -translate-y-0.5 scale-[1.025]'
-                      : isCurrent
-                        ? 'border-white/20 bg-white/[0.06] scale-[1.01]'
-                        : 'opacity-85 hover:opacity-100 hover:border-white/20'
-                  }`}
-                  style={{
-                    boxShadow: isActivelyStreaming
-                      ? `0 24px 52px -12px ${(track.palette?.glow ?? 'rgba(255,255,255,0.25)')}`
-                      : undefined,
-                  }}
-                >
-                  <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-white/[0.03]">
-                    <button
-                      type="button"
-                      onClick={() => onResumeRecentItem(item)}
-                      aria-label={`Resume ${recentTitle}`}
-                      className="verlune-artwork-trigger block h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-                    >
-                      {track.coverUrl ? (
-                        <img
-                          src={track.coverUrl}
-                          alt={`${recentTitle} artwork`}
-                          loading="lazy"
-                          decoding="async"
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            if (!track.isLiveRadio || e.currentTarget.dataset.fallbackApplied) return;
-                            e.currentTarget.dataset.fallbackApplied = '1';
-                            e.currentTarget.src = generateStationBrandArtwork(
-                              track.radioStation?.name || track.title,
-                              track.radioStation?.countrycode || track.countryCode,
-                              track.radioStation?.tags
-                            );
-                          }}
-                          className={`h-full w-full object-cover transition-transform duration-300 ${
-                            isActivelyStreaming ? 'scale-[1.03]' : 'group-hover:scale-105'
-                          }`}
-                        />
-                      ) : (
-                        <div
-                          className="flex h-full w-full items-center justify-center"
-                          style={{
-                            background: `linear-gradient(135deg, ${track.palette?.primary ?? '#6366f1'}, ${track.palette?.secondary ?? '#a855f7'})`,
-                          }}
-                        >
-                          <Disc3 className="h-10 w-10 text-white/40" />
-                        </div>
-                      )}
+          return (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+              {recentCollections.map(({ item, collection }) => {
+                const { track, playedAt } = item;
+                const isCurrent = Boolean(
+                  currentCollection && currentCollection.key === collection.key
+                );
+                const filteredRadioTags = cleanStationTags(
+                  track.radioStation?.tags,
+                  track.radioStation?.country,
+                  track.radioStation?.countrycode
+                );
+                const recentTitle = collection.title;
+                const recentCoverUrl = collection.coverUrl || track.coverUrl;
+                const recentSubtitle =
+                  collection.type === 'radio'
+                    ? track.liveShowName
+                      ? track.livePresenter
+                        ? `${track.liveShowName} · ${track.livePresenter}`
+                        : track.liveShowName
+                      : filteredRadioTags.slice(0, 3).join(' · ') || 'Live Radio Station'
+                    : collection.subtitle &&
+                        collection.subtitle.toLowerCase() !== collection.typeLabel.toLowerCase()
+                      ? `${collection.typeLabel} · ${collection.subtitle}`
+                      : collection.typeLabel;
 
-                    </button>
+                const isActivelyStreaming = isCurrent && isPlaying;
 
-                    <button
-                      type="button"
-                      onClick={() => onRemoveRecentItem(track.id)}
-                      aria-label={`Remove ${recentTitle} from Listening to last`}
-                      title="Remove from Listening to last"
-                      className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white/75 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/85 hover:text-white transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-
-                    {hasProgress && (
-                      <div
-                        aria-hidden="true"
-                        className="absolute inset-x-0 bottom-0 h-[3px] bg-white/15"
+                return (
+                  <div
+                    key={collection.key}
+                    className={`verlune-browse-card tvos-glass group relative flex flex-col overflow-hidden rounded-2xl p-3 sm:p-4 transition-[transform,border-color,background-color,opacity] duration-200 hover:-translate-y-0.5 hover:scale-[1.015] active:scale-[0.985] ${
+                      isActivelyStreaming
+                        ? 'border-white/35 bg-white/[0.1] z-10 -translate-y-0.5 scale-[1.025]'
+                        : isCurrent
+                          ? 'border-white/20 bg-white/[0.06] scale-[1.01]'
+                          : 'opacity-85 hover:opacity-100 hover:border-white/20'
+                    }`}
+                    style={{
+                      boxShadow: isActivelyStreaming
+                        ? `0 24px 52px -12px ${(track.palette?.glow ?? 'rgba(255,255,255,0.25)')}`
+                        : undefined,
+                    }}
+                  >
+                    <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-white/[0.03]">
+                      <button
+                        type="button"
+                        onClick={() => onResumeRecentItem(item)}
+                        aria-label={`Resume ${recentTitle}`}
+                        className="verlune-artwork-trigger block h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                       >
-                        <div
-                          className="h-full bg-white transition-all"
-                          style={{ width: `${progressPct}%` }}
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="mt-3 flex items-start justify-between gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => onResumeRecentItem(item)}
-                      className="min-w-0 flex-1 text-left focus-visible:outline-none"
-                    >
-                      <p className="font-display text-sm font-semibold text-white truncate">
-                        {recentTitle}
-                      </p>
-                      <p className="mt-0.5 text-xs text-white truncate capitalize">
-                        {recentSubtitle}
-                      </p>
-                      <p className="mt-1.5 font-mono-tabular text-[11px] text-[#9CA3AF] truncate">
-                        {formatRelativeTime(playedAt)}
-                        {!track.isLiveRadio && (
-                          <>
-                            <span aria-hidden="true"> · </span>
-                            {formatTime(track.duration)}
-                          </>
+                        {recentCoverUrl ? (
+                          <img
+                            src={recentCoverUrl}
+                            alt={`${recentTitle} artwork`}
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              if (!track.isLiveRadio || e.currentTarget.dataset.fallbackApplied) return;
+                              e.currentTarget.dataset.fallbackApplied = '1';
+                              e.currentTarget.src = generateStationBrandArtwork(
+                                track.radioStation?.name || track.title,
+                                track.radioStation?.countrycode || track.countryCode,
+                                track.radioStation?.tags
+                              );
+                            }}
+                            className={`h-full w-full object-cover transition-transform duration-300 ${
+                              isActivelyStreaming ? 'scale-[1.03]' : 'group-hover:scale-105'
+                            }`}
+                          />
+                        ) : (
+                          <div
+                            className="flex h-full w-full items-center justify-center"
+                            style={{
+                              background: `linear-gradient(135deg, ${track.palette?.primary ?? '#6366f1'}, ${track.palette?.secondary ?? '#a855f7'})`,
+                            }}
+                          >
+                            <Disc3 className="h-10 w-10 text-white/40" />
+                          </div>
                         )}
-                      </p>
-                    </button>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onRemoveRecentItem(collection.key)}
+                        aria-label={`Remove ${recentTitle} from Listening to last`}
+                        title="Remove from Listening to last"
+                        className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white/75 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/85 hover:text-white transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="mt-3 flex items-start justify-between gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => onResumeRecentItem(item)}
+                        className="min-w-0 flex-1 text-left focus-visible:outline-none"
+                      >
+                        <p className="font-display text-sm font-semibold text-white truncate">
+                          {recentTitle}
+                        </p>
+                        <p className="mt-0.5 text-xs text-white/85 truncate">
+                          {recentSubtitle}
+                        </p>
+                        <p className="mt-1.5 font-mono-tabular text-[11px] text-[#9CA3AF] truncate">
+                          {formatRelativeTime(playedAt)}
+                          {collection.type !== 'radio' &&
+                            typeof collection.trackCount === 'number' &&
+                            collection.trackCount > 0 && (
+                              <>
+                                <span aria-hidden="true"> · </span>
+                                {collection.trackCount}{' '}
+                                {collection.trackCount === 1 ? 'track' : 'tracks'}
+                              </>
+                            )}
+                        </p>
+                      </button>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                );
+              })}
+            </div>
+          );
+        })()}
       </section>
 
       {/* Contextual Broadcast / Artist Details & Related Listening Shelf */}

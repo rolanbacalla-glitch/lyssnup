@@ -131,6 +131,11 @@ import type {
 } from './types/media';
 import { groupTracksIntoAlbums } from './utils/albumGrouping';
 import {
+  attachCollectionToTracks,
+  isSamePlaybackCollection,
+  resolveTrackCollection,
+} from './utils/playbackCollection';
+import {
   analyzeLocalAudioFile,
   checkUnsupportedAudioReason,
   extractFilesFromDataTransfer,
@@ -416,6 +421,7 @@ export default function App() {
 
   const [settings, setSettings] = useState<AudioSettings>(() => {
     let savedTheme: AudioSettings['theme'] = 'default';
+    let savedDeckModel: AudioSettings['deckModel'] = 'direct-drive';
     let savedDeckFinish: AudioSettings['deckFinish'] | undefined;
     let savedTonearmMovement = true;
     let savedSurface: AudioSettings['visualizerSurface'] = 'strip-compact';
@@ -424,6 +430,10 @@ export default function App() {
     try {
       const stored = window.localStorage.getItem('lyssnup_theme');
       if (stored) savedTheme = stored as AudioSettings['theme'];
+      const storedDeckModel = window.localStorage.getItem('lyssnup_deck_model');
+      if (storedDeckModel === 'studio' || storedDeckModel === 'direct-drive') {
+        savedDeckModel = storedDeckModel;
+      }
       const storedDeckFinish = window.localStorage.getItem('lyssnup_deck_finish');
       if (storedDeckFinish === 'black' || storedDeckFinish === 'silver') {
         savedDeckFinish = storedDeckFinish;
@@ -464,6 +474,7 @@ export default function App() {
     }
     return {
       theme: savedTheme,
+      deckModel: savedDeckModel,
       deckFinish: savedDeckFinish ?? (savedTheme === 'silver-hifi' ? 'silver' : 'black'),
       tonearmMovementEnabled: savedTonearmMovement,
       visualizerMode: activeVisualizerModeRef.current,
@@ -1450,6 +1461,7 @@ export default function App() {
           name: track.radioStation.name,
           countrycode: track.radioStation.countrycode,
           tags: track.radioStation.tags,
+          stationuuid: track.radioStation.stationuuid,
         })
       : track.coverUrl || generateStationBrandArtwork(track.title, track.countryCode);
     stationBaseCoverRef.current.set(track.id, baseCover);
@@ -2183,7 +2195,7 @@ export default function App() {
           if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
           setLeadInPendingSync(false);
           setIsPlaying(true);
-          const updatedRecent = pbRef.current?.recordRecentPlayback(track, seekStart);
+          const updatedRecent = pbRef.current?.recordRecentPlayback(track, seekStart, nextQueue);
           if (updatedRecent) setRecentItems(updatedRecent);
           const updatedHist = await pbRef.current?.recordHistory(track);
           if (updatedHist) setListeningHistory(updatedHist);
@@ -2511,16 +2523,22 @@ export default function App() {
       });
       pbRef.current?.updateRecentProgress(active.id, pos, active);
       if (!active.isLiveRadio) {
+        const activeCollection = resolveTrackCollection(active);
         setRecentItems((prev) =>
-          prev.map((item) =>
-            item.track.id === active.id
+          prev.map((item) => {
+            const matches =
+              (activeCollection &&
+                (item.collectionKey || resolveTrackCollection(item.track, item)?.key) ===
+                  activeCollection.key) ||
+              item.track.id === active.id;
+            return matches
               ? {
                   ...item,
                   track: active,
                   progressSeconds: pos,
                 }
-              : item
-          )
+              : item;
+          })
         );
       }
     }, 2500);
@@ -2786,7 +2804,8 @@ export default function App() {
         setIsPlaying(true);
         const updatedRecent = pbRef.current?.recordRecentPlayback(
           currentTrack,
-          playbackTimeStore.getSnapshot()
+          playbackTimeStore.getSnapshot(),
+          queue
         );
         if (updatedRecent) setRecentItems(updatedRecent);
         const updatedHist = await pbRef.current?.recordHistory(currentTrack);
@@ -2936,24 +2955,8 @@ export default function App() {
     [currentIndex, loadAndPlayIndex, queue, settings.preferredStreamingQuality]
   );
 
-  const handleResumeRecentItem = useCallback(
-    (item: RecentPlaybackItem) => {
-      const seekAt = 0;
-      if (item.track.id === currentTrack.id && !isPlaying) {
-        if (!item.track.isLiveRadio && seekAt > 0 && playbackTimeStore.getSnapshot() < 2) {
-          managerRef.current?.seek(seekAt);
-          playbackTimeStore.reset(seekAt);
-        }
-        void handleTogglePlay();
-        return;
-      }
-      handlePlayTrack(item.track, seekAt);
-    },
-    [currentTrack.id, handlePlayTrack, handleTogglePlay, isPlaying]
-  );
-
-  const handleRemoveRecentItem = useCallback((trackId: string) => {
-    const updated = pbRef.current?.removeRecentPlayback(trackId);
+  const handleRemoveRecentItem = useCallback((collectionKeyOrTrackId: string) => {
+    const updated = pbRef.current?.removeRecentPlayback(collectionKeyOrTrackId);
     if (updated) setRecentItems(updated);
   }, []);
 
@@ -2990,8 +2993,10 @@ export default function App() {
       const safeStart = Math.max(0, Math.min(startIndex, preparedTracks.length - 1));
       setQueue(preparedTracks);
       void loadAndPlayIndex(safeStart, preparedTracks, true, 0);
+      const collectionLabel =
+        preparedTracks[0].collectionTitle || preparedTracks[0].album || preparedTracks[0].title;
       showToast(
-        `Playing "${preparedTracks[0].album}" (${preparedTracks.length} tracks)`
+        `Playing "${collectionLabel}" (${preparedTracks.length} tracks)`
       );
     },
     [loadAndPlayIndex, settings.preferredStreamingQuality, showToast]
@@ -3035,6 +3040,11 @@ export default function App() {
           spotifyContextUri: context.uri,
           spotifyContextTitle: context.title,
           spotifyContextType: context.type,
+          collectionKey: `spotify:${context.uri}`,
+          collectionType: context.type,
+          collectionTitle: context.title,
+          collectionSubtitle: context.subtitle || 'Spotify',
+          collectionCoverUrl: context.coverUrl,
           spotifyUri: context.startOffsetUri,
         },
         settings.preferredStreamingQuality
@@ -3044,6 +3054,131 @@ export default function App() {
       showToast(`Streaming ${context.type} "${context.title}" on Spotify`);
     },
     [loadAndPlayIndex, settings.preferredStreamingQuality, showToast]
+  );
+
+  const handleResumeRecentItem = useCallback(
+    async (item: RecentPlaybackItem) => {
+      const resolved = resolveTrackCollection(item.track, item);
+
+      if (isSamePlaybackCollection(currentTrack, item.track, undefined, item)) {
+        if (!isPlaying) {
+          void handleTogglePlay();
+        }
+        return;
+      }
+
+      if (item.track.isLiveRadio) {
+        handlePlayTrack(item.track, 0);
+        return;
+      }
+
+      if (item.collectionTracks && item.collectionTracks.length > 0) {
+        const startIdx = Math.max(
+          0,
+          item.collectionTracks.findIndex((t) => t.id === item.track.id)
+        );
+        handlePlayAlbum(item.collectionTracks, startIdx);
+        return;
+      }
+
+      if (item.track.spotifyContextUri) {
+        handlePlaySpotifyContext({
+          uri: item.track.spotifyContextUri,
+          title: resolved?.title || item.track.spotifyContextTitle || item.track.album,
+          subtitle: resolved?.subtitle || item.track.artist || 'Spotify',
+          coverUrl: resolved?.coverUrl || item.track.coverUrl,
+          type: item.track.spotifyContextType || 'playlist',
+        });
+        return;
+      }
+
+      if (item.track.source === 'spotify' && item.track.spotifyAlbumId) {
+        const albumId = item.track.spotifyAlbumId;
+        try {
+          const full = await spotifyService.getAlbumTracks(albumId);
+          if (full.tracks.length > 0) {
+            const tagged = attachCollectionToTracks(full.tracks, {
+              key: `spotify-album:${albumId}`,
+              type: 'album',
+              title: resolved?.title || item.track.album,
+              subtitle: resolved?.subtitle || item.track.artist,
+              coverUrl: resolved?.coverUrl || item.track.coverUrl,
+              trackCount: full.tracks.length,
+            });
+            const startIdx = Math.max(
+              0,
+              tagged.findIndex(
+                (t) => t.id === item.track.id || t.spotifyId === item.track.spotifyId
+              )
+            );
+            handlePlayAlbum(tagged, startIdx);
+            return;
+          }
+        } catch {
+          // Fall back to direct Spotify album context playback
+        }
+        handlePlaySpotifyContext({
+          uri: `spotify:album:${albumId}`,
+          title: resolved?.title || item.track.album,
+          subtitle: resolved?.subtitle || item.track.artist || 'Spotify',
+          coverUrl: resolved?.coverUrl || item.track.coverUrl,
+          type: 'album',
+        });
+        return;
+      }
+
+      if (resolved) {
+        if (resolved.key.startsWith('saved-playlist:')) {
+          const playlistId = resolved.key.slice('saved-playlist:'.length);
+          const matchedPlaylist = savedPlaylists.find((p) => p.id === playlistId);
+          if (matchedPlaylist && matchedPlaylist.tracks.length > 0) {
+            const tagged = attachCollectionToTracks(matchedPlaylist.tracks, {
+              key: resolved.key,
+              type: 'playlist',
+              title: matchedPlaylist.name,
+              subtitle: 'Saved Playlist',
+              coverUrl: matchedPlaylist.tracks[0]?.coverUrl,
+              trackCount: matchedPlaylist.tracks.length,
+            });
+            const startIdx = Math.max(0, tagged.findIndex((t) => t.id === item.track.id));
+            handlePlayAlbum(tagged, startIdx);
+            return;
+          }
+        }
+
+        const upnpAllTracks = upnpServers.flatMap((srv) =>
+          srv.containers.flatMap((c) => c.tracks)
+        );
+        const candidatePool =
+          item.track.source === 'upnp'
+            ? upnpAllTracks
+            : [...catalogTracks, ...upnpAllTracks];
+        const matchedTracks = candidatePool.filter(
+          (candidate) => resolveTrackCollection(candidate)?.key === resolved.key
+        );
+        if (matchedTracks.length > 0) {
+          const startIdx = Math.max(
+            0,
+            matchedTracks.findIndex((t) => t.id === item.track.id)
+          );
+          handlePlayAlbum(matchedTracks, startIdx);
+          return;
+        }
+      }
+
+      handlePlayTrack(item.track, 0);
+    },
+    [
+      catalogTracks,
+      currentTrack,
+      handlePlayAlbum,
+      handlePlaySpotifyContext,
+      handlePlayTrack,
+      handleTogglePlay,
+      isPlaying,
+      savedPlaylists,
+      upnpServers,
+    ]
   );
 
   const handleQueueAlbum = useCallback(
@@ -3115,8 +3250,11 @@ export default function App() {
   const handleUpdateSettings = useCallback(
     (patch: Partial<AudioSettings>) => {
       let normalizedPatch = patch;
-      if (patch.theme === 'silver-hifi' && patch.deckFinish === undefined) {
-        normalizedPatch = { ...normalizedPatch, deckFinish: 'silver' };
+      if (patch.theme !== undefined && patch.deckFinish === undefined) {
+        normalizedPatch = {
+          ...normalizedPatch,
+          deckFinish: patch.theme === 'silver-hifi' ? 'silver' : 'black',
+        };
       }
       if (patch.visualizerSurface !== undefined && patch.visualizerMode === undefined) {
         const curMode = activeVisualizerModeRef.current;
@@ -3189,6 +3327,14 @@ export default function App() {
             'lyssnup_keep_screen_awake',
             normalizedPatch.keepScreenAwake
           );
+        } catch {
+          // Ignore storage errors
+        }
+      }
+
+      if (normalizedPatch.deckModel !== undefined) {
+        try {
+          window.localStorage.setItem('lyssnup_deck_model', normalizedPatch.deckModel);
         } catch {
           // Ignore storage errors
         }
@@ -3318,8 +3464,16 @@ export default function App() {
   const handleLoadPlaylist = useCallback(
     (playlist: SavedPlaylist) => {
       if (playlist.tracks.length === 0) return;
-      setQueue(playlist.tracks);
-      void loadAndPlayIndex(0, playlist.tracks, true);
+      const taggedTracks = attachCollectionToTracks(playlist.tracks, {
+        key: `saved-playlist:${playlist.id}`,
+        type: 'playlist',
+        title: playlist.name,
+        subtitle: 'Saved Playlist',
+        coverUrl: playlist.tracks[0]?.coverUrl,
+        trackCount: playlist.tracks.length,
+      });
+      setQueue(taggedTracks);
+      void loadAndPlayIndex(0, taggedTracks, true);
       showToast(`Loaded "${playlist.name}"`);
     },
     [loadAndPlayIndex, showToast]
@@ -4173,6 +4327,7 @@ export default function App() {
                     isFavoriteStation={isCurrentRadioSaved}
                     isEnrichingMetadata={isEnrichingMetadata}
                     preferredStreamingQuality={settings.preferredStreamingQuality}
+                    deckModel={settings.deckModel ?? 'direct-drive'}
                     deckFinish={settings.deckFinish ?? 'black'}
                     tonearmMovementEnabled={settings.tonearmMovementEnabled ?? true}
                     onTogglePlay={() => void handleTogglePlay()}

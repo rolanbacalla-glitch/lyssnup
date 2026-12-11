@@ -29,6 +29,7 @@ import type { FolderImportSummary, Track, UPnPServer } from '../types/media';
 import { groupTracksIntoAlbums, type AlbumGroup } from '../utils/albumGrouping';
 import { getSupportedAudioFormatsMatrix } from '../utils/audioFileAnalyzer';
 import { formatTime } from '../utils/lrcParser';
+import { attachCollectionToTracks } from '../utils/playbackCollection';
 
 interface UPnPNetworkViewProps {
   mode: UPnPBridgeMode;
@@ -526,7 +527,19 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                       <div className="pt-1 flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
                         <button
                           type="button"
-                          onClick={() => onPlayAlbum(activeAlbum.tracks, 0)}
+                          onClick={() =>
+                            onPlayAlbum(
+                              attachCollectionToTracks(activeAlbum.tracks, {
+                                key: `upnp:${(activeServer?.name || 'server').trim().toLowerCase()}::${activeAlbum.key}`,
+                                type: 'upnp',
+                                title: activeAlbum.album,
+                                subtitle: activeAlbum.artist || activeServer?.name || 'UPnP Album',
+                                coverUrl: activeAlbum.coverUrl,
+                                trackCount: activeAlbum.tracks.length,
+                              }),
+                              0
+                            )
+                          }
                           className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90"
                         >
                           <Play className="h-3.5 w-3.5 fill-current translate-x-[1px]" />
@@ -586,7 +599,14 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                                     type="button"
                                     onClick={() =>
                                       onPlayAlbum(
-                                        activeAlbum.tracks,
+                                        attachCollectionToTracks(activeAlbum.tracks, {
+                                          key: `upnp:${(activeServer?.name || 'server').trim().toLowerCase()}::${activeAlbum.key}`,
+                                          type: 'upnp',
+                                          title: activeAlbum.album,
+                                          subtitle: activeAlbum.artist || activeServer?.name || 'UPnP Album',
+                                          coverUrl: activeAlbum.coverUrl,
+                                          trackCount: activeAlbum.tracks.length,
+                                        }),
                                         overallIndex >= 0 ? overallIndex : 0
                                       )
                                     }
@@ -599,7 +619,14 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                                     type="button"
                                     onClick={() =>
                                       onPlayAlbum(
-                                        activeAlbum.tracks,
+                                        attachCollectionToTracks(activeAlbum.tracks, {
+                                          key: `upnp:${(activeServer?.name || 'server').trim().toLowerCase()}::${activeAlbum.key}`,
+                                          type: 'upnp',
+                                          title: activeAlbum.album,
+                                          subtitle: activeAlbum.artist || activeServer?.name || 'UPnP Album',
+                                          coverUrl: activeAlbum.coverUrl,
+                                          trackCount: activeAlbum.tracks.length,
+                                        }),
                                         overallIndex >= 0 ? overallIndex : 0
                                       )
                                     }
@@ -707,7 +734,17 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                onPlayAlbum(album.tracks, 0);
+                                onPlayAlbum(
+                                  attachCollectionToTracks(album.tracks, {
+                                    key: `upnp:${(activeServer?.name || 'server').trim().toLowerCase()}::${album.key}`,
+                                    type: 'upnp',
+                                    title: album.album,
+                                    subtitle: album.artist || activeServer?.name || 'UPnP Album',
+                                    coverUrl: album.coverUrl,
+                                    trackCount: album.tracks.length,
+                                  }),
+                                  0
+                                );
                               }}
                               aria-label={`Play album ${album.album}`}
                               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#070709] shadow-lg"

@@ -5,6 +5,48 @@ import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
 
 type FallbackStep = 'proxy' | 'hls-proxy' | 'hls-direct' | 'direct-cors' | 'direct-nocors';
 
+let cachedHlsModulePromise: Promise<typeof HlsType> | null = null;
+
+function preloadHlsModule(): Promise<typeof HlsType> {
+  if (!cachedHlsModulePromise) {
+    cachedHlsModulePromise = import('hls.js')
+      .then((mod) => mod.default)
+      .catch((err) => {
+        cachedHlsModulePromise = null;
+        throw err;
+      });
+  }
+  return cachedHlsModulePromise;
+}
+
+/**
+ * Detects phones and tablets across all OSes — including iPadOS Safari
+ * (which reports a Macintosh UA) and Android tablets in Desktop site mode.
+ * On touch/mobile/tablet engines, routing live radio through
+ * createMediaElementSource frequently produces silence on first play or
+ * under MSE/HLS; playing natively via HTMLAudioElement guarantees audio output.
+ */
+function isMobileOrTabletDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/Android|iPhone|iPad|iPod|Mobile|Tablet|Silk|KFAPWI|HarmonyOS/i.test(ua)) {
+    return true;
+  }
+  if (typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 1) {
+    return true;
+  }
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    try {
+      if (window.matchMedia('(pointer: coarse)').matches) {
+        return true;
+      }
+    } catch {
+      // Ignore matchMedia errors
+    }
+  }
+  return false;
+}
+
 function isHlsStreamUrl(rawUrl: string): boolean {
   const pathOnly = rawUrl.split('?')[0].split('#')[0].toLowerCase();
   return pathOnly.endsWith('.m3u8');
@@ -89,6 +131,8 @@ export class RadioAdapter implements PlaybackAdapter {
   private currentSinkId = '';
 
   private corsRestricted = true;
+  private webAudioDisabled = false;
+  private silenceWatchdogTimer: number | null = null;
   private fallbackStep: FallbackStep = 'proxy';
   private candidateUrls: string[] = [];
   private candidateIndex = 0;
@@ -131,6 +175,9 @@ export class RadioAdapter implements PlaybackAdapter {
   }
 
   prepareForUserGesture(): void {
+    if (isMobileOrTabletDevice() || this.webAudioDisabled) {
+      return;
+    }
     try {
       if (this.audioCtx && this.audioCtx.state === 'closed') {
         this.audioCtx = null;
@@ -172,6 +219,13 @@ export class RadioAdapter implements PlaybackAdapter {
     }
   }
 
+  private clearSilenceWatchdog(): void {
+    if (this.silenceWatchdogTimer !== null) {
+      window.clearTimeout(this.silenceWatchdogTimer);
+      this.silenceWatchdogTimer = null;
+    }
+  }
+
   private getActiveCandidateUrl(): string {
     return this.candidateUrls[this.candidateIndex] || this.currentTrack?.streamUrl || '';
   }
@@ -202,6 +256,7 @@ export class RadioAdapter implements PlaybackAdapter {
   }
 
   private teardownActiveElement(): void {
+    this.clearSilenceWatchdog();
     this.teardownHls();
 
     if (this.audioEl) {
@@ -221,6 +276,19 @@ export class RadioAdapter implements PlaybackAdapter {
       this.mediaSource = null;
       this.mediaSourceElement = null;
     }
+
+    this.corsRestricted = true;
+  }
+
+  private syncNativeVolume(el: HTMLAudioElement): void {
+    const effective = this.muted ? 0 : this.volume;
+    this.lastInternalVolumeWriteAt = performance.now();
+    el.muted = false;
+    el.volume = this.corsRestricted ? effective : 1;
+    if (!this.corsRestricted && this.gainNode && this.audioCtx) {
+      this.gainNode.gain.cancelScheduledValues(this.audioCtx.currentTime);
+      this.gainNode.gain.value = effective;
+    }
   }
 
   private ensureAudioElement(useCors: boolean, expectedSeq: number): HTMLAudioElement {
@@ -231,9 +299,12 @@ export class RadioAdapter implements PlaybackAdapter {
       el.crossOrigin = 'anonymous';
     }
     el.preload = 'none';
+    this.corsRestricted = true;
     this.lastInternalVolumeWriteAt = performance.now();
     el.muted = false;
-    el.volume = useCors ? 1 : this.muted ? 0 : this.volume;
+    // Always start with target user volume directly on the element; only raise to 1.0
+    // if/when Web Audio createMediaElementSource actually attaches later.
+    el.volume = this.muted ? 0 : this.volume;
     if (this.currentSinkId && 'setSinkId' in el) {
       void (el as HTMLAudioElement & { setSinkId: (id: string) => Promise<void> })
         .setSinkId(this.currentSinkId)
@@ -242,9 +313,10 @@ export class RadioAdapter implements PlaybackAdapter {
 
     el.addEventListener('play', () => {
       if (this.audioEl !== el || this.loadSequence !== expectedSeq) return;
-      if (this.audioCtx?.state === 'suspended') {
+      if (!this.corsRestricted && this.audioCtx?.state === 'suspended') {
         void this.audioCtx.resume().catch(() => undefined);
       }
+      this.syncNativeVolume(el);
       this.callbacks?.onPlayStateChange?.(true);
     });
 
@@ -255,6 +327,7 @@ export class RadioAdapter implements PlaybackAdapter {
 
     el.addEventListener('playing', () => {
       if (this.audioEl !== el || this.loadSequence !== expectedSeq) return;
+      this.syncNativeVolume(el);
       this.callbacks?.onTimeUpdate(0);
     });
 
@@ -291,7 +364,7 @@ export class RadioAdapter implements PlaybackAdapter {
         ) {
           void this.triggerFallback(expectedSeq, el);
         }
-      }, 4000);
+      }, 4500);
     });
 
     this.audioEl = el;
@@ -360,12 +433,7 @@ export class RadioAdapter implements PlaybackAdapter {
       return;
     }
 
-    const { default: Hls } = await import('hls.js');
-    if (this.loadSequence !== expectedSeq) {
-      return;
-    }
-
-    await this.resumeAudioContextIfPossible();
+    const Hls = await preloadHlsModule();
     if (this.loadSequence !== expectedSeq) {
       return;
     }
@@ -377,9 +445,13 @@ export class RadioAdapter implements PlaybackAdapter {
       }
 
       this.fallbackStep = step;
-      const el = this.ensureAudioElement(true, expectedSeq);
+      // Never route HLS/MSE through createMediaElementSource: Chromium & WebKit have
+      // well-known MSE + MediaElementAudioSourceNode silence bugs on first play.
+      // Native HTMLAudioElement output guarantees immediate sound across all OSes.
+      const el = this.ensureAudioElement(false, expectedSeq);
       const manifestUrl = this.getTargetSrc(step, rawHlsUrl);
-      this.tryAttachWebAudio(el);
+      this.corsRestricted = true;
+      this.onGraphChange?.();
 
       if (Hls.isSupported()) {
         const hls = new Hls({
@@ -410,6 +482,7 @@ export class RadioAdapter implements PlaybackAdapter {
             return;
           }
           try {
+            this.syncNativeVolume(el);
             await el.play();
             if (this.loadSequence !== expectedSeq || this.audioEl !== el) {
               el.pause();
@@ -515,6 +588,7 @@ export class RadioAdapter implements PlaybackAdapter {
           resolve();
           return;
         }
+        this.syncNativeVolume(el);
         el.play()
           .then(() => {
             if (this.loadSequence !== expectedSeq || this.audioEl !== el) {
@@ -574,8 +648,8 @@ export class RadioAdapter implements PlaybackAdapter {
       this.fallbackStep = 'direct-cors';
       const directEl = this.ensureAudioElement(true, expectedSeq);
       directEl.src = currentRawUrl;
-      this.tryAttachWebAudio(directEl);
       try {
+        this.syncNativeVolume(directEl);
         await directEl.play();
         if (this.loadSequence !== expectedSeq || this.audioEl !== directEl) {
           directEl.pause();
@@ -596,6 +670,7 @@ export class RadioAdapter implements PlaybackAdapter {
       const noCorsEl = this.ensureAudioElement(false, expectedSeq);
       noCorsEl.src = currentRawUrl;
       try {
+        this.syncNativeVolume(noCorsEl);
         await noCorsEl.play();
         if (this.loadSequence !== expectedSeq || this.audioEl !== noCorsEl) {
           noCorsEl.pause();
@@ -631,13 +706,15 @@ export class RadioAdapter implements PlaybackAdapter {
       const initialStep: FallbackStep =
         this.proxyUnavailable && nextUrl.startsWith('https://') ? 'direct-cors' : 'proxy';
       this.fallbackStep = initialStep;
-      const nextEl = this.ensureAudioElement(true, expectedSeq);
+      const nextEl = this.ensureAudioElement(initialStep === 'proxy', expectedSeq);
       nextEl.src = this.getTargetSrc(initialStep, nextUrl);
-      this.tryAttachWebAudio(nextEl);
       try {
+        this.syncNativeVolume(nextEl);
         await nextEl.play();
         if (this.loadSequence !== expectedSeq || this.audioEl !== nextEl) {
           nextEl.pause();
+        } else if (initialStep === 'proxy') {
+          this.attachDesktopWebAudioAfterPlay(nextEl, expectedSeq);
         }
         return;
       } catch (err) {
@@ -662,97 +739,33 @@ export class RadioAdapter implements PlaybackAdapter {
     );
   }
 
-  private async resumeAudioContextIfPossible(): Promise<boolean> {
-    try {
-      if (this.audioCtx && this.audioCtx.state === 'closed') {
-        this.audioCtx = null;
-        this.gainNode = null;
-        this.analyserNode = null;
-        this.mediaSource = null;
-        this.mediaSourceElement = null;
-      }
-      if (!this.audioCtx) {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        this.audioCtx = new AudioCtx();
-        if (this.currentSinkId && 'setSinkId' in this.audioCtx) {
-          void (
-            this.audioCtx as AudioContext & { setSinkId: (id: string) => Promise<void> }
-          )
-            .setSinkId(this.currentSinkId)
-            .catch(() => undefined);
-        }
-      }
-      if (this.audioCtx.state === 'suspended') {
-        await Promise.race([
-          this.audioCtx.resume().catch(() => undefined),
-          new Promise<void>((resolve) => window.setTimeout(resolve, 400)),
-        ]);
-      }
-      return this.audioCtx.state === 'running';
-    } catch {
-      return false;
+  /**
+   * Attaches Web Audio AnalyserNode on desktop browsers ONLY AFTER native audio
+   * playback has already started and AudioContext is confirmed running.
+   * Includes a digital-silence watchdog that transparently restores native output
+   * if the browser outputs zero samples through MediaElementAudioSourceNode.
+   */
+  private attachDesktopWebAudioAfterPlay(el: HTMLAudioElement, expectedSeq: number): void {
+    if (isMobileOrTabletDevice() || this.webAudioDisabled) {
+      return;
     }
-  }
+    if (this.audioEl !== el || this.loadSequence !== expectedSeq) {
+      return;
+    }
+    if (el.crossOrigin !== 'anonymous') {
+      return;
+    }
 
-  private tryAttachWebAudio(el: HTMLAudioElement): void {
     try {
-      if (this.audioCtx && this.audioCtx.state === 'closed') {
-        this.audioCtx = null;
-        this.gainNode = null;
-        this.analyserNode = null;
-        this.mediaSource = null;
-        this.mediaSourceElement = null;
-      }
-
-      if (!this.audioCtx) {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        this.audioCtx = new AudioCtx();
-      }
-
-      if (this.audioCtx.state === 'suspended') {
-        void this.audioCtx.resume().catch(() => undefined);
-      }
-
-      if (!this.gainNode || !this.analyserNode) {
-        this.analyserNode = this.audioCtx.createAnalyser();
-        this.analyserNode.fftSize = 2048;
-        this.analyserNode.smoothingTimeConstant = 0.32;
-        this.analyserNode.minDecibels = -88;
-        this.analyserNode.maxDecibels = -16;
-
-        this.gainNode = this.audioCtx.createGain();
-        // Pre-fader routing: analyser sits BEFORE gainNode so EQ stays responsive at any volume
-        this.analyserNode.connect(this.gainNode);
-        this.gainNode.connect(this.audioCtx.destination);
-      }
-
-      if (this.gainNode) {
-        this.gainNode.gain.cancelScheduledValues(this.audioCtx.currentTime);
-        this.gainNode.gain.value = this.muted ? 0 : this.volume;
-      }
-      const isMobile =
-        typeof navigator !== 'undefined' &&
-        /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-      // Never trap an <audio> element inside a suspended AudioContext on cold start:
-      // once createMediaElementSource(el) runs, native output is permanently disconnected
-      // and a suspended context produces complete silence even while el.play() succeeds.
-      if (isMobile || this.audioCtx.state !== 'running') {
-        this.lastInternalVolumeWriteAt = performance.now();
-        el.muted = false;
-        el.volume = this.muted ? 0 : this.volume;
-        this.corsRestricted = true;
-        this.onGraphChange?.();
+      this.prepareForUserGesture();
+      if (!this.audioCtx || this.audioCtx.state !== 'running' || !this.analyserNode || !this.gainNode) {
+        // Never hijack a playing <audio> element with a non-running AudioContext.
         return;
       }
 
-      // Avoid double attenuation when Web Audio drives output gain
-      this.lastInternalVolumeWriteAt = performance.now();
-      el.muted = false;
-      el.volume = 1;
+      const effective = this.muted ? 0 : this.volume;
+      this.gainNode.gain.cancelScheduledValues(this.audioCtx.currentTime);
+      this.gainNode.gain.value = effective;
 
       if (this.mediaSourceElement !== el) {
         if (this.mediaSource) {
@@ -767,15 +780,70 @@ export class RadioAdapter implements PlaybackAdapter {
         this.mediaSource.connect(this.analyserNode);
       }
 
-      this.corsRestricted = false;
-      this.onGraphChange?.();
-    } catch {
       this.lastInternalVolumeWriteAt = performance.now();
       el.muted = false;
-      el.volume = this.muted ? 0 : this.volume;
+      el.volume = 1;
+      this.corsRestricted = false;
+      this.onGraphChange?.();
+      this.scheduleWebAudioSilenceWatchdog(el, expectedSeq);
+    } catch {
       this.corsRestricted = true;
+      this.syncNativeVolume(el);
       this.onGraphChange?.();
     }
+  }
+
+  /**
+   * Verifies that MediaElementAudioSourceNode is actually outputting non-zero PCM.
+   * If a browser/stream outputs pure digital silence despite the element actively playing,
+   * automatically switches to native HTMLAudioElement playback so the user always hears sound.
+   */
+  private scheduleWebAudioSilenceWatchdog(el: HTMLAudioElement, expectedSeq: number): void {
+    this.clearSilenceWatchdog();
+    const checkAfterMs = 1500;
+    this.silenceWatchdogTimer = window.setTimeout(() => {
+      this.silenceWatchdogTimer = null;
+      if (
+        this.audioEl !== el ||
+        this.loadSequence !== expectedSeq ||
+        this.corsRestricted ||
+        !this.analyserNode ||
+        el.paused ||
+        this.muted ||
+        this.volume <= 0.02
+      ) {
+        return;
+      }
+      if (el.readyState < 3 || el.currentTime < 0.35) {
+        return;
+      }
+
+      const buf = new Float32Array(this.analyserNode.fftSize);
+      this.analyserNode.getFloatTimeDomainData(buf);
+      let maxAbs = 0;
+      for (let i = 0; i < buf.length; i++) {
+        const v = Math.abs(buf[i]);
+        if (v > maxAbs) maxAbs = v;
+      }
+
+      if (maxAbs < 1e-6) {
+        debugLogger.warn(
+          'playback',
+          'RadioAdapter',
+          'Detected silent Web Audio MediaElementSource on live radio — switching to native audio output',
+          { station: this.currentTrack?.title }
+        );
+        this.webAudioDisabled = true;
+        const activeSrc = el.currentSrc || el.src;
+        if (!activeSrc) return;
+        const nativeEl = this.ensureAudioElement(false, expectedSeq);
+        nativeEl.src = activeSrc;
+        this.corsRestricted = true;
+        this.onGraphChange?.();
+        this.syncNativeVolume(nativeEl);
+        void nativeEl.play().catch(() => undefined);
+      }
+    }, checkAfterMs);
   }
 
   isCorsRestricted(): boolean {
@@ -837,35 +905,20 @@ export class RadioAdapter implements PlaybackAdapter {
     const isHttpsPrimary = primaryUrl.startsWith('https://');
     if (primaryUrl && isHlsStreamUrl(primaryUrl)) {
       this.fallbackStep = this.proxyUnavailable && isHttpsPrimary ? 'hls-direct' : 'hls-proxy';
-      // Prepare audio element; Hls attaches on play() to avoid prefetching segments while idle
-      this.ensureAudioElement(true, seq);
+      // Eagerly warm up hls.js in the background so first play never stalls waiting for the chunk
+      void preloadHlsModule().catch(() => undefined);
     } else {
       this.fallbackStep = this.proxyUnavailable && isHttpsPrimary ? 'direct-cors' : 'proxy';
-      const el = this.ensureAudioElement(true, seq);
-      el.src = this.getTargetSrc(this.fallbackStep, primaryUrl);
     }
+
+    // Do NOT open or pre-assign live HTTP stream URLs while idle on startup:
+    // live radio streams expire/stall if pre-assigned before Play is pressed.
+    // The fresh stream URL is attached right inside play().
+    this.ensureAudioElement(!isMobileOrTabletDevice() && this.fallbackStep === 'proxy', seq);
 
     callbacks.onTimeUpdate(0);
     callbacks.onDurationChange(0);
     this.onGraphChange?.();
-  }
-
-  private async ensureAudioContextRunning(): Promise<void> {
-    if (!this.audioCtx || this.corsRestricted) return;
-    if (this.audioCtx.state === 'suspended') {
-      await Promise.race([
-        this.audioCtx.resume().catch(() => undefined),
-        new Promise<void>((resolve) => window.setTimeout(resolve, 500)),
-      ]);
-    }
-    if (this.audioCtx.state === 'suspended') {
-      throw new Error('Playback awaiting user gesture');
-    }
-    if (this.gainNode) {
-      const effective = this.muted ? 0 : this.volume;
-      this.gainNode.gain.cancelScheduledValues(this.audioCtx.currentTime);
-      this.gainNode.gain.value = effective;
-    }
   }
 
   async play(): Promise<void> {
@@ -873,20 +926,17 @@ export class RadioAdapter implements PlaybackAdapter {
     const seq = this.loadSequence;
     const primaryUrl = this.getActiveCandidateUrl();
 
-    await this.resumeAudioContextIfPossible();
+    // Non-blocking warm-up on desktop only; never delay el.play() behind AudioContext.resume()
+    this.prepareForUserGesture();
 
-    if (this.loadSequence !== seq || !this.currentTrack) return;
-
-    // If HLS stream, start/resume via hls.js
+    // If HLS stream, start/resume natively via hls.js or Safari native HLS
     if (
       this.fallbackStep === 'hls-proxy' ||
       this.fallbackStep === 'hls-direct' ||
       (primaryUrl && isHlsStreamUrl(primaryUrl))
     ) {
       if (this.hlsInstance && this.audioEl && !this.audioEl.error) {
-        this.tryAttachWebAudio(this.audioEl);
-        await this.ensureAudioContextRunning();
-        this.audioEl.muted = false;
+        this.syncNativeVolume(this.audioEl);
         await this.audioEl.play();
         return;
       }
@@ -897,13 +947,9 @@ export class RadioAdapter implements PlaybackAdapter {
           true,
           this.fallbackStep === 'hls-direct' ? 'hls-direct' : 'hls-proxy'
         );
-        await this.ensureAudioContextRunning();
       } catch (err) {
         if (this.loadSequence !== seq) return;
-        if (
-          (err instanceof DOMException && err.name === 'NotAllowedError') ||
-          (err instanceof Error && err.message === 'Playback awaiting user gesture')
-        ) {
+        if (err instanceof DOMException && err.name === 'NotAllowedError') {
           throw err;
         }
         await this.triggerFallback(seq);
@@ -911,42 +957,33 @@ export class RadioAdapter implements PlaybackAdapter {
       return;
     }
 
+    const wantCors = !isMobileOrTabletDevice() && !this.webAudioDisabled && this.fallbackStep === 'proxy';
     if (!this.audioEl || this.audioEl.error) {
-      const useCors = this.fallbackStep !== 'direct-nocors';
-      const freshEl = this.ensureAudioElement(useCors, seq);
-      if (primaryUrl) {
-        freshEl.src = this.getTargetSrc(this.fallbackStep, primaryUrl);
-      }
-    }
-
-    if (!this.audioEl) return;
-
-    if (this.fallbackStep !== 'direct-nocors' && this.audioEl.crossOrigin === 'anonymous') {
-      this.tryAttachWebAudio(this.audioEl);
-    } else {
-      this.lastInternalVolumeWriteAt = performance.now();
-      this.audioEl.muted = false;
-      this.audioEl.volume = this.muted ? 0 : this.volume;
+      this.ensureAudioElement(wantCors, seq);
     }
 
     const activeEl = this.audioEl;
-    if (!activeEl.src && primaryUrl) {
-      activeEl.src = this.getTargetSrc(this.fallbackStep, primaryUrl);
+    if (!activeEl) return;
+
+    const targetSrc = this.getTargetSrc(this.fallbackStep, primaryUrl);
+    if (targetSrc && (!activeEl.src || activeEl.paused)) {
+      // Always attach a fresh live radio source when starting from idle/paused
+      activeEl.src = targetSrc;
     }
 
     try {
-      await this.ensureAudioContextRunning();
-      activeEl.muted = false;
+      this.syncNativeVolume(activeEl);
       await activeEl.play();
       if (this.loadSequence !== seq || this.audioEl !== activeEl) {
         activeEl.pause();
+        return;
+      }
+      if (wantCors) {
+        this.attachDesktopWebAudioAfterPlay(activeEl, seq);
       }
     } catch (err) {
       if (this.loadSequence !== seq) return;
-      if (
-        (err instanceof DOMException && err.name === 'NotAllowedError') ||
-        (err instanceof Error && err.message === 'Playback awaiting user gesture')
-      ) {
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
         throw err;
       }
       await this.triggerFallback(seq, activeEl);
@@ -954,6 +991,7 @@ export class RadioAdapter implements PlaybackAdapter {
   }
 
   pause(): void {
+    this.clearSilenceWatchdog();
     this.audioEl?.pause();
   }
 
@@ -970,7 +1008,7 @@ export class RadioAdapter implements PlaybackAdapter {
       this.audioEl.muted = false;
       this.audioEl.volume = this.corsRestricted ? effective : 1;
     }
-    if (this.gainNode && this.audioCtx) {
+    if (!this.corsRestricted && this.gainNode && this.audioCtx) {
       const now = this.audioCtx.currentTime;
       this.gainNode.gain.cancelScheduledValues(now);
       if (this.audioCtx.state === 'running') {

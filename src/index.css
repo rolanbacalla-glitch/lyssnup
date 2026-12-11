@@ -87,52 +87,6 @@
   }
 }
 
-/* tvOS Breathing Ambient Mesh Keyframes */
-@keyframes mesh-drift-1 {
-  0%, 100% {
-    transform: translate3d(0%, 0%, 0) scale(1);
-  }
-  33% {
-    transform: translate3d(8%, -6%, 0) scale(1.08);
-  }
-  66% {
-    transform: translate3d(-5%, 7%, 0) scale(0.96);
-  }
-}
-
-@keyframes mesh-drift-2 {
-  0%, 100% {
-    transform: translate3d(0%, 0%, 0) scale(1);
-  }
-  40% {
-    transform: translate3d(-9%, 5%, 0) scale(1.1);
-  }
-  75% {
-    transform: translate3d(6%, -7%, 0) scale(0.94);
-  }
-}
-
-@keyframes mesh-drift-3 {
-  0%, 100% {
-    transform: translate3d(0%, 0%, 0) scale(1.02);
-  }
-  50% {
-    transform: translate3d(5%, 8%, 0) scale(0.92);
-  }
-}
-
-.animate-mesh-1 {
-  animation: mesh-drift-1 22s ease-in-out infinite;
-}
-
-.animate-mesh-2 {
-  animation: mesh-drift-2 28s ease-in-out infinite;
-}
-
-.animate-mesh-3 {
-  animation: mesh-drift-3 25s ease-in-out infinite;
-}
-
 .lyssn-ambient-canvas-inactive {
   opacity: 0 !important;
   visibility: hidden;
@@ -363,6 +317,49 @@ input[type='range'].lyssnup-slider:hover::-webkit-slider-thumb {
   );
 }
 
+/* Directional Short-Axis Feather Masks for Non-Square Artwork on Circular Vinyl */
+.verlune-feather-landscape {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.82) 10%,
+    black 18%,
+    black 82%,
+    rgba(0, 0, 0, 0.82) 90%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.82) 10%,
+    black 18%,
+    black 82%,
+    rgba(0, 0, 0, 0.82) 90%,
+    transparent 100%
+  );
+}
+
+.verlune-feather-portrait {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(0, 0, 0, 0.82) 10%,
+    black 18%,
+    black 82%,
+    rgba(0, 0, 0, 0.82) 90%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(0, 0, 0, 0.82) 10%,
+    black 18%,
+    black 82%,
+    rgba(0, 0, 0, 0.82) 90%,
+    transparent 100%
+  );
+}
+
 /* Precision-Machined Metallic Turntable Center Spindle — True IEC 60098 Scale (~7.18 mm pin / 301.6 mm LP) */
 .verlune-vinyl-spindle-cast-shadow {
   background: linear-gradient(
@@ -455,9 +452,6 @@ input[type='range'].lyssnup-slider:hover::-webkit-slider-thumb {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-mesh-1,
-  .animate-mesh-2,
-  .animate-mesh-3,
   .lyssnup-disc-spin,
   .animate-pulse {
     animation: none;

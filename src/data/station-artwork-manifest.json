@@ -1,0 +1,373 @@
+{
+  "version": "1.0.0",
+  "generatedAt": "2026-12-09T22:45:00Z",
+  "author": "Senior AI & Systems Architect (Lyssnup Artwork Pipeline)",
+  "resolution": "1024x1024",
+  "stationCount": 12,
+  "stations": [
+    {
+      "slug": "bbc-6music",
+      "stationuuid": "uk-bbc-6music",
+      "name": "BBC Radio 6 Music",
+      "shortTitle": "6 Music",
+      "country": "United Kingdom",
+      "countryCode": "GB",
+      "dialBadge": "DAB · BBC SOUNDS · 320 KBPS",
+      "subtitle": "ALTERNATIVE · INDIE · ELECTRONIC",
+      "artworkUrl": "/assets/stations/bbc-6music.png",
+      "localPath": "C:\\Projects\\lyssnup\\public\\assets\\stations\\bbc-6music.png",
+      "resolution": "1024x1024",
+      "aspectRatio": "1:1",
+      "pipelineMethod": "pil-lanczos-supersampled-hybrid",
+      "tags": [
+        "alternative",
+        "indie",
+        "electronic",
+        "rock"
+      ],
+      "palette": {
+        "primary": "#9e384e",
+        "secondary": "#19060e",
+        "tertiary": "#f43f5e",
+        "glow": "rgba(251, 113, 133, 0.45)",
+        "bg1": "#881337",
+        "bg2": "#19060e",
+        "accent": "#fb7185"
+      }
+    },
+    {
+      "slug": "nts-1",
+      "stationuuid": "uk-nts-1",
+      "name": "NTS Radio 1",
+      "shortTitle": "NTS 1",
+      "country": "United Kingdom",
+      "countryCode": "GB",
+      "dialBadge": "DON'T ASSUME · LONDON · 256 KBPS",
+      "subtitle": "UNDERGROUND · AMBIENT · EXPERIMENTAL",
+      "artworkUrl": "/assets/stations/nts-1.png",
+      "localPath": "C:\\Projects\\lyssnup\\public\\assets\\stations\\nts-1.png",
+      "resolution": "1024x1024",
+      "aspectRatio": "1:1",
+      "pipelineMethod": "pil-lanczos-supersampled-hybrid",
+      "tags": [
+        "electronic",
+        "ambient",
+        "experimental",
+        "underground"
+      ],
+      "palette": {
+        "primary": "#424685",
+        "secondary": "#090a10",
+        "tertiary": "#6366f1",
+        "glow": "rgba(129, 140, 248, 0.45)",
+        "bg1": "#1e1b4b",
+        "bg2": "#090a10",
+        "accent": "#818cf8"
+      }
+    },
+    {
+      "slug": "kexp",
+      "stationuuid": "kexp-90-3",
+      "name": "KEXP 90.3 FM",
+      "shortTitle": "KEXP",
+      "country": "United States",
+      "countryCode": "US",
+      "dialBadge": "90.3 FM · SEATTLE · 320 KBPS",
+      "subtitle": "WHERE THE MUSIC MATTERS",
+      "artworkUrl": "/assets/stations/kexp.png",
+      "localPath": "C:\\Projects\\lyssnup\\public\\assets\\stations\\kexp.png",
+      "resolution": "1024x1024",
+      "aspectRatio": "1:1",
+      "pipelineMethod": "pil-lanczos-supersampled-hybrid",
+      "tags": [
+        "indie",
+        "alternative",
+        "rock",
+        "curated"
+      ],
+      "palette": {
+        "primary": "#ffb70f",
+        "secondary": "#140c08",
+        "tertiary": "#f97316",
+        "glow": "rgba(251, 146, 60, 0.50)",
+        "bg1": "#ea580c",
+        "bg2": "#140c08",
+        "accent": "#fb923c"
+      }
+    },
+    {
+      "slug": "capital-fm",
+      "stationuuid": "uk-capital-fm",
+      "name": "Capital FM UK",
+      "shortTitle": "Capital",
+      "country": "United Kingdom",
+      "countryCode": "GB",
+      "dialBadge": "95.8 FM · LONDON · 128 KBPS",
+      "subtitle": "THE UK'S NO.1 HIT MUSIC STATION",
+      "artworkUrl": "/assets/stations/capital-fm.png",
+      "localPath": "C:\\Projects\\lyssnup\\public\\assets\\stations\\capital-fm.png",
+      "resolution": "1024x1024",
+      "aspectRatio": "1:1",
+      "pipelineMethod": "pil-lanczos-supersampled-hybrid",
+      "tags": [
+        "pop",
+        "chart",
+        "dance",
+        "hits"
+      ],
+      "palette": {
+        "primary": "#2369ff",
+        "secondary": "#070d1e",
+        "tertiary": "#ef4444",
+        "glow": "rgba(96, 165, 250, 0.48)",
+        "bg1": "#1d4ed8",
+        "bg2": "#070d1e",
+        "accent": "#60a5fa"
+      }
+    },
+    {
+      "slug": "classic-fm",
+      "stationuuid": "uk-classic-fm",
+      "name": "Classic FM UK",
+      "shortTitle": "Classic FM",
+      "country": "United Kingdom",
+      "countryCode": "GB",
+      "dialBadge": "100-102 FM · UK · 128 KBPS",
+      "subtitle": "RELAX WITH THE GREATEST MUSIC",
+      "artworkUrl": "/assets/stations/classic-fm.png",
+      "localPath": "C:\\Projects\\lyssnup\\public\\assets\\stations\\classic-fm.png",
+      "resolution": "1024x1024",
+      "aspectRatio": "1:1",
+      "pipelineMethod": "pil-lanczos-supersampled-hybrid",
+      "tags": [
+        "classical",
+        "orchestral",
+        "opera",
+        "relaxing"
+      ],
+      "palette": {
+        "primary": "#746936",
+        "secondary": "#040b14",
+        "tertiary": "#d97706",
+        "glow": "rgba(251, 191, 36, 0.42)",
+        "bg1": "#0f2b48",
+        "bg2": "#040b14",
+        "accent": "#fbbf24"
+      }
+    },
+    {
+      "slug": "jazz-london",
+      "stationuuid": "uk-jazz-london",
+      "name": "Jazz London Radio",
+      "shortTitle": "Jazz London",
+      "country": "United Kingdom",
+      "countryCode": "GB",
+      "dialBadge": "LONDON DAB · 256 KBPS",
+      "subtitle": "JAZZ · SOUL · BLUES · FUNK",
+      "artworkUrl": "/assets/stations/jazz-london.png",
+      "localPath": "C:\\Projects\\lyssnup\\public\\assets\\stations\\jazz-london.png",
+      "resolution": "1024x1024",
+      "aspectRatio": "1:1",
+      "pipelineMethod": "pil-lanczos-supersampled-hybrid",
+      "tags": [
+        "jazz",
+        "soul",
+        "blues",
+        "acoustic"
+      ],
+      "palette": {
+        "primary": "#9e5b0a",
+        "secondary": "#140b06",
+        "tertiary": "#d97706",
+        "glow": "rgba(245, 158, 11, 0.45)",
+        "bg1": "#92400e",
+        "bg2": "#140b06",
+        "accent": "#f59e0b"
+      }
+    },
+    {
+      "slug": "bbc-radio1",
+      "stationuuid": "uk-bbc-radio1",
+      "name": "BBC Radio 1",
+      "shortTitle": "Radio 1",
+      "country": "United Kingdom",
+      "countryCode": "GB",
+      "dialBadge": "97-99 FM · UK · 320 KBPS",
+      "subtitle": "THE SOUND OF NEW MUSIC",
+      "artworkUrl": "/assets/stations/bbc-radio1.png",
+      "localPath": "C:\\Projects\\lyssnup\\public\\assets\\stations\\bbc-radio1.png",
+      "resolution": "1024x1024",
+      "aspectRatio": "1:1",
+      "pipelineMethod": "pil-lanczos-supersampled-hybrid",
+      "tags": [
+        "new-music",
+        "dance",
+        "charts",
+        "youth"
+      ],
+      "palette": {
+        "primary": "#04273d",
+        "secondary": "#05131f",
+        "tertiary": "#0ea5e9",
+        "glow": "rgba(56, 189, 248, 0.50)",
+        "bg1": "#0284c7",
+        "bg2": "#05131f",
+        "accent": "#38bdf8"
+      }
+    },
+    {
+      "slug": "bbc-radio2",
+      "stationuuid": "uk-bbc-radio2",
+      "name": "BBC Radio 2",
+      "shortTitle": "Radio 2",
+      "country": "United Kingdom",
+      "countryCode": "GB",
+      "dialBadge": "88-91 FM · UK · 320 KBPS",
+      "subtitle": "THE UK'S MOST LISTENED TO STATION",
+      "artworkUrl": "/assets/stations/bbc-radio2.png",
+      "localPath": "C:\\Projects\\lyssnup\\public\\assets\\stations\\bbc-radio2.png",
+      "resolution": "1024x1024",
+      "aspectRatio": "1:1",
+      "pipelineMethod": "pil-lanczos-supersampled-hybrid",
+      "tags": [
+        "pop",
+        "rock",
+        "classics",
+        "entertainment"
+      ],
+      "palette": {
+        "primary": "#b0480d",
+        "secondary": "#1a0802",
+        "tertiary": "#fb923c",
+        "glow": "rgba(249, 115, 22, 0.46)",
+        "bg1": "#c2410c",
+        "bg2": "#1a0802",
+        "accent": "#f97316"
+      }
+    },
+    {
+      "slug": "bbc-1xtra",
+      "stationuuid": "uk-bbc-1xtra",
+      "name": "BBC Radio 1Xtra",
+      "shortTitle": "1Xtra",
+      "country": "United Kingdom",
+      "countryCode": "GB",
+      "dialBadge": "DAB · UK · 320 KBPS",
+      "subtitle": "AMPLIFYING BLACK MUSIC & CULTURE",
+      "artworkUrl": "/assets/stations/bbc-1xtra.png",
+      "localPath": "C:\\Projects\\lyssnup\\public\\assets\\stations\\bbc-1xtra.png",
+      "resolution": "1024x1024",
+      "aspectRatio": "1:1",
+      "pipelineMethod": "pil-lanczos-supersampled-hybrid",
+      "tags": [
+        "hip-hop",
+        "rnb",
+        "afrobeats",
+        "grime",
+        "dancehall"
+      ],
+      "palette": {
+        "primary": "#7f44b6",
+        "secondary": "#130421",
+        "tertiary": "#a855f7",
+        "glow": "rgba(192, 132, 252, 0.48)",
+        "bg1": "#7e22ce",
+        "bg2": "#130421",
+        "accent": "#c084fc"
+      }
+    },
+    {
+      "slug": "rinse-fm",
+      "stationuuid": "uk-rinse-fm",
+      "name": "Rinse FM London",
+      "shortTitle": "Rinse FM",
+      "country": "United Kingdom",
+      "countryCode": "GB",
+      "dialBadge": "106.8 FM · LONDON · 192 KBPS",
+      "subtitle": "GRIME · GARAGE · DUBSTEP · HOUSE",
+      "artworkUrl": "/assets/stations/rinse-fm.png",
+      "localPath": "C:\\Projects\\lyssnup\\public\\assets\\stations\\rinse-fm.png",
+      "resolution": "1024x1024",
+      "aspectRatio": "1:1",
+      "pipelineMethod": "pil-lanczos-supersampled-hybrid",
+      "tags": [
+        "grime",
+        "garage",
+        "bass",
+        "club",
+        "electronic"
+      ],
+      "palette": {
+        "primary": "#987210",
+        "secondary": "#09090b",
+        "tertiary": "#eab308",
+        "glow": "rgba(250, 204, 21, 0.48)",
+        "bg1": "#854d0e",
+        "bg2": "#09090b",
+        "accent": "#facc15"
+      }
+    },
+    {
+      "slug": "worldwide-fm",
+      "stationuuid": "uk-worldwide-fm",
+      "name": "Worldwide FM",
+      "shortTitle": "Worldwide",
+      "country": "United Kingdom",
+      "countryCode": "GB",
+      "dialBadge": "LONDON / GLOBAL · 192 KBPS",
+      "subtitle": "EXPLORING SOUND FROM EVERY CORNER",
+      "artworkUrl": "/assets/stations/worldwide-fm.png",
+      "localPath": "C:\\Projects\\lyssnup\\public\\assets\\stations\\worldwide-fm.png",
+      "resolution": "1024x1024",
+      "aspectRatio": "1:1",
+      "pipelineMethod": "pil-lanczos-supersampled-hybrid",
+      "tags": [
+        "global",
+        "world",
+        "jazz",
+        "ambient",
+        "rare-groove"
+      ],
+      "palette": {
+        "primary": "#19867a",
+        "secondary": "#041614",
+        "tertiary": "#14b8a6",
+        "glow": "rgba(45, 212, 191, 0.48)",
+        "bg1": "#0f766e",
+        "bg2": "#041614",
+        "accent": "#2dd4bf"
+      }
+    },
+    {
+      "slug": "fip",
+      "stationuuid": "fr-fip-paris",
+      "name": "FIP Radio Paris",
+      "shortTitle": "FIP",
+      "country": "France",
+      "countryCode": "FR",
+      "dialBadge": "PARIS · RADIO FRANCE · 192 KBPS",
+      "subtitle": "ÉLECTRO · JAZZ · MONDE · ROCK",
+      "artworkUrl": "/assets/stations/fip.png",
+      "localPath": "C:\\Projects\\lyssnup\\public\\assets\\stations\\fip.png",
+      "resolution": "1024x1024",
+      "aspectRatio": "1:1",
+      "pipelineMethod": "pil-lanczos-supersampled-hybrid",
+      "tags": [
+        "eclectic",
+        "paris",
+        "jazz",
+        "world",
+        "chanson"
+      ],
+      "palette": {
+        "primary": "#ab3a70",
+        "secondary": "#150410",
+        "tertiary": "#ec4899",
+        "glow": "rgba(244, 114, 182, 0.48)",
+        "bg1": "#be185d",
+        "bg2": "#150410",
+        "accent": "#f472b6"
+      }
+    }
+  ]
+}

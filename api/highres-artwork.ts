@@ -2,6 +2,13 @@ export const config = {
   runtime: 'edge',
 };
 
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Cache-Control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400',
+};
+
 function cleanQueryText(input: string): string {
   return input
     .replace(/\[[^\]]*\]/g, ' ')
@@ -15,13 +22,20 @@ function cleanQueryText(input: string): string {
 }
 
 export default async function handler(request: Request): Promise<Response> {
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
+
   const reqUrl = new URL(request.url);
   const artist = cleanQueryText(reqUrl.searchParams.get('artist') || '');
   const album = cleanQueryText(reqUrl.searchParams.get('album') || '');
   const title = cleanQueryText(reqUrl.searchParams.get('title') || '');
 
   if (!artist && !album && !title) {
-    return Response.json({ error: 'Missing artist, album, or title query' }, { status: 400 });
+    return Response.json(
+      { error: 'Missing artist, album, or title query' },
+      { status: 400, headers: CORS_HEADERS }
+    );
   }
 
   const controller = new AbortController();
@@ -43,13 +57,16 @@ export default async function handler(request: Request): Promise<Response> {
         };
         const best = itAlbumJson.results?.find((r) => r.artworkUrl100);
         if (best?.artworkUrl100) {
-          return Response.json({
-            coverUrl: best.artworkUrl100.replace(/100x100bb/i, '1000x1000bb'),
-            resolution: '1000x1000',
-            width: 1000,
-            height: 1000,
-            source: 'Apple Music / iTunes High-Res Catalog',
-          });
+          return Response.json(
+            {
+              coverUrl: best.artworkUrl100.replace(/100x100bb/i, '1000x1000bb'),
+              resolution: '1000x1000',
+              width: 1000,
+              height: 1000,
+              source: 'Apple Music / iTunes High-Res Catalog',
+            },
+            { headers: CORS_HEADERS }
+          );
         }
       }
     }
@@ -69,13 +86,16 @@ export default async function handler(request: Request): Promise<Response> {
         const hdUrl = item?.cover_xl || item?.cover_big;
         if (hdUrl) {
           const isXl = Boolean(item?.cover_xl);
-          return Response.json({
-            coverUrl: hdUrl,
-            resolution: isXl ? '1000x1000' : '500x500',
-            width: isXl ? 1000 : 500,
-            height: isXl ? 1000 : 500,
-            source: 'Deezer High-Res Public Catalog',
-          });
+          return Response.json(
+            {
+              coverUrl: hdUrl,
+              resolution: isXl ? '1000x1000' : '500x500',
+              width: isXl ? 1000 : 500,
+              height: isXl ? 1000 : 500,
+              source: 'Deezer High-Res Public Catalog',
+            },
+            { headers: CORS_HEADERS }
+          );
         }
       }
     }
@@ -93,20 +113,29 @@ export default async function handler(request: Request): Promise<Response> {
         };
         const rawArt = itSongJson.results?.[0]?.artworkUrl100;
         if (rawArt) {
-          return Response.json({
-            coverUrl: rawArt.replace(/100x100bb/i, '1000x1000bb'),
-            resolution: '1000x1000',
-            width: 1000,
-            height: 1000,
-            source: 'Apple Music / iTunes High-Res Catalog',
-          });
+          return Response.json(
+            {
+              coverUrl: rawArt.replace(/100x100bb/i, '1000x1000bb'),
+              resolution: '1000x1000',
+              width: 1000,
+              height: 1000,
+              source: 'Apple Music / iTunes High-Res Catalog',
+            },
+            { headers: CORS_HEADERS }
+          );
         }
       }
     }
 
-    return Response.json({ error: 'No high-resolution artwork found' }, { status: 404 });
+    return Response.json(
+      { error: 'No high-resolution artwork found' },
+      { status: 404, headers: CORS_HEADERS }
+    );
   } catch {
-    return Response.json({ error: 'High-res artwork lookup failed' }, { status: 502 });
+    return Response.json(
+      { error: 'High-res artwork lookup failed' },
+      { status: 502, headers: CORS_HEADERS }
+    );
   } finally {
     clearTimeout(timeout);
     request.signal.removeEventListener('abort', onAbort);
