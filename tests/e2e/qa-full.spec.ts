@@ -185,10 +185,40 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
+
+    // Confirm Splash Screen offers Feature Tour directly and dismiss cleanly
+    const splashDialog = page.locator('[data-verlune-splash-open="true"]');
+    await expect(splashDialog.getByRole('button', { name: /Explore Feature Tour/i }).first()).toBeVisible();
     await dismissSplashIfVisible(page);
 
-    // Open Product Tour via Sidebar and step through all 5 steps
-    await page.getByRole('button', { name: /Product Tour|Interactive Product Tour/i }).first().click();
+    // Audit Sidebar Nav: streamlined without redundant Expand (Kiosk Mode) or Tour/Splash buttons
+    const sidebar = page.locator('#verlune-sidebar');
+    await expect(sidebar).toBeVisible();
+    await expect(sidebar.getByRole('button', { name: /Kiosk Mode/i })).toHaveCount(0);
+    await expect(sidebar.getByRole('button', { name: /Product Tour/i })).toHaveCount(0);
+
+    // Confirm sidebar toggle (via logo / Ctrl+B) cleanly expands & shows all navigation links without inner scrollbar clipping
+    const sidebarToggle = sidebar.getByRole('button', { name: /Expand sidebar menu|Collapse sidebar menu/i });
+    await sidebarToggle.click();
+    await expect(sidebar.getByRole('button', { name: /^Listen Now$/i })).toBeVisible();
+    await expect(sidebar.getByRole('button', { name: /^Settings$/i })).toBeVisible();
+    const sidebarNavMetrics = await sidebar.locator('nav').evaluate((nav) => ({
+      scrollHeight: nav.scrollHeight,
+      clientHeight: nav.clientHeight,
+      scrollWidth: nav.scrollWidth,
+      clientWidth: nav.clientWidth,
+    }));
+    expect(sidebarNavMetrics.scrollWidth).toBeLessThanOrEqual(sidebarNavMetrics.clientWidth + 2);
+    expect(sidebarNavMetrics.scrollHeight).toBeLessThanOrEqual(sidebarNavMetrics.clientHeight + 2);
+    await sidebarToggle.click();
+
+    // Open Product Tour via Command Palette (⌘K) and step through all 5 steps
+    await page.keyboard.press('Control+k');
+    const paletteDialog = page.getByRole('dialog', { name: /Verlune Command Palette/i });
+    const paletteInput = paletteDialog.getByPlaceholder(/Jump to stations/i);
+    await expect(paletteInput).toBeVisible();
+    await paletteInput.fill('Walkthrough');
+    await paletteDialog.getByRole('button', { name: /Interactive Product Walkthrough/i }).click();
     const walkthroughDialog = page.getByRole('dialog');
     await expect(walkthroughDialog).toBeVisible();
     await expect(walkthroughDialog).toContainText('01 / 05');
@@ -202,8 +232,6 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
 
     // Launch Car Mode via Command Palette
     await page.keyboard.press('Control+k');
-    const paletteDialog = page.getByRole('dialog', { name: /Verlune Command Palette/i });
-    const paletteInput = paletteDialog.getByPlaceholder(/Jump to stations/i);
     await expect(paletteInput).toBeVisible();
     await paletteInput.fill('Car Mode');
     await paletteDialog.getByRole('button', { name: /Open Car Mode/i }).click();

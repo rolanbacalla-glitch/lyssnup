@@ -2950,8 +2950,6 @@ export default function App() {
           onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
           onOpenShortcuts={() => setIsShortcutsOpen(true)}
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
-          onOpenKiosk={() => setIsKioskOpen(true)}
-          onOpenWalkthrough={() => setIsWalkthroughOpen(true)}
           onTriggerFilePicker={triggerFilePicker}
         />
 

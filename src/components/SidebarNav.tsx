@@ -2,13 +2,11 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
-  Compass,
   Disc3,
   FolderPlus,
   Keyboard,
   Library,
   ListMusic,
-  Maximize2,
   MonitorDown,
   Podcast,
   Radio,
@@ -38,8 +36,6 @@ interface SidebarNavProps {
   onTriggerFilePicker: () => void;
   onOpenShortcuts?: () => void;
   onOpenCommandPalette?: () => void;
-  onOpenKiosk?: () => void;
-  onOpenWalkthrough?: () => void;
 }
 
 const SIDEBAR_ITEMS: {
@@ -191,7 +187,6 @@ const SidebarLinksList = memo(function SidebarLinksList({
               />
             )}
             <motion.button
-            key={item.id}
             ref={(el) => {
               if (el) {
                 buttonRefs.current.set(item.id, el);
@@ -266,8 +261,6 @@ export const SidebarNav = memo(function SidebarNav({
   onTriggerFilePicker,
   onOpenShortcuts,
   onOpenCommandPalette,
-  onOpenKiosk,
-  onOpenWalkthrough,
 }: SidebarNavProps) {
   const shouldHideQueue = Boolean(hideQueue || hideMobileQueue);
   const [collapsedTooltip, setCollapsedTooltip] = useState<CollapsedTooltipState | null>(null);
@@ -338,9 +331,9 @@ export const SidebarNav = memo(function SidebarNav({
               setCollapsedTooltip(null);
               onToggleExpand();
             }}
-            onMouseEnter={(e) => showCollapsedTooltip('Open Sidebar (⌘B)', e.currentTarget)}
+            onMouseEnter={(e) => showCollapsedTooltip('Expand Sidebar (⌘B)', e.currentTarget)}
             onMouseLeave={() => setCollapsedTooltip(null)}
-            onFocus={(e) => showCollapsedTooltip('Open Sidebar (⌘B)', e.currentTarget)}
+            onFocus={(e) => showCollapsedTooltip('Expand Sidebar (⌘B)', e.currentTarget)}
             onBlur={() => setCollapsedTooltip(null)}
             aria-expanded={isExpanded}
             aria-controls="verlune-sidebar"
@@ -482,61 +475,6 @@ export const SidebarNav = memo(function SidebarNav({
             {isExpanded && <span className="whitespace-nowrap truncate">Add Audio</span>}
           </motion.button>
 
-          {onOpenKiosk && (
-            <motion.button
-              type="button"
-              whileHover={{ scale: 1.015 }}
-              whileTap={{ scale: 0.95 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-              aria-label={!isExpanded ? 'Living-Room Kiosk Mode (F)' : undefined}
-              onClick={() => {
-                setCollapsedTooltip(null);
-                onOpenKiosk();
-              }}
-              onMouseEnter={(e) => showCollapsedTooltip('Kiosk Mode (F)', e.currentTarget)}
-              onMouseLeave={() => setCollapsedTooltip(null)}
-              onFocus={(e) => showCollapsedTooltip('Kiosk Mode (F)', e.currentTarget)}
-              onBlur={() => setCollapsedTooltip(null)}
-              className={`group relative flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-xs font-medium text-[#9CA3AF] hover:bg-white/[0.07] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-                isExpanded ? 'justify-between' : 'justify-center'
-              }`}
-            >
-              <span className="flex items-center gap-3 min-w-0">
-                <Maximize2 className="h-4 w-4 shrink-0" />
-                {isExpanded && <span className="whitespace-nowrap truncate">Kiosk Mode</span>}
-              </span>
-              {isExpanded && (
-                <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tabular text-[10px] text-white/80">
-                  F
-                </kbd>
-              )}
-            </motion.button>
-          )}
-
-          {onOpenWalkthrough && (
-            <motion.button
-              type="button"
-              whileHover={{ scale: 1.015 }}
-              whileTap={{ scale: 0.95 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-              aria-label={!isExpanded ? 'Interactive Product Tour' : undefined}
-              onClick={() => {
-                setCollapsedTooltip(null);
-                onOpenWalkthrough();
-              }}
-              onMouseEnter={(e) => showCollapsedTooltip('Product Tour', e.currentTarget)}
-              onMouseLeave={() => setCollapsedTooltip(null)}
-              onFocus={(e) => showCollapsedTooltip('Product Tour', e.currentTarget)}
-              onBlur={() => setCollapsedTooltip(null)}
-              className={`group relative flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-xs font-medium text-[#9CA3AF] hover:bg-white/[0.07] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-                isExpanded ? 'justify-start' : 'justify-center'
-              }`}
-            >
-              <Compass className="h-4 w-4 shrink-0" />
-              {isExpanded && <span className="whitespace-nowrap truncate">Product Tour</span>}
-            </motion.button>
-          )}
-
           {onOpenShortcuts && (
             <motion.button
               type="button"
@@ -566,15 +504,6 @@ export const SidebarNav = memo(function SidebarNav({
                 </kbd>
               )}
             </motion.button>
-          )}
-
-          {isExpanded && (
-            <p className="px-2 pt-0.5 text-[11px] text-[#9CA3AF] flex items-center justify-between">
-              <span>Toggle Sidebar</span>
-              <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tabular text-[10px] text-white/80">
-                ⌘B
-              </kbd>
-            </p>
           )}
         </div>
       </aside>
