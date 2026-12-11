@@ -1226,6 +1226,35 @@ export const SettingsView = memo(function SettingsView({
             </div>
           </section>
         )}
+
+        {/* Legal & Compliance */}
+        <footer className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 px-2 pt-2 pb-4 text-xs text-[#9CA3AF]">
+          <span>Verlune Spatial Web Media Player</span>
+          <div className="flex items-center gap-4">
+            <a
+              href="/privacy"
+              onClick={(e) => {
+                e.preventDefault();
+                window.history.pushState(null, '', '/privacy');
+                window.dispatchEvent(new Event('verlune:navigate'));
+              }}
+              className="hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
+              Privacy Policy
+            </a>
+            <a
+              href="/terms"
+              onClick={(e) => {
+                e.preventDefault();
+                window.history.pushState(null, '', '/terms');
+                window.dispatchEvent(new Event('verlune:navigate'));
+              }}
+              className="hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
+              Terms of Service
+            </a>
+          </div>
+        </footer>
       </div>
     </div>
   );

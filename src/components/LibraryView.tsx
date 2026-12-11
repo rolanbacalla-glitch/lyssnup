@@ -183,64 +183,67 @@ export const LibraryView = memo(function LibraryView({
   return (
     <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
       {/* Header + Folder / File Import Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="flex flex-col gap-4">
         <div className="min-w-0">
-          <h1 className="font-display text-xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
+          <h1 className="font-display text-xl sm:text-3xl font-bold tracking-[-0.02em] text-white text-balance">
             Unified Library &amp; Local Drive Albums
           </h1>
-          <p className="hidden sm:block mt-1 text-sm text-[#9CA3AF]">
+          <p className="hidden sm:block mt-1 max-w-3xl text-sm text-[#9CA3AF]">
             Browse your mounted computer music folders by Album, inspect true track bitrates &amp; sample rates, and auto-upgrade album covers to {TARGET_HD_ARTWORK_PX}×{TARGET_HD_ARTWORK_PX} HD.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-          <div className="relative w-full sm:w-auto max-w-full">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap items-stretch sm:items-center gap-2.5 min-w-0">
+          <div className="relative w-full sm:flex-1 sm:min-w-[200px] lg:max-w-sm">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search albums, artists, tracks..."
-              className="w-full sm:w-64 rounded-full bg-white/[0.06] border border-white/15 pl-10 pr-4 py-2 text-sm text-white placeholder-[#9CA3AF] focus:border-white/35 focus:outline-none"
+              className="w-full rounded-full bg-white/[0.06] border border-white/15 pl-10 pr-4 py-2 text-sm text-white placeholder-[#9CA3AF] focus:border-white/35 focus:outline-none"
             />
           </div>
 
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.96 }}
-            onClick={onTriggerFolderPicker}
-            disabled={isImportingFolder}
-            className="hidden sm:inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
-          >
-            <FolderPlus className="h-4 w-4" />
-            <span>
-              {isImportingFolder ? 'Scanning Drive Folder...' : 'Mount Music Folder'}
-            </span>
-          </motion.button>
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0 lg:ml-auto">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              onClick={onTriggerFolderPicker}
+              disabled={isImportingFolder}
+              className="hidden sm:inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+            >
+              <FolderPlus className="h-4 w-4" />
+              <span>
+                {isImportingFolder ? 'Scanning Folder...' : 'Mount Folder'}
+              </span>
+            </motion.button>
 
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.96 }}
-            onClick={onTriggerFilePicker}
-            className="inline-flex items-center gap-2 rounded-full bg-white text-[#070709] sm:bg-white/[0.08] sm:border sm:border-white/15 px-4 py-2 text-xs sm:text-sm font-semibold sm:font-medium sm:text-white hover:bg-white/90 sm:hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
-          >
-            <FileAudio className="h-4 w-4" />
-            <span>Import Files</span>
-          </motion.button>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              onClick={onTriggerFilePicker}
+              className="inline-flex items-center gap-2 rounded-full bg-white text-[#070709] sm:bg-white/[0.08] sm:border sm:border-white/15 px-4 py-2 text-xs sm:text-sm font-semibold sm:font-medium sm:text-white hover:bg-white/90 sm:hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
+            >
+              <FileAudio className="h-4 w-4" />
+              <span>Import Files</span>
+            </motion.button>
 
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.96 }}
-            onClick={() => setShowFormatMatrix((prev) => !prev)}
-            className={`hidden sm:inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
-              showFormatMatrix
-                ? 'bg-white text-[#070709] border-white'
-                : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
-            }`}
-          >
-            <Cpu className="h-4 w-4" />
-            <span>Playable Formats &amp; Bitrates</span>
-          </motion.button>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              onClick={() => setShowFormatMatrix((prev) => !prev)}
+              className={`hidden sm:inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                showFormatMatrix
+                  ? 'bg-white text-[#070709] border-white'
+                  : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+              }`}
+            >
+              <Cpu className="h-4 w-4" />
+              <span>Formats</span>
+              <span className="hidden xl:inline">&amp; Bitrates</span>
+            </motion.button>
+          </div>
         </div>
       </div>
 

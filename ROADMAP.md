@@ -29,16 +29,16 @@
 *Target: 3–5 days · Goal: Remove staging artifacts, lock down security/cost risks, and pass OAuth/store requirements.*
 
 ### Branding, PWA & Metadata
-- [ ] Remove `(Dev)` from `index.html` (`<title>`, `og:title`, `apple-mobile-web-app-title`) and `public/manifest.webmanifest`
-- [ ] Add maskable PWA icons (`purpose: "maskable"`) and a branded `1200×630` social share image (`og:image` / Twitter card)
-- [ ] Add dedicated `/privacy` and `/terms` pages (required for Spotify OAuth production quota & Google OAuth verification)
+- [x] Remove `(Dev)` from `index.html` (`<title>`, `og:title`, `apple-mobile-web-app-title`) and `public/manifest.webmanifest` *(AI Studio)*
+- [x] Add maskable PWA icons (`purpose: "maskable"`) and a branded `1200×630` social share image (`og:image` / Twitter card) *(AI Studio)*
+- [x] Add dedicated `/privacy` and `/terms` pages (required for Spotify OAuth production quota & Google OAuth verification) *(AI Studio)*
 
 ### Security, Bandwidth & Infrastructure
-- [ ] Add per-IP active stream concurrency caps and idle timeouts on `/api/radio-stream` and `/api/hls-proxy` to prevent proxy bandwidth abuse
-- [ ] Prefer direct browser HTTPS playback for CORS-friendly radio stations; use `/api/radio-stream` only as fallback for `http://` mixed-content or ICY metadata
-- [ ] Add a strict `Content-Security-Policy` (CSP) header in `server.ts` and `vercel.json`
-- [ ] Audit PocketBase collection rules, auth quotas, and remove or gate `VITE_ALLOWED_GOOGLE_EMAILS` for public signup readiness
-- [ ] Finalise persistent Node production hosting (Fly.io / Cloud Run / Railway) with health-check monitoring and environment secret management
+- [x] Add per-IP active stream concurrency caps and idle timeouts on `/api/radio-stream` and `/api/hls-proxy` to prevent proxy bandwidth abuse *(AI Studio)*
+- [x] Prefer direct browser HTTPS playback for CORS-friendly radio stations; use `/api/radio-stream` only as fallback for `http://` mixed-content or ICY metadata *(AI Studio)*
+- [x] Add a strict `Content-Security-Policy` (CSP) header in `server.ts` and `vercel.json` *(AI Studio)*
+- [x] Audit PocketBase collection rules, auth quotas, and remove or gate `VITE_ALLOWED_GOOGLE_EMAILS` for public signup readiness *(AI Studio)*
+- [x] Finalise persistent Node production hosting (Fly.io / Cloud Run / Railway) with health-check monitoring and environment secret management *(AI Studio)*
 
 ---
 
@@ -74,13 +74,13 @@
 - [x] **Dead Code & Staging String Cleanup** *(AI Studio)*: Remove unused `TopNavPill.tsx` and strip remaining `Verlune (Dev)` strings from `SidebarNav.tsx`, `SpotifyBrowserPanel.tsx`, `SpotifyAdapter.ts`, `DesktopAppInstallView.tsx`, `App.tsx`, and `debugLogger.ts`
 
 ### Wave 2 — Desktop Multitasking & Toolbar Ergonomics
-- [ ] **Side-by-Side Synced Lyrics Stage (`≥ 1200px`)**: Slide the turntable left and display live scrolling lyrics beside the deck inside the hero viewport instead of pushing a collapsible drawer below the fold
-- [ ] **Pinnable Non-Blocking Queue Rail (`≥ 1280px`) + Drag-to-Reorder**: Allow docking `QueueDrawer` as a persistent right-hand panel on wide screens without dimming/blocking Radio or Library browsing, with pointer drag-to-reorder alongside arrow controls
-- [ ] **Balanced Discovery Toolbars (`1024px–1280px`)**: Refine `LiveRadioView` and `LibraryView` header control rows so Search, Country, Filters, Surprise, and Refresh align cleanly without awkward two-line wrapping when the `240px` sidebar is expanded
+- [x] **Side-by-Side Synced Lyrics Stage (`≥ 1200px`)** *(AI Studio)*: Slide the turntable left and display live scrolling lyrics beside the deck inside the hero viewport instead of pushing a collapsible drawer below the fold
+- [x] **Pinnable Non-Blocking Queue Rail (`≥ 1280px`) + Drag-to-Reorder** *(AI Studio)*: Allow docking `QueueDrawer` as a persistent right-hand panel on wide screens without dimming/blocking Radio or Library browsing, with pointer drag-to-reorder alongside arrow controls
+- [x] **Balanced Discovery Toolbars (`1024px–1280px`)** *(AI Studio)*: Refine `LiveRadioView` and `LibraryView` header control rows so Search, Country, Filters, Surprise, and Refresh align cleanly without awkward two-line wrapping when the `240px` sidebar is expanded
 
 ### Wave 3 — Signature Desktop & Second-Screen Experiences
-- [ ] **Desktop Command Palette (`⌘K`)**: Global keyboard quick-switcher to jump straight to local tracks/albums, saved radio stations, live radio search, output DACs/Cast zones, themes, and deck finishes from any tab
-- [ ] **Living-Room / Desk Kiosk Mode (`F` Key & 1-Click Toggle)**: Full-screen ambient stage (Turntable, Analog VU, or Synced Lyrics) with auto-hiding chrome after 3s idle for second monitors, laptops, and docked tablets
+- [x] **Desktop Command Palette (`⌘K`)** *(AI Studio)*: Global keyboard quick-switcher to jump straight to local tracks/albums, saved radio stations, live radio search, output DACs/Cast zones, themes, and deck finishes from any tab
+- [x] **Living-Room / Desk Kiosk Mode (`F` Key & 1-Click Toggle)** *(AI Studio)*: Full-screen ambient stage (Turntable, Analog VU, or Synced Lyrics) with auto-hiding chrome after 3s idle for second monitors, laptops, and docked tablets
 
 ---
 

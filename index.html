@@ -4,21 +4,35 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
-    <title>Verlune (Dev) — Spatial Web Media Player</title>
+    <title>Verlune — Spatial Web Media Player</title>
     <meta
       name="description"
-      content="Cinematic spatial web media player with unified local Web Audio, UPnP/DLNA network bridge, and streaming integrations."
+      content="Listen to lossless local audio, live global radio, and connected streaming sources in Verlune — a tactile spatial web media player with studio vinyl decks and analog VU meters."
     />
-    <meta property="og:title" content="Verlune (Dev) — Spatial Web Media Player" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Verlune" />
+    <meta property="og:title" content="Verlune — Spatial Web Media Player" />
     <meta
       property="og:description"
-      content="Cinematic spatial web media player with unified local Web Audio, UPnP/DLNA network bridge, and streaming integrations."
+      content="Tactile spatial web media player with studio vinyl turntables, real-time analog VU visualisers, local hi-res Web Audio, live global radio, and synced lyrics."
     />
+    <meta property="og:image" content="/og-image.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Verlune — Spatial Web Media Player with brushed silver direct-drive turntable and warm analog VU meters" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Verlune — Spatial Web Media Player" />
+    <meta
+      name="twitter:description"
+      content="Tactile spatial web media player with studio vinyl turntables, real-time analog VU visualisers, local hi-res Web Audio, and live global radio."
+    />
+    <meta name="twitter:image" content="/og-image.jpg" />
     <meta name="theme-color" content="#070709" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Verlune (Dev)" />
+    <meta name="apple-mobile-web-app-title" content="Verlune" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link
       rel="icon"
@@ -27,8 +41,8 @@
     />
     <link
       rel="apple-touch-icon"
-      sizes="192x192"
-      href="/icon-192.png?v=2"
+      sizes="180x180"
+      href="/apple-touch-icon.png"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -36,6 +50,23 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Verlune",
+        "alternateName": "Verlune Spatial Web Media Player",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "All",
+        "description": "Tactile spatial web media player with studio vinyl turntables, real-time analog VU visualisers, lossless local Web Audio, live global radio, and synced lyrics.",
+        "image": "/og-image.jpg",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
   </head>
   <body class="bg-[#070709] text-white antialiased selection:bg-white/20 selection:text-white overflow-x-clip">
     <div id="root"></div>

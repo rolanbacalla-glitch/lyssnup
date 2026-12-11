@@ -37,6 +37,7 @@ interface BottomControlDockProps {
   repeat: 'off' | 'all' | 'one';
   queueCount: number;
   isQueueOpen: boolean;
+  isQueueDocked?: boolean;
   isSidebarExpanded: boolean;
   outputDevices: OutputDevice[];
   activeOutputId: string;
@@ -108,6 +109,7 @@ export const BottomControlDock = memo(function BottomControlDock({
   repeat,
   queueCount,
   isQueueOpen,
+  isQueueDocked = false,
   isSidebarExpanded,
   outputDevices,
   activeOutputId,
@@ -163,7 +165,7 @@ export const BottomControlDock = memo(function BottomControlDock({
     <div
       className={`hidden sm:block pointer-events-none fixed inset-x-0 bottom-4 md:bottom-6 z-40 px-3 sm:px-5 md:px-6 transition-[padding] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
         isSidebarExpanded ? 'sm:pl-[256px] md:pl-[264px]' : 'sm:pl-[80px] md:pl-[96px]'
-      }`}
+      } ${isQueueDocked ? 'xl:pr-[384px]' : ''}`}
     >
       <div className="@container/dock pointer-events-auto relative mx-auto max-w-[1160px]">
         {/* Quality Selector Popover */}

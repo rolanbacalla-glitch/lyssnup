@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Verlune (Dev) — Spatial Web Media Player",
-  "short_name": "Verlune (Dev)",
-  "description": "Cinematic spatial web media player with unified local Web Audio, UPnP/DLNA network bridge, and streaming integrations.",
+  "name": "Verlune — Spatial Web Media Player",
+  "short_name": "Verlune",
+  "description": "Tactile spatial web media player with studio vinyl turntables, real-time analog VU visualisers, local hi-res Web Audio, live global radio, and synced lyrics.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -23,6 +23,18 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

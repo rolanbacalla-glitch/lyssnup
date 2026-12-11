@@ -8,6 +8,7 @@ import { getActiveLyricIndex, parseLRC } from '../utils/lrcParser';
 interface SyncedLyricsPanelProps {
   track: Track;
   currentTime?: number;
+  variant?: 'drawer' | 'stage';
   onSeek: (time: number) => void;
   onUpdateLrc?: (lrc: string) => void;
 }
@@ -15,6 +16,7 @@ interface SyncedLyricsPanelProps {
 export const SyncedLyricsPanel = memo(function SyncedLyricsPanel({
   track,
   currentTime,
+  variant = 'drawer',
   onSeek,
   onUpdateLrc,
 }: SyncedLyricsPanelProps) {
@@ -50,6 +52,8 @@ export const SyncedLyricsPanel = memo(function SyncedLyricsPanel({
       behavior: 'smooth',
     });
   }, [activeIndex]);
+
+  const isStage = variant === 'stage';
 
   if (lines.length === 0) {
     return (
@@ -113,10 +117,18 @@ export const SyncedLyricsPanel = memo(function SyncedLyricsPanel({
   }
 
   return (
-    <div className="relative flex h-[340px] sm:h-[440px] lg:h-[540px] flex-col">
+    <div
+      className={
+        isStage
+          ? 'relative flex h-full min-h-0 flex-col'
+          : 'relative flex h-[340px] sm:h-[440px] lg:h-[540px] flex-col'
+      }
+    >
       <div
         ref={containerRef}
-        className="no-scrollbar relative flex-1 overflow-y-auto px-3 py-24 space-y-6 [mask-image:linear-gradient(to_bottom,transparent_0%,black_12%,black_86%,transparent_100%)] [-webkit-mask-image:linear-gradient(to_bottom,transparent_0%,black_12%,black_86%,transparent_100%)]"
+        className={`no-scrollbar relative flex-1 overflow-y-auto ${
+          isStage ? 'px-2 py-28 space-y-5' : 'px-3 py-24 space-y-6'
+        } [mask-image:linear-gradient(to_bottom,transparent_0%,black_12%,black_86%,transparent_100%)] [-webkit-mask-image:linear-gradient(to_bottom,transparent_0%,black_12%,black_86%,transparent_100%)]`}
       >
         {lines.map((line, idx) => {
           const isActive = idx === activeIndex;
@@ -131,15 +143,19 @@ export const SyncedLyricsPanel = memo(function SyncedLyricsPanel({
               whileHover={{ opacity: 0.9, filter: 'blur(0px)' }}
               whileTap={{ scale: 0.98 }}
               animate={{
-                scale: isActive ? 1.06 : 1,
-                opacity: isActive ? 1 : 0.35,
-                filter: isActive ? 'blur(0px)' : 'blur(1.5px)',
+                scale: isActive ? 1.04 : 1,
+                opacity: isActive ? 1 : 0.36,
+                filter: isActive ? 'blur(0px)' : 'blur(1.2px)',
               }}
               transition={{ type: 'spring', stiffness: 260, damping: 26 }}
               className={`block w-full text-left font-display origin-left rounded-xl px-3 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
                 isActive
-                  ? 'text-2xl sm:text-3xl lg:text-[2.1rem] font-bold leading-snug tracking-[-0.02em] text-white drop-shadow-[0_4px_24px_rgba(255,255,255,0.22)]'
-                  : 'text-xl sm:text-2xl lg:text-[1.65rem] font-semibold leading-snug tracking-[-0.015em] text-white'
+                  ? isStage
+                    ? 'text-2xl xl:text-[1.95rem] font-bold leading-snug tracking-[-0.02em] text-white drop-shadow-[0_4px_24px_rgba(255,255,255,0.22)]'
+                    : 'text-2xl sm:text-3xl lg:text-[2.1rem] font-bold leading-snug tracking-[-0.02em] text-white drop-shadow-[0_4px_24px_rgba(255,255,255,0.22)]'
+                  : isStage
+                    ? 'text-lg xl:text-[1.4rem] font-semibold leading-snug tracking-[-0.015em] text-white'
+                    : 'text-xl sm:text-2xl lg:text-[1.65rem] font-semibold leading-snug tracking-[-0.015em] text-white'
               }`}
             >
               {line.text}

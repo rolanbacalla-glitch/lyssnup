@@ -170,7 +170,8 @@ export class RadioAdapter implements PlaybackAdapter {
   private corsRestricted = true;
   private webAudioDisabled = false;
   private silenceWatchdogTimer: number | null = null;
-  private fallbackStep: FallbackStep = 'proxy';
+  private fallbackStep: FallbackStep = 'direct-cors';
+  private triedStepsForCandidate = new Set<FallbackStep>();
   private candidateUrls: string[] = [];
   private candidateIndex = 0;
   private loadSequence = 0;
@@ -571,6 +572,19 @@ export class RadioAdapter implements PlaybackAdapter {
 
   private getActiveCandidateUrl(): string {
     return this.candidateUrls[this.candidateIndex] || this.currentTrack?.streamUrl || '';
+  }
+
+  private getInitialStepForUrl(rawUrl: string, isMobile: boolean): FallbackStep {
+    const isHttps = rawUrl.startsWith('https://');
+    if (rawUrl && isHlsStreamUrl(rawUrl)) {
+      return isHttps ? 'hls-direct' : 'hls-proxy';
+    }
+    if (isHttps) {
+      // Prefer direct browser HTTPS playback on both desktop (CORS-enabled first for Web Audio EQ)
+      // and mobile (zero proxy hops), reserving /api/radio-stream for http:// mixed-content or fallback.
+      return isMobile ? 'direct-nocors' : 'direct-cors';
+    }
+    return 'proxy';
   }
 
   private getTargetSrc(step: FallbackStep, rawUrl = this.getActiveCandidateUrl()): string {
@@ -1116,117 +1130,17 @@ export class RadioAdapter implements PlaybackAdapter {
     const currentRawUrl = this.getActiveCandidateUrl();
     const isHttps = currentRawUrl.startsWith('https://');
     const isMobile = isMobileOrTabletDevice();
+    this.triedStepsForCandidate.add(this.fallbackStep);
 
-    // 1. If proxy just failed, check if upstream actually returned an HLS playlist
-    if (this.fallbackStep === 'proxy' && currentRawUrl) {
-      const hlsUrl = await this.detectIfProxyReturnedHls(currentRawUrl);
-      if (this.loadSequence !== expectedSeq) return;
-      if (hlsUrl) {
-        try {
-          await this.startHlsPlayback(
-            hlsUrl,
-            expectedSeq,
-            true,
-            isMobile && hlsUrl.startsWith('https://') ? 'hls-direct' : 'hls-proxy'
-          );
-          return;
-        } catch (err) {
-          if (err instanceof DOMException && err.name === 'NotAllowedError') {
-            throw err;
-          }
-        }
-      }
-    }
-
-    // 1a. If mobile started on hls-direct and hit CORS/network issue, try hls-proxy
-    if (this.fallbackStep === 'hls-direct' && !this.proxyUnavailable && currentRawUrl) {
-      try {
-        await this.startHlsPlayback(currentRawUrl, expectedSeq, true, 'hls-proxy');
-        return;
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'NotAllowedError') {
-          throw err;
-        }
-      }
-    }
-
-    // 1b. If HLS proxy failed (e.g. static deployment without Express), try direct HTTPS HLS via hls.js
-    if (this.fallbackStep === 'hls-proxy' && isHttps) {
-      try {
-        await this.startHlsPlayback(currentRawUrl, expectedSeq, true, 'hls-direct');
-        return;
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'NotAllowedError') {
-          throw err;
-        }
-      }
-    }
-
-    // 1c. If mobile started directly on direct-nocors for an HTTPS station and it failed
-    // (for example, a station whose URL is an .pls/.m3u/HLS redirect), try server proxy
-    if (isMobile && this.fallbackStep === 'direct-nocors' && !this.proxyUnavailable && currentRawUrl) {
-      const hlsUrl = await this.detectIfProxyReturnedHls(currentRawUrl);
-      if (this.loadSequence !== expectedSeq) return;
-      if (hlsUrl) {
-        try {
-          await this.startHlsPlayback(
-            hlsUrl,
-            expectedSeq,
-            true,
-            hlsUrl.startsWith('https://') ? 'hls-direct' : 'hls-proxy'
-          );
-          return;
-        } catch (err) {
-          if (err instanceof DOMException && err.name === 'NotAllowedError') {
-            throw err;
-          }
-        }
-      }
-      this.fallbackStep = 'proxy';
-      const proxyEl = this.ensureAudioElement(false, expectedSeq);
-      proxyEl.src = this.getTargetSrc('proxy', currentRawUrl);
-      try {
-        this.syncNativeVolume(proxyEl);
-        await proxyEl.play();
-        if (this.loadSequence !== expectedSeq || this.audioEl !== proxyEl) {
-          proxyEl.pause();
-        }
-        return;
-      } catch (err) {
-        if (this.loadSequence !== expectedSeq || this.audioEl !== proxyEl) return;
-        if (err instanceof DOMException && err.name === 'NotAllowedError') {
-          throw err;
-        }
-      }
-    }
-
-    // 2. If candidate is HTTPS, try direct CORS then direct No-CORS
+    // 1. If direct HTTPS CORS failed on desktop, try direct HTTPS without CORS first
+    // (still zero server bandwidth; organic visualizer fallback takes over smoothly).
     if (
-      (this.fallbackStep === 'proxy' ||
-        this.fallbackStep === 'hls-proxy' ||
-        this.fallbackStep === 'hls-direct') &&
-      isHttps
+      this.fallbackStep === 'direct-cors' &&
+      isHttps &&
+      !this.triedStepsForCandidate.has('direct-nocors')
     ) {
-      this.fallbackStep = 'direct-cors';
-      const directEl = this.ensureAudioElement(true, expectedSeq);
-      directEl.src = currentRawUrl;
-      try {
-        this.syncNativeVolume(directEl);
-        await directEl.play();
-        if (this.loadSequence !== expectedSeq || this.audioEl !== directEl) {
-          directEl.pause();
-        }
-        return;
-      } catch (err) {
-        if (this.loadSequence !== expectedSeq || this.audioEl !== directEl) return;
-        if (err instanceof DOMException && err.name === 'NotAllowedError') {
-          throw err;
-        }
-      }
-    }
-
-    if (this.fallbackStep === 'direct-cors' && isHttps) {
       this.fallbackStep = 'direct-nocors';
+      this.triedStepsForCandidate.add('direct-nocors');
       this.corsRestricted = true;
       this.onGraphChange?.();
       const noCorsEl = this.ensureAudioElement(false, expectedSeq);
@@ -1246,16 +1160,149 @@ export class RadioAdapter implements PlaybackAdapter {
       }
     }
 
-    // 3. Try next mirror / fallback URL if the station has alternates
+    // 2. If direct HLS failed, fall back to server /api/hls-proxy
+    if (
+      this.fallbackStep === 'hls-direct' &&
+      !this.proxyUnavailable &&
+      currentRawUrl &&
+      !this.triedStepsForCandidate.has('hls-proxy')
+    ) {
+      this.triedStepsForCandidate.add('hls-proxy');
+      try {
+        await this.startHlsPlayback(currentRawUrl, expectedSeq, true, 'hls-proxy');
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'NotAllowedError') {
+          throw err;
+        }
+      }
+    }
+
+    // 3. If HLS proxy failed on HTTPS (e.g., static deployment), try direct HTTPS HLS
+    if (
+      this.fallbackStep === 'hls-proxy' &&
+      isHttps &&
+      !this.triedStepsForCandidate.has('hls-direct')
+    ) {
+      this.triedStepsForCandidate.add('hls-direct');
+      try {
+        await this.startHlsPlayback(currentRawUrl, expectedSeq, true, 'hls-direct');
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'NotAllowedError') {
+          throw err;
+        }
+      }
+    }
+
+    // 4. If direct HTTPS playback failed (e.g. .pls/.m3u/hidden HLS redirect or TLS quirk),
+    // fall back to /api/radio-stream (probing first if upstream redirects to an HLS playlist).
+    if (
+      (this.fallbackStep === 'direct-nocors' || this.fallbackStep === 'direct-cors') &&
+      !this.proxyUnavailable &&
+      currentRawUrl &&
+      !this.triedStepsForCandidate.has('proxy')
+    ) {
+      const hlsUrl = await this.detectIfProxyReturnedHls(currentRawUrl);
+      if (this.loadSequence !== expectedSeq) return;
+      if (hlsUrl) {
+        const nextHlsStep: FallbackStep = hlsUrl.startsWith('https://') ? 'hls-direct' : 'hls-proxy';
+        this.triedStepsForCandidate.add(nextHlsStep);
+        try {
+          await this.startHlsPlayback(hlsUrl, expectedSeq, true, nextHlsStep);
+          return;
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'NotAllowedError') {
+            throw err;
+          }
+          if (nextHlsStep === 'hls-direct' && !this.proxyUnavailable) {
+            this.triedStepsForCandidate.add('hls-proxy');
+            try {
+              await this.startHlsPlayback(hlsUrl, expectedSeq, true, 'hls-proxy');
+              return;
+            } catch (proxyErr) {
+              if (proxyErr instanceof DOMException && proxyErr.name === 'NotAllowedError') {
+                throw proxyErr;
+              }
+            }
+          }
+        }
+      }
+
+      this.fallbackStep = 'proxy';
+      this.triedStepsForCandidate.add('proxy');
+      const wantCors = !isMobile && !this.webAudioDisabled;
+      const proxyEl = this.ensureAudioElement(wantCors, expectedSeq);
+      proxyEl.src = this.getTargetSrc('proxy', currentRawUrl);
+      try {
+        this.syncNativeVolume(proxyEl);
+        await proxyEl.play();
+        if (this.loadSequence !== expectedSeq || this.audioEl !== proxyEl) {
+          proxyEl.pause();
+        } else if (wantCors) {
+          this.attachDesktopWebAudioAfterPlay(proxyEl, expectedSeq);
+        }
+        return;
+      } catch (err) {
+        if (this.loadSequence !== expectedSeq || this.audioEl !== proxyEl) return;
+        if (err instanceof DOMException && err.name === 'NotAllowedError') {
+          throw err;
+        }
+      }
+    }
+
+    // 5. If proxy failed (e.g. HTTP stream that turned out to be HLS), probe HLS once
+    if (this.fallbackStep === 'proxy' && currentRawUrl && !this.triedStepsForCandidate.has('hls-proxy')) {
+      const hlsUrl = await this.detectIfProxyReturnedHls(currentRawUrl);
+      if (this.loadSequence !== expectedSeq) return;
+      if (hlsUrl) {
+        const nextHlsStep: FallbackStep = hlsUrl.startsWith('https://') ? 'hls-direct' : 'hls-proxy';
+        this.triedStepsForCandidate.add(nextHlsStep);
+        try {
+          await this.startHlsPlayback(hlsUrl, expectedSeq, true, nextHlsStep);
+          return;
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'NotAllowedError') {
+            throw err;
+          }
+        }
+      }
+    }
+
+    // 6. Last-chance direct HTTPS fallback if HLS or proxy steps failed on an HTTPS candidate
+    if (isHttps && !this.triedStepsForCandidate.has('direct-nocors')) {
+      this.fallbackStep = 'direct-nocors';
+      this.triedStepsForCandidate.add('direct-nocors');
+      this.corsRestricted = true;
+      this.onGraphChange?.();
+      const noCorsEl = this.ensureAudioElement(false, expectedSeq);
+      noCorsEl.src = currentRawUrl;
+      try {
+        this.syncNativeVolume(noCorsEl);
+        await noCorsEl.play();
+        if (this.loadSequence !== expectedSeq || this.audioEl !== noCorsEl) {
+          noCorsEl.pause();
+        }
+        return;
+      } catch (err) {
+        if (this.loadSequence !== expectedSeq || this.audioEl !== noCorsEl) return;
+        if (err instanceof DOMException && err.name === 'NotAllowedError') {
+          throw err;
+        }
+      }
+    }
+
+    // 7. Try next mirror / fallback URL if the station has alternates
     if (this.candidateIndex + 1 < this.candidateUrls.length) {
       this.candidateIndex += 1;
+      this.triedStepsForCandidate.clear();
       const nextUrl = this.getActiveCandidateUrl();
-      const nextIsHttps = nextUrl.startsWith('https://');
-      if (isHlsStreamUrl(nextUrl)) {
-        const hlsStep: FallbackStep =
-          (isMobile || this.proxyUnavailable) && nextIsHttps ? 'hls-direct' : 'hls-proxy';
+      const initialStep = this.getInitialStepForUrl(nextUrl, isMobile);
+      this.triedStepsForCandidate.add(initialStep);
+
+      if (initialStep === 'hls-direct' || initialStep === 'hls-proxy') {
         try {
-          await this.startHlsPlayback(nextUrl, expectedSeq, true, hlsStep);
+          await this.startHlsPlayback(nextUrl, expectedSeq, true, initialStep);
           return;
         } catch (err) {
           if (err instanceof DOMException && err.name === 'NotAllowedError') {
@@ -1266,21 +1313,19 @@ export class RadioAdapter implements PlaybackAdapter {
         }
       }
 
-      const initialStep: FallbackStep =
-        isMobile && nextIsHttps
-          ? 'direct-nocors'
-          : this.proxyUnavailable && nextIsHttps
-            ? 'direct-cors'
-            : 'proxy';
       this.fallbackStep = initialStep;
-      const nextEl = this.ensureAudioElement(!isMobile && initialStep === 'proxy', expectedSeq);
+      const wantCors =
+        !isMobile &&
+        !this.webAudioDisabled &&
+        (initialStep === 'direct-cors' || initialStep === 'proxy');
+      const nextEl = this.ensureAudioElement(wantCors, expectedSeq);
       nextEl.src = this.getTargetSrc(initialStep, nextUrl);
       try {
         this.syncNativeVolume(nextEl);
         await nextEl.play();
         if (this.loadSequence !== expectedSeq || this.audioEl !== nextEl) {
           nextEl.pause();
-        } else if (!isMobile && initialStep === 'proxy') {
+        } else if (wantCors) {
           this.attachDesktopWebAudioAfterPlay(nextEl, expectedSeq);
         }
         return;
@@ -1485,31 +1530,31 @@ export class RadioAdapter implements PlaybackAdapter {
 
     this.candidateUrls = Array.from(urlSet);
     this.candidateIndex = 0;
+    this.triedStepsForCandidate.clear();
     this.corsRestricted = true;
 
     const primaryUrl = this.getActiveCandidateUrl();
-    const isHttpsPrimary = primaryUrl.startsWith('https://');
     const isMobile = isMobileOrTabletDevice();
 
-    // On mobile/tablet, stream HTTPS stations directly (bypassing /api/radio-stream &
-    // /api/hls-proxy) to eliminate Cloud Run's 300s proxy timeout and reduce walking handoff hops.
-    if (primaryUrl && isHlsStreamUrl(primaryUrl)) {
-      this.fallbackStep =
-        (isMobile || this.proxyUnavailable) && isHttpsPrimary ? 'hls-direct' : 'hls-proxy';
-      if (!isAppleTouchDevice()) {
-        // Eagerly warm up hls.js in the background so first play never stalls waiting for the chunk
-        void preloadHlsModule().catch(() => undefined);
-      }
-    } else if (isMobile && isHttpsPrimary) {
-      this.fallbackStep = 'direct-nocors';
-    } else {
-      this.fallbackStep = this.proxyUnavailable && isHttpsPrimary ? 'direct-cors' : 'proxy';
+    this.fallbackStep = this.getInitialStepForUrl(primaryUrl, isMobile);
+    this.triedStepsForCandidate.add(this.fallbackStep);
+
+    if (
+      (this.fallbackStep === 'hls-direct' || this.fallbackStep === 'hls-proxy') &&
+      !isAppleTouchDevice()
+    ) {
+      // Eagerly warm up hls.js in the background so first play never stalls waiting for the chunk
+      void preloadHlsModule().catch(() => undefined);
     }
 
     // Do NOT open or pre-assign live HTTP stream URLs while idle on startup:
     // live radio streams expire/stall if pre-assigned before Play is pressed.
     // The fresh stream URL is attached right inside play().
-    this.ensureAudioElement(!isMobile && this.fallbackStep === 'proxy', seq);
+    const wantInitialCors =
+      !isMobile &&
+      !this.webAudioDisabled &&
+      (this.fallbackStep === 'direct-cors' || this.fallbackStep === 'proxy');
+    this.ensureAudioElement(wantInitialCors, seq);
 
     callbacks.onTimeUpdate(0);
     callbacks.onDurationChange(0);
@@ -1584,7 +1629,10 @@ export class RadioAdapter implements PlaybackAdapter {
         activeEl.pause();
         return;
       }
-      if (wantCors && this.fallbackStep === 'proxy') {
+      if (
+        wantCors &&
+        (this.fallbackStep === 'proxy' || this.fallbackStep === 'direct-cors')
+      ) {
         this.attachDesktopWebAudioAfterPlay(activeEl, seq);
       }
     } catch (err) {

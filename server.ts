@@ -682,14 +682,93 @@ async function createAppServer() {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  const isProdEnv = process.env.NODE_ENV === 'production';
+  const cspHeaderValue = isProdEnv
+    ? [
+        "default-src 'self'",
+        "script-src 'self' https://www.gstatic.com https://sdk.scdn.co",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' https://fonts.gstatic.com data:",
+        "img-src 'self' data: blob: https:",
+        "media-src 'self' blob: data: https:",
+        "connect-src 'self' https: wss: blob: data: http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*",
+        "worker-src 'self' blob:",
+        "frame-src 'self' https://sdk.scdn.co https://accounts.spotify.com",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        'upgrade-insecure-requests',
+      ].join('; ')
+    : [
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://sdk.scdn.co",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' https://fonts.gstatic.com data:",
+        "img-src 'self' data: blob: https: http:",
+        "media-src 'self' blob: data: https: http:",
+        "connect-src 'self' https: http: wss: ws: blob: data:",
+        "worker-src 'self' blob:",
+        "frame-src 'self' https://sdk.scdn.co https://accounts.spotify.com",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+      ].join('; ');
+
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('X-DNS-Prefetch-Control', 'off');
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=(self)'
+    );
+    res.setHeader('Content-Security-Policy', cspHeaderValue);
+    if (isProdEnv) {
+      res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    }
     next();
   });
   app.use(express.json({ limit: '64kb' }));
+
+  // Per-IP & global concurrency limits + idle timeout helpers for live audio relays
+  const MAX_CONCURRENT_RADIO_STREAMS_PER_IP = Number(process.env.MAX_RADIO_STREAMS_PER_IP) || 4;
+  const MAX_CONCURRENT_HLS_STREAMS_PER_IP = Number(process.env.MAX_HLS_STREAMS_PER_IP) || 8;
+  const MAX_GLOBAL_ACTIVE_STREAMS = Number(process.env.MAX_GLOBAL_ACTIVE_STREAMS) || 120;
+  const RADIO_STREAM_IDLE_TIMEOUT_MS = Number(process.env.RADIO_STREAM_IDLE_TIMEOUT_MS) || 35_000;
+  const HLS_STREAM_IDLE_TIMEOUT_MS = Number(process.env.HLS_STREAM_IDLE_TIMEOUT_MS) || 25_000;
+  const MAX_STREAM_SESSION_MS = Number(process.env.MAX_STREAM_SESSION_MS) || 4 * 60 * 60 * 1000;
+
+  const activeRadioStreamsByIp = new Map<string, number>();
+  const activeHlsStreamsByIp = new Map<string, number>();
+  let totalActiveRelayStreams = 0;
+
+  const getNormalizedClientIp = (req: express.Request): string =>
+    (req.ip || req.socket.remoteAddress || 'unknown').replace(/^::ffff:/i, '');
+
+  const acquireStreamSlot = (
+    bucket: Map<string, number>,
+    ip: string,
+    maxPerIp: number
+  ): (() => void) | null => {
+    const currentForIp = bucket.get(ip) ?? 0;
+    if (currentForIp >= maxPerIp || totalActiveRelayStreams >= MAX_GLOBAL_ACTIVE_STREAMS) {
+      return null;
+    }
+    bucket.set(ip, currentForIp + 1);
+    totalActiveRelayStreams += 1;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      totalActiveRelayStreams = Math.max(0, totalActiveRelayStreams - 1);
+      const nextCount = (bucket.get(ip) ?? 1) - 1;
+      if (nextCount <= 0) {
+        bucket.delete(ip);
+      } else {
+        bucket.set(ip, nextCount);
+      }
+    };
+  };
 
   const apiRateWindowMs = 60 * 1000;
   const apiRateMax = 300;
@@ -755,6 +834,8 @@ async function createAppServer() {
       releaseId,
       environment: isProd ? 'production' : 'development',
       uptimeSeconds: Math.round(process.uptime()),
+      activeStreamRelays: totalActiveRelayStreams,
+      maxStreamRelays: MAX_GLOBAL_ACTIVE_STREAMS,
       timestamp: new Date().toISOString(),
     });
   });
@@ -1869,16 +1950,66 @@ async function createAppServer() {
       return;
     }
 
+    const clientIp = getNormalizedClientIp(req);
+    const releaseSlot = acquireStreamSlot(
+      activeRadioStreamsByIp,
+      clientIp,
+      MAX_CONCURRENT_RADIO_STREAMS_PER_IP
+    );
+    if (!releaseSlot) {
+      res.setHeader('Retry-After', '5');
+      res.status(429).json({ error: 'Too many active radio stream relays for this address' });
+      return;
+    }
+
     const controller = new AbortController();
     let openedStream: Readable | null = null;
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
+    let sessionTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const cleanup = () => {
+      if (idleTimer) {
+        clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+      if (sessionTimer) {
+        clearTimeout(sessionTimer);
+        sessionTimer = null;
+      }
+      releaseSlot();
+    };
+
+    const abortForTimeout = () => {
+      controller.abort();
+      openedStream?.destroy();
+      if (!res.headersSent) {
+        res.status(504).json({ error: 'Audio stream relay timed out due to inactivity' });
+      } else {
+        res.end();
+      }
+      cleanup();
+    };
+
+    const resetIdleTimer = () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(abortForTimeout, RADIO_STREAM_IDLE_TIMEOUT_MS);
+    };
+
+    resetIdleTimer();
+    sessionTimer = setTimeout(abortForTimeout, MAX_STREAM_SESSION_MS);
+
     req.on('close', () => {
       controller.abort();
       openedStream?.destroy();
+      cleanup();
     });
+    res.on('finish', cleanup);
+    res.on('close', cleanup);
 
     try {
       const upstream = await fetchValidatedAudioStream(rawUrl, controller.signal, false, true);
       openedStream = upstream.stream;
+      resetIdleTimer();
 
       res.status(200);
       res.setHeader('Content-Type', upstream.contentType);
@@ -1889,7 +2020,14 @@ async function createAppServer() {
       res.setHeader('Connection', 'keep-alive');
       res.flushHeaders?.();
 
+      upstream.stream.on('data', () => {
+        resetIdleTimer();
+      });
+
+      upstream.stream.on('end', cleanup);
+      upstream.stream.on('close', cleanup);
       upstream.stream.on('error', () => {
+        cleanup();
         if (!res.headersSent) {
           res.status(502).end();
         } else {
@@ -1899,6 +2037,7 @@ async function createAppServer() {
 
       upstream.stream.pipe(res);
     } catch (err) {
+      cleanup();
       if (err instanceof HlsDetectedError) {
         if (!res.headersSent && !controller.signal.aborted) {
           res.setHeader('X-Stream-Is-HLS', 'true');
@@ -1925,16 +2064,58 @@ async function createAppServer() {
       return;
     }
 
+    const clientIp = getNormalizedClientIp(req);
+    const releaseSlot = acquireStreamSlot(
+      activeHlsStreamsByIp,
+      clientIp,
+      MAX_CONCURRENT_HLS_STREAMS_PER_IP
+    );
+    if (!releaseSlot) {
+      res.setHeader('Retry-After', '5');
+      res.status(429).json({ error: 'Too many concurrent HLS relay requests for this address' });
+      return;
+    }
+
     const controller = new AbortController();
     let openedStream: Readable | null = null;
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const cleanup = () => {
+      if (idleTimer) {
+        clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+      releaseSlot();
+    };
+
+    const resetIdleTimer = () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        controller.abort();
+        openedStream?.destroy();
+        if (!res.headersSent) {
+          res.status(504).json({ error: 'HLS relay timed out' });
+        } else {
+          res.end();
+        }
+        cleanup();
+      }, HLS_STREAM_IDLE_TIMEOUT_MS);
+    };
+
+    resetIdleTimer();
+
     req.on('close', () => {
       controller.abort();
       openedStream?.destroy();
+      cleanup();
     });
+    res.on('finish', cleanup);
+    res.on('close', cleanup);
 
     try {
       const upstream = await fetchValidatedAudioStream(rawUrl, controller.signal, true);
       openedStream = upstream.stream;
+      resetIdleTimer();
 
       const isManifest =
         upstream.contentType.toLowerCase().includes('mpegurl') ||
@@ -1943,6 +2124,7 @@ async function createAppServer() {
       if (isManifest) {
         const text = await readStreamTextLimited(upstream.stream, 2 * 1024 * 1024);
         const rewritten = rewriteHlsPlaylist(text, upstream.finalUrl);
+        cleanup();
         res.status(200);
         res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
         res.setHeader('Access-Control-Allow-Origin', '*');
@@ -1961,7 +2143,14 @@ async function createAppServer() {
       res.setHeader('Connection', 'keep-alive');
       res.flushHeaders?.();
 
+      upstream.stream.on('data', () => {
+        resetIdleTimer();
+      });
+
+      upstream.stream.on('end', cleanup);
+      upstream.stream.on('close', cleanup);
       upstream.stream.on('error', () => {
+        cleanup();
         if (!res.headersSent) {
           res.status(502).end();
         } else {
@@ -1971,6 +2160,7 @@ async function createAppServer() {
 
       upstream.stream.pipe(res);
     } catch {
+      cleanup();
       if (!res.headersSent && !controller.signal.aborted) {
         res.status(502).json({ error: 'Unable to relay HLS audio stream' });
       }

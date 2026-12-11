@@ -17,6 +17,11 @@ const VisualizerLabApp = lazyWithRetry(() =>
     default: m.VisualizerLabApp,
   }))
 );
+const LegalDocumentPage = lazyWithRetry(() =>
+  import('./components/LegalDocumentPage').then((m) => ({
+    default: m.LegalDocumentPage,
+  }))
+);
 import { handleBrowserOAuthCallbackIfPresent } from './services/spotifyService';
 import { installTapGestureFeedback } from './utils/tapGestureFeedback';
 import './index.css';
@@ -34,7 +39,17 @@ if (glitchtipDsn) {
 debugLogger.installGlobalDiagnostics();
 installTapGestureFeedback();
 
-type RootRouteMode = 'player' | 'lab' | 'diagnostics';
+type RootRouteMode = 'player' | 'lab' | 'diagnostics' | 'privacy' | 'terms';
+
+function isPrivacyRoute(): boolean {
+  const path = window.location.pathname.toLowerCase();
+  return path === '/privacy' || path === '/privacy/' || path === '/privacy-policy';
+}
+
+function isTermsRoute(): boolean {
+  const path = window.location.pathname.toLowerCase();
+  return path === '/terms' || path === '/terms/' || path === '/terms-of-service';
+}
 
 function isVisualizerLabRoute(): boolean {
   const path = window.location.pathname;
@@ -58,6 +73,8 @@ function isDiagnosticsRoute(): boolean {
 }
 
 function resolveRootRoute(): RootRouteMode {
+  if (isPrivacyRoute()) return 'privacy';
+  if (isTermsRoute()) return 'terms';
   if (isDiagnosticsRoute()) return 'diagnostics';
   if (isVisualizerLabRoute()) return 'lab';
   return 'player';
@@ -153,6 +170,17 @@ function RootShell() {
       window.removeEventListener('verlune:navigate', syncRoute);
     };
   }, []);
+
+  if (routeMode === 'privacy' || routeMode === 'terms') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#070709]" />}>
+        <LegalDocumentPage
+          documentType={routeMode}
+          onNavigate={(path) => navigateRootTo(path)}
+        />
+      </Suspense>
+    );
+  }
 
   // Rendered outside App and its ErrorBoundary so diagnostics work for the verified owner even when App crashes
   if (routeMode === 'diagnostics') {

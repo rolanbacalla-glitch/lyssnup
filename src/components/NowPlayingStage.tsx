@@ -10,6 +10,7 @@ import {
   Film,
   Globe,
   Heart,
+  Maximize2,
   MicVocal,
   Play,
   Plus,
@@ -124,6 +125,7 @@ interface NowPlayingStageProps {
   onSelectTrackQuality: (trackId: string, tier: StreamingQualityTier) => void;
   onExploreRadioTag: (tag: string) => void;
   onOpenSourceView: (source: AudioSourceType) => void;
+  onOpenKiosk?: () => void;
 }
 
 function formatSourceLabel(source: AudioSourceType): string {
@@ -768,6 +770,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   onSelectTrackQuality,
   onExploreRadioTag,
   onOpenSourceView,
+  onOpenKiosk,
 }: NowPlayingStageProps) {
 
   const [artworkDisplayMode, setArtworkDisplayMode] = useState<ArtworkDisplayMode>(() => {
@@ -795,6 +798,27 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   const [isMobileQualityOpen, setIsMobileQualityOpen] = useState(false);
   const [artistContext, setArtistContext] = useState<ContextualArtistInfo | null>(null);
   const [isLoadingContext, setIsLoadingContext] = useState<boolean>(false);
+  const heroStageRef = useRef<HTMLElement | null>(null);
+  const [canSplitLyricsStage, setCanSplitLyricsStage] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1200 : false
+  );
+
+  useEffect(() => {
+    const el = heroStageRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const update = () => {
+      const hasViewportWidth = typeof window !== 'undefined' ? window.innerWidth >= 1200 : true;
+      setCanSplitLyricsStage(hasViewportWidth && el.clientWidth >= 980);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    window.addEventListener('resize', update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', update);
+    };
+  }, []);
 
   const isVinylDeckEnabled = artworkDisplayMode === 'turntable';
 
@@ -1558,10 +1582,15 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   );
 
   const hasVideoCapability = Boolean(currentTrack.videoUrl || currentTrack.hasVideo);
+  const isSideBySideLyricsActive = Boolean(isLyricsOpen && hasSyncedLyrics && canSplitLyricsStage);
 
-  const deckColumnSizeClass = isDirectDriveModel
-    ? 'max-w-[min(432px,68dvh)] sm:max-w-[min(456px,68dvh)] @min-[860px]/stage:w-[min(376px,66dvh)] @min-[860px]/stage:max-w-[min(376px,66dvh)] @min-[1040px]/stage:w-[min(460px,66dvh)] @min-[1040px]/stage:max-w-[min(460px,66dvh)] @min-[1140px]/stage:w-[min(494px,66dvh)] @min-[1140px]/stage:max-w-[min(494px,66dvh)] @min-[1220px]/stage:w-[min(514px,66dvh)] @min-[1220px]/stage:max-w-[min(514px,66dvh)]'
-    : 'max-w-[min(360px,60dvh)] sm:max-w-[min(380px,60dvh)] @min-[860px]/stage:w-[min(330px,58dvh)] @min-[860px]/stage:max-w-[min(330px,58dvh)] @min-[1040px]/stage:w-[min(400px,58dvh)] @min-[1040px]/stage:max-w-[min(400px,58dvh)] @min-[1100px]/stage:w-[min(428px,58dvh)] @min-[1100px]/stage:max-w-[min(428px,58dvh)]';
+  const deckColumnSizeClass = isSideBySideLyricsActive
+    ? isDirectDriveModel
+      ? 'w-full max-w-[min(392px,42dvh)]'
+      : 'w-full max-w-[min(340px,38dvh)]'
+    : isDirectDriveModel
+      ? 'max-w-[min(432px,68dvh)] sm:max-w-[min(456px,68dvh)] @min-[860px]/stage:w-[min(376px,66dvh)] @min-[860px]/stage:max-w-[min(376px,66dvh)] @min-[1040px]/stage:w-[min(460px,66dvh)] @min-[1040px]/stage:max-w-[min(460px,66dvh)] @min-[1140px]/stage:w-[min(494px,66dvh)] @min-[1140px]/stage:max-w-[min(494px,66dvh)] @min-[1220px]/stage:w-[min(514px,66dvh)] @min-[1220px]/stage:max-w-[min(514px,66dvh)]'
+      : 'max-w-[min(360px,60dvh)] sm:max-w-[min(380px,60dvh)] @min-[860px]/stage:w-[min(330px,58dvh)] @min-[860px]/stage:max-w-[min(330px,58dvh)] @min-[1040px]/stage:w-[min(400px,58dvh)] @min-[1040px]/stage:max-w-[min(400px,58dvh)] @min-[1100px]/stage:w-[min(428px,58dvh)] @min-[1100px]/stage:max-w-[min(428px,58dvh)]';
 
   return (
     <div
@@ -1571,28 +1600,54 @@ export const NowPlayingStage = memo(function NowPlayingStage({
     >
       {/* Unified Radio-Station Template Now Playing Stage (Container-Responsive Across All Widths & Sidebar States) */}
       <section
+        ref={heroStageRef}
         aria-label="Now Playing"
-        className={`verlune-hero-stage @container/stage mx-auto ${
-          isDirectDriveModel ? 'max-w-[1220px]' : 'max-w-[1120px]'
+        className={`verlune-hero-stage @container/stage mx-auto transition-[max-width] duration-300 ${
+          isSideBySideLyricsActive
+            ? 'max-w-[1320px]'
+            : isDirectDriveModel
+              ? 'max-w-[1220px]'
+              : 'max-w-[1120px]'
         } @min-[860px]/stage:min-h-[min(460px,68dvh)] flex flex-col justify-center`}
       >
         <div
-          className="flex w-full flex-col @min-[860px]/stage:flex-row items-stretch @min-[860px]/stage:items-start gap-4 sm:gap-7 @min-[860px]/stage:gap-8 @min-[1040px]/stage:gap-11"
+          className={
+            isSideBySideLyricsActive
+              ? 'grid w-full grid-cols-[minmax(360px,460px)_minmax(0,1fr)] items-stretch gap-8 xl:gap-11'
+              : 'flex w-full flex-col @min-[860px]/stage:flex-row items-stretch @min-[860px]/stage:items-start gap-4 sm:gap-7 @min-[860px]/stage:gap-8 @min-[1040px]/stage:gap-11'
+          }
         >
+          <div
+            className={
+              isSideBySideLyricsActive
+                ? 'flex min-w-0 flex-col gap-5'
+                : 'contents'
+            }
+          >
           {/* Focal Top-Down Hi-Fi Turntable Deck or Plain Static Album Cover + Vinyl Deck / EQ Pills */}
           {/* Stacked (<860px stage): order-2 sits directly above Playback Controls (order-3); 2-col (>=860px): left column */}
           <div
-            className={`order-2 @min-[860px]/stage:order-none w-full ${deckColumnSizeClass} shrink-0 mx-auto @min-[860px]/stage:mx-0 ${
-              isDirectDriveModel
-                ? '@min-[860px]/stage:pt-3 @min-[1040px]/stage:pt-5'
-                : '@min-[860px]/stage:pt-4 @min-[1040px]/stage:pt-7'
-            }`}
+            className={
+              isSideBySideLyricsActive
+                ? `w-full ${deckColumnSizeClass} shrink-0`
+                : `order-2 @min-[860px]/stage:order-none w-full ${deckColumnSizeClass} shrink-0 mx-auto @min-[860px]/stage:mx-0 ${
+                    isDirectDriveModel
+                      ? '@min-[860px]/stage:pt-3 @min-[1040px]/stage:pt-5'
+                      : '@min-[860px]/stage:pt-4 @min-[1040px]/stage:pt-7'
+                  }`
+            }
           >
             {artworkNode(deckColumnSizeClass)}
           </div>
 
           {/* Right Column on Wide Stage; Flat Ordered Blocks on Narrow/Stacked Stage (`contents @min-[860px]/stage:flex`) */}
-          <div className="contents @min-[860px]/stage:flex @min-[860px]/stage:flex-1 @min-[860px]/stage:min-w-0 @min-[860px]/stage:flex-col @min-[860px]/stage:gap-5 text-left">
+          <div
+            className={
+              isSideBySideLyricsActive
+                ? 'flex min-w-0 flex-col gap-4 text-left'
+                : 'contents @min-[860px]/stage:flex @min-[860px]/stage:flex-1 @min-[860px]/stage:min-w-0 @min-[860px]/stage:flex-col @min-[860px]/stage:gap-5 text-left'
+            }
+          >
             {/* Stacked Order 1: Track Header (Broadcast / Format Status, Station Anchor & On-Air Metadata) */}
             <div className="order-1 @min-[860px]/stage:order-1 min-w-0 space-y-2.5 sm:space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1738,13 +1793,33 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                       </motion.button>
                     </>
                   )}
+
+                  {onOpenKiosk && (
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.94 }}
+                      onClick={onOpenKiosk}
+                      title="Living-Room Kiosk Mode (F)"
+                      aria-label="Enter Living-Room Kiosk Mode"
+                      data-tap-feedback="true"
+                      className="verlune-hero-ghost-pill inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border text-[#D1D5DB] hover:text-white transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                    >
+                      <Maximize2 className="h-4 w-4" />
+                    </motion.button>
+                  )}
                 </div>
               </div>
 
               {/* Primary Display Typography & Unboxed Station Anchor / Track Title */}
               {currentTrack.isLiveRadio ? (
                 <div className="space-y-1">
-                  <h1 className="font-display text-2xl sm:text-4xl lg:text-[3rem] font-bold leading-[1.12] tracking-[-0.03em] text-white text-balance">
+                  <h1
+                    className={`font-display font-bold leading-[1.12] tracking-[-0.03em] text-white text-balance ${
+                      isSideBySideLyricsActive
+                        ? 'text-2xl xl:text-[2rem]'
+                        : 'text-2xl sm:text-4xl lg:text-[3rem]'
+                    }`}
+                  >
                     {stationDisplayName}
                   </h1>
 
@@ -1756,10 +1831,20 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                 </div>
               ) : (
                 <div className="space-y-1 sm:space-y-2">
-                  <h1 className="font-display text-xl sm:text-4xl lg:text-[3rem] font-bold leading-[1.12] tracking-[-0.03em] text-white text-balance">
+                  <h1
+                    className={`font-display font-bold leading-[1.12] tracking-[-0.03em] text-white text-balance ${
+                      isSideBySideLyricsActive
+                        ? 'text-2xl xl:text-[2rem]'
+                        : 'text-xl sm:text-4xl lg:text-[3rem]'
+                    }`}
+                  >
                     {displayTitle}
                   </h1>
-                  <p className="text-sm sm:text-lg text-white/75 font-medium truncate">
+                  <p
+                    className={`text-white/75 font-medium truncate ${
+                      isSideBySideLyricsActive ? 'text-sm sm:text-base' : 'text-sm sm:text-lg'
+                    }`}
+                  >
                     <span>{displayArtist}</span>
                     <span className="mx-2 text-white/30" aria-hidden="true">
                       ·
@@ -1900,11 +1985,57 @@ export const NowPlayingStage = memo(function NowPlayingStage({
             </AnimatePresence>
 
           </div>
+          </div>
+
+          {/* Wide Desktop Side-by-Side Synced Lyrics Stage (>= 1200px) */}
+          <AnimatePresence>
+            {isSideBySideLyricsActive && (
+              <motion.aside
+                key="side-by-side-lyrics-stage"
+                aria-label="Synced Lyrics"
+                initial={{ opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 20 }}
+                transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+                className="tvos-glass relative flex h-[min(640px,76dvh)] min-h-[460px] flex-col overflow-hidden rounded-3xl border border-white/12 px-5 py-4"
+              >
+                <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <MicVocal className="h-4 w-4 text-white/80 shrink-0" />
+                    <span className="font-display text-sm font-semibold text-white truncate">
+                      Synced Lyrics
+                    </span>
+                    <span className="text-xs text-[#9CA3AF] truncate">
+                      · Click any line to seek
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsLyricsOpen(false)}
+                    aria-label="Close lyrics panel"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 border border-white/15 text-white/80 hover:bg-white/20 hover:text-white transition-colors"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="min-h-0 flex-1">
+                  <Suspense fallback={null}>
+                    <SyncedLyricsPanel
+                      track={currentTrack}
+                      variant="stage"
+                      onSeek={onSeek}
+                      onUpdateLrc={(lrc) => onUpdateTrackLrc(currentTrack.id, lrc)}
+                    />
+                  </Suspense>
+                </div>
+              </motion.aside>
+            )}
+          </AnimatePresence>
         </div>
 
-        {/* On-Demand Expandable Synced Lyrics or Track Video Drawer (Only When Toggled via Capability Icon) */}
+        {/* On-Demand Expandable Synced Lyrics (Below-the-Fold Fallback on < 1200px) or Track Video Drawer */}
         <AnimatePresence>
-          {isLyricsOpen && hasSyncedLyrics && (
+          {isLyricsOpen && hasSyncedLyrics && !isSideBySideLyricsActive && (
             <motion.div
               key="lyrics-drawer"
               initial={{ opacity: 0, height: 0, marginTop: 0 }}
@@ -1925,6 +2056,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                 <Suspense fallback={null}>
                   <SyncedLyricsPanel
                     track={currentTrack}
+                    variant="drawer"
                     onSeek={onSeek}
                     onUpdateLrc={(lrc) => onUpdateTrackLrc(currentTrack.id, lrc)}
                   />

@@ -19,6 +19,11 @@ import { NowPlayingStage } from './components/NowPlayingStage';
 import { MobileNowPlayingView } from './components/MobileNowPlayingView';
 import { SidebarNav } from './components/SidebarNav';
 
+const CommandPaletteModal = lazyWithRetry(() =>
+  import('./components/CommandPaletteModal').then((m) => ({
+    default: m.CommandPaletteModal,
+  }))
+);
 const DesktopAppInstallView = lazyWithRetry(() =>
   import('./components/DesktopAppInstallView').then((m) => ({
     default: m.DesktopAppInstallView,
@@ -27,6 +32,11 @@ const DesktopAppInstallView = lazyWithRetry(() =>
 const DiagnosticsModal = lazyWithRetry(() =>
   import('./components/DiagnosticsModal').then((m) => ({
     default: m.DiagnosticsModal,
+  }))
+);
+const KioskStageModal = lazyWithRetry(() =>
+  import('./components/KioskStageModal').then((m) => ({
+    default: m.KioskStageModal,
   }))
 );
 const LibraryView = lazyWithRetry(() =>
@@ -245,6 +255,10 @@ export default function App() {
 
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState<boolean>(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
+  const [hasOpenedCommandPalette, setHasOpenedCommandPalette] = useState<boolean>(false);
+  const [isKioskOpen, setIsKioskOpen] = useState<boolean>(false);
+  const [hasOpenedKiosk, setHasOpenedKiosk] = useState<boolean>(false);
   const scrobbledTrackIdRef = useRef<string | null>(null);
   const [isLeadInPending, setIsLeadInPending] = useState<boolean>(false);
   const [duration, setDuration] = useState<number>(restoredTrack.duration);
@@ -253,10 +267,37 @@ export default function App() {
   const [shuffle, setShuffle] = useState<boolean>(false);
   const [repeat, setRepeat] = useState<'off' | 'all' | 'one'>('off');
   const [isQueueOpen, setIsQueueOpen] = useState<boolean>(false);
+  const [isQueuePinned, setIsQueuePinned] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('verlune_queue_pinned') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [isWideDesktop, setIsWideDesktop] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1280 : false
+  );
   const [hasOpenedQueue, setHasOpenedQueue] = useState<boolean>(false);
   const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState<boolean>(false);
   const [hasOpenedDiagnostics, setHasOpenedDiagnostics] = useState<boolean>(false);
   const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (isCommandPaletteOpen) setHasOpenedCommandPalette(true);
+  }, [isCommandPaletteOpen]);
+
+  useEffect(() => {
+    if (isKioskOpen) setHasOpenedKiosk(true);
+  }, [isKioskOpen]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 1280px)');
+    const update = () => setIsWideDesktop(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
 
   useEffect(() => {
     if (isQueueOpen) setHasOpenedQueue(true);
@@ -4145,6 +4186,13 @@ export default function App() {
         return;
       }
 
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsShortcutsOpen(false);
+        setIsCommandPaletteOpen((prev) => !prev);
+        return;
+      }
+
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         setIsSidebarExpanded((prev) => {
@@ -4214,6 +4262,14 @@ export default function App() {
       ) {
         e.preventDefault();
         handlePrev();
+      } else if (
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === 'f'
+      ) {
+        e.preventDefault();
+        setIsKioskOpen((prev) => !prev);
       } else if (
         !e.metaKey &&
         !e.ctrlKey &&
@@ -4428,7 +4484,13 @@ export default function App() {
       <GlobalDropOverlay visible={isDraggingFile} />
 
       {toastMessage && (
-        <div className="pointer-events-none fixed top-[calc(env(safe-area-inset-top)+3.75rem)] left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:top-6 sm:right-6 z-50 max-w-[calc(100vw-2rem)] sm:max-w-md">
+        <div
+          className={`pointer-events-none fixed top-[calc(env(safe-area-inset-top)+3.75rem)] left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:top-6 z-50 max-w-[calc(100vw-2rem)] sm:max-w-md transition-[right] duration-300 ${
+            isQueueOpen && isQueuePinned && isWideDesktop && !isCurrentSourceRadio
+              ? 'sm:right-6 xl:right-[384px]'
+              : 'sm:right-6'
+          }`}
+        >
           <div className="tvos-glass-elevated rounded-full px-4 py-2 text-xs font-medium text-white shadow-xl truncate">
             {toastMessage}
           </div>
@@ -4462,6 +4524,8 @@ export default function App() {
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
           onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
           onOpenShortcuts={() => setIsShortcutsOpen(true)}
+          onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+          onOpenKiosk={() => setIsKioskOpen(true)}
           onTriggerFilePicker={triggerFilePicker}
         />
 
@@ -4615,6 +4679,7 @@ export default function App() {
                         setActiveTab('library');
                       }
                     }}
+                    onOpenKiosk={() => setIsKioskOpen(true)}
                   />
                 )
               )}
@@ -4857,6 +4922,16 @@ export default function App() {
             </p>
           </footer>
         </div>
+
+        {/* Right-hand layout spacer when Up Next Queue Rail is pinned on wide desktops (>= 1280px) */}
+        <div
+          aria-hidden="true"
+          className={`hidden xl:block shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+            isQueueOpen && isQueuePinned && isWideDesktop && !isCurrentSourceRadio
+              ? 'w-[360px]'
+              : 'w-0'
+          }`}
+        />
       </div>
 
       {isMobileViewport && (
@@ -4940,6 +5015,9 @@ export default function App() {
           repeat={repeat}
           queueCount={queue.length}
           isQueueOpen={isQueueOpen}
+          isQueueDocked={Boolean(
+            isQueueOpen && isQueuePinned && isWideDesktop && !isCurrentSourceRadio
+          )}
           isSidebarExpanded={isSidebarExpanded}
           outputDevices={allOutputDevices}
           activeOutputId={activeOutputId}
@@ -4975,9 +5053,22 @@ export default function App() {
         <Suspense fallback={null}>
           <QueueDrawer
             isOpen={isQueueOpen}
+            isPinned={isQueuePinned}
+            isDocked={Boolean(isQueuePinned && isWideDesktop)}
             queue={queue}
             currentIndex={currentIndex}
             onClose={() => setIsQueueOpen(false)}
+            onTogglePin={() => {
+              setIsQueuePinned((prev) => {
+                const next = !prev;
+                try {
+                  window.localStorage.setItem('verlune_queue_pinned', String(next));
+                } catch {
+                  // Ignore storage errors
+                }
+                return next;
+              });
+            }}
             onSelectIndex={(idx) => void loadAndPlayIndex(idx, queue, true)}
             onMoveItem={handleMoveQueueItem}
             onRemoveItem={handleRemoveQueueItem}
@@ -5001,6 +5092,70 @@ export default function App() {
         isLightTheme={(settings.theme ?? 'default') === 'silver-hifi'}
         canAccessDiagnostics={canAccessDiagnostics}
       />
+      {hasOpenedCommandPalette && (
+        <Suspense fallback={null}>
+          <CommandPaletteModal
+            isOpen={isCommandPaletteOpen}
+            onClose={() => setIsCommandPaletteOpen(false)}
+            isLightTheme={(settings.theme ?? 'default') === 'silver-hifi'}
+            isPlaying={isPlaying}
+            isCurrentSourceRadio={isCurrentSourceRadio}
+            isKioskOpen={isKioskOpen}
+            activeTab={activeTab}
+            settings={settings}
+            preferredStreamingQuality={settings.preferredStreamingQuality}
+            catalogTracks={catalogTracks}
+            favoriteStations={favoriteStations}
+            radioStations={radioStations}
+            outputDevices={allOutputDevices}
+            activeOutputId={activeOutputId}
+            onSelectTab={(tab) => setActiveTab(tab)}
+            onTogglePlay={() => void handleTogglePlay()}
+            onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
+            onOpenShortcuts={() => setIsShortcutsOpen(true)}
+            onToggleKiosk={() => setIsKioskOpen((prev) => !prev)}
+            onSurpriseStation={() => void handleSurpriseStation()}
+            onSearchLiveRadio={(q) => {
+              setRadioFilters((prev) => ({ ...prev, query: q, tag: 'All' }));
+              setActiveTab('live-radio');
+            }}
+            onTriggerFilePicker={triggerFilePicker}
+            onPlayTrack={handlePlayTrack}
+            onPlayAlbum={handlePlayAlbum}
+            onSelectOutput={handleSelectOutput}
+            onUpdateSettings={handleUpdateSettings}
+          />
+        </Suspense>
+      )}
+      {hasOpenedKiosk && (
+        <Suspense fallback={null}>
+          <KioskStageModal
+            isOpen={isKioskOpen}
+            onClose={() => setIsKioskOpen(false)}
+            currentTrack={currentTrack}
+            isPlaying={isPlaying}
+            isAudioActive={isPlaying && !isLeadInPending}
+            duration={duration}
+            volume={volume}
+            muted={muted}
+            analyser={managerRef.current?.getAnalyserNode() ?? null}
+            useOrganicWaveFallback={managerRef.current?.isCorsWaveFallback() ?? false}
+            visualizerBars={settings.visualizerBars}
+            visualizerSensitivity={settings.visualizerSensitivity}
+            visualizerColorMode={settings.visualizerColorMode}
+            deckModel={settings.deckModel ?? 'direct-drive'}
+            deckFinish={settings.deckFinish ?? 'black'}
+            tonearmMovementEnabled={settings.tonearmMovementEnabled ?? true}
+            onTogglePlay={() => void handleTogglePlay()}
+            onPrev={handlePrev}
+            onNext={handleNext}
+            onSeek={handleSeek}
+            onVolumeChange={handleVolumeChange}
+            onToggleMute={handleToggleMute}
+            onUpdateTrackLrc={handleUpdateTrackLrc}
+          />
+        </Suspense>
+      )}
       <Analytics />
     </div>
   );

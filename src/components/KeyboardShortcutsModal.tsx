@@ -21,6 +21,8 @@ const BASE_SHORTCUTS: ShortcutItem[] = [
   { keys: ['N', 'P'], description: 'Next or previous track', category: 'Playback' },
   { keys: ['↑', '↓'], description: 'Increase or decrease volume', category: 'Volume & Navigation' },
   { keys: ['M'], description: 'Mute or unmute audio', category: 'Volume & Navigation' },
+  { keys: ['⌘K'], description: 'Open Command Palette (Quick Jump)', category: 'Workspace' },
+  { keys: ['F'], description: 'Toggle Living-Room Kiosk Mode', category: 'Workspace' },
   { keys: ['Q'], description: 'Toggle Up Next queue', category: 'Workspace' },
   { keys: ['⌘B'], description: 'Expand or collapse sidebar', category: 'Workspace' },
   { keys: ['?'], description: 'Toggle this shortcuts overlay', category: 'Workspace' },

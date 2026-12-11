@@ -7,8 +7,10 @@ import {
   Keyboard,
   Library,
   ListMusic,
+  Maximize2,
   MonitorDown,
   Radio,
+  Search,
   AudioWaveform,
   Server,
   Settings,
@@ -33,6 +35,8 @@ interface SidebarNavProps {
   onToggleQueue: () => void;
   onTriggerFilePicker: () => void;
   onOpenShortcuts?: () => void;
+  onOpenCommandPalette?: () => void;
+  onOpenKiosk?: () => void;
 }
 
 const SIDEBAR_ITEMS: {
@@ -247,6 +251,8 @@ export const SidebarNav = memo(function SidebarNav({
   onToggleQueue,
   onTriggerFilePicker,
   onOpenShortcuts,
+  onOpenCommandPalette,
+  onOpenKiosk,
 }: SidebarNavProps) {
   const shouldHideQueue = Boolean(hideQueue || hideMobileQueue);
   const [collapsedTooltip, setCollapsedTooltip] = useState<CollapsedTooltipState | null>(null);
@@ -333,6 +339,40 @@ export const SidebarNav = memo(function SidebarNav({
             {isExpanded && <span className="truncate whitespace-nowrap">Verlune</span>}
           </motion.button>
         </div>
+
+        {/* Quick Jump Command Palette Trigger (⌘K) */}
+        {onOpenCommandPalette && (
+          <div className="px-3 pt-3 pb-1 overflow-x-hidden">
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.015 }}
+              whileTap={{ scale: 0.95 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+              aria-label={!isExpanded ? 'Quick Jump Command Palette (⌘K)' : undefined}
+              onClick={() => {
+                setCollapsedTooltip(null);
+                onOpenCommandPalette();
+              }}
+              onMouseEnter={(e) => showCollapsedTooltip('Quick Jump (⌘K)', e.currentTarget)}
+              onMouseLeave={() => setCollapsedTooltip(null)}
+              onFocus={(e) => showCollapsedTooltip('Quick Jump (⌘K)', e.currentTarget)}
+              onBlur={() => setCollapsedTooltip(null)}
+              className={`group relative flex w-full items-center gap-2.5 rounded-2xl border border-white/12 bg-white/[0.05] px-3 py-2 text-xs font-medium text-[#D1D5DB] hover:bg-white/[0.11] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                isExpanded ? 'justify-between' : 'justify-center'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <Search className="h-4 w-4 shrink-0" />
+                {isExpanded && <span className="whitespace-nowrap truncate">Quick Jump</span>}
+              </span>
+              {isExpanded && (
+                <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tabular text-[10px] text-white/80">
+                  ⌘K
+                </kbd>
+              )}
+            </motion.button>
+          </div>
+        )}
 
         {/* Navigation Links */}
         <SidebarLinksList
@@ -423,6 +463,37 @@ export const SidebarNav = memo(function SidebarNav({
             <FolderPlus className="h-[18px] w-[18px] shrink-0" />
             {isExpanded && <span className="whitespace-nowrap truncate">Add Audio</span>}
           </motion.button>
+
+          {onOpenKiosk && (
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.015 }}
+              whileTap={{ scale: 0.95 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+              aria-label={!isExpanded ? 'Living-Room Kiosk Mode (F)' : undefined}
+              onClick={() => {
+                setCollapsedTooltip(null);
+                onOpenKiosk();
+              }}
+              onMouseEnter={(e) => showCollapsedTooltip('Kiosk Mode (F)', e.currentTarget)}
+              onMouseLeave={() => setCollapsedTooltip(null)}
+              onFocus={(e) => showCollapsedTooltip('Kiosk Mode (F)', e.currentTarget)}
+              onBlur={() => setCollapsedTooltip(null)}
+              className={`group relative flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-xs font-medium text-[#9CA3AF] hover:bg-white/[0.07] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                isExpanded ? 'justify-between' : 'justify-center'
+              }`}
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <Maximize2 className="h-4 w-4 shrink-0" />
+                {isExpanded && <span className="whitespace-nowrap truncate">Kiosk Mode</span>}
+              </span>
+              {isExpanded && (
+                <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tabular text-[10px] text-white/80">
+                  F
+                </kbd>
+              )}
+            </motion.button>
+          )}
 
           {onOpenShortcuts && (
             <motion.button

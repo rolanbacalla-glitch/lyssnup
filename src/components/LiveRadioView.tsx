@@ -391,71 +391,74 @@ export const LiveRadioView = memo(function LiveRadioView({
   return (
     <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
       {/* Header & Primary Discovery Controls */}
-      <div className="tvos-glass flex flex-col gap-3.5 sm:gap-5 rounded-2xl sm:rounded-3xl p-4 sm:p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5">
-          <div className="space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-              <h1 className="font-display text-xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
-                Live Radio · {getCountryName(countryCode)}
-              </h1>
-              <span className="inline-flex items-center gap-1.5 font-mono-tabular text-[11px] sm:text-xs font-semibold text-rose-300">
-                <Radio className="h-3.5 w-3.5 text-rose-400" />
-                <span>{locallyFilteredStations.length} LIVE</span>
-                <span className="hidden sm:inline">HTTPS STREAMS</span>
-              </span>
-            </div>
-            <p className="hidden sm:block text-sm text-[#9CA3AF]">
-              Search 40,000+ global stations by genre, audio codec, bitrate, or popularity with live BBC &amp; MusicBrainz metadata.
-            </p>
+      <div className="tvos-glass flex flex-col gap-3.5 sm:gap-4 rounded-2xl sm:rounded-3xl p-4 sm:p-6">
+        <div className="space-y-1.5 min-w-0">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="font-display text-xl sm:text-3xl font-bold tracking-[-0.02em] text-white text-balance">
+              Live Radio · {getCountryName(countryCode)}
+            </h1>
+            <span className="inline-flex items-center gap-1.5 font-mono-tabular text-[11px] sm:text-xs font-semibold text-rose-300 whitespace-nowrap">
+              <Radio className="h-3.5 w-3.5 text-rose-400" />
+              <span>{locallyFilteredStations.length} LIVE</span>
+              <span className="hidden sm:inline">HTTPS STREAMS</span>
+            </span>
+          </div>
+          <p className="hidden sm:block max-w-3xl text-sm text-[#9CA3AF]">
+            Search 40,000+ global stations by genre, audio codec, bitrate, or popularity with live BBC &amp; MusicBrainz metadata.
+          </p>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap items-stretch sm:items-center gap-2.5 min-w-0">
+          <form
+            onSubmit={handleImmediateSearchSubmit}
+            className="relative w-full sm:flex-1 sm:min-w-[200px] lg:max-w-sm"
+          >
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
+            <input
+              type="search"
+              value={draftQuery}
+              onChange={(e) => setDraftQuery(e.target.value)}
+              placeholder="Search any station, genre, country..."
+              className="w-full rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm text-white placeholder-[#9CA3AF] focus:border-white/35 focus:outline-none"
+            />
+            {draftQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftQuery('');
+                  onFiltersChange({ ...filters, query: '' });
+                }}
+                aria-label="Clear station search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-[#9CA3AF] hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </form>
+
+          <div className="relative flex items-center sm:w-auto sm:max-w-[215px] shrink-0">
+            <Globe className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#9CA3AF]" />
+            <select
+              aria-label="Select country or region"
+              value={countryCode}
+              onChange={(e) => onCountryChange(e.target.value)}
+              className="w-full appearance-none rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm font-medium text-white focus:border-white/35 focus:outline-none cursor-pointer truncate"
+            >
+              {getCountryOptionsWithCode(countryCode).map((c) => (
+                <option key={c.code} value={c.code} className="bg-[#0b0c10] text-white">
+                  {c.name} ({c.code === 'ALL' ? 'Global' : c.code})
+                </option>
+              ))}
+            </select>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-            <form onSubmit={handleImmediateSearchSubmit} className="relative w-full sm:w-auto max-w-full">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
-              <input
-                type="search"
-                value={draftQuery}
-                onChange={(e) => setDraftQuery(e.target.value)}
-                placeholder="Search any station, genre, country..."
-                className="w-full sm:w-72 rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm text-white placeholder-[#9CA3AF] focus:border-white/35 focus:outline-none"
-              />
-              {draftQuery && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraftQuery('');
-                    onFiltersChange({ ...filters, query: '' });
-                  }}
-                  aria-label="Clear station search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-[#9CA3AF] hover:text-white"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </form>
-
-            <div className="relative flex items-center max-w-full">
-              <Globe className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#9CA3AF]" />
-              <select
-                aria-label="Select country or region"
-                value={countryCode}
-                onChange={(e) => onCountryChange(e.target.value)}
-                className="max-w-full appearance-none rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm font-medium text-white focus:border-white/35 focus:outline-none cursor-pointer"
-              >
-                {getCountryOptionsWithCode(countryCode).map((c) => (
-                  <option key={c.code} value={c.code} className="bg-[#0b0c10] text-white">
-                    {c.name} ({c.code === 'ALL' ? 'Global' : c.code})
-                  </option>
-                ))}
-              </select>
-            </div>
-
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0 lg:ml-auto">
             <motion.button
               type="button"
               whileTap={{ scale: 0.94 }}
               onClick={() => setShowFilterBrowser((prev) => !prev)}
               aria-expanded={showFilterBrowser}
-              className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 showFilterBrowser || activeFilterCount > 0
                   ? 'bg-white text-[#070709] border-white'
                   : 'bg-white/[0.08] border-white/15 text-white hover:bg-white/15'
@@ -471,10 +474,11 @@ export const LiveRadioView = memo(function LiveRadioView({
               onClick={onSurpriseStation}
               disabled={isSurprising}
               title="Tune into a random live station"
-              className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               <Shuffle className={`h-3.5 w-3.5 ${isSurprising ? 'animate-spin' : ''}`} />
-              <span>Surprise Me</span>
+              <span>Surprise</span>
+              <span className="hidden xl:inline">Me</span>
             </motion.button>
 
             <motion.button
@@ -482,7 +486,7 @@ export const LiveRadioView = memo(function LiveRadioView({
               whileTap={{ scale: 0.94 }}
               onClick={onRefreshStations}
               aria-label="Refresh stations"
-              className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
