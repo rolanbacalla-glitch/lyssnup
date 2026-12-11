@@ -575,7 +575,13 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
 
               {stageMode === 'vinyl' && (
                 deckModel === 'direct-drive' ? (
-                  <div className="lyssn-vinyl-deck @container/deck relative w-[min(100%,360px,45dvh)] aspect-[1689/1325] overflow-hidden rounded-[6px] border border-white/15 bg-[#0C0D10] shadow-[0_24px_56px_-12px_rgba(0,0,0,0.88)]">
+                  <div
+                    className={`lyssn-vinyl-deck @container/deck relative w-[min(100%,360px,45dvh)] aspect-[1689/1325] overflow-hidden rounded-[6px] border ${
+                      deckFinish === 'silver'
+                        ? 'border-white/30 bg-[#666C76] shadow-[0_22px_48px_-12px_rgba(15,23,42,0.52)]'
+                        : 'border-white/15 bg-[#0C0D10] shadow-[0_24px_56px_-12px_rgba(0,0,0,0.88)]'
+                    }`}
+                  >
                     <DirectDriveVinylDeck
                       track={track}
                       station={track.radioStation}

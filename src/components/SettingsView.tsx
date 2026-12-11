@@ -265,11 +265,23 @@ export const SettingsView = memo(function SettingsView({
                   }`}
                 >
                   {/* Miniature Deck Preview */}
-                  <div className="relative h-14 w-[70px] shrink-0 overflow-hidden rounded-lg border border-white/15 bg-[#111216]">
+                  <div
+                    className={`relative h-14 w-[70px] shrink-0 overflow-hidden rounded-lg border border-white/15 ${
+                      (settings.deckFinish ?? 'black') === 'silver'
+                        ? deck.id === 'direct-drive'
+                          ? 'bg-[#666C76]'
+                          : 'bg-[#D8DCE3]'
+                        : 'bg-[#111216]'
+                    }`}
+                  >
                     {deck.id === 'direct-drive' ? (
                       <div className="relative h-full w-full">
                         <img
-                          src="/assets/deck2/plinth-base.webp"
+                          src={
+                            (settings.deckFinish ?? 'black') === 'silver'
+                              ? '/assets/deck2/plinth-base-silver.webp'
+                              : '/assets/deck2/plinth-base.webp'
+                          }
                           alt=""
                           aria-hidden="true"
                           className="absolute inset-0 h-full w-full object-fill"
@@ -295,11 +307,22 @@ export const SettingsView = memo(function SettingsView({
                       </div>
                     ) : (
                       <svg viewBox="0 0 112 100" aria-hidden="true" className="h-full w-full">
-                        <rect width="112" height="100" fill="#131418" />
+                        <rect
+                          width="112"
+                          height="100"
+                          fill={(settings.deckFinish ?? 'black') === 'silver' ? '#D8DCE3' : '#131418'}
+                        />
                         <circle cx="46" cy="50" r="38" fill="#08090B" stroke="rgba(255,255,255,0.28)" strokeWidth="1.5" />
                         <circle cx="46" cy="50" r="14" fill="#2A2D36" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
                         <circle cx="46" cy="50" r="2.2" fill="#E5E7EB" />
-                        <circle cx="94" cy="20" r="7" fill="#1F222A" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
+                        <circle
+                          cx="94"
+                          cy="20"
+                          r="7"
+                          fill={(settings.deckFinish ?? 'black') === 'silver' ? '#AEB5C0' : '#1F222A'}
+                          stroke={(settings.deckFinish ?? 'black') === 'silver' ? 'rgba(15,23,42,0.25)' : 'rgba(255,255,255,0.22)'}
+                          strokeWidth="1"
+                        />
                         <line x1="94" y1="20" x2="84" y2="68" stroke="#CBD5E1" strokeWidth="2.4" strokeLinecap="round" />
                         <rect x="78" y="64" width="9" height="11" rx="1.5" transform="rotate(20 82 69)" fill="#0D0E12" stroke="#EF4444" strokeWidth="1" />
                       </svg>
@@ -340,7 +363,7 @@ export const SettingsView = memo(function SettingsView({
               <div>
                 <p className="text-sm font-medium text-white">Plinth Finish</p>
                 <p className="text-xs text-[#9CA3AF]">
-                  Matte black anodized or brushed silver deck
+                  Matte black anodized or dark silver metallic deck
                 </p>
               </div>
               <div className="flex items-center gap-1 rounded-full bg-white/[0.06] border border-white/15 p-1 shrink-0">

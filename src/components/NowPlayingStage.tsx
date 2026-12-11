@@ -951,15 +951,23 @@ export const NowPlayingStage = memo(function NowPlayingStage({
         className={`lyssn-vinyl-deck @container/deck relative w-full overflow-hidden border ${deckFrameAspectClass} ${deckFrameRadiusClass} ${
           !isDirectDriveModel && !isDeckVisualizerActive && isVinylDeckEnabled && deckFinish === 'silver'
             ? 'border-white/80 bg-[#D8DCE3]'
-            : isDirectDriveModel && isLightSurface
-              ? 'border-black/25 bg-[#16171A]'
-              : 'border-white/15 bg-[#0C0D10]'
+            : isDirectDriveModel && !isDeckVisualizerActive && isVinylDeckEnabled && deckFinish === 'silver'
+              ? isLightSurface
+                ? 'border-slate-900/25 bg-[#666C76]'
+                : 'border-white/25 bg-[#666C76]'
+              : isDirectDriveModel && isLightSurface
+                ? 'border-black/25 bg-[#16171A]'
+                : 'border-white/15 bg-[#0C0D10]'
         }`}
         style={{
           boxShadow:
-            (isVinylDeckEnabled || isDeckVisualizerActive) && isPlaying
-              ? '0 28px 64px -12px rgba(0,0,0,0.95), inset 0 1px 0 0 rgba(255,255,255,0.18), inset 0 -2px 12px rgba(0,0,0,0.85)'
-              : '0 26px 64px -14px rgba(0,0,0,0.92), inset 0 1px 0 0 rgba(255,255,255,0.14)',
+            isDirectDriveModel && !isDeckVisualizerActive && isVinylDeckEnabled && deckFinish === 'silver' && isLightSurface
+              ? isPlaying
+                ? '0 24px 52px -14px rgba(15,23,42,0.44), inset 0 1px 0 0 rgba(255,255,255,0.42), inset 0 -1px 0 0 rgba(15,23,42,0.35)'
+                : '0 20px 44px -14px rgba(15,23,42,0.38), inset 0 1px 0 0 rgba(255,255,255,0.38), inset 0 -1px 0 0 rgba(15,23,42,0.32)'
+              : (isVinylDeckEnabled || isDeckVisualizerActive) && isPlaying
+                ? '0 28px 64px -12px rgba(0,0,0,0.95), inset 0 1px 0 0 rgba(255,255,255,0.18), inset 0 -2px 12px rgba(0,0,0,0.85)'
+                : '0 26px 64px -14px rgba(0,0,0,0.92), inset 0 1px 0 0 rgba(255,255,255,0.14)',
         }}
       >
         <AnimatePresence initial={false} mode="sync">
