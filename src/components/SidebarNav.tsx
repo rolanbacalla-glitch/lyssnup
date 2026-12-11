@@ -50,9 +50,9 @@ const SIDEBAR_ITEMS: {
   { id: 'listen-now', label: 'Listen Now', icon: Disc3 },
   { id: 'live-radio', label: 'Radio', icon: Radio },
   { id: 'podcasts', label: 'Podcasts & Books', icon: Podcast },
+  { id: 'library', label: 'Library', icon: Library },
   { id: 'upnp', label: 'UPnP Network', icon: Server },
   { id: 'streaming', label: 'Streaming', icon: AudioWaveform },
-  { id: 'library', label: 'Library', icon: Library },
   { id: 'install', label: 'Install App', icon: MonitorDown },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
@@ -169,6 +169,7 @@ const SidebarLinksList = memo(function SidebarLinksList({
       {visibleItems.map((item) => {
         const Icon = item.icon;
         const isActive = activeTab === item.id;
+        const showGroupDivider = item.id === 'upnp';
 
         const showTooltip = (el: HTMLElement) => {
           if (expanded || !onTooltipChange) return;
@@ -181,7 +182,15 @@ const SidebarLinksList = memo(function SidebarLinksList({
         };
 
         return (
-          <motion.button
+          <div key={item.id}>
+            {showGroupDivider && (
+              <div
+                role="separator"
+                aria-orientation="horizontal"
+                className={`my-2 border-t border-white/10 ${expanded ? 'mx-1' : 'mx-2'}`}
+              />
+            )}
+            <motion.button
             key={item.id}
             ref={(el) => {
               if (el) {
@@ -233,7 +242,8 @@ const SidebarLinksList = memo(function SidebarLinksList({
                 {item.label}
               </span>
             )}
-          </motion.button>
+            </motion.button>
+          </div>
         );
       })}
     </nav>
@@ -340,8 +350,11 @@ export const SidebarNav = memo(function SidebarNav({
               isExpanded ? 'w-full justify-start' : 'justify-center'
             }`}
           >
-            <VerluneLogo className="h-8 w-8 shrink-0" />
-            {isExpanded && <span className="truncate whitespace-nowrap">Verlune</span>}
+            <VerluneLogo
+              variant={isExpanded ? 'wordmark' : 'mark'}
+              className={isExpanded ? 'h-8 shrink-0' : 'h-8 w-8 shrink-0'}
+            />
+            {isExpanded && <span className="sr-only">Verlune</span>}
           </motion.button>
         </div>
 
@@ -615,10 +628,8 @@ export const SidebarNav = memo(function SidebarNav({
             >
               <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
                 <div className="inline-flex items-center gap-2.5">
-                  <VerluneLogo className="h-7 w-7" />
-                  <span className="font-display text-base font-bold text-white whitespace-nowrap">
-                    Verlune
-                  </span>
+                  <VerluneLogo variant="wordmark" className="h-8" />
+                  <span className="sr-only">Verlune</span>
                 </div>
                 <button
                   type="button"

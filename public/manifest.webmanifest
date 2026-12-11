@@ -8,10 +8,16 @@
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone"],
   "orientation": "any",
-  "background_color": "#070709",
-  "theme_color": "#070709",
+  "background_color": "#05071E",
+  "theme_color": "#05071E",
   "categories": ["music", "multimedia", "entertainment"],
   "icons": [
+    {
+      "src": "/verlune-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
     {
       "src": "/icon-192.png?v=2",
       "sizes": "192x192",

@@ -1,7 +1,6 @@
 import { memo, useRef } from 'react';
 import {
   ArrowLeft,
-  AudioWaveform,
   Disc3,
   Library,
   Pause,
@@ -60,12 +59,19 @@ export const MobileTopBar = memo(function MobileTopBar({
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
+        ) : title === 'Verlune' ? (
+          <>
+            <VerluneLogo variant="wordmark" className="h-8 shrink-0" />
+            <span className="sr-only">Verlune</span>
+          </>
         ) : (
-          <VerluneLogo className="h-7 w-7 shrink-0" />
+          <>
+            <VerluneLogo variant="mark" className="h-7 w-7 shrink-0" />
+            <span className="font-display text-base font-bold tracking-[-0.02em] text-white truncate">
+              {title}
+            </span>
+          </>
         )}
-        <span className="font-display text-base font-bold tracking-[-0.02em] text-white truncate">
-          {title}
-        </span>
       </div>
 
       <button
@@ -130,7 +136,7 @@ interface MobileBottomDockProps {
 }
 
 const MOBILE_TABS: {
-  id: 'listen-now' | 'live-radio' | 'podcasts' | 'library' | 'streaming';
+  id: 'listen-now' | 'live-radio' | 'podcasts' | 'library';
   label: string;
   icon: typeof Disc3;
   matchTabs: NavTab[];
@@ -139,7 +145,6 @@ const MOBILE_TABS: {
   { id: 'live-radio', label: 'Radio', icon: Radio, matchTabs: ['live-radio'] },
   { id: 'podcasts', label: 'Podcasts', icon: Podcast, matchTabs: ['podcasts'] },
   { id: 'library', label: 'Library', icon: Library, matchTabs: ['library'] },
-  { id: 'streaming', label: 'Sources', icon: AudioWaveform, matchTabs: ['streaming', 'upnp'] },
 ];
 
 export const MobileBottomDock = memo(function MobileBottomDock({
@@ -288,8 +293,8 @@ export const MobileBottomDock = memo(function MobileBottomDock({
         </div>
       )}
 
-      {/* Clean 5-Tab Thumb Navigation Bar */}
-      <nav aria-label="Mobile navigation" className="grid grid-cols-5 items-center h-[60px] px-1">
+      {/* Clean 4-Tab Thumb Navigation Bar */}
+      <nav aria-label="Mobile navigation" className="grid grid-cols-4 items-center h-[60px] px-2">
         {MOBILE_TABS.map((tab) => {
           const Icon = tab.icon;
           const isActive = tab.matchTabs.includes(activeTab);

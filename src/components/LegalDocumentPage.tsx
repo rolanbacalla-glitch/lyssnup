@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { ArrowLeft, FileText, ShieldCheck } from 'lucide-react';
+import { VerluneLogo } from './VerluneLogo';
 
 export type LegalDocumentType = 'privacy' | 'terms';
 
@@ -32,15 +33,9 @@ export function LegalDocumentPage({
         {/* Top bar */}
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-6">
           <div className="flex items-center gap-3">
-            <img
-              src="/verlune-logo.webp"
-              alt="Verlune"
-              className="h-9 w-9 rounded-xl border border-white/15 object-cover"
-            />
+            <VerluneLogo variant="wordmark" className="h-9" />
             <div>
-              <p className="font-display text-base font-semibold tracking-tight text-white">
-                Verlune
-              </p>
+              <p className="sr-only">Verlune</p>
               <p className="text-xs text-[#9CA3AF]">Spatial Web Media Player</p>
             </div>
           </div>

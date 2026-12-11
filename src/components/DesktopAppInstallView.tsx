@@ -310,7 +310,7 @@ export function DesktopAppInstallView({
               <div className="flex items-center justify-between pl-3.5 pr-2 py-2 border-b border-white/10 bg-white/[0.03]">
                 <div className="flex items-center gap-2">
                   <img
-                    src="/icon-192.png?v=2"
+                    src="/verlune-mark.svg"
                     alt="Verlune app icon"
                     className="h-4 w-4 rounded"
                   />
@@ -327,7 +327,7 @@ export function DesktopAppInstallView({
             {/* Window Interior */}
             <div className="p-4 flex items-center gap-4">
               <img
-                src="/icon-192.png?v=2"
+                src="/verlune-mark.svg"
                 alt="Verlune Desktop App Icon"
                 className="h-14 w-14 rounded-2xl border border-white/15 shadow-lg shrink-0 object-cover"
               />
@@ -352,7 +352,7 @@ export function DesktopAppInstallView({
               <span className="h-6 w-6 rounded-lg bg-white/[0.08] border border-white/10" aria-hidden="true" />
               <div className="relative flex flex-col items-center">
                 <img
-                  src="/icon-192.png?v=2"
+                  src="/verlune-mark.svg"
                   alt="Pinned Verlune icon"
                   className="h-7 w-7 rounded-lg border border-white/35 shadow-md"
                 />

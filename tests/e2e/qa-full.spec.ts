@@ -190,7 +190,7 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('Mobile 390x844 5-tab navigation (including Podcasts & Library Offline UI) has zero overflow', async ({
+  test('Mobile 390x844 4-tab navigation (Home, Radio, Podcasts, Library) + Sources shortcuts have zero overflow', async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -201,6 +201,23 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
 
     const mobileNav = page.getByRole('navigation', { name: /Mobile navigation/i });
     await expect(mobileNav).toBeVisible();
+    await expect(mobileNav.getByRole('button')).toHaveCount(4);
+    await expect(mobileNav.getByRole('button', { name: /^Sources$/i })).toHaveCount(0);
+
+    // Quick navigation 2x2 grid includes Sources & UPnP and navigates cleanly
+    const quickNav = page.getByRole('region', { name: /Quick navigation/i });
+    await expect(quickNav.getByRole('button', { name: /Podcasts & Books/i })).toBeVisible();
+    await quickNav.getByRole('button', { name: /Sources & UPnP/i }).click();
+    await expect(page.getByRole('button', { name: /^Streaming Services$/i })).toBeVisible();
+
+    const sourcesOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 2
+    );
+    expect(sourcesOverflow).toBe(false);
+
+    // Settings mobile header button shows Sources & Network Setup shortcuts
+    await page.getByRole('button', { name: /Open Settings/i }).click();
+    await expect(page.getByRole('region', { name: /Sources and network shortcuts/i })).toBeVisible();
 
     // Tap Podcasts tab on mobile dock
     await mobileNav.getByRole('button', { name: /^Podcasts$/i }).click();

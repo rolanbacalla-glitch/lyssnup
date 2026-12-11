@@ -3208,6 +3208,7 @@ export default function App() {
                           }
                         : undefined
                     }
+                    onSelectTab={(tab) => setActiveTab(tab)}
                     onOpenShortcuts={() => setIsShortcutsOpen(true)}
                     onOpenWalkthrough={() => setIsWalkthroughOpen(true)}
                     onShowToast={showToast}
@@ -3288,6 +3289,15 @@ export default function App() {
               setIsMobileNowPlayingOpen(false);
               setIsCarModeOpen(true);
             }}
+            playbackSpeed={playbackSpeed}
+            onChangePlaybackSpeed={handleChangePlaybackSpeed}
+            onSkipBackward={handleSkipBackward}
+            onSkipForward={handleSkipForward}
+            sleepTimerMode={sleepTimerMode}
+            sleepTimerLabel={sleepTimerLabel}
+            onSetSleepTimerMinutes={setSleepTimerMinutes}
+            onSetSleepTimerEndOfTrack={setSleepTimerEndOfTrack}
+            onCancelSleepTimer={() => cancelSleepTimer(false)}
             onPlayTrack={handlePlayTrack}
             onSelectTrackQuality={handleSelectTrackQuality}
             onUpdateTrackLrc={handleUpdateTrackLrc}

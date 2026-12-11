@@ -141,6 +141,18 @@ function RootShell() {
 
   useEffect(() => {
     (window as unknown as { __VERLUNE_APP_MOUNTED__?: boolean }).__VERLUNE_APP_MOUNTED__ = true;
+    const bootSplash = document.getElementById('verlune-boot-splash');
+    let splashHoldTimer: number | undefined;
+    let splashRemoveTimer: number | undefined;
+    if (bootSplash) {
+      bootSplash.style.pointerEvents = 'none';
+      splashHoldTimer = window.setTimeout(() => {
+        bootSplash.style.opacity = '0';
+        splashRemoveTimer = window.setTimeout(() => {
+          bootSplash.remove();
+        }, 340);
+      }, 180);
+    }
     const stabilityTimer = window.setTimeout(() => {
       void confirmBootHealthyIfStable().then((revertInfo) => {
         if (revertInfo?.fromReleaseId) {
@@ -164,6 +176,8 @@ function RootShell() {
     window.addEventListener('hashchange', syncRoute);
     window.addEventListener('verlune:navigate', syncRoute);
     return () => {
+      if (splashHoldTimer !== undefined) window.clearTimeout(splashHoldTimer);
+      if (splashRemoveTimer !== undefined) window.clearTimeout(splashRemoveTimer);
       window.clearTimeout(stabilityTimer);
       window.removeEventListener('popstate', syncRoute);
       window.removeEventListener('hashchange', syncRoute);

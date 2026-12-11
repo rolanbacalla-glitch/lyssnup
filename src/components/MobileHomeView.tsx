@@ -1,13 +1,14 @@
 import { memo, useMemo } from 'react';
 import {
+  AudioWaveform,
   ChevronRight,
   Disc3,
   Heart,
   Library,
   Pause,
   Play,
+  Podcast,
   Radio,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { IDLE_EMPTY_TRACK_ID } from '../data/demoLibrary';
@@ -38,7 +39,7 @@ interface MobileHomeViewProps {
   onRemoveRecentItem: (collectionKey: string) => void;
   onPlayStation: (track: Track) => void;
   onToggleFavoriteStation: (station: RadioStation) => void;
-  onNavigateTab: (tab: 'live-radio' | 'library' | 'streaming') => void;
+  onNavigateTab: (tab: 'live-radio' | 'podcasts' | 'library' | 'streaming') => void;
 }
 
 function formatRelativeTime(iso: string): string {
@@ -492,7 +493,7 @@ export const MobileHomeView = memo(function MobileHomeView({
         </section>
       )}
 
-      {/* Quick Explore Links */}
+      {/* Quick Explore Links — Symmetrical 2x2 Grid */}
       <section aria-label="Quick navigation" className="grid grid-cols-2 gap-3">
         <button
           type="button"
@@ -503,6 +504,18 @@ export const MobileHomeView = memo(function MobileHomeView({
           <div className="min-w-0">
             <p className="font-display text-sm font-semibold text-white truncate">Live Radio</p>
             <p className="text-[11px] text-[#9CA3AF] truncate">40,000+ stations</p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigateTab('podcasts')}
+          className="flex items-center gap-3 rounded-2xl border border-white/12 bg-white/[0.05] px-4 py-3.5 text-left active:scale-[0.98] transition-transform"
+        >
+          <Podcast className="h-5 w-5 text-white shrink-0" />
+          <div className="min-w-0">
+            <p className="font-display text-sm font-semibold text-white truncate">Podcasts &amp; Books</p>
+            <p className="text-[11px] text-[#9CA3AF] truncate">Shows &amp; audiobooks</p>
           </div>
         </button>
 
@@ -521,15 +534,13 @@ export const MobileHomeView = memo(function MobileHomeView({
         <button
           type="button"
           onClick={() => onNavigateTab('streaming')}
-          className="col-span-2 flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-left active:scale-[0.99] transition-transform"
+          className="flex items-center gap-3 rounded-2xl border border-white/12 bg-white/[0.05] px-4 py-3.5 text-left active:scale-[0.98] transition-transform"
         >
-          <span className="inline-flex items-center gap-2.5 min-w-0">
-            <Sparkles className="h-4 w-4 text-white/80 shrink-0" />
-            <span className="text-xs font-medium text-white/90 truncate">
-              Connect Spotify, UPnP Servers &amp; Streaming Bridges
-            </span>
-          </span>
-          <ChevronRight className="h-4 w-4 text-[#9CA3AF] shrink-0" />
+          <AudioWaveform className="h-5 w-5 text-white shrink-0" />
+          <div className="min-w-0">
+            <p className="font-display text-sm font-semibold text-white truncate">Sources &amp; UPnP</p>
+            <p className="text-[11px] text-[#9CA3AF] truncate">Streaming &amp; servers</p>
+          </div>
         </button>
       </section>
     </div>

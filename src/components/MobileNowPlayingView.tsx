@@ -3,21 +3,26 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Activity,
+  BookOpen,
   CarFront,
   Check,
   ChevronDown,
   Disc3,
   Footprints,
+  Gauge,
   Globe,
   Heart,
   Image as ImageIcon,
   Info,
   ListMusic,
   MessageSquareQuote,
+  Moon,
   Pause,
   Play,
   Radio,
   Repeat,
+  RotateCcw,
+  RotateCw,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -26,15 +31,21 @@ import {
   X,
 } from 'lucide-react';
 import {
+  SLEEP_TIMER_PRESET_MINUTES,
+  type SleepTimerMode,
+} from '../hooks/useSleepTimer';
+import {
   fetchArtistAndTrackContext,
   fetchSimilarRadioStations,
   type ContextualArtistInfo,
 } from '../services/contextualInfoService';
 import type { GoogleCastStatus } from '../services/googleCastService';
+import { usePlaybackTime } from '../services/playbackTimeStore';
 import {
   stationToTrack,
   type RadioStationWithQualities,
 } from '../services/radioBrowserService';
+import { PLAYBACK_SPEED_STEPS } from '../services/spokenWordService';
 import type {
   AudioSettings,
   ColorPalette,
@@ -45,7 +56,8 @@ import type {
   VinylDeckFinish,
   VinylDeckModel,
 } from '../types/media';
-import { hasSubstantiveLyrics, parseLRC } from '../utils/lrcParser';
+import { findActiveChapter } from '../utils/audiobookChapterParser';
+import { formatTime, hasSubstantiveLyrics, parseLRC } from '../utils/lrcParser';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
 import { AmbientMeshBackground } from './AmbientMeshBackground';
 import { AnalogVuMeter } from './AnalogVuMeter';
@@ -57,7 +69,46 @@ import { VinylPictureDiscArtwork } from './VinylPictureDiscArtwork';
 import { VolumeKnobPopover } from './VolumeKnobPopover';
 
 type MobileHeroStageMode = 'cover' | 'vinyl' | 'visualizer';
-type MobileDrawerTab = 'lyrics' | 'info' | 'quality' | null;
+type MobileDrawerTab = 'lyrics' | 'info' | 'quality' | 'speed' | 'sleep' | 'chapters' | null;
+
+const MobileChaptersList: React.FC<{
+  chapters: NonNullable<Track['chapters']>;
+  onSelectChapter: (startTime: number) => void;
+}> = ({ chapters, onSelectChapter }) => {
+  const currentTime = usePlaybackTime();
+  const activeChapter = findActiveChapter(chapters, currentTime);
+
+  return (
+    <div className="space-y-2">
+      {chapters.map((ch, idx) => {
+        const isCurrent = activeChapter?.id === ch.id;
+        return (
+          <button
+            key={ch.id}
+            type="button"
+            onClick={() => onSelectChapter(ch.startTime)}
+            className={`flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left transition-colors ${
+              isCurrent
+                ? 'border-white bg-white text-[#070709] font-semibold'
+                : 'border-white/10 bg-white/[0.04] text-[#D1D5DB] hover:bg-white/10'
+            }`}
+          >
+            <span className="text-sm truncate">
+              {idx + 1}. {ch.title}
+            </span>
+            <span
+              className={`font-mono-tabular text-xs shrink-0 ${
+                isCurrent ? 'text-[#070709]/80' : 'text-[#9CA3AF]'
+              }`}
+            >
+              {formatTime(ch.startTime)}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+};
 
 const STAGE_MODE_STORAGE_KEY = 'verlune_mobile_hero_stage_mode';
 const STAGE_ORDER: MobileHeroStageMode[] = ['cover', 'vinyl', 'visualizer'];
@@ -99,6 +150,15 @@ interface MobileNowPlayingViewProps {
   onOpenQueue?: () => void;
   onOpenOutput?: () => void;
   onOpenCarMode?: () => void;
+  playbackSpeed?: number;
+  onChangePlaybackSpeed?: (rate: number) => void;
+  onSkipBackward?: (seconds?: number) => void;
+  onSkipForward?: (seconds?: number) => void;
+  sleepTimerMode?: SleepTimerMode;
+  sleepTimerLabel?: string | null;
+  onSetSleepTimerMinutes?: (minutes: number) => void;
+  onSetSleepTimerEndOfTrack?: () => void;
+  onCancelSleepTimer?: () => void;
   onPlayTrack?: (track: Track) => void;
   onSelectTrackQuality?: (trackId: string, tier: StreamingQualityTier) => void;
   onUpdateTrackLrc?: (trackId: string, lrc: string) => void;
@@ -154,6 +214,15 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
   onOpenQueue,
   onOpenOutput,
   onOpenCarMode,
+  playbackSpeed = 1,
+  onChangePlaybackSpeed,
+  onSkipBackward,
+  onSkipForward,
+  sleepTimerMode = 'off',
+  sleepTimerLabel = null,
+  onSetSleepTimerMinutes,
+  onSetSleepTimerEndOfTrack,
+  onCancelSleepTimer,
   onPlayTrack,
   onSelectTrackQuality,
   onUpdateTrackLrc,
@@ -300,6 +369,13 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
   if (!isOpen || typeof document === 'undefined') return null;
 
   const isRadioStation = Boolean(track.isLiveRadio || track.source === 'radio');
+  const isSpokenWord = Boolean(
+    track.source === 'podcast' || track.source === 'audiobook' || track.isSpokenWord
+  );
+  const chapters = track.chapters ?? [];
+  const showSpokenWordRow = isSpokenWord || sleepTimerMode !== 'off';
+  const formattedSpeed = `${playbackSpeed.toFixed(playbackSpeed % 1 === 0 ? 1 : 2).replace(/0$/, '')}×`;
+
   const title = isRadioStation
     ? track.liveTrackTitle || track.liveShowName || track.radioStation?.name || track.title
     : track.title;
@@ -431,7 +507,11 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                 ? isPlaying
                   ? 'On Air'
                   : 'Live Radio'
-                : 'Now Playing'}
+                : track.source === 'audiobook'
+                  ? 'Audiobook'
+                  : track.source === 'podcast'
+                    ? 'Podcast'
+                    : 'Now Playing'}
           </span>
         </div>
 
@@ -495,14 +575,26 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
           {/* Oversized High-Contrast Walking Controls */}
           <div className="w-full space-y-5 pb-2">
             <div className="flex items-center justify-center gap-7">
-              <button
-                type="button"
-                onClick={onPrev}
-                aria-label={isRadioStation ? 'Previous radio station' : 'Previous track'}
-                className="flex h-16 w-16 items-center justify-center rounded-full border border-white/20 bg-white/[0.1] text-white active:scale-90 transition-transform"
-              >
-                <SkipBack className="h-7 w-7 fill-current" />
-              </button>
+              {isSpokenWord && onSkipBackward ? (
+                <button
+                  type="button"
+                  onClick={() => onSkipBackward(15)}
+                  aria-label="Rewind 15 seconds"
+                  className="flex h-16 w-16 flex-col items-center justify-center rounded-full border border-white/20 bg-white/[0.1] text-white active:scale-90 transition-transform"
+                >
+                  <RotateCcw className="h-6 w-6" />
+                  <span className="mt-0.5 font-mono-tabular text-[10px] font-bold leading-none">-15s</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onPrev}
+                  aria-label={isRadioStation ? 'Previous radio station' : 'Previous track'}
+                  className="flex h-16 w-16 items-center justify-center rounded-full border border-white/20 bg-white/[0.1] text-white active:scale-90 transition-transform"
+                >
+                  <SkipBack className="h-7 w-7 fill-current" />
+                </button>
+              )}
 
               <button
                 type="button"
@@ -517,31 +609,72 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                 )}
               </button>
 
-              <button
-                type="button"
-                onClick={onNext}
-                aria-label={isRadioStation ? 'Next radio station' : 'Next track'}
-                className="flex h-16 w-16 items-center justify-center rounded-full border border-white/20 bg-white/[0.1] text-white active:scale-90 transition-transform"
-              >
-                <SkipForward className="h-7 w-7 fill-current" />
-              </button>
-            </div>
-
-            {onToggleFavourite && (
-              <div className="flex justify-center">
+              {isSpokenWord && onSkipForward ? (
                 <button
                   type="button"
-                  onClick={onToggleFavourite}
-                  className={`inline-flex h-11 items-center gap-2 rounded-full border px-5 text-sm font-medium active:scale-95 transition-all ${
-                    isFavourite
-                      ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
-                      : 'border-white/15 bg-white/[0.08] text-white/85'
-                  }`}
+                  onClick={() => onSkipForward(30)}
+                  aria-label="Skip forward 30 seconds"
+                  className="flex h-16 w-16 flex-col items-center justify-center rounded-full border border-white/20 bg-white/[0.1] text-white active:scale-90 transition-transform"
                 >
-                  <Heart className={`h-4 w-4 ${isFavourite ? 'fill-current' : ''}`} />
-                  <span>{isFavourite ? 'Saved Station' : 'Save Station'}</span>
+                  <RotateCw className="h-6 w-6" />
+                  <span className="mt-0.5 font-mono-tabular text-[10px] font-bold leading-none">+30s</span>
                 </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onNext}
+                  aria-label={isRadioStation ? 'Next radio station' : 'Next track'}
+                  className="flex h-16 w-16 items-center justify-center rounded-full border border-white/20 bg-white/[0.1] text-white active:scale-90 transition-transform"
+                >
+                  <SkipForward className="h-7 w-7 fill-current" />
+                </button>
+              )}
+            </div>
+
+            {isSpokenWord && (onChangePlaybackSpeed || onSetSleepTimerMinutes) ? (
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                {onChangePlaybackSpeed && (
+                  <button
+                    type="button"
+                    onClick={() => setDrawerTab('speed')}
+                    className="inline-flex h-11 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-4 font-mono-tabular text-xs font-semibold text-white active:scale-95"
+                  >
+                    <Gauge className="h-4 w-4" />
+                    <span>{formattedSpeed}</span>
+                  </button>
+                )}
+                {onSetSleepTimerMinutes && (
+                  <button
+                    type="button"
+                    onClick={() => setDrawerTab('sleep')}
+                    className={`inline-flex h-11 items-center gap-1.5 rounded-full border px-4 font-mono-tabular text-xs font-semibold active:scale-95 ${
+                      sleepTimerMode !== 'off'
+                        ? 'border-white bg-white text-[#070709]'
+                        : 'border-white/15 bg-white/[0.08] text-white'
+                    }`}
+                  >
+                    <Moon className="h-4 w-4" />
+                    <span>{sleepTimerLabel ? `Sleep · ${sleepTimerLabel}` : 'Sleep Timer'}</span>
+                  </button>
+                )}
               </div>
+            ) : (
+              onToggleFavourite && (
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    onClick={onToggleFavourite}
+                    className={`inline-flex h-11 items-center gap-2 rounded-full border px-5 text-sm font-medium active:scale-95 transition-all ${
+                      isFavourite
+                        ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
+                        : 'border-white/15 bg-white/[0.08] text-white/85'
+                    }`}
+                  >
+                    <Heart className={`h-4 w-4 ${isFavourite ? 'fill-current' : ''}`} />
+                    <span>{isFavourite ? 'Saved Station' : 'Save Station'}</span>
+                  </button>
+                </div>
+              )
             )}
           </div>
         </div>
@@ -684,7 +817,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
           </div>
 
           {/* Metadata, Scrubber, Transport & Bottom Utility Row */}
-          <div className="relative z-10 shrink-0 space-y-4 px-6">
+          <div className={`relative z-10 shrink-0 px-6 ${showSpokenWordRow ? 'space-y-3' : 'space-y-4'}`}>
             {/* 2-Line Title/Artist + Heart */}
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
@@ -710,6 +843,62 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                 </button>
               )}
             </div>
+
+            {/* Compact Context-Aware Spoken-Word Controls (Speed · Sleep Timer · Chapters) */}
+            {showSpokenWordRow && (
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {isSpokenWord && onChangePlaybackSpeed && (
+                  <button
+                    type="button"
+                    onClick={() => setDrawerTab(drawerTab === 'speed' ? null : 'speed')}
+                    aria-label={`Playback speed ${formattedSpeed}`}
+                    aria-expanded={drawerTab === 'speed'}
+                    className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono-tabular text-xs font-semibold transition-colors whitespace-nowrap ${
+                      playbackSpeed !== 1 || drawerTab === 'speed'
+                        ? 'border-white bg-white text-[#070709]'
+                        : 'border-white/15 bg-white/[0.07] text-white hover:bg-white/15'
+                    }`}
+                  >
+                    <Gauge className="h-3.5 w-3.5" />
+                    <span>{formattedSpeed}</span>
+                  </button>
+                )}
+
+                {onSetSleepTimerMinutes && (
+                  <button
+                    type="button"
+                    onClick={() => setDrawerTab(drawerTab === 'sleep' ? null : 'sleep')}
+                    aria-label="Sleep Timer"
+                    aria-expanded={drawerTab === 'sleep'}
+                    className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono-tabular text-xs font-semibold transition-colors whitespace-nowrap ${
+                      sleepTimerMode !== 'off' || drawerTab === 'sleep'
+                        ? 'border-white bg-white text-[#070709]'
+                        : 'border-white/15 bg-white/[0.07] text-white hover:bg-white/15'
+                    }`}
+                  >
+                    <Moon className="h-3.5 w-3.5" />
+                    <span>{sleepTimerLabel ? `Sleep · ${sleepTimerLabel}` : 'Sleep Timer'}</span>
+                  </button>
+                )}
+
+                {chapters.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setDrawerTab(drawerTab === 'chapters' ? null : 'chapters')}
+                    aria-label="Audiobook Chapters"
+                    aria-expanded={drawerTab === 'chapters'}
+                    className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                      drawerTab === 'chapters'
+                        ? 'border-white bg-white text-[#070709]'
+                        : 'border-white/15 bg-white/[0.07] text-white hover:bg-white/15'
+                    }`}
+                  >
+                    <BookOpen className="h-3.5 w-3.5" />
+                    <span>{chapters.length} Chapters</span>
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* Theme-Native Scrubber or Unboxed Radio Station Quality Line */}
             {isRadioStation ? (
@@ -745,28 +934,41 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
               />
             )}
 
-            {/* 5-Button Thumb-Zone Transport */}
+            {/* 5-Button Thumb-Zone Transport (Context-Aware: -15s/+30s on Spoken Word, Shuffle/Repeat on Music) */}
             <div className="flex items-center justify-between">
-              <button
-                type="button"
-                disabled={isRadioStation}
-                aria-disabled={isRadioStation}
-                aria-pressed={!isRadioStation && shuffle}
-                onClick={() => {
-                  if (!isRadioStation) onToggleShuffle?.();
-                }}
-                aria-label="Toggle shuffle"
-                data-tap-feedback={isRadioStation ? undefined : 'true'}
-                className={`verlune-dock-plain-icon inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-                  isRadioStation
-                    ? 'verlune-dock-plain-icon-disabled text-white/25 cursor-not-allowed'
-                    : shuffle
-                      ? 'verlune-dock-plain-icon-active text-white active:scale-95'
-                      : 'text-[#9CA3AF] hover:text-white active:scale-95'
-                }`}
-              >
-                <Shuffle className="h-5 w-5" />
-              </button>
+              {isSpokenWord && onSkipBackward ? (
+                <button
+                  type="button"
+                  onClick={() => onSkipBackward(15)}
+                  aria-label="Rewind 15 seconds"
+                  data-tap-feedback="true"
+                  className="verlune-dock-plain-icon inline-flex h-11 min-w-11 flex-col items-center justify-center rounded-full text-[#E5E7EB] hover:text-white active:scale-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  <span className="font-mono-tabular text-[9px] font-bold leading-none mt-0.5">-15s</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isRadioStation}
+                  aria-disabled={isRadioStation}
+                  aria-pressed={!isRadioStation && shuffle}
+                  onClick={() => {
+                    if (!isRadioStation) onToggleShuffle?.();
+                  }}
+                  aria-label="Toggle shuffle"
+                  data-tap-feedback={isRadioStation ? undefined : 'true'}
+                  className={`verlune-dock-plain-icon inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                    isRadioStation
+                      ? 'verlune-dock-plain-icon-disabled text-white/25 cursor-not-allowed'
+                      : shuffle
+                        ? 'verlune-dock-plain-icon-active text-white active:scale-95'
+                        : 'text-[#9CA3AF] hover:text-white active:scale-95'
+                  }`}
+                >
+                  <Shuffle className="h-5 w-5" />
+                </button>
+              )}
 
               <button
                 type="button"
@@ -802,29 +1004,42 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                 <SkipForward className="h-6 w-6 fill-current" />
               </button>
 
-              <button
-                type="button"
-                disabled={isRadioStation}
-                aria-disabled={isRadioStation}
-                aria-pressed={!isRadioStation && repeat !== 'off'}
-                onClick={() => {
-                  if (!isRadioStation) onCycleRepeat?.();
-                }}
-                aria-label={`Repeat: ${repeat}`}
-                data-tap-feedback={isRadioStation ? undefined : 'true'}
-                className={`verlune-dock-plain-icon relative inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-                  isRadioStation
-                    ? 'verlune-dock-plain-icon-disabled text-white/25 cursor-not-allowed'
-                    : repeat !== 'off'
-                      ? 'verlune-dock-plain-icon-active text-white active:scale-95'
-                      : 'text-[#9CA3AF] hover:text-white active:scale-95'
-                }`}
-              >
-                <Repeat className="h-5 w-5" />
-                {!isRadioStation && repeat === 'one' && (
-                  <span className="absolute bottom-2 text-[9px] font-bold">1</span>
-                )}
-              </button>
+              {isSpokenWord && onSkipForward ? (
+                <button
+                  type="button"
+                  onClick={() => onSkipForward(30)}
+                  aria-label="Skip forward 30 seconds"
+                  data-tap-feedback="true"
+                  className="verlune-dock-plain-icon inline-flex h-11 min-w-11 flex-col items-center justify-center rounded-full text-[#E5E7EB] hover:text-white active:scale-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+                >
+                  <RotateCw className="h-4 w-4" />
+                  <span className="font-mono-tabular text-[9px] font-bold leading-none mt-0.5">+30s</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isRadioStation}
+                  aria-disabled={isRadioStation}
+                  aria-pressed={!isRadioStation && repeat !== 'off'}
+                  onClick={() => {
+                    if (!isRadioStation) onCycleRepeat?.();
+                  }}
+                  aria-label={`Repeat: ${repeat}`}
+                  data-tap-feedback={isRadioStation ? undefined : 'true'}
+                  className={`verlune-dock-plain-icon relative inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                    isRadioStation
+                      ? 'verlune-dock-plain-icon-disabled text-white/25 cursor-not-allowed'
+                      : repeat !== 'off'
+                        ? 'verlune-dock-plain-icon-active text-white active:scale-95'
+                        : 'text-[#9CA3AF] hover:text-white active:scale-95'
+                  }`}
+                >
+                  <Repeat className="h-5 w-5" />
+                  {!isRadioStation && repeat === 'one' && (
+                    <span className="absolute bottom-2 text-[9px] font-bold">1</span>
+                  )}
+                </button>
+              )}
             </div>
 
             {/* Quiet Bottom Utility Row: Volume · Output · Lyrics · Info · Queue */}
@@ -859,7 +1074,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                 </button>
               )}
 
-              {!isRadioStation && (
+              {!isRadioStation && (!isSpokenWord || hasLyrics) && (
                 <button
                   type="button"
                   onClick={() => setDrawerTab(drawerTab === 'lyrics' ? null : 'lyrics')}
@@ -930,7 +1145,13 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                   ? 'Synced Lyrics'
                   : drawerTab === 'quality'
                     ? 'Streaming Quality'
-                    : 'Track & Station Info'
+                    : drawerTab === 'speed'
+                      ? 'Playback Speed'
+                      : drawerTab === 'sleep'
+                        ? 'Sleep Timer'
+                        : drawerTab === 'chapters'
+                          ? 'Chapters'
+                          : 'Track & Station Info'
               }
               initial={{ y: '100%' }}
               animate={{ y: 0 }}
@@ -951,9 +1172,15 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                     ? 'Synced Lyrics'
                     : drawerTab === 'quality'
                       ? 'Streaming Quality'
-                      : isRadioStation
-                        ? 'Broadcast & Similar Stations'
-                        : 'Track & Artist Info'}
+                      : drawerTab === 'speed'
+                        ? 'Playback Speed'
+                        : drawerTab === 'sleep'
+                          ? 'Sleep Timer'
+                          : drawerTab === 'chapters'
+                            ? `Chapters (${chapters.length})`
+                            : isRadioStation
+                              ? 'Broadcast & Similar Stations'
+                              : 'Track & Artist Info'}
                 </h3>
                 <button
                   type="button"
@@ -966,6 +1193,95 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
               </div>
 
               <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+                {drawerTab === 'speed' && onChangePlaybackSpeed && (
+                  <div className="space-y-2">
+                    {PLAYBACK_SPEED_STEPS.map((rate) => {
+                      const selected = Math.abs(playbackSpeed - rate) < 0.01;
+                      return (
+                        <button
+                          key={rate}
+                          type="button"
+                          onClick={() => {
+                            onChangePlaybackSpeed(rate);
+                            setDrawerTab(null);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-2xl border px-4 py-3.5 font-mono-tabular text-sm font-semibold transition-colors ${
+                            selected
+                              ? 'border-white bg-white text-[#070709]'
+                              : 'border-white/10 bg-white/[0.04] text-white/90 hover:bg-white/10'
+                          }`}
+                        >
+                          <span>
+                            {rate.toFixed(rate % 1 === 0 ? 1 : 2).replace(/0$/, '')}×
+                            {rate === 1 ? ' (Normal)' : ''}
+                          </span>
+                          {selected && <Check className="h-4 w-4 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {drawerTab === 'sleep' && onSetSleepTimerMinutes && (
+                  <div className="space-y-2">
+                    {sleepTimerMode !== 'off' && onCancelSleepTimer && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onCancelSleepTimer();
+                          setDrawerTab(null);
+                        }}
+                        className="flex w-full items-center justify-between rounded-2xl border border-rose-400/35 bg-rose-500/15 px-4 py-3.5 text-sm font-semibold text-rose-200"
+                      >
+                        <span>Turn Off Sleep Timer</span>
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
+
+                    {SLEEP_TIMER_PRESET_MINUTES.map((mins) => (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => {
+                          onSetSleepTimerMinutes(mins);
+                          setDrawerTab(null);
+                        }}
+                        className="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3.5 text-sm font-medium text-white/90 hover:bg-white/10 transition-colors"
+                      >
+                        <span>{mins} minutes</span>
+                      </button>
+                    ))}
+
+                    {!isRadioStation && onSetSleepTimerEndOfTrack && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSetSleepTimerEndOfTrack();
+                          setDrawerTab(null);
+                        }}
+                        className={`flex w-full items-center justify-between rounded-2xl border px-4 py-3.5 text-sm font-medium transition-colors ${
+                          sleepTimerMode === 'end-of-track'
+                            ? 'border-white bg-white text-[#070709] font-semibold'
+                            : 'border-white/10 bg-white/[0.04] text-white/90 hover:bg-white/10'
+                        }`}
+                      >
+                        <span>End of episode / track</span>
+                        {sleepTimerMode === 'end-of-track' && <Check className="h-4 w-4" />}
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {drawerTab === 'chapters' && chapters.length > 0 && (
+                  <MobileChaptersList
+                    chapters={chapters}
+                    onSelectChapter={(startTime) => {
+                      onSeek?.(startTime);
+                      setDrawerTab(null);
+                    }}
+                  />
+                )}
+
                 {drawerTab === 'lyrics' && (
                   <SyncedLyricsPanel
                     track={track}

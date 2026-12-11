@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192" fill="none">
+  <defs>
+    <radialGradient id="verluneMarkBg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#0D123A" />
+      <stop offset="55%" stop-color="#05071E" />
+      <stop offset="100%" stop-color="#030412" />
+    </radialGradient>
+    <linearGradient id="verluneMarkArc" x1="28" y1="24" x2="164" y2="168" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E2E8F0" stop-opacity="0.34" />
+      <stop offset="55%" stop-color="#94A3B8" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#E2E8F0" stop-opacity="0.22" />
+    </linearGradient>
+    <linearGradient id="verluneMarkV" x1="50" y1="58" x2="142" y2="138" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#DCE4F5" />
+    </linearGradient>
+  </defs>
+
+  <rect width="192" height="192" rx="44" fill="url(#verluneMarkBg)" />
+  <rect x="1.5" y="1.5" width="189" height="189" rx="42.5" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2" />
+
+  <!-- Concentric acoustic vinyl groove rings -->
+  <circle cx="96" cy="96" r="72" stroke="url(#verluneMarkArc)" stroke-width="1.25" />
+  <circle cx="96" cy="96" r="56" stroke="#CBD5E1" stroke-opacity="0.10" stroke-width="1" />
+
+  <!-- Geometric lowercase 'v' matching the verlune wordmark -->
+  <path
+    d="M52 60H69.5L96 116.5L122.5 60H140L104.5 135H87.5L52 60Z"
+    fill="url(#verluneMarkV)"
+  />
+</svg>

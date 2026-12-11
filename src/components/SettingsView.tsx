@@ -2,8 +2,10 @@ import { memo, useEffect, useState } from 'react';
 import { EqualizerPanel } from './EqualizerPanel';
 import {
   Activity,
+  AudioWaveform,
   Cast,
   Check,
+  ChevronRight,
   Compass,
   Copy,
   Cpu,
@@ -14,7 +16,9 @@ import {
   Layers,
   Maximize2,
   Minimize2,
+  Podcast,
   RefreshCw,
+  Server,
   Share2,
   SlidersHorizontal,
   Speaker,
@@ -32,6 +36,7 @@ import {
 } from '../utils/presetSharing';
 import type {
   AudioSettings,
+  NavTab,
   OutputDevice,
   ThemePresetId,
   Track,
@@ -111,6 +116,7 @@ interface SettingsViewProps {
   isOwnerPublicPreview?: boolean;
   onToggleOwnerPublicPreview?: () => void;
   onOpenOtherStreamingServices?: () => void;
+  onSelectTab?: (tab: NavTab) => void;
   onOpenShortcuts?: () => void;
   onOpenWalkthrough?: () => void;
   onShowToast?: (message: string) => void;
@@ -143,6 +149,7 @@ export const SettingsView = memo(function SettingsView({
   isOwnerPublicPreview = false,
   onToggleOwnerPublicPreview,
   onOpenOtherStreamingServices,
+  onSelectTab,
   onOpenShortcuts,
   onOpenWalkthrough,
   onShowToast,
@@ -190,6 +197,68 @@ export const SettingsView = memo(function SettingsView({
           Tune Web Audio DSP parameters, theme presets, PocketBase database URL, UPnP bridge endpoint, and output routing.
         </p>
       </div>
+
+      {/* Mobile Sources & Network Shortcuts (frees up main bottom bar for listening tabs) */}
+      {onSelectTab && (
+        <section
+          aria-label="Sources and network shortcuts"
+          className="sm:hidden tvos-glass rounded-2xl p-4 space-y-3"
+        >
+          <div>
+            <h2 className="font-display text-base font-semibold text-white">
+              Sources &amp; Network Setup
+            </h2>
+            <p className="text-xs text-[#9CA3AF]">
+              Connect Spotify, UPnP media servers, and self-hosted Audiobookshelf.
+            </p>
+          </div>
+          <div className="space-y-2">
+            {(
+              [
+                {
+                  tab: 'streaming' as const,
+                  title: 'Streaming Sources',
+                  subtitle: 'Spotify SDK & lossless bridges',
+                  icon: AudioWaveform,
+                },
+                {
+                  tab: 'upnp' as const,
+                  title: 'UPnP & Local Servers',
+                  subtitle: 'DLNA media libraries & folders',
+                  icon: Server,
+                },
+                {
+                  tab: 'podcasts' as const,
+                  title: 'Podcasts & Audiobooks',
+                  subtitle: 'RSS feeds, LibriVox & Audiobookshelf',
+                  icon: Podcast,
+                },
+              ]
+            ).map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.tab}
+                  type="button"
+                  onClick={() => onSelectTab(item.tab)}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3 text-left active:scale-[0.99] transition-transform"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Icon className="h-4 w-4 text-white/85 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="font-display text-sm font-semibold text-white truncate">
+                        {item.title}
+                      </p>
+                      <p className="text-[11px] text-[#9CA3AF] truncate">{item.subtitle}</p>
+                    </div>
+                  </div>
+                  <ChevronRight className="h-4 w-4 text-[#9CA3AF] shrink-0" />
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Theme Switcher & Vinyl Deck */}
       <section className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-5">
