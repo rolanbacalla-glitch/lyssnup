@@ -190,7 +190,13 @@ export function useOfflineLibrary({ showToast }: UseOfflineLibraryOptions) {
    * - the track was pinned and its ephemeral session objectUrl was lost after reload.
    */
   const resolvePlayableOfflineTrack = useCallback(async (track: Track): Promise<Track> => {
-    if (track.isLiveRadio || track.source === 'radio' || track.source === 'spotify') {
+    if (
+      track.isLiveRadio ||
+      track.source === 'radio' ||
+      track.source === 'spotify' ||
+      track.source === 'mixcloud' ||
+      track.source === 'soundcloud'
+    ) {
       return track;
     }
 

@@ -117,6 +117,8 @@ type DisplayMode = 'albums' | 'tracks';
 
 const STREAMING_SOURCES: AudioSourceType[] = [
   'spotify',
+  'mixcloud',
+  'soundcloud',
   'apple-music',
   'deezer',
   'amazon-music',

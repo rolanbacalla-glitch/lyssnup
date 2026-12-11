@@ -46,7 +46,13 @@ export function formatOfflineBytes(bytes: number): string {
  * Live radio streams and DRM Spotify Connect URIs cannot be pinned offline.
  */
 export function canPinTrackOffline(track: Pick<Track, 'isLiveRadio' | 'source' | 'objectUrl' | 'streamUrl'>): boolean {
-  if (track.isLiveRadio || track.source === 'radio' || track.source === 'spotify') {
+  if (
+    track.isLiveRadio ||
+    track.source === 'radio' ||
+    track.source === 'spotify' ||
+    track.source === 'mixcloud' ||
+    track.source === 'soundcloud'
+  ) {
     return false;
   }
   return Boolean(track.objectUrl || track.streamUrl);

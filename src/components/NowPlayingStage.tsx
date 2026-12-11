@@ -138,6 +138,10 @@ function formatSourceLabel(source: AudioSourceType): string {
       return 'UPnP Network';
     case 'spotify':
       return 'Spotify';
+    case 'mixcloud':
+      return 'Mixcloud';
+    case 'soundcloud':
+      return 'SoundCloud';
     case 'apple-music':
       return 'Apple Music';
     case 'deezer':

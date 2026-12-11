@@ -19,6 +19,7 @@ import { createRadioProxyRouter } from './server/radioProxy.ts';
 import { createArtworkEnrichmentRouter } from './server/artworkEnrichment.ts';
 import { createCastRouter } from './server/castRoutes.ts';
 import { createSpokenWordRouter } from './server/spokenWordRoutes.ts';
+import { createSourcesRouter } from './server/sourcesRoutes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -34,14 +35,14 @@ async function createAppServer() {
   const cspHeaderValue = isProdEnv
     ? [
         "default-src 'self'",
-        "script-src 'self' https://www.gstatic.com https://sdk.scdn.co",
+        "script-src 'self' https://www.gstatic.com https://sdk.scdn.co https://widget.mixcloud.com https://w.soundcloud.com",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' https://fonts.gstatic.com data:",
         "img-src 'self' data: blob: https:",
         "media-src 'self' blob: data: https:",
         "connect-src 'self' https: wss: blob: data: http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*",
         "worker-src 'self' blob:",
-        "frame-src 'self' https://sdk.scdn.co https://accounts.spotify.com",
+        "frame-src 'self' https://sdk.scdn.co https://accounts.spotify.com https://www.mixcloud.com https://player-widget.mixcloud.com https://w.soundcloud.com",
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",
@@ -49,14 +50,14 @@ async function createAppServer() {
       ].join('; ')
     : [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://sdk.scdn.co",
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.gstatic.com https://sdk.scdn.co https://widget.mixcloud.com https://w.soundcloud.com",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' https://fonts.gstatic.com data:",
         "img-src 'self' data: blob: https: http:",
         "media-src 'self' blob: data: https: http:",
         "connect-src 'self' https: http: wss: ws: blob: data:",
         "worker-src 'self' blob:",
-        "frame-src 'self' https://sdk.scdn.co https://accounts.spotify.com",
+        "frame-src 'self' https://sdk.scdn.co https://accounts.spotify.com https://www.mixcloud.com https://player-widget.mixcloud.com https://w.soundcloud.com",
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",
@@ -81,7 +82,7 @@ async function createAppServer() {
   const radioProxy = createRadioProxyRouter();
 
   const apiRateWindowMs = 60 * 1000;
-  const apiRateMax = 300;
+  const apiRateMax = isProdEnv ? 600 : 3000;
   const apiRateHits = new Map<string, { count: number; resetAt: number }>();
   app.use('/api', (req, res, next) => {
     const now = Date.now();
@@ -289,6 +290,7 @@ async function createAppServer() {
   app.use('/api', createArtworkEnrichmentRouter());
   app.use('/api', createCastRouter({ requireLanOrLoopback }));
   app.use('/api', createSpokenWordRouter());
+  app.use('/api', createSourcesRouter());
   app.use('/api/network-volume', requireLanOrLoopback, createNetworkVolumeRouter());
   registerRadioMetadataRoutes(app, assertSafeExternalStreamUrl);
 

@@ -5,6 +5,8 @@ export type AudioSourceType =
   | 'podcast'
   | 'audiobook'
   | 'spotify'
+  | 'mixcloud'
+  | 'soundcloud'
   | 'apple-music'
   | 'deezer'
   | 'amazon-music';
@@ -189,6 +191,9 @@ export interface Track {
   publishedAt?: string;
   audiobookProvider?: 'local' | 'librivox' | 'archive' | 'audiobookshelf';
   audiobookshelfItemId?: string;
+  mixcloudKey?: string;
+  soundcloudUrl?: string;
+  externalUrl?: string;
 }
 
 export interface TrackChapter {

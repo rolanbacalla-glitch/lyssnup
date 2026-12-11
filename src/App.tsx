@@ -1403,6 +1403,8 @@ export default function App() {
   useEffect(() => {
     const isStreamingSource =
       currentTrack.source === 'spotify' ||
+      currentTrack.source === 'mixcloud' ||
+      currentTrack.source === 'soundcloud' ||
       currentTrack.source === 'apple-music' ||
       currentTrack.source === 'deezer' ||
       currentTrack.source === 'amazon-music' ||
@@ -1590,25 +1592,30 @@ export default function App() {
 
       if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
 
+      const isWidgetOrDrmSource =
+        track.source === 'spotify' ||
+        track.source === 'mixcloud' ||
+        track.source === 'soundcloud';
       const wasCasting = Boolean(castManagerRef.current?.getStatus().isConnected);
-      if (wasCasting && track.source === 'spotify' && castManagerRef.current) {
+      if (wasCasting && isWidgetOrDrmSource && castManagerRef.current) {
         castManagerRef.current.disconnectSession(true);
         setActiveOutputId((prev) =>
           prev === 'google-cast-active-session' ? OUTPUT_DEVICES[0].id : prev
         );
         showToast(
-          'Stopped Google Cast for Spotify DRM — use Spotify Connect or Chrome Cast Tab'
+          track.source === 'spotify'
+            ? 'Stopped Google Cast for Spotify DRM — use Spotify Connect or Chrome Cast Tab'
+            : 'Stopped Google Cast — Mixcloud & SoundCloud widgets play in browser or via Chrome Cast Tab'
         );
       }
       const castMgr = castManagerRef.current;
       const isCasting =
-        track.source !== 'spotify' && Boolean(castMgr?.getStatus().isConnected);
+        !isWidgetOrDrmSource && Boolean(castMgr?.getStatus().isConnected);
       const isFallbackRemoteCast =
         isCasting && Boolean(castMgr?.isUsingFallbackRemotePlayback());
-      const lanCastDev =
-        track.source !== 'spotify'
-          ? getLanCastDevice(activeOutputIdRef.current, allOutputDevicesRef.current)
-          : null;
+      const lanCastDev = !isWidgetOrDrmSource
+        ? getLanCastDevice(activeOutputIdRef.current, allOutputDevicesRef.current)
+        : null;
       const shouldMuteLocalOutput =
         (isCasting && !isFallbackRemoteCast) ||
         Boolean(lanCastDev) ||
@@ -1716,7 +1723,11 @@ export default function App() {
                 muteNow ? true : latestAudioVolRef.current.muted
               );
               setLeadInPendingSync(false);
-            } else if (track.source === 'spotify') {
+            } else if (
+              track.source === 'spotify' ||
+              track.source === 'mixcloud' ||
+              track.source === 'soundcloud'
+            ) {
               await manager.play();
               setLeadInPendingSync(false);
             } else {
@@ -2946,6 +2957,8 @@ export default function App() {
                         setLibraryInitialFilter('spotify');
                         setActiveTab('library');
                       } else if (
+                        source === 'mixcloud' ||
+                        source === 'soundcloud' ||
                         source === 'apple-music' ||
                         source === 'deezer' ||
                         source === 'amazon-music'
@@ -3061,6 +3074,7 @@ export default function App() {
                 {activeTab === 'streaming' && (
                   <StreamingView
                     providers={streamingProviders}
+                    currentTrackId={currentTrack.id}
                     spotifyUser={spotifyUser}
                     spotifyConfig={spotifyConfig}
                     spotifySdkStatus={spotifySdkStatus}
@@ -3073,6 +3087,8 @@ export default function App() {
                       setLibraryInitialFilter('spotify');
                       setActiveTab('library');
                     }}
+                    onPlayTrack={handlePlayTrack}
+                    onAddToQueue={handleAddToQueue}
                     onOpenLiveRadio={() => setActiveTab('live-radio')}
                     onOpenLocalLibrary={() => {
                       setLibraryInitialFilter('local');

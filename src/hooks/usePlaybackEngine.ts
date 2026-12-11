@@ -146,6 +146,14 @@ export function usePlaybackEngine({
       return;
     }
 
+    if (
+      currentTrack.source === 'soundcloud' &&
+      queue.length === 1 &&
+      managerRef.current?.soundcloudAdapter.nextSound()
+    ) {
+      return;
+    }
+
     if (repeat === 'one' && !currentTrack.isLiveRadio) {
       void loadAndPlayIndex(currentIndex, queue, true);
       return;
@@ -204,6 +212,13 @@ export function usePlaybackEngine({
       });
       return;
     }
+    if (
+      currentTrack.source === 'soundcloud' &&
+      queue.length === 1 &&
+      managerRef.current?.soundcloudAdapter.prevSound()
+    ) {
+      return;
+    }
     const prevIdx = currentIndex > 0 ? currentIndex - 1 : queue.length - 1;
     void loadAndPlayIndex(prevIdx, queue, isPlaying);
   }, [
@@ -222,8 +237,12 @@ export function usePlaybackEngine({
     const manager = managerRef.current;
     if (!manager) return;
     const castMgr = castManagerRef.current;
+    const isWidgetOrDrm =
+      currentTrack.source === 'spotify' ||
+      currentTrack.source === 'mixcloud' ||
+      currentTrack.source === 'soundcloud';
     const rawCasting = Boolean(castMgr?.getStatus().isConnected);
-    if (rawCasting && currentTrack.source === 'spotify' && castMgr) {
+    if (rawCasting && isWidgetOrDrm && castMgr) {
       castMgr.disconnectSession(true);
       setActiveOutputId((prev) =>
         prev === 'google-cast-active-session' ? OUTPUT_DEVICES[0].id : prev
@@ -233,12 +252,10 @@ export function usePlaybackEngine({
         latestAudioVolRef.current.muted
       );
     }
-    const isCasting =
-      currentTrack.source !== 'spotify' && Boolean(castMgr?.getStatus().isConnected);
-    const lanCastDev =
-      currentTrack.source !== 'spotify'
-        ? getLanCastDevice(activeOutputIdRef.current, allOutputDevicesRef.current)
-        : null;
+    const isCasting = !isWidgetOrDrm && Boolean(castMgr?.getStatus().isConnected);
+    const lanCastDev = !isWidgetOrDrm
+      ? getLanCastDevice(activeOutputIdRef.current, allOutputDevicesRef.current)
+      : null;
     const shouldMuteLocal =
       (isCasting && !castMgr?.isUsingFallbackRemotePlayback()) ||
       Boolean(lanCastDev) ||
@@ -361,7 +378,11 @@ export function usePlaybackEngine({
             muteAfterLeadIn ? true : latestAudioVolRef.current.muted
           );
           setLeadInPendingSync(false);
-        } else if (currentTrack.source === 'spotify') {
+        } else if (
+          currentTrack.source === 'spotify' ||
+          currentTrack.source === 'mixcloud' ||
+          currentTrack.source === 'soundcloud'
+        ) {
           await manager.play();
           setLeadInPendingSync(false);
         } else {

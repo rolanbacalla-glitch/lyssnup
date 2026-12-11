@@ -7,20 +7,42 @@ import {
   Check,
   ChevronRight,
   Copy,
+  Disc3,
   ExternalLink,
   FolderOpen,
   Library,
+  Link2,
+  ListPlus,
+  Loader2,
   LogIn,
   LogOut,
+  Play,
   Plus,
   Puzzle,
   Radio,
   RotateCcw,
+  Search,
   Server,
   Settings2,
   X,
 } from 'lucide-react';
 import type { SpotifyAdapterStatus } from '../audio/SpotifyAdapter';
+import {
+  fetchCuratedSoundCloud,
+  fetchMixcloudDiscover,
+  isLikelyMixcloudUrl,
+  isLikelySoundCloudUrl,
+  MIXCLOUD_FALLBACK_GENRES,
+  mixcloudShowToTrack,
+  resolveMixcloudUrl,
+  resolveSoundCloudUrl,
+  searchMixcloudShows,
+  searchSoundCloudCatalog,
+  soundCloudItemToTrack,
+  type MixcloudGenreOption,
+  type MixcloudShowItem,
+  type SoundCloudSourceItem,
+} from '../services/externalSourcesService';
 import { liveAudioBridge } from '../services/liveAudioBridge';
 import type { SpotifyConfigInfo } from '../services/spotifyService';
 import {
@@ -37,11 +59,14 @@ import type {
   StreamingProviderId,
   StreamingProviderState,
   StreamingQualityTier,
+  Track,
 } from '../types/media';
+import { formatTime } from '../utils/lrcParser';
 import { StreamingBrandLogo } from './StreamingBrandLogo';
 
 interface StreamingViewProps {
   providers: StreamingProviderState[];
+  currentTrackId?: string;
   spotifyUser: SpotifyUserProfile | null;
   spotifyConfig: SpotifyConfigInfo | null;
   spotifySdkStatus: SpotifyAdapterStatus;
@@ -51,6 +76,8 @@ interface StreamingViewProps {
   onSpotifyLogin: (clientId?: string) => Promise<void>;
   onSpotifyLogout: () => Promise<void>;
   onBrowseSpotifyLibrary: () => void;
+  onPlayTrack?: (track: Track) => void;
+  onAddToQueue?: (track: Track) => void;
   onOpenLiveRadio?: () => void;
   onOpenLocalLibrary?: () => void;
   onTriggerFilePicker?: () => void;
@@ -71,6 +98,7 @@ interface StreamingViewProps {
 
 export const StreamingView = memo(function StreamingView({
   providers,
+  currentTrackId,
   spotifyUser,
   spotifyConfig,
   spotifySdkStatus,
@@ -80,6 +108,8 @@ export const StreamingView = memo(function StreamingView({
   onSpotifyLogin,
   onSpotifyLogout,
   onBrowseSpotifyLibrary,
+  onPlayTrack,
+  onAddToQueue,
   onOpenLiveRadio,
   onOpenLocalLibrary,
   onTriggerFilePicker,
@@ -94,6 +124,23 @@ export const StreamingView = memo(function StreamingView({
   const [modalProvider, setModalProvider] = useState<StreamingProviderState | null>(null);
   const [clientIdDraft, setClientIdDraft] = useState('');
   const [copiedUri, setCopiedUri] = useState(false);
+
+  // Mixcloud live discovery & search state
+  const [mixcloudGenres, setMixcloudGenres] = useState<MixcloudGenreOption[]>(MIXCLOUD_FALLBACK_GENRES);
+  const [activeMixcloudGenre, setActiveMixcloudGenre] = useState<string>('deep-house');
+  const [mixcloudQuery, setMixcloudQuery] = useState('');
+  const [mixcloudShows, setMixcloudShows] = useState<MixcloudShowItem[]>([]);
+  const [mixcloudLoading, setMixcloudLoading] = useState(true);
+  const [mixcloudError, setMixcloudError] = useState<string | null>(null);
+  const [mixcloudModeLabel, setMixcloudModeLabel] = useState('Popular · Deep House');
+
+  // SoundCloud URL resolver & curated state
+  const [soundCloudInput, setSoundCloudInput] = useState('');
+  const [soundCloudItems, setSoundCloudItems] = useState<SoundCloudSourceItem[]>([]);
+  const [soundCloudLoading, setSoundCloudLoading] = useState(true);
+  const [soundCloudResolving, setSoundCloudResolving] = useState(false);
+  const [soundCloudError, setSoundCloudError] = useState<string | null>(null);
+  const [soundCloudSearchEnabled, setSoundCloudSearchEnabled] = useState(false);
 
   // Other Streaming Services Guided Setup state
   const [savedSetups, setSavedSetups] = useState<
@@ -112,6 +159,42 @@ export const StreamingView = memo(function StreamingView({
     const unsub = liveAudioBridge.subscribe(setBridgeStatus);
     liveAudioBridge.ping();
     return unsub;
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setMixcloudLoading(true);
+    setMixcloudError(null);
+    void fetchMixcloudDiscover('deep-house', 8, controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setMixcloudShows(res.shows);
+        if (res.genres.length > 0) setMixcloudGenres(res.genres);
+        setMixcloudModeLabel('Popular · Deep House');
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setMixcloudError(err instanceof Error ? err.message : 'Unable to load Mixcloud shows');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setMixcloudLoading(false);
+      });
+
+    void fetchCuratedSoundCloud(controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setSoundCloudItems(res.items);
+        setSoundCloudSearchEnabled(res.officialSearchEnabled);
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setSoundCloudError(err instanceof Error ? err.message : 'Unable to load SoundCloud picks');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSoundCloudLoading(false);
+      });
+
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
@@ -185,6 +268,86 @@ export const StreamingView = memo(function StreamingView({
       window.setTimeout(() => setCopiedOtherUri(false), 2000);
     } catch {
       // Ignore clipboard failure
+    }
+  };
+
+  const handleMixcloudGenreSelect = async (genre: MixcloudGenreOption) => {
+    setActiveMixcloudGenre(genre.slug);
+    setMixcloudQuery('');
+    setMixcloudLoading(true);
+    setMixcloudError(null);
+    try {
+      const res = await fetchMixcloudDiscover(genre.slug, 8);
+      setMixcloudShows(res.shows);
+      setMixcloudModeLabel(`Popular · ${genre.label}`);
+    } catch (err) {
+      setMixcloudError(err instanceof Error ? err.message : 'Unable to load Mixcloud shows');
+    } finally {
+      setMixcloudLoading(false);
+    }
+  };
+
+  const handleMixcloudSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = mixcloudQuery.trim();
+    if (!q) return;
+    setMixcloudLoading(true);
+    setMixcloudError(null);
+    try {
+      if (isLikelyMixcloudUrl(q)) {
+        const show = await resolveMixcloudUrl(q);
+        setMixcloudShows((prev) => [show, ...prev.filter((s) => s.id !== show.id)].slice(0, 8));
+        setMixcloudModeLabel('Resolved URL');
+        if (onPlayTrack) {
+          onPlayTrack(mixcloudShowToTrack(show));
+          onShowToast?.(`Playing Mixcloud show: ${show.name}`);
+        }
+      } else {
+        const res = await searchMixcloudShows(q, 8);
+        setMixcloudShows(res.shows);
+        setMixcloudModeLabel(`Results for “${q}”`);
+      }
+    } catch (err) {
+      setMixcloudError(err instanceof Error ? err.message : 'Mixcloud search failed');
+    } finally {
+      setMixcloudLoading(false);
+    }
+  };
+
+  const handleSoundCloudSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = soundCloudInput.trim();
+    if (!raw) return;
+    setSoundCloudResolving(true);
+    setSoundCloudError(null);
+    try {
+      if (isLikelySoundCloudUrl(raw) || /^https?:\/\//i.test(raw)) {
+        const resolved = await resolveSoundCloudUrl(raw);
+        setSoundCloudItems((prev) => [
+          resolved,
+          ...prev.filter((item) => item.permalinkUrl !== resolved.permalinkUrl),
+        ]);
+        setSoundCloudInput('');
+        if (onPlayTrack) {
+          onPlayTrack(soundCloudItemToTrack(resolved));
+          onShowToast?.(`Loaded SoundCloud: ${resolved.title}`);
+        }
+      } else if (soundCloudSearchEnabled) {
+        const res = await searchSoundCloudCatalog(raw);
+        if (res.items.length > 0) {
+          setSoundCloudItems(res.items);
+        } else {
+          setSoundCloudError(`No SoundCloud tracks found for “${raw}”.`);
+        }
+      } else {
+        setSoundCloudError(
+          'Paste a full https://soundcloud.com/artist/track or /sets/ link to resolve and play.'
+        );
+      }
+    } catch (err) {
+      setSoundCloudError(err instanceof Error ? err.message : 'Unable to resolve SoundCloud link');
+    } finally {
+      setSoundCloudResolving(false);
     }
   };
 
@@ -282,6 +445,332 @@ export const StreamingView = memo(function StreamingView({
               </p>
             </div>
           </button>
+        </div>
+
+        {/* Mixcloud & SoundCloud — Public Zero-Key Streaming & Widget Playback */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 items-start">
+          {/* Mixcloud Explorer */}
+          <section
+            aria-label="Mixcloud DJ Mixes and Radio Shows"
+            className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 flex flex-col gap-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/15 shadow-inner"
+                  style={{ backgroundColor: 'rgba(80, 0, 255, 0.18)' }}
+                >
+                  <StreamingBrandLogo brand="mixcloud" size="lg" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-display text-xl font-bold text-white">Mixcloud</h3>
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-400">
+                      Instant · Zero Key
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#9CA3AF] truncate">
+                    Search DJ mixes, radio archives, or paste any mixcloud.com show URL
+                  </p>
+                </div>
+              </div>
+              <span className="font-mono-tabular text-[11px] text-[#9CA3AF]">
+                {mixcloudModeLabel}
+              </span>
+            </div>
+
+            <form onSubmit={(e) => void handleMixcloudSubmit(e)} className="flex items-center gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9CA3AF]" />
+                <input
+                  type="text"
+                  value={mixcloudQuery}
+                  onChange={(e) => setMixcloudQuery(e.target.value)}
+                  aria-label="Search Mixcloud shows or paste Mixcloud URL"
+                  placeholder="Search DJ mixes or paste mixcloud.com URL…"
+                  className="w-full rounded-xl bg-black/40 border border-white/15 pl-9 pr-3 py-2 text-xs sm:text-sm text-white placeholder-[#9CA3AF] focus:border-[#7C5CFF] focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={mixcloudLoading || !mixcloudQuery.trim()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#5000FF] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#611aff] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+              >
+                {mixcloudLoading ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Search className="h-3.5 w-3.5" />
+                )}
+                <span>Search</span>
+              </button>
+            </form>
+
+            {/* Curated Genre Pills */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              {mixcloudGenres.map((genre) => {
+                const isSelected = activeMixcloudGenre === genre.slug && !mixcloudQuery.trim();
+                return (
+                  <button
+                    key={genre.slug}
+                    type="button"
+                    onClick={() => void handleMixcloudGenreSelect(genre)}
+                    className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors border whitespace-nowrap shrink-0 ${
+                      isSelected
+                        ? 'bg-white text-[#070709] border-white'
+                        : 'bg-white/[0.05] text-[#D1D5DB] border-white/10 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    {genre.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {mixcloudError && (
+              <div className="flex items-start gap-2 rounded-xl bg-rose-500/15 border border-rose-400/30 px-3 py-2 text-xs text-rose-100">
+                <AlertCircle className="h-4 w-4 shrink-0 text-rose-300 mt-0.5" />
+                <span>{mixcloudError}</span>
+              </div>
+            )}
+
+            <div className="divide-y divide-white/[0.08] max-h-[360px] overflow-y-auto pr-1">
+              {mixcloudLoading && mixcloudShows.length === 0 ? (
+                <div className="py-8 flex items-center justify-center gap-2 text-xs text-[#9CA3AF]">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Loading Mixcloud shows…</span>
+                </div>
+              ) : mixcloudShows.length === 0 ? (
+                <div className="py-6 text-center text-xs text-[#9CA3AF]">
+                  No Mixcloud shows matched your search. Try another DJ or genre.
+                </div>
+              ) : (
+                mixcloudShows.map((show) => {
+                  const track = mixcloudShowToTrack(show);
+                  const isActive = currentTrackId === track.id;
+                  return (
+                    <div
+                      key={show.id}
+                      className="group flex items-center justify-between gap-3 py-2.5 first:pt-0.5 last:pb-0.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onPlayTrack?.(track)}
+                        className="flex items-center gap-3 min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-xl"
+                      >
+                        <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center">
+                          {show.coverUrl ? (
+                            <img
+                              src={show.coverUrl}
+                              alt=""
+                              loading="lazy"
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <Disc3 className="h-5 w-5 text-[#7C5CFF]" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={`text-xs sm:text-sm font-semibold truncate ${
+                              isActive ? 'text-[#27C5FF]' : 'text-white group-hover:text-[#27C5FF]'
+                            }`}
+                          >
+                            {show.name}
+                          </p>
+                          <p className="text-[11px] text-[#9CA3AF] truncate">
+                            {show.artist}
+                            {show.durationSeconds > 0 ? ` · ${formatTime(show.durationSeconds)}` : ''}
+                            {show.tags[0] ? ` · ${show.tags[0]}` : ''}
+                          </p>
+                        </div>
+                      </button>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onPlayTrack?.(track)}
+                          aria-label={`Play Mixcloud show ${show.name}`}
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                            isActive
+                              ? 'bg-[#27C5FF] text-[#050816]'
+                              : 'bg-white/10 text-white hover:bg-white/20'
+                          }`}
+                        >
+                          <Play className="h-3 w-3 fill-current" />
+                          <span>{isActive ? 'Playing' : 'Play'}</span>
+                        </button>
+                        {onAddToQueue && (
+                          <button
+                            type="button"
+                            onClick={() => onAddToQueue(track)}
+                            title="Add to queue"
+                            aria-label={`Add ${show.name} to queue`}
+                            className="flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#D1D5DB] hover:bg-white/15 hover:text-white"
+                          >
+                            <ListPlus className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </section>
+
+          {/* SoundCloud Explorer & URL Resolver */}
+          <section
+            aria-label="SoundCloud URL Resolver and Curated Streams"
+            className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 flex flex-col gap-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/15 shadow-inner"
+                  style={{ backgroundColor: 'rgba(255, 85, 0, 0.16)' }}
+                >
+                  <StreamingBrandLogo brand="soundcloud" size="lg" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-display text-xl font-bold text-white">SoundCloud</h3>
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-400">
+                      Instant · URL &amp; Picks
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#9CA3AF] truncate">
+                    {soundCloudSearchEnabled
+                      ? 'Search SoundCloud catalog or paste any track / set URL'
+                      : 'Paste any soundcloud.com track or set URL, or stream curated picks'}
+                  </p>
+                </div>
+              </div>
+              <a
+                href="https://soundcloud.com/discover"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#D1D5DB] hover:text-white whitespace-nowrap shrink-0"
+              >
+                <span>Open SoundCloud</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+
+            <form onSubmit={(e) => void handleSoundCloudSubmit(e)} className="flex items-center gap-2">
+              <div className="relative flex-1 min-w-0">
+                <Link2 className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9CA3AF]" />
+                <input
+                  type="text"
+                  value={soundCloudInput}
+                  onChange={(e) => setSoundCloudInput(e.target.value)}
+                  aria-label="Paste SoundCloud track or set URL"
+                  placeholder={
+                    soundCloudSearchEnabled
+                      ? 'Search tracks or paste https://soundcloud.com/...'
+                      : 'Paste https://soundcloud.com/artist/track or /sets/...'
+                  }
+                  className="w-full rounded-xl bg-black/40 border border-white/15 pl-9 pr-3 py-2 text-xs sm:text-sm text-white placeholder-[#9CA3AF] focus:border-[#FF5500] focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={soundCloudResolving || !soundCloudInput.trim()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#FF5500] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#ff6a1f] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+              >
+                {soundCloudResolving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                )}
+                <span>{soundCloudSearchEnabled && !/^https?:\/\//i.test(soundCloudInput.trim()) ? 'Search' : 'Load URL'}</span>
+              </button>
+            </form>
+
+            {soundCloudError && (
+              <div className="flex items-start gap-2 rounded-xl bg-rose-500/15 border border-rose-400/30 px-3 py-2 text-xs text-rose-100">
+                <AlertCircle className="h-4 w-4 shrink-0 text-rose-300 mt-0.5" />
+                <span>{soundCloudError}</span>
+              </div>
+            )}
+
+            <div className="divide-y divide-white/[0.08] max-h-[360px] overflow-y-auto pr-1">
+              {soundCloudLoading && soundCloudItems.length === 0 ? (
+                <div className="py-8 flex items-center justify-center gap-2 text-xs text-[#9CA3AF]">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Loading SoundCloud picks…</span>
+                </div>
+              ) : (
+                soundCloudItems.map((item) => {
+                  const track = soundCloudItemToTrack(item);
+                  const isActive = currentTrackId === track.id;
+                  return (
+                    <div
+                      key={item.id}
+                      className="group flex items-center justify-between gap-3 py-2.5 first:pt-0.5 last:pb-0.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onPlayTrack?.(track)}
+                        className="flex items-center gap-3 min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-xl"
+                      >
+                        <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center">
+                          {item.coverUrl ? (
+                            <img
+                              src={item.coverUrl}
+                              alt=""
+                              loading="lazy"
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <StreamingBrandLogo brand="soundcloud" size="md" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={`text-xs sm:text-sm font-semibold truncate ${
+                              isActive ? 'text-[#FF8800]' : 'text-white group-hover:text-[#FF8800]'
+                            }`}
+                          >
+                            {item.title}
+                          </p>
+                          <p className="text-[11px] text-[#9CA3AF] truncate">
+                            {item.artist} · {item.genre}
+                          </p>
+                        </div>
+                      </button>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onPlayTrack?.(track)}
+                          aria-label={`Play SoundCloud ${item.title}`}
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                            isActive
+                              ? 'bg-[#FF5500] text-white'
+                              : 'bg-white/10 text-white hover:bg-white/20'
+                          }`}
+                        >
+                          <Play className="h-3 w-3 fill-current" />
+                          <span>{isActive ? 'Playing' : 'Play'}</span>
+                        </button>
+                        {onAddToQueue && (
+                          <button
+                            type="button"
+                            onClick={() => onAddToQueue(track)}
+                            title="Add to queue"
+                            aria-label={`Add ${item.title} to queue`}
+                            className="flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#D1D5DB] hover:bg-white/15 hover:text-white"
+                          >
+                            <ListPlus className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </section>
         </div>
 
         {/* Native Spotify Integration Card */}

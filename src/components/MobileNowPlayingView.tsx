@@ -511,7 +511,11 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                   ? 'Audiobook'
                   : track.source === 'podcast'
                     ? 'Podcast'
-                    : 'Now Playing'}
+                    : track.source === 'mixcloud'
+                      ? 'Mixcloud'
+                      : track.source === 'soundcloud'
+                        ? 'SoundCloud'
+                        : 'Now Playing'}
           </span>
         </div>
 
