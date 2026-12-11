@@ -43,7 +43,7 @@ export const MobileTopBar = memo(function MobileTopBar({
 
   return (
     <header
-      className="verlune-mobile-topbar sm:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-white/10 bg-[#070709]/85 px-4 backdrop-blur-2xl"
+      className="verlune-mobile-topbar sm:hidden sticky top-0 z-40 flex items-center justify-between gap-3 border-b border-white/10 bg-[#070709]/95 px-4 backdrop-blur-2xl"
       style={{
         paddingTop: 'env(safe-area-inset-top, 0px)',
         minHeight: 'calc(52px + env(safe-area-inset-top, 0px))',

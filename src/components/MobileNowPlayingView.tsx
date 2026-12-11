@@ -675,7 +675,15 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                     }`}
                   >
                     <Heart className={`h-4 w-4 ${isFavourite ? 'fill-current' : ''}`} />
-                    <span>{isFavourite ? 'Saved Station' : 'Save Station'}</span>
+                    <span>
+                      {isRadioStation
+                        ? isFavourite
+                          ? 'Saved Station'
+                          : 'Save Station'
+                        : isFavourite
+                          ? 'Saved Track'
+                          : 'Save Track'}
+                    </span>
                   </button>
                 </div>
               )

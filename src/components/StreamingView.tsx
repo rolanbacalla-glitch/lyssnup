@@ -10,6 +10,7 @@ import {
   Disc3,
   ExternalLink,
   FolderOpen,
+  Heart,
   Library,
   Link2,
   ListPlus,
@@ -94,6 +95,8 @@ interface StreamingViewProps {
     tier: StreamingQualityTier
   ) => void;
   showOtherStreamingServices?: boolean;
+  isFavoriteTrack?: (track: Track) => boolean;
+  onToggleFavoriteTrack?: (track: Track) => void;
 }
 
 export const StreamingView = memo(function StreamingView({
@@ -120,6 +123,8 @@ export const StreamingView = memo(function StreamingView({
   onUpdateProvider,
   onChangeProviderQuality,
   showOtherStreamingServices = false,
+  isFavoriteTrack,
+  onToggleFavoriteTrack,
 }: StreamingViewProps) {
   const [modalProvider, setModalProvider] = useState<StreamingProviderState | null>(null);
   const [clientIdDraft, setClientIdDraft] = useState('');
@@ -599,13 +604,36 @@ export const StreamingView = memo(function StreamingView({
                           <Play className="h-3 w-3 fill-current" />
                           <span>{isActive ? 'Playing' : 'Play'}</span>
                         </button>
+                        {onToggleFavoriteTrack && (() => {
+                          const isFav = isFavoriteTrack?.(track) ?? false;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => onToggleFavoriteTrack(track)}
+                              title={isFav ? 'Remove from favourites' : 'Save to favourites'}
+                              aria-label={
+                                isFav
+                                  ? `Remove ${show.name} from favourites`
+                                  : `Save ${show.name} to favourites`
+                              }
+                              aria-pressed={isFav}
+                              className={`flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-full border transition-colors ${
+                                isFav
+                                  ? 'bg-rose-500/20 border-rose-400/40 text-rose-400'
+                                  : 'bg-white/[0.06] border-white/10 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                              }`}
+                            >
+                              <Heart className={`h-3.5 w-3.5 ${isFav ? 'fill-current' : ''}`} />
+                            </button>
+                          );
+                        })()}
                         {onAddToQueue && (
                           <button
                             type="button"
                             onClick={() => onAddToQueue(track)}
                             title="Add to queue"
                             aria-label={`Add ${show.name} to queue`}
-                            className="flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#D1D5DB] hover:bg-white/15 hover:text-white"
+                            className="flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#D1D5DB] hover:bg-white/15 hover:text-white"
                           >
                             <ListPlus className="h-3.5 w-3.5" />
                           </button>
@@ -753,13 +781,36 @@ export const StreamingView = memo(function StreamingView({
                           <Play className="h-3 w-3 fill-current" />
                           <span>{isActive ? 'Playing' : 'Play'}</span>
                         </button>
+                        {onToggleFavoriteTrack && (() => {
+                          const isFav = isFavoriteTrack?.(track) ?? false;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => onToggleFavoriteTrack(track)}
+                              title={isFav ? 'Remove from favourites' : 'Save to favourites'}
+                              aria-label={
+                                isFav
+                                  ? `Remove ${item.title} from favourites`
+                                  : `Save ${item.title} to favourites`
+                              }
+                              aria-pressed={isFav}
+                              className={`flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-full border transition-colors ${
+                                isFav
+                                  ? 'bg-rose-500/20 border-rose-400/40 text-rose-400'
+                                  : 'bg-white/[0.06] border-white/10 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                              }`}
+                            >
+                              <Heart className={`h-3.5 w-3.5 ${isFav ? 'fill-current' : ''}`} />
+                            </button>
+                          );
+                        })()}
                         {onAddToQueue && (
                           <button
                             type="button"
                             onClick={() => onAddToQueue(track)}
                             title="Add to queue"
                             aria-label={`Add ${item.title} to queue`}
-                            className="flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#D1D5DB] hover:bg-white/15 hover:text-white"
+                            className="flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#D1D5DB] hover:bg-white/15 hover:text-white"
                           >
                             <ListPlus className="h-3.5 w-3.5" />
                           </button>

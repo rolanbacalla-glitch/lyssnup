@@ -501,21 +501,45 @@ export const CarModeView: React.FC<CarModeViewProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Exit Car Mode"
-          className={`inline-flex items-center gap-2 rounded-2xl border font-bold transition-transform active:scale-[0.97] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${
-            isLandscapeCompact ? 'min-h-[44px] px-4 text-sm' : 'min-h-[48px] sm:min-h-[52px] px-5 text-base'
-          } ${
-            isLightTheme
-              ? 'bg-[#FFFFFF] border-[#9CA3AF] text-[#09090B] hover:bg-[#E5E7EB] focus-visible:ring-[#09090B]'
-              : 'bg-[#181A20] border-white/25 text-[#FFFFFF] hover:bg-[#242730] focus-visible:ring-white'
-          }`}
-        >
-          <X className={isLandscapeCompact ? 'h-4 w-4' : 'h-5 w-5'} />
-          <span>Exit</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {!isRadio && onToggleFavourite && (
+            <button
+              type="button"
+              onClick={onToggleFavourite}
+              aria-label={isFavourite ? 'Remove from favourites' : 'Save to favourites'}
+              aria-pressed={isFavourite}
+              className={`inline-flex items-center justify-center rounded-2xl border transition-transform active:scale-[0.97] shrink-0 focus-visible:outline-none focus-visible:ring-2 ${
+                isLandscapeCompact ? 'h-11 w-11' : 'h-12 w-12 sm:h-[52px] sm:w-[52px]'
+              } ${
+                isFavourite
+                  ? isLightTheme
+                    ? 'bg-[#B91C1C] border-[#B91C1C] text-white'
+                    : 'bg-rose-600 border-rose-500 text-white'
+                  : isLightTheme
+                    ? 'bg-[#FFFFFF] border-[#9CA3AF] text-[#09090B] hover:bg-[#E5E7EB] focus-visible:ring-[#09090B]'
+                    : 'bg-[#181A20] border-white/25 text-[#FFFFFF] hover:bg-[#242730] focus-visible:ring-white'
+              }`}
+            >
+              <Heart className={isLandscapeCompact ? 'h-5 w-5' : 'h-5 w-5 sm:h-6 sm:w-6'} fill={isFavourite ? 'currentColor' : 'none'} />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Exit Car Mode"
+            className={`inline-flex items-center gap-2 rounded-2xl border font-bold transition-transform active:scale-[0.97] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${
+              isLandscapeCompact ? 'min-h-[44px] px-4 text-sm' : 'min-h-[48px] sm:min-h-[52px] px-5 text-base'
+            } ${
+              isLightTheme
+                ? 'bg-[#FFFFFF] border-[#9CA3AF] text-[#09090B] hover:bg-[#E5E7EB] focus-visible:ring-[#09090B]'
+                : 'bg-[#181A20] border-white/25 text-[#FFFFFF] hover:bg-[#242730] focus-visible:ring-white'
+            }`}
+          >
+            <X className={isLandscapeCompact ? 'h-4 w-4' : 'h-5 w-5'} />
+            <span>Exit</span>
+          </button>
+        </div>
       </header>
 
       {isLandscapeCompact ? (

@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   FileAudio,
   Headphones,
+  Heart,
   Library,
   Loader2,
   LogOut,
@@ -68,6 +69,8 @@ export interface SpokenWordHubViewProps {
   onAddToQueue: (track: Track) => void;
   onTriggerFilePicker: () => void;
   showToast: (msg: string) => void;
+  isFavoriteTrack?: (track: Track) => boolean;
+  onToggleFavoriteTrack?: (track: Track) => void;
 }
 
 type SpokenSection = 'podcasts' | 'audiobooks' | 'audiobookshelf';
@@ -100,6 +103,8 @@ export const SpokenWordHubView = memo(function SpokenWordHubView({
   onAddToQueue,
   onTriggerFilePicker,
   showToast,
+  isFavoriteTrack,
+  onToggleFavoriteTrack,
 }: SpokenWordHubViewProps) {
   const [section, setSection] = useState<SpokenSection>('podcasts');
 
@@ -518,7 +523,7 @@ export const SpokenWordHubView = memo(function SpokenWordHubView({
       </div>
 
       {/* Spoken Word Controls Strip (Speed, -15s/+30s, Sleep Timer, Chapters) */}
-      <div className="relative z-30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 tvos-glass rounded-2xl border border-white/15 px-4 py-3">
+      <div className="relative z-20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 tvos-glass rounded-2xl border border-white/15 px-4 py-3">
         <div className="min-w-0 flex items-center gap-3">
           <Headphones className="h-4 w-4 shrink-0 text-white/80" />
           <div className="min-w-0">
@@ -692,6 +697,31 @@ export const SpokenWordHubView = memo(function SpokenWordHubView({
                             ) : null}
                           </div>
                         </div>
+
+                        {onToggleFavoriteTrack && (() => {
+                          const epTrack = podcastEpisodeToTrack(selectedShow, ep);
+                          const isFav = isFavoriteTrack?.(epTrack) ?? false;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => onToggleFavoriteTrack(epTrack)}
+                              aria-label={
+                                isFav
+                                  ? `Remove ${ep.title} from favourites`
+                                  : `Save ${ep.title} to favourites`
+                              }
+                              aria-pressed={isFav}
+                              title={isFav ? 'Remove from favourites' : 'Save episode to favourites'}
+                              className={`verlune-dock-plain-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${
+                                isFav
+                                  ? 'text-rose-400 hover:text-rose-300'
+                                  : 'text-[#9CA3AF] hover:text-white'
+                              }`}
+                            >
+                              <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                            </button>
+                          );
+                        })()}
 
                         <button
                           type="button"
@@ -1025,16 +1055,41 @@ export const SpokenWordHubView = memo(function SpokenWordHubView({
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => onPlayTrack(bookTrack, resumeAt)}
-                          className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap"
-                        >
-                          <Play className="h-3.5 w-3.5 fill-current" />
-                          <span>
-                            {resumeAt > 0 ? `Resume (${formatTime(resumeAt)})` : 'Play Audiobook'}
-                          </span>
-                        </button>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {onToggleFavoriteTrack && (() => {
+                            const isFav = isFavoriteTrack?.(bookTrack) ?? false;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => onToggleFavoriteTrack(bookTrack)}
+                                aria-label={
+                                  isFav
+                                    ? `Remove ${bookTrack.title} from favourites`
+                                    : `Save ${bookTrack.title} to favourites`
+                                }
+                                aria-pressed={isFav}
+                                className={`flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${
+                                  isFav
+                                    ? 'border-rose-400/40 bg-rose-500/20 text-rose-400'
+                                    : 'border-white/15 bg-white/[0.06] text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                                }`}
+                              >
+                                <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                              </button>
+                            );
+                          })()}
+
+                          <button
+                            type="button"
+                            onClick={() => onPlayTrack(bookTrack, resumeAt)}
+                            className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap"
+                          >
+                            <Play className="h-3.5 w-3.5 fill-current" />
+                            <span>
+                              {resumeAt > 0 ? `Resume (${formatTime(resumeAt)})` : 'Play Audiobook'}
+                            </span>
+                          </button>
+                        </div>
                       </div>
 
                       {chapters.length > 0 && (
@@ -1164,6 +1219,34 @@ export const SpokenWordHubView = memo(function SpokenWordHubView({
                             {formatTime(ch.durationSeconds)}
                           </span>
                         )}
+
+                        {onToggleFavoriteTrack && ch.audioUrl && (() => {
+                          const chapterTrack = audiobookChapterToTrack(
+                            selectedBook,
+                            ch,
+                            bookChapters.length
+                          );
+                          const isFav = isFavoriteTrack?.(chapterTrack) ?? false;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => onToggleFavoriteTrack(chapterTrack)}
+                              aria-label={
+                                isFav
+                                  ? `Remove ${ch.title} from favourites`
+                                  : `Save ${ch.title} to favourites`
+                              }
+                              aria-pressed={isFav}
+                              className={`verlune-dock-plain-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${
+                                isFav
+                                  ? 'text-rose-400 hover:text-rose-300'
+                                  : 'text-[#9CA3AF] hover:text-white'
+                              }`}
+                            >
+                              <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                            </button>
+                          );
+                        })()}
                       </div>
                     );
                   })}
@@ -1365,19 +1448,57 @@ export const SpokenWordHubView = memo(function SpokenWordHubView({
                       <span>Back to Library</span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => handlePlayAbsBook()}
-                      className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-white px-5 py-2 text-xs sm:text-sm font-semibold text-[#070709] hover:bg-white/90 whitespace-nowrap"
-                    >
-                      <Play className="h-4 w-4 fill-current" />
-                      <span>
-                        {selectedAbsBook.progress.currentTime > 3 &&
-                        !selectedAbsBook.progress.isFinished
-                          ? `Resume (${formatTime(selectedAbsBook.progress.currentTime)})`
-                          : 'Play Audiobook'}
-                      </span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {onToggleFavoriteTrack && selectedAbsBook.primaryStreamUrl && (() => {
+                        const absTrack = audiobookChapterToTrack(
+                          selectedAbsBook.book,
+                          {
+                            id: `abs-book-${selectedAbsBook.book.externalId}`,
+                            index: 0,
+                            title: selectedAbsBook.book.title,
+                            startTime: 0,
+                            endTime: selectedAbsBook.durationSeconds,
+                            durationSeconds: selectedAbsBook.durationSeconds,
+                            audioUrl: selectedAbsBook.primaryStreamUrl,
+                          },
+                          selectedAbsBook.chapters.length || 1
+                        );
+                        const isFav = isFavoriteTrack?.(absTrack) ?? false;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => onToggleFavoriteTrack(absTrack)}
+                            aria-label={
+                              isFav
+                                ? `Remove ${selectedAbsBook.book.title} from favourites`
+                                : `Save ${selectedAbsBook.book.title} to favourites`
+                            }
+                            aria-pressed={isFav}
+                            className={`flex h-10 w-10 items-center justify-center rounded-full border transition-colors ${
+                              isFav
+                                ? 'border-rose-400/40 bg-rose-500/20 text-rose-400'
+                                : 'border-white/15 bg-white/[0.08] text-white hover:bg-white/15'
+                            }`}
+                          >
+                            <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                          </button>
+                        );
+                      })()}
+
+                      <button
+                        type="button"
+                        onClick={() => handlePlayAbsBook()}
+                        className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-white px-5 py-2 text-xs sm:text-sm font-semibold text-[#070709] hover:bg-white/90 whitespace-nowrap"
+                      >
+                        <Play className="h-4 w-4 fill-current" />
+                        <span>
+                          {selectedAbsBook.progress.currentTime > 3 &&
+                          !selectedAbsBook.progress.isFinished
+                            ? `Resume (${formatTime(selectedAbsBook.progress.currentTime)})`
+                            : 'Play Audiobook'}
+                        </span>
+                      </button>
+                    </div>
                   </div>
 
                   <div className="flex flex-col sm:flex-row items-center sm:items-end gap-5">

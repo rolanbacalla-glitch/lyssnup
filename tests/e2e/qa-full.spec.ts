@@ -248,6 +248,16 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
     // Tap Podcasts tab on mobile dock
     await mobileNav.getByRole('button', { name: /^Podcasts$/i }).click();
     await expect(page.getByRole('heading', { name: /Podcasts & Audiobooks/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Playback speed 1\.0×/i })).toBeVisible();
+
+    // Scroll Spoken Word Controls strip toward MobileTopBar and assert MobileTopBar stays strictly on top
+    await page.evaluate(() => window.scrollTo(0, 140));
+    await page.waitForTimeout(80);
+    const topElementIsMobileBar = await page.evaluate(() => {
+      const topEl = document.elementFromPoint(195, 26);
+      return Boolean(topEl?.closest('.verlune-mobile-topbar'));
+    });
+    expect(topElementIsMobileBar).toBe(true);
 
     const podcastOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 2
@@ -498,6 +508,134 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
       () => document.documentElement.scrollWidth > window.innerWidth + 2
     );
     expect(mobileOverflow).toBe(false);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Unified Multi-Source Favourites persist across reload and surface across Sources, Stage, Command Palette, Library & Mobile Home', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+
+    // 1. Favourite a SoundCloud curated track in Sources & Streaming
+    await page.getByRole('button', { name: /^Streaming$/i }).first().click();
+    const scSection = page.getByRole('region', { name: /SoundCloud URL Resolver/i });
+    await expect(scSection.getByText(/Flickermood/i).first()).toBeVisible({ timeout: 15000 });
+    const scFavBtn = scSection
+      .getByRole('button', { name: /Save Flickermood to favourites/i })
+      .first();
+    await scFavBtn.click();
+    await expect(
+      scSection.getByRole('button', { name: /Remove Flickermood from favourites/i }).first()
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    // 2. Import a local WAV file and favourite it from the Desktop Listen Now Stage
+    const fileInput = page.locator('input[type="file"][accept*="audio"]').first();
+    const wavSize = 44 + 8000;
+    const wav = Buffer.alloc(wavSize);
+    wav.write('RIFF', 0);
+    wav.writeUInt32LE(36 + 8000, 4);
+    wav.write('WAVE', 8);
+    wav.write('fmt ', 12);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(8000, 24);
+    wav.writeUInt32LE(16000, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write('data', 36);
+    wav.writeUInt32LE(8000, 40);
+    await fileInput.setInputFiles({
+      name: 'Unified Fav QA Track.wav',
+      mimeType: 'audio/wav',
+      buffer: wav,
+    });
+
+    // Switch to Library, open Local Album detail view, play the imported WAV track, then favourite it on Desktop Listen Now Stage
+    await page.getByRole('button', { name: /^Library$/i }).first().click();
+    const openAlbumBtn = page.getByRole('button', { name: /Open album Local Album/i }).first();
+    await expect(openAlbumBtn).toBeVisible({ timeout: 10000 });
+    await openAlbumBtn.click();
+    const trackPlayBtn = page.getByRole('button', { name: /Play Unified Fav QA Track/i }).first();
+    await expect(trackPlayBtn).toBeVisible({ timeout: 10000 });
+    await trackPlayBtn.click();
+
+    await page.getByRole('button', { name: /^Listen Now$/i }).first().click();
+    await expect(page.getByText(/Unified Fav QA Track/i).first()).toBeVisible({
+      timeout: 10000,
+    });
+    const stageSaveBtn = page.getByRole('button', { name: /Save to favourites/i }).first();
+    await expect(stageSaveBtn).toBeVisible();
+    await stageSaveBtn.click();
+    await expect(
+      page.getByRole('button', { name: /Remove from favourites/i }).first()
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    // 3. Open Library -> Favourites filter tab and inspect saved items & sub-filters
+    await page.getByRole('button', { name: /^Library$/i }).first().click();
+    await page.getByRole('button', { name: /^Favourites/i }).first().click();
+    const favRegion = page.getByRole('region', { name: /Unified Favourites/i });
+    await expect(favRegion.getByText(/Flickermood/i).first()).toBeVisible();
+    await expect(favRegion.getByText(/Unified Fav QA Track/i).first()).toBeVisible();
+
+    // Filter down to Mixcloud & SoundCloud, then back to All Sources
+    await favRegion.getByRole('button', { name: /^Mixcloud & SoundCloud/i }).click();
+    await expect(favRegion.getByText(/Flickermood/i).first()).toBeVisible();
+    await expect(favRegion.getByText(/Unified Fav QA Track/i)).toHaveCount(0);
+    await favRegion.getByRole('button', { name: /^All Sources/i }).click();
+    await expect(favRegion.getByText(/Unified Fav QA Track/i).first()).toBeVisible();
+
+    // 4. Reload browser -> verify multi-source favourites persist cleanly without blob URLs
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: /^Library$/i }).first().click();
+    await page.getByRole('button', { name: /^Favourites/i }).first().click();
+    const reloadedFavRegion = page.getByRole('region', { name: /Unified Favourites/i });
+    await expect(reloadedFavRegion.getByText(/Flickermood/i).first()).toBeVisible();
+    await expect(reloadedFavRegion.getByText(/Unified Fav QA Track/i).first()).toBeVisible();
+    await expect(
+      reloadedFavRegion.getByRole('button', { name: /Reconnect|Import/i }).first()
+    ).toBeVisible();
+
+    // Verify Command Palette indexes Favourites
+    await page.keyboard.press('Control+k');
+    const paletteDialog = page.getByRole('dialog', { name: /Verlune Command Palette/i });
+    const paletteInput = paletteDialog.getByPlaceholder(/Jump to stations/i);
+    await paletteInput.fill('Flickermood');
+    await expect(paletteDialog.getByText('Favourites')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // 5. Mobile 390x844 Saved Favourites rail & Library Favourites cleanup with zero overflow
+    await page.setViewportSize({ width: 390, height: 844 });
+    const mobileNav = page.getByRole('navigation', { name: /Mobile navigation/i });
+    await mobileNav.getByRole('button', { name: /^Home$/i }).click();
+    await expect(page.getByRole('region', { name: /Saved favourites/i })).toBeVisible();
+    await expect(page.getByText(/Flickermood/i).first()).toBeVisible();
+
+    const mobileHomeOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 2
+    );
+    expect(mobileHomeOverflow).toBe(false);
+
+    // Clean up favourites via Library
+    await mobileNav.getByRole('button', { name: /^Library$/i }).click();
+    await page.getByRole('button', { name: /^Favourites/i }).first().click();
+    await page
+      .getByRole('button', { name: /Remove Unified Fav QA Track from favourites/i })
+      .first()
+      .click();
+    await page
+      .getByRole('button', { name: /Remove Flickermood from favourites/i })
+      .first()
+      .click();
+
+    const mobileLibOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 2
+    );
+    expect(mobileLibOverflow).toBe(false);
     expect(pageErrors).toEqual([]);
   });
 });

@@ -12,6 +12,13 @@ import {
   X,
 } from 'lucide-react';
 import { IDLE_EMPTY_TRACK_ID } from '../data/demoLibrary';
+import {
+  type FavoriteTrackEntry,
+  getFavoritePlayability,
+  getFavoriteSourceLabel,
+  getFavoriteTrackKey,
+  relinkFavoriteTrack,
+} from '../services/favoritesService';
 import { getCountryName } from '../services/localeService';
 import { getStationFallbackCover, stationToTrack } from '../services/radioBrowserService';
 import type {
@@ -20,6 +27,7 @@ import type {
   RecentPlaybackItem,
   StreamingQualityTier,
   Track,
+  UPnPServer,
 } from '../types/media';
 import { resolveTrackCollection } from '../utils/playbackCollection';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
@@ -30,6 +38,12 @@ interface MobileHomeViewProps {
   palette?: ColorPalette;
   recentItems: RecentPlaybackItem[];
   favoriteStations: RadioStation[];
+  favoriteTracks?: FavoriteTrackEntry[];
+  catalogTracks?: Track[];
+  upnpServers?: UPnPServer[];
+  pinnedTrackIds?: Set<string>;
+  spotifyConnected?: boolean;
+  absConnected?: boolean;
   localStations: RadioStation[];
   countryCode: string;
   preferredStreamingQuality: StreamingQualityTier;
@@ -38,7 +52,9 @@ interface MobileHomeViewProps {
   onResumeRecentItem: (item: RecentPlaybackItem) => void;
   onRemoveRecentItem: (collectionKey: string) => void;
   onPlayStation: (track: Track) => void;
+  onPlayFavoriteEntry?: (entry: FavoriteTrackEntry) => void;
   onToggleFavoriteStation: (station: RadioStation) => void;
+  onNavigateToFavourites?: () => void;
   onNavigateTab: (tab: 'live-radio' | 'podcasts' | 'library' | 'streaming') => void;
 }
 
@@ -59,6 +75,12 @@ export const MobileHomeView = memo(function MobileHomeView({
   palette,
   recentItems,
   favoriteStations,
+  favoriteTracks = [],
+  catalogTracks = [],
+  upnpServers = [],
+  pinnedTrackIds = new Set<string>(),
+  spotifyConnected = false,
+  absConnected = false,
   localStations,
   countryCode,
   preferredStreamingQuality,
@@ -67,7 +89,9 @@ export const MobileHomeView = memo(function MobileHomeView({
   onResumeRecentItem,
   onRemoveRecentItem,
   onPlayStation,
+  onPlayFavoriteEntry,
   onToggleFavoriteStation,
+  onNavigateToFavourites,
   onNavigateTab,
 }: MobileHomeViewProps) {
   const hasActiveTrack = currentTrack.id !== IDLE_EMPTY_TRACK_ID;
@@ -357,16 +381,20 @@ export const MobileHomeView = memo(function MobileHomeView({
         )}
       </section>
 
-      {/* Saved Favorite Stations Strip */}
-      {favoriteStations.length > 0 && (
-        <section aria-label="Saved radio stations" className="space-y-3">
+      {/* Saved Favourites & Radio Stations Strip */}
+      {(favoriteStations.length > 0 || favoriteTracks.length > 0) && (
+        <section aria-label="Saved favourites" className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <h2 className="font-display text-lg font-bold tracking-[-0.02em] text-white">
-              Saved Stations
+              {favoriteTracks.length > 0 ? 'Saved Favourites' : 'Saved Stations'}
             </h2>
             <button
               type="button"
-              onClick={() => onNavigateTab('live-radio')}
+              onClick={() =>
+                favoriteTracks.length > 0 && onNavigateToFavourites
+                  ? onNavigateToFavourites()
+                  : onNavigateTab('live-radio')
+              }
               className="text-xs font-medium text-[#9CA3AF] hover:text-white"
             >
               See all
@@ -374,7 +402,61 @@ export const MobileHomeView = memo(function MobileHomeView({
           </div>
 
           <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 no-scrollbar snap-x snap-mandatory">
-            {favoriteStations.slice(0, 10).map((st) => {
+            {favoriteTracks.slice(0, 8).map((entry) => {
+              const resolved = relinkFavoriteTrack(entry, catalogTracks, upnpServers);
+              const playability = getFavoritePlayability(resolved, pinnedTrackIds, {
+                spotifyConnected,
+                absConnected,
+              });
+              const isPlayingNow =
+                hasActiveTrack && getFavoriteTrackKey(currentTrack) === entry.key;
+              const sourceLabel = getFavoriteSourceLabel(resolved);
+              return (
+                <button
+                  key={entry.key}
+                  type="button"
+                  onClick={() =>
+                    onPlayFavoriteEntry ? onPlayFavoriteEntry(entry) : onPlayStation(resolved)
+                  }
+                  className={`snap-start shrink-0 w-[132px] rounded-2xl border p-2.5 text-left transition-colors active:scale-[0.97] ${
+                    isPlayingNow
+                      ? 'border-rose-400/50 bg-white/[0.11]'
+                      : 'border-white/10 bg-white/[0.04]'
+                  }`}
+                >
+                  <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-black/30">
+                    {resolved.coverUrl ? (
+                      <img
+                        src={resolved.coverUrl}
+                        alt={resolved.title}
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center bg-white/[0.05]">
+                        <Disc3 className="h-7 w-7 text-white/45" />
+                      </div>
+                    )}
+                  </div>
+                  <p className="mt-2 font-display text-xs font-semibold text-white truncate">
+                    {resolved.title}
+                  </p>
+                  <p className="text-[11px] text-[#9CA3AF] truncate">
+                    {playability === 'needs-folder-reconnect'
+                      ? `Reconnect · ${sourceLabel}`
+                      : playability === 'needs-spotify-auth'
+                        ? 'Connect Spotify'
+                        : playability === 'needs-abs-auth'
+                          ? 'Reconnect ABS'
+                          : `${resolved.artist} · ${sourceLabel}`}
+                  </p>
+                </button>
+              );
+            })}
+
+            {favoriteStations.slice(0, 8).map((st) => {
               const isPlayingNow = `radio-${st.stationuuid}` === currentTrack.id;
               return (
                 <button

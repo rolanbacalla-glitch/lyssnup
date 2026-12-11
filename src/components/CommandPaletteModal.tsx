@@ -41,6 +41,7 @@ import type {
 } from '../types/media';
 import { groupTracksIntoAlbums } from '../utils/albumGrouping';
 import { getStationFallbackCover, stationToTrack } from '../services/radioBrowserService';
+import { type FavoriteTrackEntry, getFavoriteSourceLabel } from '../services/favoritesService';
 
 export interface CommandPaletteModalProps {
   isOpen: boolean;
@@ -55,6 +56,7 @@ export interface CommandPaletteModalProps {
   preferredStreamingQuality: StreamingQualityTier;
   catalogTracks: Track[];
   favoriteStations: RadioStation[];
+  favoriteTracks?: FavoriteTrackEntry[];
   radioStations: RadioStation[];
   outputDevices: OutputDevice[];
   activeOutputId: string;
@@ -71,6 +73,7 @@ export interface CommandPaletteModalProps {
   onSearchLiveRadio: (query: string) => void;
   onTriggerFilePicker: () => void;
   onPlayTrack: (track: Track) => void;
+  onPlayFavoriteEntry?: (entry: FavoriteTrackEntry) => void;
   onPlayAlbum: (tracks: Track[], startIndex?: number) => void;
   onSelectOutput: (id: string) => void;
   onUpdateSettings: (patch: Partial<AudioSettings>) => void;
@@ -79,6 +82,7 @@ export interface CommandPaletteModalProps {
 type PaletteGroup =
   | 'Quick Actions'
   | 'Saved Radio'
+  | 'Favourites'
   | 'Live Radio'
   | 'Albums & Tracks'
   | 'Audio Outputs'
@@ -120,6 +124,7 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
   preferredStreamingQuality,
   catalogTracks,
   favoriteStations,
+  favoriteTracks = [],
   radioStations,
   outputDevices,
   activeOutputId,
@@ -136,6 +141,7 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
   onSearchLiveRadio,
   onTriggerFilePicker,
   onPlayTrack,
+  onPlayFavoriteEntry,
   onPlayAlbum,
   onSelectOutput,
   onUpdateSettings,
@@ -328,6 +334,25 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
       });
     });
 
+    // Saved Multi-Source Favourites
+    favoriteTracks.forEach((entry) => {
+      const t = entry.track;
+      const sourceLabel = getFavoriteSourceLabel(t);
+      items.push({
+        id: `fav-track-${entry.key}`,
+        group: 'Favourites',
+        title: t.title,
+        subtitle: `${t.artist} · ${sourceLabel}`,
+        badge: sourceLabel,
+        artworkUrl: t.coverUrl || undefined,
+        icon: Heart,
+        keywords: `${t.title} ${t.artist} ${t.album} ${sourceLabel} saved favorite favourite`,
+        onSelect: runAndClose(() =>
+          onPlayFavoriteEntry ? onPlayFavoriteEntry(entry) : onPlayTrack(t)
+        ),
+      });
+    });
+
     // Curated Radio Packs
     if (onSelectCuratedRadioPack) {
       CURATED_RADIO_PACKS.forEach((pack) => {
@@ -501,6 +526,7 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
     activeTab,
     catalogTracks,
     favoriteStations,
+    favoriteTracks,
     isCarModeOpen,
     isCurrentSourceRadio,
     isKioskOpen,
@@ -511,6 +537,7 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
     onOpenShortcuts,
     onOpenWalkthrough,
     onPlayAlbum,
+    onPlayFavoriteEntry,
     onPlayTrack,
     onSearchLiveRadio,
     onSelectCuratedRadioPack,
@@ -539,6 +566,7 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
       const caps: Record<PaletteGroup, number> = {
         'Quick Actions': 6,
         'Saved Radio': 4,
+        'Favourites': 4,
         'Live Radio': 3,
         'Albums & Tracks': 4,
         'Audio Outputs': 3,
@@ -566,6 +594,7 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
     const order: PaletteGroup[] = [
       'Quick Actions',
       'Saved Radio',
+      'Favourites',
       'Live Radio',
       'Albums & Tracks',
       'Audio Outputs',

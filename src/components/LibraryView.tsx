@@ -12,6 +12,7 @@ import {
   FolderOpen,
   FolderPlus,
   HardDrive,
+  Heart,
   Image as ImageIcon,
   LayoutGrid,
   ListMusic,
@@ -19,6 +20,7 @@ import {
   Music2,
   Play,
   Plus,
+  Radio,
   RefreshCw,
   Search,
   Sparkles,
@@ -27,7 +29,14 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import cobaltHorizonCover from '../assets/images/album_cobalt_horizon_1795936405558.webp';
 import type { SpotifyAdapterStatus } from '../audio/SpotifyAdapter';
+import {
+  type FavoriteTrackEntry,
+  getFavoritePlayability,
+  getFavoriteSourceLabel,
+  relinkFavoriteTrack,
+} from '../services/favoritesService';
 import type { SavedLocalFolderRecord } from '../services/localFolderHandleService';
 import { MIN_ACCEPTABLE_ARTWORK_PX, TARGET_HD_ARTWORK_PX } from '../services/metadataEnrichmentService';
 import {
@@ -35,15 +44,19 @@ import {
   formatOfflineBytes,
   type OfflineStorageOverview,
 } from '../services/offlineCacheService';
+import { getStationFallbackCover, stationToTrack } from '../services/radioBrowserService';
 import type { SpotifyConfigInfo } from '../services/spotifyService';
 import type {
   AudioSourceType,
   FolderImportSummary,
   ListeningHistoryEntry,
+  RadioStation,
   SavedPlaylist,
   SpotifyDevice,
   SpotifyUserProfile,
+  StreamingQualityTier,
   Track,
+  UPnPServer,
 } from '../types/media';
 import { groupTracksIntoAlbums, type AlbumGroup } from '../utils/albumGrouping';
 import { getSupportedAudioFormatsMatrix } from '../utils/audioFileAnalyzer';
@@ -101,9 +114,20 @@ interface LibraryViewProps {
   onTogglePinTrack?: (track: Track) => void;
   onPinAlbum?: (albumTracks: Track[]) => void;
   onClearOfflineCache?: () => void;
+  favoriteTracks?: FavoriteTrackEntry[];
+  favoriteStations?: RadioStation[];
+  isFavoriteTrack?: (track: Track) => boolean;
+  onToggleFavoriteTrack?: (track: Track) => void;
+  onToggleFavoriteStation?: (station: RadioStation) => void;
+  onPlayFavoriteEntry?: (entry: FavoriteTrackEntry) => void;
+  upnpServers?: UPnPServer[];
+  absConnected?: boolean;
+  preferredStreamingQuality?: StreamingQualityTier;
+  onOpenPodcastsTab?: () => void;
 }
 
 type SourceFilter =
+  | 'favourites'
   | 'all'
   | 'local'
   | 'offline'
@@ -113,6 +137,7 @@ type SourceFilter =
   | 'apple-music'
   | 'deezer'
   | 'amazon-music';
+type FavoritesSubFilter = 'all' | 'radio' | 'mixes' | 'spoken' | 'spotify' | 'local-upnp';
 type DisplayMode = 'albums' | 'tracks';
 
 const STREAMING_SOURCES: AudioSourceType[] = [
@@ -166,8 +191,19 @@ export const LibraryView = memo(function LibraryView({
   onTogglePinTrack,
   onPinAlbum,
   onClearOfflineCache,
+  favoriteTracks = [],
+  favoriteStations = [],
+  isFavoriteTrack,
+  onToggleFavoriteTrack,
+  onToggleFavoriteStation,
+  onPlayFavoriteEntry,
+  upnpServers = [],
+  absConnected = false,
+  preferredStreamingQuality = 'best',
+  onOpenPodcastsTab,
 }: LibraryViewProps) {
   const [filter, setFilter] = useState<SourceFilter>(initialSourceFilter ?? 'local');
+  const [favoritesSubFilter, setFavoritesSubFilter] = useState<FavoritesSubFilter>('all');
   const [displayMode, setDisplayMode] = useState<DisplayMode>('albums');
   const [selectedAlbumKey, setSelectedAlbumKey] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -184,6 +220,45 @@ export const LibraryView = memo(function LibraryView({
   const supportedFormats = useMemo(() => getSupportedAudioFormatsMatrix(), []);
   const pinnedIds = useMemo(() => pinnedTrackIds ?? new Set<string>(), [pinnedTrackIds]);
   const pinningIds = useMemo(() => pinningTrackIds ?? new Set<string>(), [pinningTrackIds]);
+  const totalFavoritesCount = favoriteStations.length + favoriteTracks.length;
+
+  const resolvedFavoriteTracks = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return favoriteTracks
+      .map((entry) => {
+        const resolvedTrack = relinkFavoriteTrack(
+          entry,
+          tracks,
+          upnpServers,
+          cobaltHorizonCover
+        );
+        const playability = getFavoritePlayability(resolvedTrack, pinnedIds, {
+          spotifyConnected: Boolean(spotifyUser),
+          absConnected,
+        });
+        return { entry, resolvedTrack, playability };
+      })
+      .filter(({ resolvedTrack }) => {
+        if (!q) return true;
+        return (
+          resolvedTrack.title.toLowerCase().includes(q) ||
+          resolvedTrack.artist.toLowerCase().includes(q) ||
+          resolvedTrack.album.toLowerCase().includes(q) ||
+          getFavoriteSourceLabel(resolvedTrack).toLowerCase().includes(q)
+        );
+      });
+  }, [absConnected, favoriteTracks, pinnedIds, query, spotifyUser, tracks, upnpServers]);
+
+  const filteredFavoriteStations = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return favoriteStations;
+    return favoriteStations.filter(
+      (st) =>
+        st.name.toLowerCase().includes(q) ||
+        st.country.toLowerCase().includes(q) ||
+        st.tags.some((t) => t.toLowerCase().includes(q))
+    );
+  }, [favoriteStations, query]);
 
   const filteredTracks = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -596,6 +671,14 @@ export const LibraryView = memo(function LibraryView({
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar max-w-full py-0.5">
           {(
             [
+              {
+                id: 'favourites',
+                label:
+                  totalFavoritesCount > 0
+                    ? `Favourites (${totalFavoritesCount})`
+                    : 'Favourites',
+                icon: Heart,
+              },
               { id: 'local', label: 'Local Drive Collection', icon: HardDrive },
               {
                 id: 'offline',
@@ -641,7 +724,7 @@ export const LibraryView = memo(function LibraryView({
         </div>
 
         {/* Display Mode Switch: Album Format (Default) vs Flat Tracklist */}
-        {filter !== 'spotify' && (
+        {filter !== 'spotify' && filter !== 'favourites' && (
           <div className="flex items-center gap-1 rounded-full bg-white/[0.04] border border-white/10 p-1 w-fit">
             <button
               type="button"
@@ -674,8 +757,344 @@ export const LibraryView = memo(function LibraryView({
         )}
       </div>
 
-      {/* Main Content Area: Spotify Live Library/Catalogue Browser OR Album/Track Grid */}
-      {filter === 'spotify' ? (
+      {/* Main Content Area: Unified Favourites OR Spotify Live Browser OR Album/Track Grid */}
+      {filter === 'favourites' ? (
+        (() => {
+          const mixesCount = resolvedFavoriteTracks.filter(
+            ({ resolvedTrack }) =>
+              resolvedTrack.source === 'mixcloud' || resolvedTrack.source === 'soundcloud'
+          ).length;
+          const spokenCount = resolvedFavoriteTracks.filter(
+            ({ resolvedTrack }) =>
+              resolvedTrack.source === 'podcast' || resolvedTrack.source === 'audiobook'
+          ).length;
+          const spotifyFavCount = resolvedFavoriteTracks.filter(
+            ({ resolvedTrack }) => resolvedTrack.source === 'spotify'
+          ).length;
+          const localUpnpFavCount = resolvedFavoriteTracks.filter(
+            ({ resolvedTrack }) =>
+              resolvedTrack.source === 'local' || resolvedTrack.source === 'upnp'
+          ).length;
+
+          const subFilteredTracks = resolvedFavoriteTracks.filter(({ resolvedTrack }) => {
+            if (favoritesSubFilter === 'all') return true;
+            if (favoritesSubFilter === 'radio') return false;
+            if (favoritesSubFilter === 'mixes') {
+              return resolvedTrack.source === 'mixcloud' || resolvedTrack.source === 'soundcloud';
+            }
+            if (favoritesSubFilter === 'spoken') {
+              return resolvedTrack.source === 'podcast' || resolvedTrack.source === 'audiobook';
+            }
+            if (favoritesSubFilter === 'spotify') return resolvedTrack.source === 'spotify';
+            if (favoritesSubFilter === 'local-upnp') {
+              return resolvedTrack.source === 'local' || resolvedTrack.source === 'upnp';
+            }
+            return true;
+          });
+
+          const showStations =
+            (favoritesSubFilter === 'all' || favoritesSubFilter === 'radio') &&
+            filteredFavoriteStations.length > 0;
+          const totalVisibleFavs =
+            subFilteredTracks.length + (showStations ? filteredFavoriteStations.length : 0);
+
+          const favTabs: { id: FavoritesSubFilter; label: string; count: number }[] = [
+            {
+              id: 'all',
+              label: 'All Sources',
+              count: resolvedFavoriteTracks.length + filteredFavoriteStations.length,
+            },
+            { id: 'radio', label: 'Radio', count: filteredFavoriteStations.length },
+            { id: 'mixes', label: 'Mixcloud & SoundCloud', count: mixesCount },
+            { id: 'spoken', label: 'Podcasts & Books', count: spokenCount },
+            { id: 'spotify', label: 'Spotify', count: spotifyFavCount },
+            { id: 'local-upnp', label: 'Local & UPnP', count: localUpnpFavCount },
+          ];
+
+          return (
+            <section aria-label="Unified Favourites" className="space-y-4">
+              {totalFavoritesCount > 0 && (
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar max-w-full py-0.5">
+                  {favTabs
+                    .filter((t) => t.id === 'all' || t.count > 0)
+                    .map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setFavoritesSubFilter(tab.id)}
+                        className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                          favoritesSubFilter === tab.id
+                            ? 'bg-white border-white text-[#070709] font-semibold'
+                            : 'bg-white/[0.04] border-white/10 text-[#9CA3AF] hover:text-white'
+                        }`}
+                      >
+                        <span>{tab.label}</span>
+                        <span className="font-mono-tabular opacity-75">{tab.count}</span>
+                      </button>
+                    ))}
+                </div>
+              )}
+
+              {totalVisibleFavs === 0 ? (
+                <div className="tvos-glass rounded-3xl p-10 sm:p-12 text-center space-y-3 border border-white/15">
+                  <Heart className="mx-auto h-10 w-10 text-[#9CA3AF]" />
+                  <h2 className="font-display text-xl font-semibold text-white">
+                    {totalFavoritesCount === 0
+                      ? 'No Favourites Saved Yet'
+                      : 'No Matching Favourites'}
+                  </h2>
+                  <p className="text-sm text-[#9CA3AF] max-w-md mx-auto">
+                    Tap the Heart button on Now Playing, Live Radio, Mixcloud, SoundCloud, Podcasts, Audiobooks, Spotify, UPnP, or Local tracks to keep everything you love in one place.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {subFilteredTracks.length > 0 && (
+                    <div className="tvos-glass rounded-3xl border border-white/15 overflow-hidden">
+                      <div className="divide-y divide-white/[0.07]">
+                        {subFilteredTracks.map(({ entry, resolvedTrack, playability }) => {
+                          const isPlayingNow = resolvedTrack.id === currentTrackId;
+                          const sourceLabel = getFavoriteSourceLabel(resolvedTrack);
+                          const statusNote =
+                            playability === 'needs-folder-reconnect'
+                              ? 'Reconnect saved folder or import file to play'
+                              : playability === 'needs-spotify-auth'
+                                ? 'Connect Spotify to stream'
+                                : playability === 'needs-abs-auth'
+                                  ? 'Connect Audiobookshelf to stream'
+                                  : null;
+
+                          const handlePrimaryAction = () => {
+                            if (playability === 'needs-folder-reconnect') {
+                              if (savedFolderHandles.length > 0 && onReconnectSavedFolder) {
+                                onReconnectSavedFolder(savedFolderHandles[0].id);
+                              } else {
+                                onTriggerFilePicker();
+                              }
+                              return;
+                            }
+                            if (playability === 'needs-spotify-auth') {
+                              setFilter('spotify');
+                              return;
+                            }
+                            if (playability === 'needs-abs-auth') {
+                              onOpenPodcastsTab?.();
+                              return;
+                            }
+                            if (onPlayFavoriteEntry) {
+                              onPlayFavoriteEntry(entry);
+                            } else {
+                              onPlayTrack(resolvedTrack);
+                            }
+                          };
+
+                          return (
+                            <div
+                              key={entry.key}
+                              className={`flex items-center gap-3 sm:gap-4 px-4 py-3 transition-colors ${
+                                isPlayingNow ? 'bg-white/[0.10]' : 'hover:bg-white/[0.04]'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={handlePrimaryAction}
+                                aria-label={`Play ${resolvedTrack.title}`}
+                                className="group relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-black/40"
+                              >
+                                {resolvedTrack.coverUrl ? (
+                                  <img
+                                    src={resolvedTrack.coverUrl}
+                                    alt=""
+                                    referrerPolicy="no-referrer"
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="flex h-full w-full items-center justify-center">
+                                    <Disc3 className="h-5 w-5 text-white/40" />
+                                  </div>
+                                )}
+                                <div
+                                  className={`absolute inset-0 flex items-center justify-center bg-black/55 transition-opacity ${
+                                    isPlayingNow ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                                  }`}
+                                >
+                                  <Play className="h-4 w-4 fill-white text-white" />
+                                </div>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={handlePrimaryAction}
+                                className="min-w-0 flex-1 text-left"
+                              >
+                                <p className="font-display text-sm sm:text-base font-semibold text-white truncate">
+                                  {resolvedTrack.title}
+                                </p>
+                                <p className="text-xs text-[#9CA3AF] truncate">
+                                  {resolvedTrack.artist} · {sourceLabel}
+                                  {resolvedTrack.duration > 0
+                                    ? ` · ${formatTime(resolvedTrack.duration)}`
+                                    : ''}
+                                  {statusNote ? ` · ${statusNote}` : ''}
+                                </p>
+                              </button>
+
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {playability === 'needs-folder-reconnect' ? (
+                                  <button
+                                    type="button"
+                                    onClick={handlePrimaryAction}
+                                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-white/15 border border-white/20 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/25 whitespace-nowrap"
+                                  >
+                                    <RefreshCw className="h-3.5 w-3.5" />
+                                    <span>
+                                      {savedFolderHandles.length > 0 ? 'Reconnect' : 'Import'}
+                                    </span>
+                                  </button>
+                                ) : playability === 'needs-spotify-auth' ? (
+                                  <button
+                                    type="button"
+                                    onClick={handlePrimaryAction}
+                                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#1DB954]/20 border border-[#1DB954]/40 px-3 py-1.5 text-xs font-semibold text-[#1DB954] hover:bg-[#1DB954]/30 whitespace-nowrap"
+                                  >
+                                    <span>Connect Spotify</span>
+                                  </button>
+                                ) : playability === 'needs-abs-auth' ? (
+                                  <button
+                                    type="button"
+                                    onClick={handlePrimaryAction}
+                                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-white/12 border border-white/20 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20 whitespace-nowrap"
+                                  >
+                                    <span>Reconnect ABS</span>
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={handlePrimaryAction}
+                                    aria-label={`Play ${resolvedTrack.title}`}
+                                    className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                                      isPlayingNow
+                                        ? 'bg-white text-[#070709]'
+                                        : 'bg-white/10 text-white hover:bg-white/20'
+                                    }`}
+                                  >
+                                    <Play className="h-3 w-3 fill-current" />
+                                    <span>{isPlayingNow ? 'Playing' : 'Play'}</span>
+                                  </button>
+                                )}
+
+                                {onToggleFavoriteTrack && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onToggleFavoriteTrack(resolvedTrack)}
+                                    aria-label={`Remove ${resolvedTrack.title} from favourites`}
+                                    aria-pressed={true}
+                                    className="flex h-10 w-10 items-center justify-center rounded-full text-rose-400 hover:bg-rose-500/15 hover:text-rose-300 transition-colors"
+                                  >
+                                    <Heart className="h-4 w-4 fill-current" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {showStations && (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center gap-2 px-1">
+                        <Radio className="h-4 w-4 text-white/75" />
+                        <h3 className="font-display text-sm font-semibold text-white/85">
+                          Saved Radio Stations ({filteredFavoriteStations.length})
+                        </h3>
+                      </div>
+                      <div className="tvos-glass rounded-3xl border border-white/15 overflow-hidden">
+                        <div className="divide-y divide-white/[0.07]">
+                          {filteredFavoriteStations.map((st) => {
+                            const stationTrack = stationToTrack(st, preferredStreamingQuality);
+                            const isPlayingNow = stationTrack.id === currentTrackId;
+                            return (
+                              <div
+                                key={st.stationuuid}
+                                className={`flex items-center gap-3 sm:gap-4 px-4 py-3 transition-colors ${
+                                  isPlayingNow ? 'bg-white/[0.10]' : 'hover:bg-white/[0.04]'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => onPlayTrack(stationTrack)}
+                                  aria-label={`Play station ${st.name}`}
+                                  className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-black/40"
+                                >
+                                  <img
+                                    src={st.favicon || getStationFallbackCover(st)}
+                                    alt=""
+                                    referrerPolicy="no-referrer"
+                                    onError={(e) => {
+                                      if (e.currentTarget.dataset.fallbackApplied) return;
+                                      e.currentTarget.dataset.fallbackApplied = '1';
+                                      e.currentTarget.src = getStationFallbackCover(st);
+                                    }}
+                                    className="h-full w-full object-cover"
+                                  />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => onPlayTrack(stationTrack)}
+                                  className="min-w-0 flex-1 text-left"
+                                >
+                                  <p className="font-display text-sm sm:text-base font-semibold text-white truncate">
+                                    {st.name}
+                                  </p>
+                                  <p className="text-xs text-[#9CA3AF] truncate capitalize">
+                                    Live Radio
+                                    {st.country ? ` · ${st.country}` : ''}
+                                    {st.bitrate > 0 ? ` · ${st.bitrate} kbps` : ''}
+                                  </p>
+                                </button>
+
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => onPlayTrack(stationTrack)}
+                                    aria-label={`Play ${st.name}`}
+                                    className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                                      isPlayingNow
+                                        ? 'bg-white text-[#070709]'
+                                        : 'bg-white/10 text-white hover:bg-white/20'
+                                    }`}
+                                  >
+                                    <Play className="h-3 w-3 fill-current" />
+                                    <span>{isPlayingNow ? 'On Air' : 'Tune'}</span>
+                                  </button>
+                                  {onToggleFavoriteStation && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onToggleFavoriteStation(st)}
+                                      aria-label={`Remove ${st.name} from favourites`}
+                                      aria-pressed={true}
+                                      className="flex h-10 w-10 items-center justify-center rounded-full text-rose-400 hover:bg-rose-500/15 hover:text-rose-300 transition-colors"
+                                    >
+                                      <Heart className="h-4 w-4 fill-current" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          );
+        })()
+      ) : filter === 'spotify' ? (
         <SpotifyBrowserPanel
           user={spotifyUser}
           config={spotifyConfig}
@@ -695,6 +1114,8 @@ export const LibraryView = memo(function LibraryView({
           onPlaySpotifyContext={onPlaySpotifyContext}
           onAddToQueue={onAddToQueue}
           onQueueCollection={onQueueAlbum}
+          isFavoriteTrack={isFavoriteTrack}
+          onToggleFavoriteTrack={onToggleFavoriteTrack}
         />
       ) : filteredTracks.length === 0 ? (
         <div className="tvos-glass rounded-3xl p-12 text-center space-y-4">
@@ -1001,12 +1422,36 @@ export const LibraryView = memo(function LibraryView({
                               </button>
                             )}
 
+                            {onToggleFavoriteTrack && (() => {
+                              const isFav = isFavoriteTrack?.(track) ?? false;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleFavoriteTrack(track)}
+                                  title={isFav ? 'Remove from favourites' : 'Save to favourites'}
+                                  aria-label={
+                                    isFav
+                                      ? `Remove ${track.title} from favourites`
+                                      : `Save ${track.title} to favourites`
+                                  }
+                                  aria-pressed={isFav}
+                                  className={`verlune-dock-plain-icon flex h-9 w-9 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full transition-colors ${
+                                    isFav
+                                      ? 'text-rose-400 hover:text-rose-300'
+                                      : 'text-[#9CA3AF] hover:text-white'
+                                  }`}
+                                >
+                                  <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                                </button>
+                              );
+                            })()}
+
                             <button
                               type="button"
                               onClick={() => onAddToQueue(track)}
                               title="Add track to Up Next queue"
                               aria-label={`Add ${track.title} to queue`}
-                              className="verlune-dock-plain-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
+                              className="verlune-dock-plain-icon flex h-9 w-9 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
                             >
                               <Plus className="h-4 w-4" />
                             </button>
@@ -1276,6 +1721,31 @@ export const LibraryView = memo(function LibraryView({
                         )}
                       </motion.button>
                     )}
+
+                    {onToggleFavoriteTrack && (() => {
+                      const isFav = isFavoriteTrack?.(track) ?? false;
+                      return (
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.88 }}
+                          onClick={() => onToggleFavoriteTrack(track)}
+                          aria-label={
+                            isFav
+                              ? `Remove ${track.title} from favourites`
+                              : `Save ${track.title} to favourites`
+                          }
+                          aria-pressed={isFav}
+                          title={isFav ? 'Remove from favourites' : 'Save to favourites'}
+                          className={`verlune-dock-plain-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${
+                            isFav
+                              ? 'text-rose-400 hover:text-rose-300'
+                              : 'text-white/80 hover:text-white'
+                          }`}
+                        >
+                          <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                        </motion.button>
+                      );
+                    })()}
 
                     <motion.button
                       type="button"

@@ -91,6 +91,7 @@ interface NowPlayingStageProps {
   catalogTracks: Track[];
   recentItems: RecentPlaybackItem[];
   isFavoriteStation: boolean;
+  isFavoriteTrack?: boolean;
   isEnrichingMetadata: boolean;
   preferredStreamingQuality: StreamingQualityTier;
   deckModel?: VinylDeckModel;
@@ -122,6 +123,7 @@ interface NowPlayingStageProps {
   onSeek: (seconds: number) => void;
   onUpdateTrackLrc: (trackId: string, lrc: string) => void;
   onToggleFavoriteStation: () => void;
+  onToggleFavoriteTrack?: () => void;
   onRefreshRadioMetadata: () => void;
   onSelectTrackQuality: (trackId: string, tier: StreamingQualityTier) => void;
   onExploreRadioTag: (tag: string) => void;
@@ -747,6 +749,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   catalogTracks,
   recentItems,
   isFavoriteStation,
+  isFavoriteTrack,
   isEnrichingMetadata,
   preferredStreamingQuality,
   deckModel = 'direct-drive',
@@ -772,6 +775,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   onSeek,
   onUpdateTrackLrc,
   onToggleFavoriteStation,
+  onToggleFavoriteTrack,
   onRefreshRadioMetadata,
   onSelectTrackQuality,
   onExploreRadioTag,
@@ -1760,45 +1764,51 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                     </motion.button>
                   )}
 
-                  {currentTrack.isLiveRadio && (
-                    <>
+                  {currentTrack.id !== 'verlune-idle-empty' && (() => {
+                    const isSaved = isFavoriteTrack ?? isFavoriteStation;
+                    const handleToggleSaved = onToggleFavoriteTrack ?? onToggleFavoriteStation;
+                    return (
                       <motion.button
                         type="button"
-                        animate={{ scale: isFavoriteStation ? 1.05 : 1 }}
+                        animate={{ scale: isSaved ? 1.05 : 1 }}
                         whileTap={{ scale: 0.94 }}
                         transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                        onClick={onToggleFavoriteStation}
+                        onClick={handleToggleSaved}
+                        aria-label={isSaved ? 'Remove from favourites' : 'Save to favourites'}
+                        aria-pressed={isSaved}
                         data-tap-feedback="true"
                         className={`verlune-hero-ghost-pill inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-3 sm:px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-                          isFavoriteStation
+                          isSaved
                             ? 'verlune-hero-ghost-pill-active text-white'
                             : 'text-[#D1D5DB] hover:text-white'
                         }`}
                       >
                         <Heart
                           className={`h-3.5 w-3.5 ${
-                            isFavoriteStation ? 'fill-rose-400 text-rose-400' : ''
+                            isSaved ? 'fill-rose-400 text-rose-400' : ''
                           }`}
                         />
-                        <span>{isFavoriteStation ? 'Saved' : 'Save'}</span>
+                        <span>{isSaved ? 'Saved' : 'Save'}</span>
                       </motion.button>
+                    );
+                  })()}
 
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.94 }}
-                        onClick={onRefreshRadioMetadata}
-                        disabled={isEnrichingMetadata}
-                        data-tap-feedback="true"
-                        className="verlune-hero-ghost-pill inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-3 sm:px-3.5 py-1.5 text-xs font-medium text-white/90 hover:text-white transition-colors disabled:opacity-45 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-                      >
-                        <RefreshCw
-                          className={`h-3.5 w-3.5 ${
-                            isEnrichingMetadata ? 'animate-spin' : ''
-                          }`}
-                        />
-                        <span className="hidden xs:inline">Identify</span>
-                      </motion.button>
-                    </>
+                  {currentTrack.isLiveRadio && (
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.94 }}
+                      onClick={onRefreshRadioMetadata}
+                      disabled={isEnrichingMetadata}
+                      data-tap-feedback="true"
+                      className="verlune-hero-ghost-pill inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-3 sm:px-3.5 py-1.5 text-xs font-medium text-white/90 hover:text-white transition-colors disabled:opacity-45 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${
+                          isEnrichingMetadata ? 'animate-spin' : ''
+                        }`}
+                      />
+                      <span className="hidden xs:inline">Identify</span>
+                    </motion.button>
                   )}
 
                   {onOpenCarMode && (

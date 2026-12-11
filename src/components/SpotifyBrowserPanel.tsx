@@ -103,6 +103,8 @@ interface SpotifyBrowserPanelProps {
   onPlaySpotifyContext: (context: SpotifyContextRequest) => void;
   onAddToQueue: (track: Track) => void;
   onQueueCollection: (tracks: Track[]) => void;
+  isFavoriteTrack?: (track: Track) => boolean;
+  onToggleFavoriteTrack?: (track: Track) => void;
 }
 
 export function SpotifyBrowserPanel({
@@ -124,6 +126,8 @@ export function SpotifyBrowserPanel({
   onPlaySpotifyContext,
   onAddToQueue,
   onQueueCollection,
+  isFavoriteTrack,
+  onToggleFavoriteTrack,
 }: SpotifyBrowserPanelProps) {
   const [clientIdInput, setClientIdInput] = useState(initialClientId);
   useEffect(() => {
@@ -1101,6 +1105,8 @@ export function SpotifyBrowserPanel({
               <SpotifyTrackList
                 tracks={album.tracks}
                 currentTrackId={currentTrackId}
+                isFavoriteTrack={isFavoriteTrack}
+                onToggleFavoriteTrack={onToggleFavoriteTrack}
                 onPlayTrack={(idx) =>
                   onPlayCollection(
                     attachCollectionToTracks(album.tracks, {
@@ -1220,6 +1226,8 @@ export function SpotifyBrowserPanel({
               <SpotifyTrackList
                 tracks={activePlaylistTracks}
                 currentTrackId={currentTrackId}
+                isFavoriteTrack={isFavoriteTrack}
+                onToggleFavoriteTrack={onToggleFavoriteTrack}
                 onPlayTrack={(idx) =>
                   onPlayCollection(
                     attachCollectionToTracks(activePlaylistTracks, {
@@ -1375,6 +1383,8 @@ export function SpotifyBrowserPanel({
                     <SpotifyTrackList
                       tracks={tracks}
                       currentTrackId={currentTrackId}
+                isFavoriteTrack={isFavoriteTrack}
+                onToggleFavoriteTrack={onToggleFavoriteTrack}
                       onPlayTrack={(idx) =>
                         onPlayCollection(
                           attachCollectionToTracks(tracks, {
@@ -1506,6 +1516,8 @@ export function SpotifyBrowserPanel({
                   <SpotifyTrackList
                     tracks={categoryContent.tracks}
                     currentTrackId={currentTrackId}
+                isFavoriteTrack={isFavoriteTrack}
+                onToggleFavoriteTrack={onToggleFavoriteTrack}
                     onPlayTrack={(idx) =>
                       onPlayCollection(
                         attachCollectionToTracks(categoryContent.tracks, {
@@ -1537,7 +1549,7 @@ export function SpotifyBrowserPanel({
           className="min-w-0 space-y-7 sm:space-y-8 rounded-3xl bg-[radial-gradient(ellipse_at_top,var(--ambient-colour),transparent_58%)] px-1 pb-2 transition-colors duration-500"
         >
           {/* Sticky Home Filter Bar */}
-          <div className="sticky top-0 z-20 -mx-1 px-1 py-1.5">
+          <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] sm:top-0 z-20 -mx-1 px-1 py-1.5">
             <div role="list" aria-label="Home filters" className="flex items-center gap-2 overflow-x-auto no-scrollbar">
               {(
                 [
@@ -1747,6 +1759,8 @@ export function SpotifyBrowserPanel({
                   <SpotifyTrackList
                     tracks={topTracks.slice(0, homeFilter === 'top-tracks' ? 16 : 8)}
                     currentTrackId={currentTrackId}
+                isFavoriteTrack={isFavoriteTrack}
+                onToggleFavoriteTrack={onToggleFavoriteTrack}
                     onPlayTrack={(idx) =>
                       onPlayCollection(
                         attachCollectionToTracks(topTracks, {
@@ -1953,6 +1967,8 @@ export function SpotifyBrowserPanel({
               <SpotifyTrackList
                 tracks={savedTracks}
                 currentTrackId={currentTrackId}
+                isFavoriteTrack={isFavoriteTrack}
+                onToggleFavoriteTrack={onToggleFavoriteTrack}
                 onPlayTrack={(idx) =>
                   onPlayCollection(
                     attachCollectionToTracks(savedTracks, {
@@ -2077,6 +2093,8 @@ export function SpotifyBrowserPanel({
             <SpotifyTrackList
               tracks={recentTracks}
               currentTrackId={currentTrackId}
+                isFavoriteTrack={isFavoriteTrack}
+                onToggleFavoriteTrack={onToggleFavoriteTrack}
               onPlayTrack={(idx) => onPlayCollection(recentTracks, idx)}
               onAddToQueue={onAddToQueue}
               onOpenArtist={(artistId, name) => handleOpenArtist(artistId, name)}
@@ -2226,6 +2244,8 @@ export function SpotifyBrowserPanel({
                         <SpotifyTrackList
                           tracks={searchResults.tracks.slice(0, 5)}
                           currentTrackId={currentTrackId}
+                isFavoriteTrack={isFavoriteTrack}
+                onToggleFavoriteTrack={onToggleFavoriteTrack}
                           onPlayTrack={(idx) => onPlayCollection(searchResults.tracks, idx)}
                           onAddToQueue={onAddToQueue}
                           onOpenArtist={(artistId, name) => handleOpenArtist(artistId, name)}
@@ -2241,6 +2261,8 @@ export function SpotifyBrowserPanel({
                   <SpotifyTrackList
                     tracks={searchResults.tracks}
                     currentTrackId={currentTrackId}
+                isFavoriteTrack={isFavoriteTrack}
+                onToggleFavoriteTrack={onToggleFavoriteTrack}
                     onPlayTrack={(idx) => onPlayCollection(searchResults.tracks, idx)}
                     onAddToQueue={onAddToQueue}
                     onOpenArtist={(artistId, name) => handleOpenArtist(artistId, name)}
@@ -2641,6 +2663,8 @@ interface SpotifyTrackListProps {
   onPlayTrack: (index: number) => void;
   onAddToQueue: (track: Track) => void;
   onOpenArtist?: (artistId: string, name: string) => void;
+  isFavoriteTrack?: (track: Track) => boolean;
+  onToggleFavoriteTrack?: (track: Track) => void;
 }
 
 function SpotifyTrackList({
@@ -2649,11 +2673,14 @@ function SpotifyTrackList({
   onPlayTrack,
   onAddToQueue,
   onOpenArtist,
+  isFavoriteTrack,
+  onToggleFavoriteTrack,
 }: SpotifyTrackListProps) {
   return (
     <div className="divide-y divide-white/[0.06] rounded-2xl bg-black/25 border border-white/10 overflow-hidden">
       {tracks.map((track, idx) => {
         const isActive = track.id === currentTrackId;
+        const isFav = isFavoriteTrack?.(track) ?? false;
         return (
           <div
             key={`${track.id}-${idx}`}
@@ -2715,6 +2742,27 @@ function SpotifyTrackList({
             <span className="hidden sm:inline font-mono-tabular text-xs text-[#9CA3AF] shrink-0">
               {formatTime(track.duration)}
             </span>
+
+            {onToggleFavoriteTrack && (
+              <button
+                type="button"
+                onClick={() => onToggleFavoriteTrack(track)}
+                aria-label={
+                  isFav
+                    ? `Remove ${track.title} from Verlune favourites`
+                    : `Save ${track.title} to Verlune favourites`
+                }
+                aria-pressed={isFav}
+                title={isFav ? 'Saved in Verlune Favourites' : 'Save to Verlune Favourites'}
+                className={`verlune-dock-plain-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${
+                  isFav
+                    ? 'text-rose-400 hover:text-rose-300'
+                    : 'text-[#9CA3AF] hover:text-white'
+                }`}
+              >
+                <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+              </button>
+            )}
 
             <button
               type="button"

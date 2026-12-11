@@ -93,6 +93,15 @@ import {
   sanitizeRestoredQueue,
 } from './data/demoLibrary';
 import { fetchArtistAndTrackContext } from './services/contextualInfoService';
+import {
+  type FavoriteTrackEntry,
+  getFavoritePlayability,
+  isTrackFavorited,
+  loadFavoriteTracks,
+  relinkFavoriteTrack,
+  saveFavoriteTracks,
+  toggleFavoriteTrackInList,
+} from './services/favoritesService';
 import { getCountryName } from './services/localeService';
 import {
   enrichTrackMetadata,
@@ -373,8 +382,19 @@ export default function App() {
   const initialLocalSpotifyCheckedRef = useRef<boolean>(false);
   const initialPocketBaseSpotifyCheckedRef = useRef<boolean>(false);
   const [spotifyAuthError, setSpotifyAuthError] = useState<string | null>(null);
+  const [favoriteTracks, setFavoriteTracks] = useState<FavoriteTrackEntry[]>(() =>
+    loadFavoriteTracks()
+  );
   const [libraryInitialFilter, setLibraryInitialFilter] = useState<
-    'local' | 'upnp' | 'streaming' | 'spotify' | 'apple-music' | 'deezer' | 'amazon-music'
+    | 'favourites'
+    | 'local'
+    | 'offline'
+    | 'upnp'
+    | 'streaming'
+    | 'spotify'
+    | 'apple-music'
+    | 'deezer'
+    | 'amazon-music'
   >('local');
 
   const [upnpMode, setUpnpMode] = useState<UPnPBridgeMode>('demo');
@@ -2724,6 +2744,107 @@ export default function App() {
       )
   );
 
+  const isTrackSaved = useCallback(
+    (track: Track | null | undefined) =>
+      isTrackFavorited(track, favoriteTracks, favoriteStations),
+    [favoriteStations, favoriteTracks]
+  );
+
+  const isCurrentTrackFavorited = isTrackSaved(currentTrack);
+
+  const handleToggleFavoriteTrack = useCallback(
+    (targetTrack?: Track) => {
+      const target = targetTrack ?? currentTrack;
+      if (!target || target.id === IDLE_EMPTY_TRACK_ID) return;
+
+      if (target.isLiveRadio || target.source === 'radio') {
+        const station: RadioStation = target.radioStation ?? {
+          stationuuid: target.id.startsWith('radio-')
+            ? target.id.slice('radio-'.length)
+            : target.id,
+          name: target.title,
+          url: target.streamUrl || '',
+          urlResolved: target.streamUrl || '',
+          homepage: '',
+          favicon: target.coverUrl || '',
+          countrycode: target.countryCode || 'GB',
+          country: '',
+          tags: [],
+          codec: target.format || 'MP3',
+          bitrate: target.bitrateKbps || 128,
+          votes: 0,
+        };
+        void handleToggleFavoriteStation(station);
+        return;
+      }
+
+      setFavoriteTracks((prev) => {
+        const { entries, added } = toggleFavoriteTrackInList(prev, target);
+        saveFavoriteTracks(entries);
+        showToast(
+          added
+            ? `Added "${target.title}" to favourites`
+            : `Removed "${target.title}" from favourites`
+        );
+        return entries;
+      });
+    },
+    [currentTrack, handleToggleFavoriteStation, showToast]
+  );
+
+  const handlePlayFavoriteEntry = useCallback(
+    (entry: FavoriteTrackEntry) => {
+      const relinked = relinkFavoriteTrack(
+        entry,
+        catalogTracks,
+        upnpServers,
+        cobaltHorizonCover
+      );
+      const status = getFavoritePlayability(relinked, pinnedTrackIds, {
+        spotifyConnected: Boolean(spotifyUser),
+        absConnected: Boolean(absSession),
+      });
+
+      if (status === 'needs-folder-reconnect') {
+        if (savedFolderHandles.length > 0) {
+          showToast('Reconnect your saved music folder to play this local track');
+          void handleReconnectSavedFolder(savedFolderHandles[0].id);
+        } else {
+          showToast('Import this local audio file again to play it');
+          triggerFilePicker();
+        }
+        return;
+      }
+
+      if (status === 'needs-spotify-auth') {
+        showToast('Connect your Spotify account to play saved Spotify tracks');
+        setLibraryInitialFilter('spotify');
+        setActiveTab('library');
+        return;
+      }
+
+      if (status === 'needs-abs-auth') {
+        showToast('Connect Audiobookshelf in Podcasts & Books to play this item');
+        setActiveTab('podcasts');
+        return;
+      }
+
+      handlePlayTrack(relinked);
+    },
+    [
+      absSession,
+      catalogTracks,
+      handlePlayTrack,
+      handleReconnectSavedFolder,
+      pinnedTrackIds,
+      savedFolderHandles,
+      showToast,
+      spotifyUser,
+      triggerFilePicker,
+      upnpServers,
+    ]
+  );
+
   return (
     <div className="relative min-h-screen flex flex-col bg-[var(--lyssn-bg,#070709)] text-[var(--lyssn-fg,#ffffff)] selection:bg-white/25">
       <input
@@ -2862,6 +2983,12 @@ export default function App() {
                     palette={ambientPalette}
                     recentItems={recentItems}
                     favoriteStations={favoriteStations}
+                    favoriteTracks={favoriteTracks}
+                    catalogTracks={catalogTracks}
+                    upnpServers={upnpServers}
+                    pinnedTrackIds={pinnedTrackIds}
+                    spotifyConnected={Boolean(spotifyUser)}
+                    absConnected={Boolean(absSession)}
                     localStations={radioStations}
                     countryCode={countryCode}
                     preferredStreamingQuality={settings.preferredStreamingQuality}
@@ -2870,7 +2997,12 @@ export default function App() {
                     onResumeRecentItem={handleResumeRecentItem}
                     onRemoveRecentItem={handleRemoveRecentItem}
                     onPlayStation={handlePlayTrack}
+                    onPlayFavoriteEntry={handlePlayFavoriteEntry}
                     onToggleFavoriteStation={(station) => void handleToggleFavoriteStation(station)}
+                    onNavigateToFavourites={() => {
+                      setLibraryInitialFilter('favourites');
+                      setActiveTab('library');
+                    }}
                     onNavigateTab={(tab) => setActiveTab(tab)}
                   />
                 ) : (
@@ -2906,6 +3038,7 @@ export default function App() {
                     catalogTracks={catalogTracks}
                     recentItems={recentItems}
                     isFavoriteStation={isCurrentRadioSaved}
+                    isFavoriteTrack={isCurrentTrackFavorited}
                     isEnrichingMetadata={isEnrichingMetadata}
                     preferredStreamingQuality={settings.preferredStreamingQuality}
                     deckModel={settings.deckModel ?? 'direct-drive'}
@@ -2939,6 +3072,7 @@ export default function App() {
                         void handleToggleFavoriteStation(currentTrack.radioStation);
                       }
                     }}
+                    onToggleFavoriteTrack={() => handleToggleFavoriteTrack(currentTrack)}
                     onRefreshRadioMetadata={() => void enrichActiveRadioOrTrack(currentTrack)}
                     onSelectTrackQuality={handleSelectTrackQuality}
                     onExploreRadioTag={(tag) => {
@@ -3034,6 +3168,8 @@ export default function App() {
                     sleepTimerMode={sleepTimerMode}
                     sleepTimerLabel={sleepTimerLabel}
                     absSession={absSession}
+                    isFavoriteTrack={isTrackSaved}
+                    onToggleFavoriteTrack={handleToggleFavoriteTrack}
                     onAbsSessionChange={setAbsSession}
                     onChangePlaybackSpeed={handleChangePlaybackSpeed}
                     onSkipBackward={handleSkipBackward}
@@ -3060,6 +3196,8 @@ export default function App() {
                     currentTrackId={currentTrack.id}
                     folderImportSummary={folderImportSummary}
                     isImportingFolder={isImportingFolder}
+                    isFavoriteTrack={isTrackSaved}
+                    onToggleFavoriteTrack={handleToggleFavoriteTrack}
                     onModeChange={handleUpnpModeChange}
                     onWsUrlChange={handleUpnpWsUrlChange}
                     onRefresh={handleUpnpRefresh}
@@ -3082,6 +3220,8 @@ export default function App() {
                     isSpotifyLoggingIn={isSpotifyLoggingIn}
                     isSpotifyRestoring={isSpotifyRestoring}
                     spotifyAuthError={spotifyAuthError}
+                    isFavoriteTrack={isTrackSaved}
+                    onToggleFavoriteTrack={handleToggleFavoriteTrack}
                     onSpotifyLogin={handleSpotifyLogin}
                     onSpotifyLogout={handleSpotifyLogout}
                     onBrowseSpotifyLibrary={() => {
@@ -3115,6 +3255,16 @@ export default function App() {
                     folderImportSummary={folderImportSummary}
                     isImportingFolder={isImportingFolder}
                     initialSourceFilter={libraryInitialFilter}
+                    favoriteTracks={favoriteTracks}
+                    favoriteStations={favoriteStations}
+                    isFavoriteTrack={isTrackSaved}
+                    onToggleFavoriteTrack={handleToggleFavoriteTrack}
+                    onToggleFavoriteStation={(station) => void handleToggleFavoriteStation(station)}
+                    onPlayFavoriteEntry={handlePlayFavoriteEntry}
+                    upnpServers={upnpServers}
+                    absConnected={Boolean(absSession)}
+                    preferredStreamingQuality={settings.preferredStreamingQuality}
+                    onOpenPodcastsTab={() => setActiveTab('podcasts')}
                     spotifyUser={spotifyUser}
                     spotifyConfig={spotifyConfig}
                     spotifySdkStatus={spotifySdkStatus}
@@ -3281,7 +3431,7 @@ export default function App() {
             muted={muted}
             shuffle={shuffle}
             repeat={repeat}
-            isFavourite={isCurrentRadioSaved}
+            isFavourite={isCurrentTrackFavorited}
             outputDevices={allOutputDevices}
             activeOutputId={activeOutputId}
             isScanningOutputs={isScanningOutputs}
@@ -3297,8 +3447,8 @@ export default function App() {
               setRepeat((prev) => (prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off'))
             }
             onToggleFavourite={
-              currentTrack.radioStation
-                ? () => void handleToggleFavoriteStation(currentTrack.radioStation!)
+              currentTrack.id !== IDLE_EMPTY_TRACK_ID
+                ? () => handleToggleFavoriteTrack(currentTrack)
                 : undefined
             }
             onOpenQueue={() => setIsQueueOpen(true)}
@@ -3446,6 +3596,7 @@ export default function App() {
             preferredStreamingQuality={settings.preferredStreamingQuality}
             catalogTracks={catalogTracks}
             favoriteStations={favoriteStations}
+            favoriteTracks={favoriteTracks}
             radioStations={radioStations}
             outputDevices={allOutputDevices}
             activeOutputId={activeOutputId}
@@ -3465,6 +3616,7 @@ export default function App() {
             }}
             onTriggerFilePicker={triggerFilePicker}
             onPlayTrack={handlePlayTrack}
+            onPlayFavoriteEntry={handlePlayFavoriteEntry}
             onPlayAlbum={handlePlayAlbum}
             onSelectOutput={handleSelectOutput}
             onUpdateSettings={handleUpdateSettings}
@@ -3524,7 +3676,7 @@ export default function App() {
             isPlaying={isPlaying}
             duration={duration}
             muted={muted}
-            isFavourite={isCurrentRadioSaved}
+            isFavourite={isCurrentTrackFavorited}
             canSkipTracks={queue.length > 1 || Boolean(currentTrack.spotifyContextUri)}
             playbackSpeed={playbackSpeed}
             onCyclePlaybackSpeed={handleCyclePlaybackSpeed}
@@ -3536,8 +3688,8 @@ export default function App() {
             onSeek={handleSeek}
             onToggleMute={handleToggleMute}
             onToggleFavourite={
-              currentTrack.radioStation
-                ? () => void handleToggleFavoriteStation(currentTrack.radioStation!)
+              currentTrack.id !== IDLE_EMPTY_TRACK_ID
+                ? () => handleToggleFavoriteTrack(currentTrack)
                 : undefined
             }
             onSurpriseStation={() => void handleSurpriseStation()}

@@ -77,7 +77,9 @@ export const SpokenWordControlBar = memo(function SpokenWordControlBar({
     };
   }, [openMenu]);
 
-  const formattedSpeed = `${playbackSpeed.toFixed(playbackSpeed % 1 === 0 ? 1 : 2).replace(/0$/, '')}×`;
+  const formatSpeed = (rate: number) =>
+    `${rate % 1 === 0 ? rate.toFixed(1) : Number(rate.toFixed(2))}×`;
+  const formattedSpeed = formatSpeed(playbackSpeed);
   const popoverVerticalClass = menuDirection === 'down' ? 'top-full mt-2' : 'bottom-full mb-2';
 
   return (
@@ -158,7 +160,7 @@ export const SpokenWordControlBar = memo(function SpokenWordControlBar({
                       }`}
                     >
                       <span>
-                        {rate.toFixed(rate % 1 === 0 ? 1 : 2).replace(/0$/, '')}×
+                        {formatSpeed(rate)}
                         {rate === 1 ? ' (Normal)' : ''}
                       </span>
                       {selected && <Check className="h-3.5 w-3.5" />}

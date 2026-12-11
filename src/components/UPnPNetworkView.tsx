@@ -10,6 +10,7 @@ import {
   FolderOpen,
   FolderPlus,
   HardDrive,
+  Heart,
   LayoutGrid,
   ListMusic,
   Play,
@@ -49,6 +50,8 @@ interface UPnPNetworkViewProps {
   onQueueAlbum: (albumTracks: Track[]) => void;
   onTriggerFolderPicker: () => void;
   onOpenLibrary: () => void;
+  isFavoriteTrack?: (track: Track) => boolean;
+  onToggleFavoriteTrack?: (track: Track) => void;
 }
 
 export const UPnPNetworkView = memo(function UPnPNetworkView({
@@ -69,6 +72,8 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
   onQueueAlbum,
   onTriggerFolderPicker,
   onOpenLibrary,
+  isFavoriteTrack,
+  onToggleFavoriteTrack,
 }: UPnPNetworkViewProps) {
   const [selectedServerId, setSelectedServerId] = useState<string>(
     servers[0]?.id ?? ''
@@ -675,11 +680,34 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                                     {formatTime(track.duration)}
                                   </span>
 
+                                  {onToggleFavoriteTrack && (() => {
+                                    const isFav = isFavoriteTrack?.(track) ?? false;
+                                    return (
+                                      <button
+                                        type="button"
+                                        onClick={() => onToggleFavoriteTrack(track)}
+                                        aria-label={
+                                          isFav
+                                            ? `Remove ${track.title} from favourites`
+                                            : `Save ${track.title} to favourites`
+                                        }
+                                        aria-pressed={isFav}
+                                        className={`verlune-dock-plain-icon flex h-9 w-9 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full transition-colors ${
+                                          isFav
+                                            ? 'text-rose-400 hover:text-rose-300'
+                                            : 'text-[#9CA3AF] hover:text-white'
+                                        }`}
+                                      >
+                                        <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                                      </button>
+                                    );
+                                  })()}
+
                                   <button
                                     type="button"
                                     onClick={() => onAddToQueue(track)}
                                     aria-label={`Add ${track.title} to queue`}
-                                    className="verlune-dock-plain-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
+                                    className="verlune-dock-plain-icon flex h-9 w-9 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
                                   >
                                     <Plus className="h-4 w-4" />
                                   </button>
@@ -888,11 +916,34 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                             {formatTime(track.duration)}
                           </span>
 
+                          {onToggleFavoriteTrack && (() => {
+                            const isFav = isFavoriteTrack?.(track) ?? false;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => onToggleFavoriteTrack(track)}
+                                aria-label={
+                                  isFav
+                                    ? `Remove ${track.title} from favourites`
+                                    : `Save ${track.title} to favourites`
+                                }
+                                aria-pressed={isFav}
+                                className={`verlune-dock-plain-icon flex h-9 w-9 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full transition-colors ${
+                                  isFav
+                                    ? 'text-rose-400 hover:text-rose-300'
+                                    : 'text-[#9CA3AF] hover:text-white'
+                                }`}
+                              >
+                                <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                              </button>
+                            );
+                          })()}
+
                           <button
                             type="button"
                             onClick={() => onAddToQueue(track)}
                             aria-label={`Add ${track.title} to queue`}
-                            className="verlune-dock-plain-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
+                            className="verlune-dock-plain-icon flex h-9 w-9 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
                           >
                             <Plus className="h-4 w-4" />
                           </button>
