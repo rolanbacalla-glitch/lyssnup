@@ -5,6 +5,18 @@ import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
 
 type FallbackStep = 'proxy' | 'hls-proxy' | 'hls-direct' | 'direct-cors' | 'direct-nocors';
 
+interface NetworkInformationLike extends EventTarget {
+  type?: string;
+  effectiveType?: string;
+  downlink?: number;
+}
+
+type NavigatorWithConnection = Navigator & {
+  connection?: NetworkInformationLike;
+  mozConnection?: NetworkInformationLike;
+  webkitConnection?: NetworkInformationLike;
+};
+
 let cachedHlsModulePromise: Promise<typeof HlsType> | null = null;
 
 function preloadHlsModule(): Promise<typeof HlsType> {
@@ -24,7 +36,8 @@ function preloadHlsModule(): Promise<typeof HlsType> {
  * (which reports a Macintosh UA) and Android tablets in Desktop site mode.
  * On touch/mobile/tablet engines, routing live radio through
  * createMediaElementSource frequently produces silence on first play or
- * under MSE/HLS; playing natively via HTMLAudioElement guarantees audio output.
+ * under MSE/HLS and gets suspended on iOS screen lock; playing natively via
+ * HTMLAudioElement guarantees uninterrupted mobile playback.
  */
 function isMobileOrTabletDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
@@ -47,9 +60,33 @@ function isMobileOrTabletDevice(): boolean {
   return false;
 }
 
+/**
+ * Detects iPhone / iPad / iPod Safari & WebKit engines where native HLS
+ * (`application/vnd.apple.mpegurl`) survives lock-screen/pocket playback far
+ * more reliably than JS MSE (`hls.js`).
+ */
+function isAppleTouchDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPad|iPod/i.test(ua)) return true;
+  if (/Macintosh/i.test(ua) && (navigator.maxTouchPoints ?? 0) > 1) return true;
+  return false;
+}
+
+function getNetworkConnection(): NetworkInformationLike | null {
+  if (typeof navigator === 'undefined') return null;
+  const nav = navigator as NavigatorWithConnection;
+  return nav.connection || nav.mozConnection || nav.webkitConnection || null;
+}
+
 function isHlsStreamUrl(rawUrl: string): boolean {
   const pathOnly = rawUrl.split('?')[0].split('#')[0].toLowerCase();
   return pathOnly.endsWith('.m3u8');
+}
+
+function appendCacheBuster(url: string): string {
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}_rt=${Date.now()}`;
 }
 
 function decodeBrowserId3Sample(bytes: Uint8Array): { title?: string; artist?: string } | null {
@@ -140,6 +177,312 @@ export class RadioAdapter implements PlaybackAdapter {
   private proxyUnavailable = false;
   private activeFallbackSeq = -1;
   private activeFallbackPromise: Promise<void> | null = null;
+
+  // Mobile network-handoff & walking dropout resilience state
+  private userWantsPlaying = false;
+  private hasStartedPlaybackInSeq = false;
+  private isSoftReconnecting = false;
+  private reconnectAttempt = 0;
+  private hlsNetworkRetryCount = 0;
+  private hlsMediaRecoverCount = 0;
+  private reconnectTimer: number | null = null;
+  private waitingTimer: number | null = null;
+  private stallTimer: number | null = null;
+  private stableResetTimer: number | null = null;
+  private progressWatchdogInterval: number | null = null;
+  private lastObservedAudioTime = -1;
+  private stuckCheckCount = 0;
+  private networkListenersBound = false;
+
+  private readonly handleOnlineEvent = () => {
+    if (!this.userWantsPlaying || !this.currentTrack) return;
+    debugLogger.implementation(
+      'RadioAdapter',
+      `Network online detected — checking live stream for "${this.currentTrack.title}"`
+    );
+    this.reconnectAttempt = 0;
+    this.hlsNetworkRetryCount = 0;
+    this.clearReconnectTimer();
+
+    const seq = this.loadSequence;
+    if (this.hlsInstance) {
+      try {
+        this.hlsInstance.stopLoad();
+        this.hlsInstance.startLoad(-1);
+        if (this.audioEl?.paused) {
+          this.syncNativeVolume(this.audioEl);
+          void this.audioEl.play().catch(() => {
+            this.scheduleSoftReconnect(seq, 'online-hls-resume-failed');
+          });
+        }
+        return;
+      } catch {
+        // Fall through to full soft reconnect
+      }
+    }
+
+    if (!this.audioEl || this.audioEl.paused || this.audioEl.error || this.audioEl.readyState < 3) {
+      void this.performSoftReconnect(seq, 'network-online');
+    }
+  };
+
+  private readonly handleNetworkConnectionChange = () => {
+    if (!this.userWantsPlaying || !this.currentTrack) return;
+    const seq = this.loadSequence;
+    // Give Wi-Fi <-> 4G/5G handoff 1.5s to settle, then verify stream health
+    window.setTimeout(() => {
+      if (this.loadSequence !== seq || !this.userWantsPlaying) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      const el = this.audioEl;
+      if (!el || el.error || el.readyState < 3 || el.paused) {
+        if (this.hlsInstance) {
+          try {
+            this.hlsInstance.stopLoad();
+            this.hlsInstance.startLoad(-1);
+            if (el && el.paused) {
+              this.syncNativeVolume(el);
+              void el.play().catch(() => {
+                this.scheduleSoftReconnect(seq, 'connection-change-hls');
+              });
+            }
+            return;
+          } catch {
+            // Fall through
+          }
+        }
+        void this.performSoftReconnect(seq, 'connection-handoff');
+      }
+    }, 1500);
+  };
+
+  private readonly handleVisibilityChange = () => {
+    if (document.visibilityState !== 'visible') return;
+    if (!this.userWantsPlaying || !this.currentTrack) return;
+    const seq = this.loadSequence;
+    const el = this.audioEl;
+    if (!el) {
+      void this.performSoftReconnect(seq, 'visibility-restore');
+      return;
+    }
+    if (!this.corsRestricted && this.audioCtx?.state === 'suspended') {
+      void this.audioCtx.resume().catch(() => undefined);
+    }
+    if (el.paused || el.error || el.readyState < 2) {
+      this.syncNativeVolume(el);
+      void el.play().catch(() => {
+        if (this.loadSequence === seq && this.userWantsPlaying) {
+          void this.performSoftReconnect(seq, 'visibility-resume-failed');
+        }
+      });
+    }
+  };
+
+  private bindNetworkListeners(): void {
+    if (this.networkListenersBound || typeof window === 'undefined') return;
+    this.networkListenersBound = true;
+    window.addEventListener('online', this.handleOnlineEvent);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    const conn = getNetworkConnection();
+    conn?.addEventListener?.('change', this.handleNetworkConnectionChange);
+  }
+
+  private unbindNetworkListeners(): void {
+    if (!this.networkListenersBound || typeof window === 'undefined') return;
+    this.networkListenersBound = false;
+    window.removeEventListener('online', this.handleOnlineEvent);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    const conn = getNetworkConnection();
+    conn?.removeEventListener?.('change', this.handleNetworkConnectionChange);
+  }
+
+  private clearRecoveryTimers(): void {
+    this.clearReconnectTimer();
+    if (this.waitingTimer !== null) {
+      window.clearTimeout(this.waitingTimer);
+      this.waitingTimer = null;
+    }
+    if (this.stallTimer !== null) {
+      window.clearTimeout(this.stallTimer);
+      this.stallTimer = null;
+    }
+    if (this.stableResetTimer !== null) {
+      window.clearTimeout(this.stableResetTimer);
+      this.stableResetTimer = null;
+    }
+    this.stopProgressWatchdog();
+  }
+
+  private clearReconnectTimer(): void {
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
+  private startProgressWatchdog(expectedSeq: number): void {
+    this.stopProgressWatchdog();
+    this.lastObservedAudioTime = this.audioEl?.currentTime ?? -1;
+    this.stuckCheckCount = 0;
+
+    // Poll every 4s to detect silent half-open TCP sockets after mobile IP changes
+    this.progressWatchdogInterval = window.setInterval(() => {
+      if (
+        this.loadSequence !== expectedSeq ||
+        !this.userWantsPlaying ||
+        !this.currentTrack ||
+        this.isSoftReconnecting
+      ) {
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return;
+      }
+      const el = this.audioEl;
+      if (!el || el.paused) return;
+
+      const t = el.currentTime;
+      if (
+        this.hasStartedPlaybackInSeq &&
+        Number.isFinite(t) &&
+        this.lastObservedAudioTime >= 0 &&
+        Math.abs(t - this.lastObservedAudioTime) < 0.05
+      ) {
+        this.stuckCheckCount += 1;
+        // 2 consecutive 4s checks (~8s frozen) indicates a silent half-open socket
+        if (this.stuckCheckCount >= 2) {
+          this.stuckCheckCount = 0;
+          debugLogger.warn(
+            'playback',
+            'RadioAdapter',
+            `Detected frozen live radio socket for "${this.currentTrack.title}" — reconnecting`,
+            { step: this.fallbackStep, readyState: el.readyState }
+          );
+          if (this.hlsInstance) {
+            try {
+              const livePos = this.hlsInstance.liveSyncPosition;
+              if (typeof livePos === 'number' && Number.isFinite(livePos) && livePos > 0) {
+                el.currentTime = livePos;
+              }
+              this.hlsInstance.stopLoad();
+              this.hlsInstance.startLoad(-1);
+              void el.play().catch(() => {
+                this.scheduleSoftReconnect(expectedSeq, 'watchdog-hls-restart');
+              });
+              return;
+            } catch {
+              // Fall through to full soft reconnect
+            }
+          }
+          void this.performSoftReconnect(expectedSeq, 'frozen-socket-watchdog');
+        }
+      } else {
+        this.lastObservedAudioTime = t;
+        this.stuckCheckCount = 0;
+      }
+    }, 4000);
+  }
+
+  private stopProgressWatchdog(): void {
+    if (this.progressWatchdogInterval !== null) {
+      window.clearInterval(this.progressWatchdogInterval);
+      this.progressWatchdogInterval = null;
+    }
+    this.lastObservedAudioTime = -1;
+    this.stuckCheckCount = 0;
+  }
+
+  private scheduleSoftReconnect(expectedSeq: number, reason: string): void {
+    if (this.loadSequence !== expectedSeq || !this.userWantsPlaying || !this.currentTrack) {
+      return;
+    }
+    // If browser knows it's offline, wait cleanly for 'online' event without burning attempts
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      debugLogger.warn(
+        'playback',
+        'RadioAdapter',
+        `Offline during "${this.currentTrack.title}" (${reason}) — awaiting network return`
+      );
+      return;
+    }
+    if (this.reconnectTimer !== null) return;
+
+    const backoffMs = Math.min(12000, Math.round(1500 * Math.pow(1.65, Math.min(this.reconnectAttempt, 6))));
+    this.reconnectAttempt += 1;
+
+    debugLogger.warn(
+      'playback',
+      'RadioAdapter',
+      `Scheduling live radio reconnect #${this.reconnectAttempt} in ${backoffMs}ms (${reason})`,
+      { station: this.currentTrack.title, step: this.fallbackStep }
+    );
+
+    this.reconnectTimer = window.setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.loadSequence !== expectedSeq || !this.userWantsPlaying) return;
+      void this.performSoftReconnect(expectedSeq, reason);
+    }, backoffMs);
+  }
+
+  private async performSoftReconnect(expectedSeq: number, reason: string): Promise<void> {
+    if (
+      this.loadSequence !== expectedSeq ||
+      !this.userWantsPlaying ||
+      !this.currentTrack ||
+      this.isSoftReconnecting
+    ) {
+      return;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return;
+    }
+
+    this.isSoftReconnecting = true;
+    const rawUrl = this.getActiveCandidateUrl();
+    const step = this.fallbackStep;
+
+    try {
+      if (step === 'hls-proxy' || step === 'hls-direct' || (rawUrl && isHlsStreamUrl(rawUrl))) {
+        await this.startHlsPlayback(
+          rawUrl,
+          expectedSeq,
+          true,
+          step === 'hls-direct' ? 'hls-direct' : 'hls-proxy'
+        );
+        return;
+      }
+
+      const wantCors =
+        !isMobileOrTabletDevice() &&
+        !this.webAudioDisabled &&
+        (step === 'proxy' || step === 'direct-cors');
+      const el = this.ensureAudioElement(wantCors, expectedSeq);
+      const baseSrc = this.getTargetSrc(step, rawUrl);
+      // Cache-bust proxy URLs cleanly; direct streams reconnect fresh via new Audio element
+      el.src = step === 'proxy' ? appendCacheBuster(baseSrc) : baseSrc;
+      this.syncNativeVolume(el);
+      await el.play();
+      if (this.loadSequence !== expectedSeq || this.audioEl !== el || !this.userWantsPlaying) {
+        el.pause();
+        return;
+      }
+      if (wantCors && step === 'proxy') {
+        this.attachDesktopWebAudioAfterPlay(el, expectedSeq);
+      }
+    } catch (err) {
+      if (this.loadSequence !== expectedSeq || !this.userWantsPlaying) return;
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        return;
+      }
+      // Keep retrying smoothly across walking dead zones instead of giving up permanently
+      if (this.reconnectAttempt < 10) {
+        this.scheduleSoftReconnect(expectedSeq, `${reason}-retry`);
+      } else {
+        void this.triggerFallback(expectedSeq);
+      }
+    } finally {
+      this.isSoftReconnecting = false;
+    }
+  }
 
   async setOutputSinkId(sinkId: string): Promise<boolean> {
     this.currentSinkId = sinkId;
@@ -322,11 +665,36 @@ export class RadioAdapter implements PlaybackAdapter {
 
     el.addEventListener('pause', () => {
       if (this.audioEl !== el || this.loadSequence !== expectedSeq) return;
+      // Do not flip UI to paused during transparent mobile network soft-reconnects
+      if (this.isSoftReconnecting) return;
       this.callbacks?.onPlayStateChange?.(false);
     });
 
     el.addEventListener('playing', () => {
       if (this.audioEl !== el || this.loadSequence !== expectedSeq) return;
+      this.hasStartedPlaybackInSeq = true;
+      this.stuckCheckCount = 0;
+      this.lastObservedAudioTime = el.currentTime;
+      if (this.waitingTimer !== null) {
+        window.clearTimeout(this.waitingTimer);
+        this.waitingTimer = null;
+      }
+      if (this.stallTimer !== null) {
+        window.clearTimeout(this.stallTimer);
+        this.stallTimer = null;
+      }
+      // Reset backoff counters once playback has been stable for 10s
+      if (this.stableResetTimer !== null) {
+        window.clearTimeout(this.stableResetTimer);
+      }
+      this.stableResetTimer = window.setTimeout(() => {
+        if (this.audioEl === el && this.loadSequence === expectedSeq && !el.paused) {
+          this.reconnectAttempt = 0;
+          this.hlsNetworkRetryCount = 0;
+          this.hlsMediaRecoverCount = 0;
+        }
+      }, 10000);
+
       this.syncNativeVolume(el);
       this.callbacks?.onTimeUpdate(0);
     });
@@ -350,21 +718,81 @@ export class RadioAdapter implements PlaybackAdapter {
       if (this.audioEl !== el || this.loadSequence !== expectedSeq) {
         return;
       }
+      // If stream had already been playing and dropped mid-walk (network blip/proxy timeout),
+      // soft-reconnect first instead of exhausting all fallbacks while offline.
+      if (this.hasStartedPlaybackInSeq && this.userWantsPlaying) {
+        this.scheduleSoftReconnect(expectedSeq, 'audio-error');
+        return;
+      }
       void this.triggerFallback(expectedSeq, el);
+    });
+
+    // Live radio streams should never "end"; an ended event happens when a server proxy
+    // (such as Cloud Run's 300s timeout) or carrier NAT closes the TCP connection cleanly.
+    el.addEventListener('ended', () => {
+      if (this.audioEl !== el || this.loadSequence !== expectedSeq || !this.userWantsPlaying) {
+        return;
+      }
+      this.scheduleSoftReconnect(expectedSeq, 'stream-ended');
+    });
+
+    el.addEventListener('waiting', () => {
+      if (this.audioEl !== el || this.loadSequence !== expectedSeq || !this.userWantsPlaying) {
+        return;
+      }
+      if (this.waitingTimer !== null) {
+        window.clearTimeout(this.waitingTimer);
+      }
+      this.waitingTimer = window.setTimeout(() => {
+        this.waitingTimer = null;
+        if (
+          this.audioEl !== el ||
+          this.loadSequence !== expectedSeq ||
+          !this.userWantsPlaying ||
+          el.paused ||
+          el.readyState >= 3
+        ) {
+          return;
+        }
+        if (this.hlsInstance) {
+          try {
+            const livePos = this.hlsInstance.liveSyncPosition;
+            if (typeof livePos === 'number' && Number.isFinite(livePos) && livePos > 0) {
+              el.currentTime = livePos;
+            }
+            this.hlsInstance.startLoad(-1);
+            void el.play().catch(() => {
+              this.scheduleSoftReconnect(expectedSeq, 'hls-waiting-timeout');
+            });
+            return;
+          } catch {
+            // Fall through to soft reconnect
+          }
+        }
+        this.scheduleSoftReconnect(expectedSeq, 'audio-waiting-timeout');
+      }, 5500);
     });
 
     el.addEventListener('stalled', () => {
       if (this.audioEl !== el || this.loadSequence !== expectedSeq) return;
-      window.setTimeout(() => {
+      if (this.stallTimer !== null) {
+        window.clearTimeout(this.stallTimer);
+      }
+      this.stallTimer = window.setTimeout(() => {
+        this.stallTimer = null;
         if (
           this.audioEl === el &&
           this.loadSequence === expectedSeq &&
           !el.paused &&
           el.readyState < 3
         ) {
-          void this.triggerFallback(expectedSeq, el);
+          if (this.hasStartedPlaybackInSeq && this.userWantsPlaying) {
+            this.scheduleSoftReconnect(expectedSeq, 'audio-stalled');
+          } else {
+            void this.triggerFallback(expectedSeq, el);
+          }
         }
-      }, 4500);
+      }, 5000);
     });
 
     this.audioEl = el;
@@ -433,7 +861,8 @@ export class RadioAdapter implements PlaybackAdapter {
       return;
     }
 
-    const Hls = await preloadHlsModule();
+    const preferNativeAppleHls = isAppleTouchDevice();
+    const Hls = preferNativeAppleHls ? null : await preloadHlsModule();
     if (this.loadSequence !== expectedSeq) {
       return;
     }
@@ -453,14 +882,44 @@ export class RadioAdapter implements PlaybackAdapter {
       this.corsRestricted = true;
       this.onGraphChange?.();
 
-      if (Hls.isSupported()) {
+      // Native HLS (iPhone / iPad Safari — survives lock-screen & pocket playback reliably)
+      if (preferNativeAppleHls && el.canPlayType('application/vnd.apple.mpegurl')) {
+        el.src = manifestUrl;
+        if (!autoPlay) {
+          resolve();
+          return;
+        }
+        this.syncNativeVolume(el);
+        el.play()
+          .then(() => {
+            if (this.loadSequence !== expectedSeq || this.audioEl !== el) {
+              el.pause();
+            }
+            resolve();
+          })
+          .catch(reject);
+        return;
+      }
+
+      if (Hls && Hls.isSupported()) {
         const hls = new Hls({
           enableWorker: true,
           lowLatencyMode: false,
           backBufferLength: 30,
-          maxBufferLength: 30,
-          manifestLoadingTimeOut: 12000,
-          fragLoadingTimeOut: 15000,
+          maxBufferLength: 45,
+          maxMaxBufferLength: 90,
+          maxBufferHole: 0.75,
+          liveSyncDurationCount: 3,
+          liveMaxLatencyDurationCount: 10,
+          manifestLoadingTimeOut: 15000,
+          manifestLoadingMaxRetry: 6,
+          manifestLoadingRetryDelay: 1500,
+          levelLoadingTimeOut: 15000,
+          levelLoadingMaxRetry: 6,
+          levelLoadingRetryDelay: 1500,
+          fragLoadingTimeOut: 20000,
+          fragLoadingMaxRetry: 8,
+          fragLoadingRetryDelay: 1500,
         });
         this.hlsInstance = hls;
 
@@ -498,23 +957,70 @@ export class RadioAdapter implements PlaybackAdapter {
 
         hls.on(Hls.Events.ERROR, (_event, data) => {
           if (this.loadSequence !== expectedSeq || this.hlsInstance !== hls) return;
-          if (data.fatal) {
-            debugLogger.warn('playback', 'RadioAdapter:HLS', `Fatal HLS error (${data.type}): ${data.details || 'unknown'}`, {
+          if (!data.fatal) return;
+
+          debugLogger.warn(
+            'playback',
+            'RadioAdapter:HLS',
+            `Fatal HLS error (${data.type}): ${data.details || 'unknown'}`,
+            {
               station: this.currentTrack?.title,
               step,
               url: sanitizeUrlForLog(rawHlsUrl),
-            });
-            if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+            }
+          );
+
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+            this.hlsMediaRecoverCount += 1;
+            if (this.hlsMediaRecoverCount === 2) {
+              try {
+                hls.swapAudioCodec();
+              } catch {
+                // Ignore
+              }
+            }
+            if (this.hlsMediaRecoverCount <= 3) {
               hls.recoverMediaError();
               return;
             }
-            this.teardownHls();
-            if (!settled) {
-              settled = true;
-              reject(new Error(`HLS fatal error: ${data.details || data.type}`));
-            } else {
-              void this.triggerFallback(expectedSeq);
+          }
+
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR && settled && this.userWantsPlaying) {
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+              // Stay alive and let 'online' handler call hls.startLoad(-1)
+              return;
             }
+            if (this.hlsNetworkRetryCount < 3) {
+              this.hlsNetworkRetryCount += 1;
+              const retryDelayMs = 1500 * this.hlsNetworkRetryCount;
+              window.setTimeout(() => {
+                if (
+                  this.loadSequence === expectedSeq &&
+                  this.hlsInstance === hls &&
+                  this.userWantsPlaying
+                ) {
+                  try {
+                    hls.startLoad(-1);
+                  } catch {
+                    this.scheduleSoftReconnect(expectedSeq, 'hls-startLoad-failed');
+                  }
+                }
+              }, retryDelayMs);
+              return;
+            }
+            this.teardownHls();
+            this.scheduleSoftReconnect(expectedSeq, 'hls-network-exhausted');
+            return;
+          }
+
+          this.teardownHls();
+          if (!settled) {
+            settled = true;
+            reject(new Error(`HLS fatal error: ${data.details || data.type}`));
+          } else if (this.hasStartedPlaybackInSeq && this.userWantsPlaying) {
+            this.scheduleSoftReconnect(expectedSeq, `hls-${data.type}`);
+          } else {
+            void this.triggerFallback(expectedSeq);
           }
         });
 
@@ -581,7 +1087,7 @@ export class RadioAdapter implements PlaybackAdapter {
         return;
       }
 
-      // Native HLS (Safari / iOS)
+      // Native HLS fallback (Safari / iOS)
       if (el.canPlayType('application/vnd.apple.mpegurl')) {
         el.src = manifestUrl;
         if (!autoPlay) {
@@ -609,6 +1115,7 @@ export class RadioAdapter implements PlaybackAdapter {
 
     const currentRawUrl = this.getActiveCandidateUrl();
     const isHttps = currentRawUrl.startsWith('https://');
+    const isMobile = isMobileOrTabletDevice();
 
     // 1. If proxy just failed, check if upstream actually returned an HLS playlist
     if (this.fallbackStep === 'proxy' && currentRawUrl) {
@@ -616,12 +1123,29 @@ export class RadioAdapter implements PlaybackAdapter {
       if (this.loadSequence !== expectedSeq) return;
       if (hlsUrl) {
         try {
-          await this.startHlsPlayback(hlsUrl, expectedSeq, true);
+          await this.startHlsPlayback(
+            hlsUrl,
+            expectedSeq,
+            true,
+            isMobile && hlsUrl.startsWith('https://') ? 'hls-direct' : 'hls-proxy'
+          );
           return;
         } catch (err) {
           if (err instanceof DOMException && err.name === 'NotAllowedError') {
             throw err;
           }
+        }
+      }
+    }
+
+    // 1a. If mobile started on hls-direct and hit CORS/network issue, try hls-proxy
+    if (this.fallbackStep === 'hls-direct' && !this.proxyUnavailable && currentRawUrl) {
+      try {
+        await this.startHlsPlayback(currentRawUrl, expectedSeq, true, 'hls-proxy');
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'NotAllowedError') {
+          throw err;
         }
       }
     }
@@ -632,6 +1156,44 @@ export class RadioAdapter implements PlaybackAdapter {
         await this.startHlsPlayback(currentRawUrl, expectedSeq, true, 'hls-direct');
         return;
       } catch (err) {
+        if (err instanceof DOMException && err.name === 'NotAllowedError') {
+          throw err;
+        }
+      }
+    }
+
+    // 1c. If mobile started directly on direct-nocors for an HTTPS station and it failed
+    // (for example, a station whose URL is an .pls/.m3u/HLS redirect), try server proxy
+    if (isMobile && this.fallbackStep === 'direct-nocors' && !this.proxyUnavailable && currentRawUrl) {
+      const hlsUrl = await this.detectIfProxyReturnedHls(currentRawUrl);
+      if (this.loadSequence !== expectedSeq) return;
+      if (hlsUrl) {
+        try {
+          await this.startHlsPlayback(
+            hlsUrl,
+            expectedSeq,
+            true,
+            hlsUrl.startsWith('https://') ? 'hls-direct' : 'hls-proxy'
+          );
+          return;
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'NotAllowedError') {
+            throw err;
+          }
+        }
+      }
+      this.fallbackStep = 'proxy';
+      const proxyEl = this.ensureAudioElement(false, expectedSeq);
+      proxyEl.src = this.getTargetSrc('proxy', currentRawUrl);
+      try {
+        this.syncNativeVolume(proxyEl);
+        await proxyEl.play();
+        if (this.loadSequence !== expectedSeq || this.audioEl !== proxyEl) {
+          proxyEl.pause();
+        }
+        return;
+      } catch (err) {
+        if (this.loadSequence !== expectedSeq || this.audioEl !== proxyEl) return;
         if (err instanceof DOMException && err.name === 'NotAllowedError') {
           throw err;
         }
@@ -688,9 +1250,10 @@ export class RadioAdapter implements PlaybackAdapter {
     if (this.candidateIndex + 1 < this.candidateUrls.length) {
       this.candidateIndex += 1;
       const nextUrl = this.getActiveCandidateUrl();
+      const nextIsHttps = nextUrl.startsWith('https://');
       if (isHlsStreamUrl(nextUrl)) {
         const hlsStep: FallbackStep =
-          this.proxyUnavailable && nextUrl.startsWith('https://') ? 'hls-direct' : 'hls-proxy';
+          (isMobile || this.proxyUnavailable) && nextIsHttps ? 'hls-direct' : 'hls-proxy';
         try {
           await this.startHlsPlayback(nextUrl, expectedSeq, true, hlsStep);
           return;
@@ -704,16 +1267,20 @@ export class RadioAdapter implements PlaybackAdapter {
       }
 
       const initialStep: FallbackStep =
-        this.proxyUnavailable && nextUrl.startsWith('https://') ? 'direct-cors' : 'proxy';
+        isMobile && nextIsHttps
+          ? 'direct-nocors'
+          : this.proxyUnavailable && nextIsHttps
+            ? 'direct-cors'
+            : 'proxy';
       this.fallbackStep = initialStep;
-      const nextEl = this.ensureAudioElement(initialStep === 'proxy', expectedSeq);
+      const nextEl = this.ensureAudioElement(!isMobile && initialStep === 'proxy', expectedSeq);
       nextEl.src = this.getTargetSrc(initialStep, nextUrl);
       try {
         this.syncNativeVolume(nextEl);
         await nextEl.play();
         if (this.loadSequence !== expectedSeq || this.audioEl !== nextEl) {
           nextEl.pause();
-        } else if (initialStep === 'proxy') {
+        } else if (!isMobile && initialStep === 'proxy') {
           this.attachDesktopWebAudioAfterPlay(nextEl, expectedSeq);
         }
         return;
@@ -725,6 +1292,17 @@ export class RadioAdapter implements PlaybackAdapter {
         await this.advanceFallbackAndPlay(expectedSeq);
         return;
       }
+    }
+
+    // If the user was already listening and the phone went offline while walking,
+    // wait for connectivity to return instead of permanently erroring out.
+    if (
+      this.hasStartedPlaybackInSeq &&
+      this.userWantsPlaying &&
+      typeof navigator !== 'undefined' &&
+      navigator.onLine === false
+    ) {
+      return;
     }
 
     debugLogger.error('playback', 'RadioAdapter', `All stream relays exhausted for "${this.currentTrack?.title ?? 'station'}"`, undefined, {
@@ -852,6 +1430,13 @@ export class RadioAdapter implements PlaybackAdapter {
 
   stop(): void {
     this.loadSequence += 1;
+    this.userWantsPlaying = false;
+    this.hasStartedPlaybackInSeq = false;
+    this.isSoftReconnecting = false;
+    this.reconnectAttempt = 0;
+    this.hlsNetworkRetryCount = 0;
+    this.hlsMediaRecoverCount = 0;
+    this.clearRecoveryTimers();
     this.currentTrack = null;
     this.callbacks = null;
     this.candidateUrls = [];
@@ -861,6 +1446,7 @@ export class RadioAdapter implements PlaybackAdapter {
 
   async load(track: Track, callbacks: PlaybackCallbacks): Promise<void> {
     this.stop();
+    this.bindNetworkListeners();
     const seq = this.loadSequence;
 
     this.currentTrack = track;
@@ -903,10 +1489,19 @@ export class RadioAdapter implements PlaybackAdapter {
 
     const primaryUrl = this.getActiveCandidateUrl();
     const isHttpsPrimary = primaryUrl.startsWith('https://');
+    const isMobile = isMobileOrTabletDevice();
+
+    // On mobile/tablet, stream HTTPS stations directly (bypassing /api/radio-stream &
+    // /api/hls-proxy) to eliminate Cloud Run's 300s proxy timeout and reduce walking handoff hops.
     if (primaryUrl && isHlsStreamUrl(primaryUrl)) {
-      this.fallbackStep = this.proxyUnavailable && isHttpsPrimary ? 'hls-direct' : 'hls-proxy';
-      // Eagerly warm up hls.js in the background so first play never stalls waiting for the chunk
-      void preloadHlsModule().catch(() => undefined);
+      this.fallbackStep =
+        (isMobile || this.proxyUnavailable) && isHttpsPrimary ? 'hls-direct' : 'hls-proxy';
+      if (!isAppleTouchDevice()) {
+        // Eagerly warm up hls.js in the background so first play never stalls waiting for the chunk
+        void preloadHlsModule().catch(() => undefined);
+      }
+    } else if (isMobile && isHttpsPrimary) {
+      this.fallbackStep = 'direct-nocors';
     } else {
       this.fallbackStep = this.proxyUnavailable && isHttpsPrimary ? 'direct-cors' : 'proxy';
     }
@@ -914,7 +1509,7 @@ export class RadioAdapter implements PlaybackAdapter {
     // Do NOT open or pre-assign live HTTP stream URLs while idle on startup:
     // live radio streams expire/stall if pre-assigned before Play is pressed.
     // The fresh stream URL is attached right inside play().
-    this.ensureAudioElement(!isMobileOrTabletDevice() && this.fallbackStep === 'proxy', seq);
+    this.ensureAudioElement(!isMobile && this.fallbackStep === 'proxy', seq);
 
     callbacks.onTimeUpdate(0);
     callbacks.onDurationChange(0);
@@ -923,13 +1518,19 @@ export class RadioAdapter implements PlaybackAdapter {
 
   async play(): Promise<void> {
     if (!this.currentTrack) return;
+    this.bindNetworkListeners();
+    this.userWantsPlaying = true;
+    this.clearReconnectTimer();
+
     const seq = this.loadSequence;
     const primaryUrl = this.getActiveCandidateUrl();
+    const isMobile = isMobileOrTabletDevice();
 
     // Non-blocking warm-up on desktop only; never delay el.play() behind AudioContext.resume()
     this.prepareForUserGesture();
+    this.startProgressWatchdog(seq);
 
-    // If HLS stream, start/resume natively via hls.js or Safari native HLS
+    // If HLS stream, start/resume natively via Safari native HLS or hls.js
     if (
       this.fallbackStep === 'hls-proxy' ||
       this.fallbackStep === 'hls-direct' ||
@@ -950,6 +1551,8 @@ export class RadioAdapter implements PlaybackAdapter {
       } catch (err) {
         if (this.loadSequence !== seq) return;
         if (err instanceof DOMException && err.name === 'NotAllowedError') {
+          this.userWantsPlaying = false;
+          this.stopProgressWatchdog();
           throw err;
         }
         await this.triggerFallback(seq);
@@ -957,7 +1560,10 @@ export class RadioAdapter implements PlaybackAdapter {
       return;
     }
 
-    const wantCors = !isMobileOrTabletDevice() && !this.webAudioDisabled && this.fallbackStep === 'proxy';
+    const wantCors =
+      !isMobile &&
+      !this.webAudioDisabled &&
+      (this.fallbackStep === 'proxy' || this.fallbackStep === 'direct-cors');
     if (!this.audioEl || this.audioEl.error) {
       this.ensureAudioElement(wantCors, seq);
     }
@@ -978,12 +1584,14 @@ export class RadioAdapter implements PlaybackAdapter {
         activeEl.pause();
         return;
       }
-      if (wantCors) {
+      if (wantCors && this.fallbackStep === 'proxy') {
         this.attachDesktopWebAudioAfterPlay(activeEl, seq);
       }
     } catch (err) {
       if (this.loadSequence !== seq) return;
       if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        this.userWantsPlaying = false;
+        this.stopProgressWatchdog();
         throw err;
       }
       await this.triggerFallback(seq, activeEl);
@@ -991,7 +1599,10 @@ export class RadioAdapter implements PlaybackAdapter {
   }
 
   pause(): void {
+    this.userWantsPlaying = false;
+    this.isSoftReconnecting = false;
     this.clearSilenceWatchdog();
+    this.clearRecoveryTimers();
     this.audioEl?.pause();
   }
 
@@ -1016,9 +1627,6 @@ export class RadioAdapter implements PlaybackAdapter {
         this.gainNode.gain.linearRampToValueAtTime(effective, now + 0.03);
       } else {
         this.gainNode.gain.value = effective;
-        if (!muted && this.audioCtx.state === 'suspended') {
-          void this.audioCtx.resume().catch(() => undefined);
-        }
       }
     }
   }
@@ -1032,7 +1640,7 @@ export class RadioAdapter implements PlaybackAdapter {
   }
 
   getCurrentTime(): number {
-    return this.audioEl?.currentTime ?? 0;
+    return 0;
   }
 
   getDuration(): number {
@@ -1041,13 +1649,12 @@ export class RadioAdapter implements PlaybackAdapter {
 
   dispose(): void {
     this.stop();
-    this.gainNode = null;
-    this.analyserNode = null;
-    this.mediaSource = null;
-    this.mediaSourceElement = null;
+    this.unbindNetworkListeners();
     if (this.audioCtx) {
       void this.audioCtx.close().catch(() => undefined);
       this.audioCtx = null;
     }
+    this.gainNode = null;
+    this.analyserNode = null;
   }
 }

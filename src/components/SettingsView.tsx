@@ -159,17 +159,17 @@ export const SettingsView = memo(function SettingsView({
 
   return (
     <div className="mx-auto max-w-[1040px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
-      <div className="space-y-1.5 pr-12 md:pr-0">
-        <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
+      <div className="space-y-1.5">
+        <h1 className="font-display text-xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
           Audio, PocketBase &amp; Spatial Settings
         </h1>
-        <p className="text-sm text-[#9CA3AF]">
+        <p className="hidden sm:block text-sm text-[#9CA3AF]">
           Tune Web Audio DSP parameters, theme presets, PocketBase database URL, UPnP bridge endpoint, and output routing.
         </p>
       </div>
 
       {/* Theme Switcher & Vinyl Deck */}
-      <section className="tvos-glass rounded-3xl p-6 space-y-5">
+      <section className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-lg font-semibold text-white">
@@ -1021,7 +1021,7 @@ export const SettingsView = memo(function SettingsView({
             })}
           </div>
 
-          <div className="border-t border-white/10 pt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs text-[#9CA3AF]">
+          <div className="hidden sm:flex border-t border-white/10 pt-4 flex-wrap gap-x-6 gap-y-2 text-xs text-[#9CA3AF]">
             <span>
               <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tabular text-white">
                 Space

@@ -1885,6 +1885,9 @@ async function createAppServer() {
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
       res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.setHeader('Connection', 'keep-alive');
+      res.flushHeaders?.();
 
       upstream.stream.on('error', () => {
         if (!res.headersSent) {
@@ -1954,6 +1957,9 @@ async function createAppServer() {
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
       res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.setHeader('Connection', 'keep-alive');
+      res.flushHeaders?.();
 
       upstream.stream.on('error', () => {
         if (!res.headersSent) {

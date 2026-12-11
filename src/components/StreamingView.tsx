@@ -180,22 +180,22 @@ export const StreamingView = memo(function StreamingView({
 
   return (
     <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
-      <div className="space-y-1.5 pr-12 md:pr-0">
-        <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
+      <div className="space-y-1.5">
+        <h1 className="font-display text-xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
           Streaming Integrations
         </h1>
-        <p className="text-sm text-[#9CA3AF]">
+        <p className="hidden sm:block text-sm text-[#9CA3AF]">
           Connect Spotify directly, or set up TIDAL, Apple Music, Qobuz, Deezer, and Amazon Music using Verlune’s supported playback bridges.
         </p>
       </div>
 
       {/* Live Streaming & Guided Multi-Service Setup Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 items-start">
         {activeProviders.map((provider) => {
           return (
             <section
               key={provider.id}
-              className="tvos-glass rounded-3xl p-6 flex flex-col gap-5"
+              className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 flex flex-col gap-4 sm:gap-5"
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3.5 min-w-0">
@@ -306,7 +306,7 @@ export const StreamingView = memo(function StreamingView({
         {/* Other Streaming Services Guided Setup Card */}
         <section
           aria-label="Other Streaming Services Setup"
-          className="tvos-glass rounded-3xl p-6 flex flex-col gap-5"
+          className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 flex flex-col gap-4 sm:gap-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 space-y-1">

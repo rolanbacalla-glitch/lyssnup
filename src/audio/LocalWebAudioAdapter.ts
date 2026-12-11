@@ -1,4 +1,5 @@
 import type { SynthProfile, Track } from '../types/media';
+import { isMobileOrTabletDevice } from '../hooks/useMobileWakeLock';
 import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
 import { EqualizerChain, type EqPresetId } from './EqualizerChain';
 
@@ -25,6 +26,67 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
   private currentSinkId = '';
   private crossfadeSeconds: 0 | 3 | 5 | 8 = this.readCrossfadeSeconds();
   private fadeOutScheduledForTrackId: string | null = null;
+  private nativeMobilePlayback = false;
+  private lastKnownStreamTime = 0;
+  private networkListenersBound = false;
+
+  private readonly handleOnlineRecovery = () => {
+    if (!this.isPlaying || !this.currentTrack?.streamUrl || !this.audioEl) return;
+    const el = this.audioEl;
+    if (el.paused || el.error || el.readyState < 3) {
+      const resumeAt = Number.isFinite(el.currentTime) && el.currentTime > 0
+        ? el.currentTime
+        : this.lastKnownStreamTime;
+      const src = this.currentTrack.streamUrl;
+      el.src = src;
+      el.load();
+      if (resumeAt > 0.5) {
+        const restorePos = () => {
+          try {
+            el.currentTime = resumeAt;
+          } catch {
+            // Ignore seek failure if server does not support range requests
+          }
+          el.removeEventListener('loadedmetadata', restorePos);
+        };
+        el.addEventListener('loadedmetadata', restorePos);
+      }
+      this.syncNativeVolume(el);
+      void el.play().catch(() => undefined);
+    }
+  };
+
+  private readonly handleVisibilityRecovery = () => {
+    if (document.visibilityState !== 'visible' || !this.isPlaying) return;
+    if (!this.nativeMobilePlayback && this.audioCtx?.state === 'suspended') {
+      void this.audioCtx.resume().catch(() => undefined);
+    }
+    if (this.audioEl && this.audioEl.paused && (this.currentTrack?.objectUrl || this.currentTrack?.streamUrl)) {
+      this.syncNativeVolume(this.audioEl);
+      void this.audioEl.play().catch(() => undefined);
+    }
+  };
+
+  private bindNetworkListeners(): void {
+    if (this.networkListenersBound || typeof window === 'undefined') return;
+    this.networkListenersBound = true;
+    window.addEventListener('online', this.handleOnlineRecovery);
+    document.addEventListener('visibilitychange', this.handleVisibilityRecovery);
+  }
+
+  private unbindNetworkListeners(): void {
+    if (!this.networkListenersBound || typeof window === 'undefined') return;
+    this.networkListenersBound = false;
+    window.removeEventListener('online', this.handleOnlineRecovery);
+    document.removeEventListener('visibilitychange', this.handleVisibilityRecovery);
+  }
+
+  private syncNativeVolume(el: HTMLAudioElement): void {
+    const target = this.muted ? 0 : this.volume;
+    this.lastInternalVolumeWriteAt = performance.now();
+    el.muted = false;
+    el.volume = this.nativeMobilePlayback || !this.mediaSourceNode ? target : 1;
+  }
 
   private readCrossfadeSeconds(): 0 | 3 | 5 | 8 {
     try {
@@ -128,6 +190,9 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
   }
 
   prepareForUserGesture(): void {
+    if (isMobileOrTabletDevice() && (this.currentTrack?.objectUrl || this.currentTrack?.streamUrl)) {
+      return;
+    }
     try {
       const { ctx } = this.ensureAudioGraph();
       if (ctx.state === 'suspended') {
@@ -194,10 +259,12 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
     };
   }
 
-  private ensureAudioElement(): HTMLAudioElement {
+  private ensureAudioElement(useNativeMobile: boolean): HTMLAudioElement {
     if (!this.audioEl) {
       this.audioEl = new Audio();
-      this.audioEl.crossOrigin = 'anonymous';
+      if (!useNativeMobile) {
+        this.audioEl.crossOrigin = 'anonymous';
+      }
       this.audioEl.preload = 'metadata';
       if (this.currentSinkId && 'setSinkId' in this.audioEl) {
         void (
@@ -209,6 +276,7 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
       this.audioEl.addEventListener('timeupdate', () => {
         if (this.audioEl && this.currentTrack && (this.currentTrack.objectUrl || this.currentTrack.streamUrl)) {
+          this.lastKnownStreamTime = this.audioEl.currentTime;
           this.callbacks?.onTimeUpdate(this.audioEl.currentTime);
           const duration = Number.isFinite(this.audioEl.duration) && this.audioEl.duration > 0
             ? this.audioEl.duration
@@ -229,6 +297,10 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       });
 
       this.audioEl.addEventListener('error', () => {
+        if (this.currentTrack?.streamUrl && this.isPlaying && typeof navigator !== 'undefined' && navigator.onLine === false) {
+          // Wait for 'online' event to resume network/UPnP track smoothly
+          return;
+        }
         if (this.currentTrack && (this.currentTrack.objectUrl || this.currentTrack.streamUrl)) {
           this.callbacks?.onError(`Unable to decode audio source for "${this.currentTrack.title}".`);
         }
@@ -241,15 +313,20 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
           ? Math.max(0, Math.min(1, this.audioEl.volume))
           : this.volume;
         const nextMuted = Boolean(this.audioEl.muted) || nextVol === 0;
-        if (nextMuted !== this.muted || (nextVol < 0.995 && Math.abs(nextVol - this.volume) > 0.015)) {
-          this.volume = nextVol < 0.995 ? nextVol : this.volume;
+        if (
+          nextMuted !== this.muted ||
+          (this.nativeMobilePlayback
+            ? Math.abs(nextVol - this.volume) > 0.015
+            : nextVol < 0.995 && Math.abs(nextVol - this.volume) > 0.015)
+        ) {
+          this.volume = this.nativeMobilePlayback || nextVol < 0.995 ? nextVol : this.volume;
           this.muted = nextMuted;
           this.callbacks?.onVolumeChange?.(this.volume, this.muted);
         }
       });
     }
 
-    if (this.audioCtx && !this.mediaSourceNode) {
+    if (!useNativeMobile && this.audioCtx && !this.mediaSourceNode) {
       this.mediaSourceNode = this.audioCtx.createMediaElementSource(this.audioEl);
       this.mediaSourceNode.connect(this.inputBus!);
     }
@@ -468,21 +545,30 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
   async load(track: Track, callbacks: PlaybackCallbacks): Promise<void> {
     this.stop();
+    this.bindNetworkListeners();
 
     this.currentTrack = track;
     this.callbacks = callbacks;
     this.isPlaying = false;
     this.synthElapsed = 0;
     this.arpStep = 0;
+    this.lastKnownStreamTime = 0;
 
     if (track.objectUrl || track.streamUrl) {
-      this.ensureAudioGraph();
-      const el = this.ensureAudioElement();
+      const useNativeMobile = isMobileOrTabletDevice();
+      this.nativeMobilePlayback = useNativeMobile;
+      if (!useNativeMobile) {
+        this.ensureAudioGraph();
+      }
+      const el = this.ensureAudioElement(useNativeMobile);
       el.src = track.objectUrl || track.streamUrl || '';
+      this.syncNativeVolume(el);
       el.load();
       callbacks.onTimeUpdate(0);
       callbacks.onDurationChange(track.duration);
+      this.onGraphChange?.();
     } else {
+      this.nativeMobilePlayback = false;
       callbacks.onTimeUpdate(0);
       callbacks.onDurationChange(track.duration);
     }
@@ -490,8 +576,24 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
   async play(): Promise<void> {
     if (!this.currentTrack) return;
+    this.bindNetworkListeners();
     const seq = this.loadSequence;
 
+    // On mobile/tablet, play local & UPnP audio directly via HTMLAudioElement without
+    // routing through AudioContext so iOS Safari does not silence playback on screen lock.
+    if ((this.currentTrack.objectUrl || this.currentTrack.streamUrl) && isMobileOrTabletDevice()) {
+      this.nativeMobilePlayback = true;
+      const el = this.ensureAudioElement(true);
+      this.syncNativeVolume(el);
+      this.isPlaying = true;
+      await el.play();
+      if (this.loadSequence !== seq) {
+        el.pause();
+      }
+      return;
+    }
+
+    this.nativeMobilePlayback = false;
     const { ctx } = this.ensureAudioGraph();
     if (ctx.state === 'suspended') {
       await Promise.race([
@@ -518,7 +620,8 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
     if (this.loadSequence !== seq || !this.currentTrack) return;
 
     if (this.currentTrack.objectUrl || this.currentTrack.streamUrl) {
-      const el = this.ensureAudioElement();
+      const el = this.ensureAudioElement(false);
+      this.syncNativeVolume(el);
       this.isPlaying = true;
       await el.play();
       if (this.loadSequence !== seq) {
@@ -574,7 +677,10 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
     this.volume = Math.max(0, Math.min(1, volume));
     this.muted = muted;
     this.lastInternalVolumeWriteAt = performance.now();
-    if (this.gainNode && this.audioCtx) {
+    if (this.audioEl && (this.nativeMobilePlayback || !this.mediaSourceNode)) {
+      this.syncNativeVolume(this.audioEl);
+    }
+    if (this.gainNode && this.audioCtx && !this.nativeMobilePlayback) {
       const target = muted ? 0 : this.volume;
       const now = this.audioCtx.currentTime;
       this.gainNode.gain.cancelScheduledValues(now);
@@ -591,7 +697,7 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
   }
 
   getAnalyserNode(): AnalyserNode | null {
-    return this.analyserNode;
+    return this.nativeMobilePlayback ? null : this.analyserNode;
   }
 
   getMediaElement(): HTMLAudioElement | null {
@@ -615,6 +721,7 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
   dispose(): void {
     this.stop();
+    this.unbindNetworkListeners();
     if (this.mediaSourceNode) {
       try {
         this.mediaSourceNode.disconnect();

@@ -6,7 +6,6 @@ import {
   FolderPlus,
   Library,
   ListMusic,
-  Menu,
   MonitorDown,
   Radio,
   AudioWaveform,
@@ -241,7 +240,7 @@ export const SidebarNav = memo(function SidebarNav({
   queueCount,
   onSelectTab,
   onToggleExpand,
-  onOpenMobile,
+  onOpenMobile: _onOpenMobile,
   onCloseMobile,
   onToggleQueue,
   onTriggerFilePicker,
@@ -348,8 +347,8 @@ export const SidebarNav = memo(function SidebarNav({
 
   return (
     <>
-      {/* Mobile-Only Floating Top-Right Settings & Queue Stack */}
-      <div className="fixed top-[max(0.75rem,calc(env(safe-area-inset-top)+0.5rem))] right-[max(0.75rem,env(safe-area-inset-right))] z-40 flex md:hidden flex-col gap-2">
+      {/* Tablet-Only (640-767px) Floating Top-Right Settings & Queue Stack */}
+      <div className="fixed top-[max(0.75rem,calc(env(safe-area-inset-top)+0.5rem))] right-[max(0.75rem,env(safe-area-inset-right))] z-40 hidden sm:flex md:hidden flex-col gap-2">
         <button
           type="button"
           onClick={() => onSelectTab(activeTab === 'settings' ? prevTabRef.current : 'settings')}
@@ -381,11 +380,11 @@ export const SidebarNav = memo(function SidebarNav({
         )}
       </div>
 
-      {/* Mobile-Only Apple Music Liquid Glass Floating 5-Tab Bottom Pill */}
+      {/* Tablet-Only (640-767px) Apple Music Liquid Glass Floating 5-Tab Bottom Pill */}
       <nav
         ref={mobileBottomNavRef}
-        aria-label="Mobile navigation"
-        className="verlune-floating-pill fixed inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-40 flex md:hidden items-center justify-around overflow-x-hidden rounded-full border border-white/20 bg-white/[0.08] backdrop-blur-3xl shadow-[0_18px_48px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-1.5 py-1.5"
+        aria-label="Tablet navigation"
+        className="verlune-floating-pill fixed inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-40 hidden sm:flex md:hidden items-center justify-around overflow-x-hidden rounded-full border border-white/20 bg-white/[0.08] backdrop-blur-3xl shadow-[0_18px_48px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.22)] px-1.5 py-1.5"
       >
         {mobilePill.ready && (
           <motion.span
@@ -431,58 +430,6 @@ export const SidebarNav = memo(function SidebarNav({
           );
         })}
       </nav>
-
-      {/* Mobile-Only Slim Floating Trigger Bar hidden now that bottom nav handles mobile navigation */}
-      <div className="hidden items-center justify-between border-b border-white/10 bg-[#070709]/92 px-3.5 py-2.5 backdrop-blur-2xl">
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.94 }}
-          onClick={isMobileOpen ? onCloseMobile : onOpenMobile}
-          aria-expanded={isMobileOpen}
-          aria-controls="verlune-mobile-sidebar"
-          aria-label={isMobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          className="inline-flex items-center gap-2 rounded-xl px-1.5 py-1 font-display text-base font-bold tracking-[-0.02em] text-white hover:bg-white/[0.06] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 whitespace-nowrap shrink-0"
-        >
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] text-white/90">
-            {isMobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-          </span>
-          <VerluneLogo className="h-7 w-7" />
-          <span>Verlune (Dev)</span>
-        </motion.button>
-
-        <div className="flex items-center gap-2">
-          {!shouldHideQueue && (
-            <motion.button
-              type="button"
-              animate={{ scale: isQueueOpen ? 1.07 : 1 }}
-              whileTap={{ scale: 0.94 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-              onClick={onToggleQueue}
-              aria-pressed={isQueueOpen}
-              aria-label="Toggle Up Next queue"
-              className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors ${
-                isQueueOpen
-                  ? 'bg-white text-[#070709] border-white font-semibold shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
-                  : 'bg-white/[0.06] border-white/15 text-white/90'
-              }`}
-            >
-              <ListMusic className="h-3.5 w-3.5" />
-              <span className="font-mono-tabular">{queueCount}</span>
-            </motion.button>
-          )}
-
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.94 }}
-            onClick={onTriggerFilePicker}
-            aria-label="Add Audio"
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-3 text-xs font-semibold text-[#070709]"
-          >
-            <FolderPlus className="h-3.5 w-3.5" />
-            <span>Add</span>
-          </motion.button>
-        </div>
-      </div>
 
       {/* Desktop Full-Height Collapsible Icon-Rail / Expanded Sidebar (Verlune Icon & Text Toggles Sidebar) */}
       <aside

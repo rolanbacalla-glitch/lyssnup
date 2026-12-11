@@ -1,28 +1,65 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
+  Activity,
+  Check,
   ChevronDown,
   Disc3,
+  Footprints,
+  Globe,
   Heart,
+  Image as ImageIcon,
+  Info,
   ListMusic,
   MessageSquareQuote,
-  MoreHorizontal,
   Pause,
   Play,
+  Radio,
   Repeat,
   Shuffle,
   SkipBack,
   SkipForward,
+  Sliders,
   Speaker,
+  X,
 } from 'lucide-react';
+import {
+  fetchArtistAndTrackContext,
+  fetchSimilarRadioStations,
+  type ContextualArtistInfo,
+} from '../services/contextualInfoService';
 import type { GoogleCastStatus } from '../services/googleCastService';
-import type { AudioSettings, ColorPalette, OutputDevice, OutputProtocolType, Track } from '../types/media';
+import {
+  stationToTrack,
+  type RadioStationWithQualities,
+} from '../services/radioBrowserService';
+import type {
+  AudioSettings,
+  ColorPalette,
+  OutputDevice,
+  OutputProtocolType,
+  StreamingQualityTier,
+  Track,
+  VinylDeckFinish,
+  VinylDeckModel,
+} from '../types/media';
+import { hasSubstantiveLyrics, parseLRC } from '../utils/lrcParser';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
 import { AmbientMeshBackground } from './AmbientMeshBackground';
+import { AnalogVuMeter } from './AnalogVuMeter';
+import { DirectDriveVinylDeck } from './DirectDriveVinylDeck';
 import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
+import { SyncedLyricsPanel } from './SyncedLyricsPanel';
 import { TrackProgressScrubber } from './TrackProgressScrubber';
+import { VinylPictureDiscArtwork } from './VinylPictureDiscArtwork';
 import { VolumeKnobPopover } from './VolumeKnobPopover';
+
+type MobileHeroStageMode = 'cover' | 'vinyl' | 'visualizer';
+type MobileDrawerTab = 'lyrics' | 'info' | 'quality' | null;
+
+const STAGE_MODE_STORAGE_KEY = 'verlune_mobile_hero_stage_mode';
+const STAGE_ORDER: MobileHeroStageMode[] = ['cover', 'vinyl', 'visualizer'];
 
 interface MobileNowPlayingViewProps {
   isOpen: boolean;
@@ -31,6 +68,12 @@ interface MobileNowPlayingViewProps {
   palette?: ColorPalette;
   luminance?: number;
   theme?: AudioSettings['theme'];
+  deckModel?: VinylDeckModel;
+  deckFinish?: VinylDeckFinish;
+  tonearmMovementEnabled?: boolean;
+  analyser?: AnalyserNode | null;
+  useOrganicWaveFallback?: boolean;
+  preferredStreamingQuality?: StreamingQualityTier;
   isPlaying: boolean;
   currentTime?: number;
   duration: number;
@@ -52,10 +95,11 @@ interface MobileNowPlayingViewProps {
   onToggleShuffle?: () => void;
   onCycleRepeat?: () => void;
   onToggleFavourite?: () => void;
-  onOpenLyrics?: () => void;
   onOpenQueue?: () => void;
   onOpenOutput?: () => void;
-  onOpenMore?: () => void;
+  onPlayTrack?: (track: Track) => void;
+  onSelectTrackQuality?: (trackId: string, tier: StreamingQualityTier) => void;
+  onUpdateTrackLrc?: (trackId: string, lrc: string) => void;
   onTriggerGoogleCast?: () => void;
   onDisconnectGoogleCast?: () => void;
   onSelectOutput?: (id: string) => void;
@@ -78,6 +122,12 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
   palette,
   luminance,
   theme = 'default',
+  deckModel = 'direct-drive',
+  deckFinish = 'black',
+  tonearmMovementEnabled = true,
+  analyser = null,
+  useOrganicWaveFallback = true,
+  preferredStreamingQuality = 'best',
   isPlaying,
   currentTime,
   duration,
@@ -99,10 +149,11 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
   onToggleShuffle,
   onCycleRepeat,
   onToggleFavourite,
-  onOpenLyrics,
   onOpenQueue,
   onOpenOutput,
-  onOpenMore,
+  onPlayTrack,
+  onSelectTrackQuality,
+  onUpdateTrackLrc,
   onTriggerGoogleCast,
   onDisconnectGoogleCast,
   onSelectOutput,
@@ -112,21 +163,103 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
   onRemoveCustomOutput,
 }) => {
   const [showOutputMenu, setShowOutputMenu] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<MobileDrawerTab>(null);
+  const [isWalkFocusMode, setIsWalkFocusMode] = useState(false);
+  const [stageMode, setStageMode] = useState<MobileHeroStageMode>(() => {
+    try {
+      const saved = window.localStorage.getItem(STAGE_MODE_STORAGE_KEY);
+      if (saved === 'cover' || saved === 'vinyl' || saved === 'visualizer') {
+        return saved;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return 'vinyl';
+  });
+
+  // Swipe-down-to-dismiss state
+  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const dismissTouchRef = useRef<{ startY: number; startX: number; active: boolean } | null>(null);
+  // Horizontal swipe state for hero stage mode switching
+  const stageSwipeRef = useRef<{ startX: number; startY: number } | null>(null);
   const outputButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Lazy-loaded Info drawer data (only fetched when user opens Info drawer on mobile!)
+  const [artistContext, setArtistContext] = useState<ContextualArtistInfo | null>(null);
+  const [similarStations, setSimilarStations] = useState<RadioStationWithQualities[]>([]);
+  const [isLoadingInfo, setIsLoadingInfo] = useState(false);
+
+  const handleSetStageMode = (next: MobileHeroStageMode) => {
+    setStageMode(next);
+    try {
+      window.localStorage.setItem(STAGE_MODE_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   useEffect(() => {
     if (!isOpen) {
       setShowOutputMenu(false);
+      setDrawerTab(null);
+      setDragOffsetY(0);
       return;
     }
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !showOutputMenu) {
-        onClose();
+      if (e.key === 'Escape') {
+        if (drawerTab) {
+          setDrawerTab(null);
+        } else if (!showOutputMenu) {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, showOutputMenu]);
+  }, [isOpen, onClose, showOutputMenu, drawerTab]);
+
+  // Reset fetched info when track changes
+  useEffect(() => {
+    setArtistContext(null);
+    setSimilarStations([]);
+  }, [track.id, track.liveTrackTitle]);
+
+  // Only fetch contextual artist bio / similar stations when the Info drawer is actually opened
+  useEffect(() => {
+    if (!isOpen || drawerTab !== 'info') return;
+    let cancelled = false;
+    setIsLoadingInfo(true);
+
+    const load = async () => {
+      try {
+        if (track.isLiveRadio && track.radioStation) {
+          const [simRes, ctx] = await Promise.all([
+            fetchSimilarRadioStations(track.radioStation, 6),
+            track.liveTrackArtist
+              ? fetchArtistAndTrackContext(track)
+              : Promise.resolve(null),
+          ]);
+          if (!cancelled) {
+            setSimilarStations(simRes.stations);
+            setArtistContext(ctx);
+          }
+        } else {
+          const ctx = await fetchArtistAndTrackContext(track);
+          if (!cancelled) {
+            setArtistContext(ctx);
+            setSimilarStations([]);
+          }
+        }
+      } finally {
+        if (!cancelled) setIsLoadingInfo(false);
+      }
+    };
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, drawerTab, track]);
 
   useEffect(() => {
     if (!isOpen || typeof window === 'undefined') return;
@@ -158,6 +291,9 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
     };
   }, [isOpen]);
 
+  const parsedLines = useMemo(() => parseLRC(track.lrcLyrics), [track.lrcLyrics]);
+  const hasLyrics = useMemo(() => hasSubstantiveLyrics(parsedLines), [parsedLines]);
+
   if (!isOpen || typeof document === 'undefined') return null;
 
   const isRadioStation = Boolean(track.isLiveRadio || track.source === 'radio');
@@ -169,6 +305,8 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
     : track.artist;
 
   const safeDuration = duration > 0 ? duration : 0;
+  const qualities = track.availableQualities ?? [];
+  const hasMultipleQualities = qualities.length > 1;
 
   const isExternalOutputActive =
     showOutputMenu ||
@@ -177,10 +315,63 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
 
   const handleOpenSpeakerOutput = () => {
     if (onSelectOutput) {
+      setDrawerTab(null);
       setShowOutputMenu((prev) => !prev);
       return;
     }
     onOpenOutput?.();
+  };
+
+  // Top bar swipe-down handlers
+  const handleDismissTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    if (!t) return;
+    dismissTouchRef.current = { startY: t.clientY, startX: t.clientX, active: false };
+  };
+
+  const handleDismissTouchMove = (e: React.TouchEvent) => {
+    const st = dismissTouchRef.current;
+    const t = e.touches[0];
+    if (!st || !t) return;
+    const dy = t.clientY - st.startY;
+    const dx = Math.abs(t.clientX - st.startX);
+    if (!st.active && dy > 10 && dy > dx * 1.2) {
+      st.active = true;
+    }
+    if (st.active) {
+      setDragOffsetY(Math.max(0, Math.min(280, dy)));
+    }
+  };
+
+  const handleDismissTouchEnd = () => {
+    const st = dismissTouchRef.current;
+    dismissTouchRef.current = null;
+    if (st?.active && dragOffsetY > 82) {
+      setDragOffsetY(0);
+      onClose();
+    } else {
+      setDragOffsetY(0);
+    }
+  };
+
+  // Stage horizontal swipe handlers
+  const handleStageTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    if (t) stageSwipeRef.current = { startX: t.clientX, startY: t.clientY };
+  };
+
+  const handleStageTouchEnd = (e: React.TouchEvent) => {
+    const start = stageSwipeRef.current;
+    stageSwipeRef.current = null;
+    const t = e.changedTouches[0];
+    if (!start || !t) return;
+    const dx = t.clientX - start.startX;
+    const dy = t.clientY - start.startY;
+    if (Math.abs(dx) > 46 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+      const idx = STAGE_ORDER.indexOf(stageMode);
+      const nextIdx = dx < 0 ? (idx + 1) % STAGE_ORDER.length : (idx - 1 + STAGE_ORDER.length) % STAGE_ORDER.length;
+      handleSetStageMode(STAGE_ORDER[nextIdx]);
+    }
   };
 
   return createPortal(
@@ -190,11 +381,14 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
       aria-label="Now Playing"
       className="verlune-mobile-np-shell fixed inset-0 h-dvh w-full z-[45] flex flex-col justify-between overflow-hidden overscroll-none sm:hidden"
       style={{
-        paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))',
-        paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
+        paddingTop: 'calc(0.625rem + env(safe-area-inset-top, 0px))',
+        paddingBottom: 'calc(0.875rem + env(safe-area-inset-bottom, 0px))',
+        transform: dragOffsetY > 0 ? `translateY(${dragOffsetY}px)` : undefined,
+        opacity: dragOffsetY > 0 ? Math.max(0.55, 1 - dragOffsetY / 380) : 1,
+        transition: dragOffsetY > 0 ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms ease',
       }}
     >
-      {/* Unified theme-aware ambient fluid mesh backdrop (WebGL + 2D fallback) */}
+      {/* Unified theme-aware ambient fluid mesh backdrop */}
       <AmbientMeshBackground
         variant="mobile-sheet"
         coverUrl={track.coverUrl}
@@ -208,284 +402,686 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
         className="verlune-mobile-np-scrim pointer-events-none absolute inset-0"
       />
 
-      {/* Top Handle & Dismiss */}
-      <div className="relative z-10 flex items-center justify-between px-5 shrink-0">
+      {/* Top Drag-to-Dismiss Handle + Dismiss + Walk Focus Toggle */}
+      <div
+        onTouchStart={handleDismissTouchStart}
+        onTouchMove={handleDismissTouchMove}
+        onTouchEnd={handleDismissTouchEnd}
+        className="relative z-10 flex items-center justify-between px-4 shrink-0 touch-pan-y"
+      >
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close Now Playing"
+          aria-label="Collapse Now Playing"
           data-tap-feedback="true"
           className="verlune-dock-plain-icon inline-flex h-11 w-11 items-center justify-center rounded-full text-[#D1D5DB] hover:text-white active:scale-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
         >
           <ChevronDown className="h-6 w-6" />
         </button>
-        <div aria-hidden="true" className="verlune-mobile-np-handle h-1 w-10 rounded-full" />
-        <div className="h-11 w-11" />
-      </div>
 
-      {/* Centred 1:1 Artwork */}
-      <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center px-7 py-3">
-        <div className="verlune-mobile-np-artwork aspect-square w-[min(100%,320px,38dvh)] overflow-hidden rounded-2xl">
-          {track.coverUrl ? (
-            <img
-              src={track.coverUrl}
-              alt={title}
-              onError={(e) => {
-                if (
-                  !isRadioStation ||
-                  e.currentTarget.dataset.fallbackFor === track.coverUrl
-                ) {
-                  return;
-                }
-                e.currentTarget.dataset.fallbackFor = track.coverUrl;
-                e.currentTarget.src = generateStationBrandArtwork(
-                  track.radioStation?.name || track.title,
-                  track.radioStation?.countrycode || track.countryCode,
-                  track.radioStation?.tags
-                );
-              }}
-              className="h-full w-full object-cover"
-              referrerPolicy="no-referrer"
-            />
-          ) : (
-            <div
-              className="flex h-full w-full items-center justify-center"
-              style={{
-                background: `linear-gradient(135deg, ${track.palette?.primary ?? '#6366f1'}, ${track.palette?.secondary ?? '#a855f7'})`,
-              }}
-            >
-              <Disc3 className="h-16 w-16" style={{ color: 'rgba(255, 255, 255, 0.55)' }} />
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Metadata, Scrubber, Transport & Quiet Bottom Utility Row */}
-      <div className="relative z-10 shrink-0 space-y-5 px-6">
-        {/* 2-Line Title/Artist + Heart */}
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate text-lg font-semibold tracking-tight text-white">
-              {title}
-            </h2>
-            <p className="truncate text-sm font-medium text-[#D1D5DB]">{subtitle}</p>
-          </div>
-          {onToggleFavourite && (
-            <button
-              type="button"
-              onClick={onToggleFavourite}
-              aria-label={isFavourite ? 'Remove from favourites' : 'Add to favourites'}
-              aria-pressed={isFavourite}
-              data-tap-feedback="true"
-              className={`verlune-dock-plain-icon inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full active:scale-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-                isFavourite
-                  ? 'verlune-plain-heart-active text-rose-400'
-                  : 'text-[#D1D5DB] hover:text-white'
-              }`}
-            >
-              <Heart className={`h-5 w-5 ${isFavourite ? 'fill-current' : ''}`} />
-            </button>
-          )}
+        <div className="flex flex-col items-center gap-1 py-1">
+          <div aria-hidden="true" className="verlune-mobile-np-handle h-1 w-10 rounded-full" />
+          <span className="font-mono-tabular text-[10px] font-medium tracking-wider uppercase text-white/60">
+            {isWalkFocusMode
+              ? 'Walk Focus'
+              : isRadioStation
+                ? isPlaying
+                  ? 'On Air'
+                  : 'Live Radio'
+                : 'Now Playing'}
+          </span>
         </div>
 
-        {/* Theme-Native Scrubber or Unboxed Radio Station Line */}
-        {isRadioStation ? (
-          track.radioStation?.name ? (
-            <div className="flex items-center justify-between gap-3 text-xs font-medium text-[#D1D5DB]">
-              <span className="truncate">{track.radioStation.name}</span>
-              {track.format && (
-                <span className="font-mono-tabular text-[11px] text-[#9CA3AF] shrink-0">
-                  {track.format}
-                  {track.bitrateKbps ? ` · ${track.bitrateKbps} kbps` : ''}
-                </span>
+        <button
+          type="button"
+          onClick={() => setIsWalkFocusMode((prev) => !prev)}
+          aria-label={isWalkFocusMode ? 'Exit Walk Focus mode' : 'Enable Walk Focus mode'}
+          aria-pressed={isWalkFocusMode}
+          title={isWalkFocusMode ? 'Standard Player View' : 'Walk Focus Mode (Large Controls)'}
+          className={`inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+            isWalkFocusMode
+              ? 'bg-white text-[#070709] shadow-md'
+              : 'verlune-dock-plain-icon text-[#D1D5DB] hover:text-white'
+          }`}
+        >
+          <Footprints className="h-5 w-5" />
+        </button>
+      </div>
+
+      {/* Main Content Area: Either Oversized Walk Focus Mode OR Swipeable 3-Mode Stage */}
+      {isWalkFocusMode ? (
+        <div className="relative z-10 flex flex-1 flex-col items-center justify-between px-6 py-4 min-h-0">
+          <div className="flex flex-col items-center text-center gap-4 my-auto w-full">
+            <div className="verlune-mobile-np-artwork aspect-square w-[min(62vw,210px)] overflow-hidden rounded-3xl">
+              {track.coverUrl ? (
+                <img
+                  src={track.coverUrl}
+                  alt={title}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center bg-white/[0.06]">
+                  <Disc3 className="h-14 w-14 text-white/50" />
+                </div>
               )}
             </div>
-          ) : null
-        ) : (
-          <TrackProgressScrubber
-            duration={safeDuration}
-            fallbackDuration={track.duration}
-            externalTime={currentTime}
-            onSeek={onSeek ?? (() => {})}
-            variant="hero"
-          />
-        )}
 
-        {/* 5-Button Thumb-Zone Transport */}
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            disabled={isRadioStation}
-            aria-disabled={isRadioStation}
-            aria-pressed={!isRadioStation && shuffle}
-            onClick={() => {
-              if (!isRadioStation) onToggleShuffle?.();
-            }}
-            aria-label="Toggle shuffle"
-            data-tap-feedback={isRadioStation ? undefined : 'true'}
-            className={`verlune-dock-plain-icon inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-              isRadioStation
-                ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
-                : shuffle
-                  ? 'verlune-dock-plain-icon-active text-white active:scale-95'
-                  : 'text-[#9CA3AF] hover:text-white active:scale-95'
-            }`}
-          >
-            <Shuffle className="h-5 w-5" />
-          </button>
+            <div className="w-full space-y-1">
+              <h2 className="font-display text-2xl font-bold tracking-tight text-white line-clamp-2">
+                {title}
+              </h2>
+              <p className="text-base font-medium text-[#D1D5DB] truncate">{subtitle}</p>
+            </div>
+          </div>
 
-          <button
-            type="button"
-            disabled={isRadioStation}
-            aria-disabled={isRadioStation}
-            onClick={() => {
-              if (!isRadioStation) onPrev();
-            }}
-            aria-label="Previous track"
-            data-tap-feedback={isRadioStation ? undefined : 'true'}
-            className={`verlune-dock-plain-icon inline-flex h-12 w-12 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-              isRadioStation
-                ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
-                : 'text-[#E5E7EB] hover:text-white active:scale-95'
-            }`}
-          >
-            <SkipBack
-              className={`h-6 w-6 ${
-                isRadioStation ? 'fill-none stroke-current stroke-[1.65]' : 'fill-current'
-              }`}
-            />
-          </button>
+          {/* Oversized High-Contrast Walking Controls */}
+          <div className="w-full space-y-5 pb-2">
+            <div className="flex items-center justify-center gap-7">
+              <button
+                type="button"
+                onClick={onPrev}
+                aria-label={isRadioStation ? 'Previous radio station' : 'Previous track'}
+                className="flex h-16 w-16 items-center justify-center rounded-full border border-white/20 bg-white/[0.1] text-white active:scale-90 transition-transform"
+              >
+                <SkipBack className="h-7 w-7 fill-current" />
+              </button>
 
-          <button
-            type="button"
-            onClick={onTogglePlay}
-            data-playing={isPlaying ? 'true' : 'false'}
-            aria-label={isPlaying ? (isRadioStation ? 'Stop radio stream' : 'Pause') : 'Play'}
-            className="verlune-mobile-np-play inline-flex h-16 w-16 items-center justify-center rounded-full bg-white text-[#070709] shadow-lg transition-[transform,box-shadow] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+              <button
+                type="button"
+                onClick={onTogglePlay}
+                aria-label={isPlaying ? 'Pause' : 'Play'}
+                className="verlune-mobile-np-play flex h-24 w-24 items-center justify-center rounded-full bg-white text-[#070709] shadow-[0_14px_40px_rgba(0,0,0,0.65)] active:scale-95 transition-transform"
+              >
+                {isPlaying ? (
+                  <Pause className="h-10 w-10 fill-current" />
+                ) : (
+                  <Play className="h-10 w-10 translate-x-1 fill-current" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={onNext}
+                aria-label={isRadioStation ? 'Next radio station' : 'Next track'}
+                className="flex h-16 w-16 items-center justify-center rounded-full border border-white/20 bg-white/[0.1] text-white active:scale-90 transition-transform"
+              >
+                <SkipForward className="h-7 w-7 fill-current" />
+              </button>
+            </div>
+
+            {onToggleFavourite && (
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={onToggleFavourite}
+                  className={`inline-flex h-11 items-center gap-2 rounded-full border px-5 text-sm font-medium active:scale-95 transition-all ${
+                    isFavourite
+                      ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
+                      : 'border-white/15 bg-white/[0.08] text-white/85'
+                  }`}
+                >
+                  <Heart className={`h-4 w-4 ${isFavourite ? 'fill-current' : ''}`} />
+                  <span>{isFavourite ? 'Saved Station' : 'Save Station'}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Swipeable 3-Mode Hero Stage: Cover | Vinyl Deck | Analog VU */}
+          <div
+            onTouchStart={handleStageTouchStart}
+            onTouchEnd={handleStageTouchEnd}
+            className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-5 py-1.5 gap-3"
           >
-            {isPlaying ? (
-              <Pause className="h-7 w-7 fill-current" />
+            <div className="flex w-full flex-1 min-h-0 items-center justify-center">
+              {stageMode === 'cover' && (
+                <div className="verlune-mobile-np-artwork aspect-square w-[min(100%,300px,36dvh)] overflow-hidden rounded-2xl">
+                  {track.coverUrl ? (
+                    <img
+                      src={track.coverUrl}
+                      alt={title}
+                      onError={(e) => {
+                        if (
+                          !isRadioStation ||
+                          e.currentTarget.dataset.fallbackFor === track.coverUrl
+                        ) {
+                          return;
+                        }
+                        e.currentTarget.dataset.fallbackFor = track.coverUrl;
+                        e.currentTarget.src = generateStationBrandArtwork(
+                          track.radioStation?.name || track.title,
+                          track.radioStation?.countrycode || track.countryCode,
+                          track.radioStation?.tags
+                        );
+                      }}
+                      className="h-full w-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <div
+                      className="flex h-full w-full items-center justify-center"
+                      style={{
+                        background: `linear-gradient(135deg, ${track.palette?.primary ?? '#6366f1'}, ${track.palette?.secondary ?? '#a855f7'})`,
+                      }}
+                    >
+                      <Disc3 className="h-16 w-16" style={{ color: 'rgba(255, 255, 255, 0.55)' }} />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {stageMode === 'vinyl' && (
+                deckModel === 'direct-drive' ? (
+                  <div className="lyssn-vinyl-deck @container/deck relative w-[min(100%,360px,45dvh)] aspect-[1689/1325] overflow-hidden rounded-[6px] border border-white/15 bg-[#0C0D10] shadow-[0_24px_56px_-12px_rgba(0,0,0,0.88)]">
+                    <DirectDriveVinylDeck
+                      track={track}
+                      station={track.radioStation}
+                      isPlaying={isPlaying}
+                      duration={duration}
+                      externalTime={currentTime}
+                      deckFinish={deckFinish}
+                      tonearmMovementEnabled={tonearmMovementEnabled}
+                    />
+                  </div>
+                ) : (
+                  <div className="relative aspect-square w-[min(100%,300px,36dvh)] rounded-full border border-white/15 bg-[#08090c] p-2 shadow-[0_24px_56px_-12px_rgba(0,0,0,0.88)]">
+                    <div
+                      className="relative h-full w-full overflow-hidden rounded-full"
+                      style={{
+                        animation: 'spin 1.8s linear infinite',
+                        animationPlayState: isPlaying ? 'running' : 'paused',
+                      }}
+                    >
+                      <VinylPictureDiscArtwork
+                        track={track}
+                        station={track.radioStation ?? null}
+                        isPlaying={isPlaying}
+                      />
+                    </div>
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute left-1/2 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/40 bg-gradient-to-br from-white via-zinc-300 to-zinc-600 shadow-md"
+                    />
+                  </div>
+                )
+              )}
+
+              {stageMode === 'visualizer' && (
+                <div className="w-[min(100%,360px)] overflow-hidden rounded-2xl border border-white/15 bg-[#0b0c10]/90 shadow-[0_24px_56px_-12px_rgba(0,0,0,0.85)]">
+                  <AnalogVuMeter
+                    analyser={analyser}
+                    isPlaying={isPlaying}
+                    useOrganicFallback={useOrganicWaveFallback || !analyser}
+                    trackDuration={safeDuration}
+                    trackKey={`${track.id}:${track.liveTrackTitle ?? ''}`}
+                    audioProfile={track.audioProfile}
+                    compact
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Compact 3-Mode Stage Switcher */}
+            <div
+              role="tablist"
+              aria-label="Player display mode"
+              className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.06] p-1 backdrop-blur-xl"
+            >
+              {(
+                [
+                  { id: 'cover' as const, label: 'Cover', icon: ImageIcon },
+                  { id: 'vinyl' as const, label: 'Vinyl', icon: Disc3 },
+                  { id: 'visualizer' as const, label: 'VU Meter', icon: Activity },
+                ]
+              ).map((item) => {
+                const Icon = item.icon;
+                const active = stageMode === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => handleSetStageMode(item.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium transition-colors ${
+                      active
+                        ? 'bg-white text-[#070709] font-semibold shadow-sm'
+                        : 'text-white/75 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Metadata, Scrubber, Transport & Bottom Utility Row */}
+          <div className="relative z-10 shrink-0 space-y-4 px-6">
+            {/* 2-Line Title/Artist + Heart */}
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate font-display text-lg font-bold tracking-tight text-white">
+                  {title}
+                </h2>
+                <p className="truncate text-sm font-medium text-[#D1D5DB]">{subtitle}</p>
+              </div>
+              {onToggleFavourite && (
+                <button
+                  type="button"
+                  onClick={onToggleFavourite}
+                  aria-label={isFavourite ? 'Remove from favourites' : 'Add to favourites'}
+                  aria-pressed={isFavourite}
+                  data-tap-feedback="true"
+                  className={`verlune-dock-plain-icon inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full active:scale-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                    isFavourite
+                      ? 'verlune-plain-heart-active text-rose-400'
+                      : 'text-[#D1D5DB] hover:text-white'
+                  }`}
+                >
+                  <Heart className={`h-5 w-5 ${isFavourite ? 'fill-current' : ''}`} />
+                </button>
+              )}
+            </div>
+
+            {/* Theme-Native Scrubber or Unboxed Radio Station Quality Line */}
+            {isRadioStation ? (
+              <div className="flex items-center justify-between gap-3 text-xs font-medium text-[#D1D5DB]">
+                <span className="truncate">
+                  {track.radioStation?.name || 'Live Radio Stream'}
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  {hasMultipleQualities && onSelectTrackQuality ? (
+                    <button
+                      type="button"
+                      onClick={() => setDrawerTab(drawerTab === 'quality' ? null : 'quality')}
+                      className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.08] px-2.5 py-0.5 font-mono-tabular text-[11px] text-white"
+                    >
+                      <Sliders className="h-3 w-3" />
+                      <span>{track.format || 'Stream'}</span>
+                    </button>
+                  ) : track.format ? (
+                    <span className="font-mono-tabular text-[11px] text-[#9CA3AF]">
+                      {track.format}
+                      {track.bitrateKbps ? ` · ${track.bitrateKbps} kbps` : ''}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
             ) : (
-              <Play className="h-7 w-7 translate-x-0.5 fill-current" />
+              <TrackProgressScrubber
+                duration={safeDuration}
+                fallbackDuration={track.duration}
+                externalTime={currentTime}
+                onSeek={onSeek ?? (() => {})}
+                variant="hero"
+              />
             )}
-          </button>
 
-          <button
-            type="button"
-            disabled={isRadioStation}
-            aria-disabled={isRadioStation}
-            onClick={() => {
-              if (!isRadioStation) onNext();
-            }}
-            aria-label="Next track"
-            data-tap-feedback={isRadioStation ? undefined : 'true'}
-            className={`verlune-dock-plain-icon inline-flex h-12 w-12 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-              isRadioStation
-                ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
-                : 'text-[#E5E7EB] hover:text-white active:scale-95'
-            }`}
-          >
-            <SkipForward
-              className={`h-6 w-6 ${
-                isRadioStation ? 'fill-none stroke-current stroke-[1.65]' : 'fill-current'
-              }`}
+            {/* 5-Button Thumb-Zone Transport */}
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                disabled={isRadioStation}
+                aria-disabled={isRadioStation}
+                aria-pressed={!isRadioStation && shuffle}
+                onClick={() => {
+                  if (!isRadioStation) onToggleShuffle?.();
+                }}
+                aria-label="Toggle shuffle"
+                data-tap-feedback={isRadioStation ? undefined : 'true'}
+                className={`verlune-dock-plain-icon inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                  isRadioStation
+                    ? 'verlune-dock-plain-icon-disabled text-white/25 cursor-not-allowed'
+                    : shuffle
+                      ? 'verlune-dock-plain-icon-active text-white active:scale-95'
+                      : 'text-[#9CA3AF] hover:text-white active:scale-95'
+                }`}
+              >
+                <Shuffle className="h-5 w-5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={onPrev}
+                aria-label={isRadioStation ? 'Previous station' : 'Previous track'}
+                data-tap-feedback="true"
+                className="verlune-dock-plain-icon inline-flex h-12 w-12 items-center justify-center rounded-full text-[#E5E7EB] hover:text-white active:scale-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+              >
+                <SkipBack className="h-6 w-6 fill-current" />
+              </button>
+
+              <button
+                type="button"
+                onClick={onTogglePlay}
+                data-playing={isPlaying ? 'true' : 'false'}
+                aria-label={isPlaying ? (isRadioStation ? 'Stop radio stream' : 'Pause') : 'Play'}
+                className="verlune-mobile-np-play inline-flex h-16 w-16 items-center justify-center rounded-full bg-white text-[#070709] shadow-lg transition-[transform,box-shadow] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+              >
+                {isPlaying ? (
+                  <Pause className="h-7 w-7 fill-current" />
+                ) : (
+                  <Play className="h-7 w-7 translate-x-0.5 fill-current" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={onNext}
+                aria-label={isRadioStation ? 'Next station' : 'Next track'}
+                data-tap-feedback="true"
+                className="verlune-dock-plain-icon inline-flex h-12 w-12 items-center justify-center rounded-full text-[#E5E7EB] hover:text-white active:scale-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+              >
+                <SkipForward className="h-6 w-6 fill-current" />
+              </button>
+
+              <button
+                type="button"
+                disabled={isRadioStation}
+                aria-disabled={isRadioStation}
+                aria-pressed={!isRadioStation && repeat !== 'off'}
+                onClick={() => {
+                  if (!isRadioStation) onCycleRepeat?.();
+                }}
+                aria-label={`Repeat: ${repeat}`}
+                data-tap-feedback={isRadioStation ? undefined : 'true'}
+                className={`verlune-dock-plain-icon relative inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                  isRadioStation
+                    ? 'verlune-dock-plain-icon-disabled text-white/25 cursor-not-allowed'
+                    : repeat !== 'off'
+                      ? 'verlune-dock-plain-icon-active text-white active:scale-95'
+                      : 'text-[#9CA3AF] hover:text-white active:scale-95'
+                }`}
+              >
+                <Repeat className="h-5 w-5" />
+                {!isRadioStation && repeat === 'one' && (
+                  <span className="absolute bottom-2 text-[9px] font-bold">1</span>
+                )}
+              </button>
+            </div>
+
+            {/* Quiet Bottom Utility Row: Volume · Output · Lyrics · Info · Queue */}
+            <div className="mx-auto flex max-w-sm items-center justify-around pt-0.5">
+              {onVolumeChange && onToggleMute && (
+                <VolumeKnobPopover
+                  volume={volume}
+                  muted={muted}
+                  onVolumeChange={onVolumeChange}
+                  onToggleMute={onToggleMute}
+                  align="center"
+                  variant="plain"
+                  buttonClassName="min-h-11 min-w-11 justify-center px-2 text-xs"
+                />
+              )}
+
+              {(onSelectOutput || onOpenOutput) && (
+                <button
+                  ref={outputButtonRef}
+                  type="button"
+                  onClick={handleOpenSpeakerOutput}
+                  aria-label="Audio output zones"
+                  aria-expanded={showOutputMenu}
+                  data-tap-feedback="true"
+                  className={`verlune-dock-plain-icon inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                    isExternalOutputActive
+                      ? 'verlune-dock-plain-icon-active text-white'
+                      : 'text-[#9CA3AF] hover:text-white'
+                  }`}
+                >
+                  <Speaker className="h-5 w-5" />
+                </button>
+              )}
+
+              {!isRadioStation && (
+                <button
+                  type="button"
+                  onClick={() => setDrawerTab(drawerTab === 'lyrics' ? null : 'lyrics')}
+                  aria-label="Synced Lyrics"
+                  aria-pressed={drawerTab === 'lyrics'}
+                  data-tap-feedback="true"
+                  className={`verlune-dock-plain-icon relative inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors active:scale-95 ${
+                    drawerTab === 'lyrics'
+                      ? 'text-white'
+                      : hasLyrics
+                        ? 'text-[#D1D5DB]'
+                        : 'text-[#9CA3AF]'
+                  }`}
+                >
+                  <MessageSquareQuote className="h-5 w-5" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setDrawerTab(drawerTab === 'info' ? null : 'info')}
+                aria-label={isRadioStation ? 'Station info & similar stations' : 'Track & artist info'}
+                aria-pressed={drawerTab === 'info'}
+                data-tap-feedback="true"
+                className={`verlune-dock-plain-icon inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors active:scale-95 ${
+                  drawerTab === 'info' ? 'text-white' : 'text-[#9CA3AF] hover:text-white'
+                }`}
+              >
+                <Info className="h-5 w-5" />
+              </button>
+
+              {!isRadioStation && onOpenQueue && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDrawerTab(null);
+                    onOpenQueue();
+                  }}
+                  aria-label="Up Next Queue"
+                  data-tap-feedback="true"
+                  className="verlune-dock-plain-icon inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white active:scale-95 transition-colors"
+                >
+                  <ListMusic className="h-5 w-5" />
+                </button>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Slide-Up Peek Sheet inside Now Playing (Lyrics · Info/Similar · Quality) */}
+      <AnimatePresence>
+        {drawerTab && (
+          <div className="fixed inset-0 z-[55] flex flex-col justify-end">
+            <motion.div
+              aria-hidden="true"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setDrawerTab(null)}
+              className="fixed inset-0 bg-black/60 backdrop-blur-sm"
             />
-          </button>
-
-          <button
-            type="button"
-            disabled={isRadioStation}
-            aria-disabled={isRadioStation}
-            aria-pressed={!isRadioStation && repeat !== 'off'}
-            onClick={() => {
-              if (!isRadioStation) onCycleRepeat?.();
-            }}
-            aria-label={`Repeat: ${repeat}`}
-            data-tap-feedback={isRadioStation ? undefined : 'true'}
-            className={`verlune-dock-plain-icon relative inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-              isRadioStation
-                ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
-                : repeat !== 'off'
-                  ? 'verlune-dock-plain-icon-active text-white active:scale-95'
-                  : 'text-[#9CA3AF] hover:text-white active:scale-95'
-            }`}
-          >
-            <Repeat className="h-5 w-5" />
-            {!isRadioStation && repeat === 'one' && (
-              <span className="absolute bottom-2 text-[9px] font-bold">1</span>
-            )}
-          </button>
-        </div>
-
-        {/* Quiet Bottom Utility Row: Volume + Speaker (+ Queue/Lyrics only when supported) */}
-        <div className="mx-auto flex max-w-xs items-center justify-around pt-1">
-          {onVolumeChange && onToggleMute && (
-            <VolumeKnobPopover
-              volume={volume}
-              muted={muted}
-              onVolumeChange={onVolumeChange}
-              onToggleMute={onToggleMute}
-              align="center"
-              variant="plain"
-              buttonClassName="min-h-11 min-w-11 justify-center px-2.5 text-xs"
-            />
-          )}
-
-          {(onSelectOutput || onOpenOutput) && (
-            <button
-              ref={outputButtonRef}
-              type="button"
-              onClick={handleOpenSpeakerOutput}
-              aria-label="Audio output zones and DAC routing"
-              aria-expanded={showOutputMenu}
-              data-tap-feedback="true"
-              className={`verlune-dock-plain-icon inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-                isExternalOutputActive
-                  ? 'verlune-dock-plain-icon-active text-white'
-                  : 'text-[#9CA3AF] hover:text-white'
-              }`}
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label={
+                drawerTab === 'lyrics'
+                  ? 'Synced Lyrics'
+                  : drawerTab === 'quality'
+                    ? 'Streaming Quality'
+                    : 'Track & Station Info'
+              }
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', stiffness: 360, damping: 34 }}
+              className="tvos-glass-elevated relative z-10 flex max-h-[78dvh] w-full flex-col rounded-t-3xl border-t border-white/15 bg-[#0a0b0f]/96 shadow-2xl"
+              style={{
+                paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
+              }}
             >
-              <Speaker className="h-5 w-5" />
-            </button>
-          )}
+              <div className="flex flex-col items-center pt-2.5 pb-1">
+                <div className="h-1 w-10 rounded-full bg-white/25" />
+              </div>
 
-          {!isRadioStation && onOpenQueue && (
-            <button
-              type="button"
-              onClick={onOpenQueue}
-              aria-label="Queue"
-              data-tap-feedback="true"
-              className="verlune-dock-plain-icon inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
-            >
-              <ListMusic className="h-5 w-5" />
-            </button>
-          )}
+              <div className="flex items-center justify-between border-b border-white/10 px-5 py-3">
+                <h3 className="font-display text-base font-bold text-white">
+                  {drawerTab === 'lyrics'
+                    ? 'Synced Lyrics'
+                    : drawerTab === 'quality'
+                      ? 'Streaming Quality'
+                      : isRadioStation
+                        ? 'Broadcast & Similar Stations'
+                        : 'Track & Artist Info'}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setDrawerTab(null)}
+                  aria-label="Close panel"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white/85"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
 
-          {onOpenLyrics && (
-            <button
-              type="button"
-              onClick={onOpenLyrics}
-              aria-label="Lyrics"
-              data-tap-feedback="true"
-              className="verlune-dock-plain-icon inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
-            >
-              <MessageSquareQuote className="h-5 w-5" />
-            </button>
-          )}
+              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+                {drawerTab === 'lyrics' && (
+                  <SyncedLyricsPanel
+                    track={track}
+                    currentTime={currentTime}
+                    onSeek={onSeek ?? (() => {})}
+                    onUpdateLrc={
+                      onUpdateTrackLrc ? (lrc) => onUpdateTrackLrc(track.id, lrc) : undefined
+                    }
+                  />
+                )}
 
-          {onOpenMore && (
-            <button
-              type="button"
-              onClick={onOpenMore}
-              aria-label="More options"
-              data-tap-feedback="true"
-              className="verlune-dock-plain-icon inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
-            >
-              <MoreHorizontal className="h-5 w-5" />
-            </button>
-          )}
-        </div>
-      </div>
+                {drawerTab === 'quality' && hasMultipleQualities && onSelectTrackQuality && (
+                  <div className="space-y-2">
+                    {qualities.map((q) => {
+                      const selected = q.id === (track.selectedQualityId ?? 'best');
+                      return (
+                        <button
+                          key={q.id}
+                          type="button"
+                          onClick={() => {
+                            onSelectTrackQuality(track.id, q.id);
+                            setDrawerTab(null);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-2xl border px-4 py-3.5 text-left ${
+                            selected
+                              ? 'border-white/25 bg-white/15 text-white'
+                              : 'border-white/10 bg-white/[0.04] text-[#D1D5DB]'
+                          }`}
+                        >
+                          <div className="min-w-0 pr-3">
+                            <p className="text-sm font-semibold text-white truncate">{q.label}</p>
+                            <p className="font-mono-tabular text-xs text-[#9CA3AF] truncate">
+                              {q.format} · {q.sampleRate} · {q.bitDepth}
+                            </p>
+                          </div>
+                          {selected && <Check className="h-4 w-4 shrink-0 text-white" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {drawerTab === 'info' && (
+                  <div className="space-y-4">
+                    {/* Audio / Stream Specs */}
+                    <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 space-y-1.5">
+                      <p className="text-xs font-medium text-[#9CA3AF]">Audio Signal</p>
+                      <p className="font-mono-tabular text-xs text-white">
+                        {[
+                          track.format,
+                          track.bitrateKbps ? `${track.bitrateKbps} kbps` : null,
+                          track.bitDepth,
+                          track.sampleRate,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') || 'Standard Stream'}
+                      </p>
+                      {track.radioStation?.homepage && (
+                        <a
+                          href={track.radioStation.homepage}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-white/85 underline decoration-white/30"
+                        >
+                          <Globe className="h-3.5 w-3.5" />
+                          <span>Broadcaster Website</span>
+                        </a>
+                      )}
+                    </div>
+
+                    {/* Artist Context */}
+                    {isLoadingInfo && !artistContext && similarStations.length === 0 ? (
+                      <div className="h-24 rounded-2xl bg-white/[0.05] animate-pulse" />
+                    ) : artistContext ? (
+                      <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 space-y-2">
+                        <p className="text-xs font-medium text-[#9CA3AF]">About Artist</p>
+                        <p className="font-display text-sm font-semibold text-white">
+                          {subtitle}
+                        </p>
+                        {artistContext.summary && (
+                          <p className="text-xs leading-relaxed text-white/80">
+                            {artistContext.summary}
+                          </p>
+                        )}
+                      </div>
+                    ) : null}
+
+                    {/* Similar Live Radio Stations */}
+                    {isRadioStation && similarStations.length > 0 && onPlayTrack && (
+                      <div className="space-y-2.5">
+                        <p className="text-xs font-medium text-[#9CA3AF]">Similar Stations</p>
+                        <div className="space-y-2">
+                          {similarStations.map((sim) => {
+                            const simTrack = stationToTrack(sim, preferredStreamingQuality);
+                            return (
+                              <button
+                                key={sim.stationuuid}
+                                type="button"
+                                onClick={() => {
+                                  onPlayTrack(simTrack);
+                                  setDrawerTab(null);
+                                }}
+                                className="flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-2.5 text-left active:scale-[0.98] transition-transform"
+                              >
+                                <div className="h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-black/40">
+                                  {simTrack.coverUrl ? (
+                                    <img
+                                      src={simTrack.coverUrl}
+                                      alt={sim.name}
+                                      referrerPolicy="no-referrer"
+                                      className="h-full w-full object-cover"
+                                    />
+                                  ) : (
+                                    <div className="flex h-full w-full items-center justify-center">
+                                      <Radio className="h-4 w-4 text-white/50" />
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <p className="font-display text-sm font-semibold text-white truncate">
+                                    {sim.name}
+                                  </p>
+                                  <p className="text-xs text-[#9CA3AF] truncate capitalize">
+                                    {sim.tags.slice(0, 3).join(' · ') || 'Live Radio'}
+                                  </p>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {showOutputMenu && onSelectOutput && (

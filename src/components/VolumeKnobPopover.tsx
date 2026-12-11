@@ -627,6 +627,12 @@ export const VolumeKnobPopover: React.FC<VolumeKnobPopoverProps> = ({
                   <Plus className="h-3.5 w-3.5" />
                 </button>
               </div>
+              {typeof navigator !== 'undefined' &&
+                /iPhone|iPad|iPod/i.test(navigator.userAgent || '') && (
+                  <p className="mt-2 text-[11px] text-[#9CA3AF]">
+                    Use your device&apos;s side buttons for system volume on iOS
+                  </p>
+                )}
             </div>
                 </motion.div>
               </motion.div>

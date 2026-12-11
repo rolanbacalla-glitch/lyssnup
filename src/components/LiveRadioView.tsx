@@ -15,8 +15,8 @@ import {
   X,
 } from 'lucide-react';
 import {
-  COUNTRY_OPTIONS,
   getCountryName,
+  getCountryOptionsWithCode,
   RADIO_GENRES,
 } from '../services/localeService';
 import {
@@ -201,13 +201,13 @@ const RadioStationCard = memo(function RadioStationCard({
           type="button"
           onClick={() => onToggleFavorite(station)}
           aria-label={isFav ? `Remove ${station.name} from favorites` : `Save ${station.name}`}
-          className={`verlune-dock-plain-icon flex h-9 w-9 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+          className={`verlune-dock-plain-icon flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
             isFav
               ? 'verlune-plain-heart-active scale-105 text-rose-400'
               : 'text-[#9CA3AF] hover:text-white'
           }`}
         >
-          <Heart className={`h-4 w-4 ${isFav ? 'fill-rose-400 text-rose-400' : ''}`} />
+          <Heart className={`h-[18px] w-[18px] sm:h-4 sm:w-4 ${isFav ? 'fill-rose-400 text-rose-400' : ''}`} />
         </button>
       </div>
     </div>
@@ -391,19 +391,20 @@ export const LiveRadioView = memo(function LiveRadioView({
   return (
     <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
       {/* Header & Primary Discovery Controls */}
-      <div className="tvos-glass flex flex-col gap-4 sm:gap-5 rounded-2xl sm:rounded-3xl p-5 sm:p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="space-y-1.5 pr-12 md:pr-0 min-w-0">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
+      <div className="tvos-glass flex flex-col gap-3.5 sm:gap-5 rounded-2xl sm:rounded-3xl p-4 sm:p-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5">
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+              <h1 className="font-display text-xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
                 Live Radio · {getCountryName(countryCode)}
               </h1>
-              <span className="inline-flex items-center gap-1.5 font-mono-tabular text-xs font-semibold text-rose-300">
+              <span className="inline-flex items-center gap-1.5 font-mono-tabular text-[11px] sm:text-xs font-semibold text-rose-300">
                 <Radio className="h-3.5 w-3.5 text-rose-400" />
-                <span>{locallyFilteredStations.length} LIVE HTTPS STREAMS</span>
+                <span>{locallyFilteredStations.length} LIVE</span>
+                <span className="hidden sm:inline">HTTPS STREAMS</span>
               </span>
             </div>
-            <p className="text-sm text-[#9CA3AF]">
+            <p className="hidden sm:block text-sm text-[#9CA3AF]">
               Search 40,000+ global stations by genre, audio codec, bitrate, or popularity with live BBC &amp; MusicBrainz metadata.
             </p>
           </div>
@@ -441,7 +442,7 @@ export const LiveRadioView = memo(function LiveRadioView({
                 onChange={(e) => onCountryChange(e.target.value)}
                 className="max-w-full appearance-none rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm font-medium text-white focus:border-white/35 focus:outline-none cursor-pointer"
               >
-                {COUNTRY_OPTIONS.map((c) => (
+                {getCountryOptionsWithCode(countryCode).map((c) => (
                   <option key={c.code} value={c.code} className="bg-[#0b0c10] text-white">
                     {c.name} ({c.code === 'ALL' ? 'Global' : c.code})
                   </option>
@@ -596,8 +597,8 @@ export const LiveRadioView = memo(function LiveRadioView({
         )}
       </div>
 
-      {/* Dynamic Genre & Micro-Tag Filter Browser */}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Dynamic Genre & Micro-Tag Filter Browser (single snap-scrolling rail on <640px phones) */}
+      <div className="-mx-4 px-4 sm:mx-0 sm:px-0 flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto sm:overflow-visible no-scrollbar snap-x">
         {visibleTags.map((genre) => {
           const active = filters.tag.toLowerCase() === genre.toLowerCase();
           return (

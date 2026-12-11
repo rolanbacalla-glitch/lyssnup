@@ -184,11 +184,11 @@ export const LibraryView = memo(function LibraryView({
     <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
       {/* Header + Folder / File Import Controls */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="pr-12 md:pr-0 min-w-0">
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
+        <div className="min-w-0">
+          <h1 className="font-display text-xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
             Unified Library &amp; Local Drive Albums
           </h1>
-          <p className="mt-1 text-sm text-[#9CA3AF]">
+          <p className="hidden sm:block mt-1 text-sm text-[#9CA3AF]">
             Browse your mounted computer music folders by Album, inspect true track bitrates &amp; sample rates, and auto-upgrade album covers to {TARGET_HD_ARTWORK_PX}×{TARGET_HD_ARTWORK_PX} HD.
           </p>
         </div>
@@ -210,7 +210,7 @@ export const LibraryView = memo(function LibraryView({
             whileTap={{ scale: 0.96 }}
             onClick={onTriggerFolderPicker}
             disabled={isImportingFolder}
-            className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+            className="hidden sm:inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs sm:text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
           >
             <FolderPlus className="h-4 w-4" />
             <span>
@@ -222,7 +222,7 @@ export const LibraryView = memo(function LibraryView({
             type="button"
             whileTap={{ scale: 0.96 }}
             onClick={onTriggerFilePicker}
-            className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 px-4 py-2 text-xs sm:text-sm font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 rounded-full bg-white text-[#070709] sm:bg-white/[0.08] sm:border sm:border-white/15 px-4 py-2 text-xs sm:text-sm font-semibold sm:font-medium sm:text-white hover:bg-white/90 sm:hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
           >
             <FileAudio className="h-4 w-4" />
             <span>Import Files</span>
@@ -232,7 +232,7 @@ export const LibraryView = memo(function LibraryView({
             type="button"
             whileTap={{ scale: 0.96 }}
             onClick={() => setShowFormatMatrix((prev) => !prev)}
-            className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`hidden sm:inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
               showFormatMatrix
                 ? 'bg-white text-[#070709] border-white'
                 : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
@@ -743,14 +743,14 @@ export const LibraryView = memo(function LibraryView({
           </section>
         ) : (
           /* Album Grid View (Default View — Click Any Album to Show Tracks) */
-          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
             {albums.map((album) => {
               const hasActiveTrack = album.tracks.some((t) => t.id === currentTrackId);
 
               return (
                 <div
                   key={album.key}
-                  className={`tvos-glass verlune-browse-card group relative flex flex-col overflow-hidden rounded-3xl p-4 transition-[transform,border-color,background-color] duration-200 hover:scale-[1.015] active:scale-[0.985] ${
+                  className={`tvos-glass verlune-browse-card group relative flex flex-col overflow-hidden rounded-2xl sm:rounded-3xl p-2.5 sm:p-4 transition-[transform,border-color,background-color] duration-200 hover:scale-[1.015] active:scale-[0.985] ${
                     hasActiveTrack
                       ? 'border-white/30 bg-white/[0.08]'
                       : 'hover:border-white/20'
@@ -762,7 +762,7 @@ export const LibraryView = memo(function LibraryView({
                   }}
                 >
                   {/* Clickable Album Cover -> Opens Album Tracklist */}
-                  <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-black/40">
+                  <div className="relative aspect-square w-full overflow-hidden rounded-xl sm:rounded-2xl bg-black/40">
                     <button
                       type="button"
                       onClick={() => setSelectedAlbumKey(album.key)}
@@ -777,12 +777,12 @@ export const LibraryView = memo(function LibraryView({
                         referrerPolicy="no-referrer"
                         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent opacity-80 group-hover:opacity-95 transition-opacity" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 sm:from-black/85 via-black/10 sm:via-black/15 to-transparent opacity-70 sm:opacity-80 group-hover:opacity-95 transition-opacity" />
                     </button>
 
-                    {/* Top-Left Format / Lossless Badge */}
+                    {/* Top-Left Format / Lossless Badge (hidden on <640px phones to keep cover art pristine) */}
                     <span
-                      className={`pointer-events-none absolute top-3 left-3 rounded-full px-2.5 py-0.5 font-mono-tabular text-[10px] font-semibold uppercase tracking-wider border ${
+                      className={`hidden sm:inline-block pointer-events-none absolute top-3 left-3 rounded-full px-2.5 py-0.5 font-mono-tabular text-[10px] font-semibold uppercase tracking-wider border ${
                         album.isLossless
                           ? 'bg-sky-950/85 text-sky-200 border-sky-400/35'
                           : 'bg-emerald-950/85 text-emerald-200 border-emerald-400/35'
@@ -794,19 +794,19 @@ export const LibraryView = memo(function LibraryView({
                         : ''}
                     </span>
 
-                    {/* Top-Right HD Cover Resolution Badge */}
+                    {/* Top-Right HD Cover Resolution Badge (hidden on <640px phones) */}
                     {album.coverResolution && (
-                      <span className="pointer-events-none absolute top-3 right-3 rounded-full bg-black/75 border border-white/15 px-2 py-0.5 font-mono-tabular text-[10px] text-white/85">
+                      <span className="hidden sm:inline-block pointer-events-none absolute top-3 right-3 rounded-full bg-black/75 border border-white/15 px-2 py-0.5 font-mono-tabular text-[10px] text-white/85">
                         {album.coverResolution}
                       </span>
                     )}
 
-                    {/* Bottom Track Count Pill & Play Album Action Button */}
-                    <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
+                    {/* Bottom Track Count Pill (desktop/tablet) & Play Album Action Button */}
+                    <div className="absolute bottom-2.5 sm:bottom-3 left-2.5 sm:left-3 right-2.5 sm:right-3 flex items-center justify-end sm:justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => setSelectedAlbumKey(album.key)}
-                        className="font-mono-tabular text-[11px] font-medium text-white/95 bg-black/75 px-3 py-1 rounded-full border border-white/15 truncate hover:bg-black/90"
+                        className="hidden sm:inline-block font-mono-tabular text-[11px] font-medium text-white/95 bg-black/75 px-3 py-1 rounded-full border border-white/15 truncate hover:bg-black/90"
                       >
                         {album.tracks.length}{' '}
                         {album.tracks.length === 1 ? 'track' : 'tracks'}
@@ -833,25 +833,29 @@ export const LibraryView = memo(function LibraryView({
                         }}
                         title={`Play album ${album.album}`}
                         aria-label={`Play album ${album.album}`}
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#070709] shadow-lg hover:scale-105 transition-transform"
+                        className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#070709] shadow-lg hover:scale-105 transition-transform"
                       >
-                        <Play className="h-4 w-4 fill-current translate-x-[1px]" />
+                        <Play className="h-3.5 w-3.5 sm:h-4 sm:w-4 fill-current translate-x-[1px]" />
                       </button>
                     </div>
                   </div>
 
                   {/* Album Title, Artist & View Tracks Footer */}
-                  <div className="mt-4 flex items-start justify-between gap-2.5">
+                  <div className="mt-2.5 sm:mt-4 flex items-start justify-between gap-1.5 sm:gap-2.5">
                     <button
                       type="button"
                       onClick={() => setSelectedAlbumKey(album.key)}
-                      className="min-w-0 flex-1 text-left space-y-1"
+                      className="min-w-0 flex-1 text-left space-y-0.5 sm:space-y-1"
                     >
-                      <p className="font-display text-base sm:text-lg font-bold text-white truncate">
+                      <p className="font-display text-sm sm:text-lg font-bold text-white truncate">
                         {album.album}
                       </p>
-                      <p className="text-sm text-[#9CA3AF] truncate">{album.artist}</p>
-                      <p className="font-mono-tabular text-[11px] text-[#9CA3AF] truncate pt-0.5">
+                      <p className="text-xs sm:text-sm text-[#9CA3AF] truncate">{album.artist}</p>
+                      <p className="sm:hidden font-mono-tabular text-[10px] text-[#9CA3AF] truncate pt-0.5">
+                        {album.primaryFormat} · {album.tracks.length}{' '}
+                        {album.tracks.length === 1 ? 'track' : 'tracks'}
+                      </p>
+                      <p className="hidden sm:block font-mono-tabular text-[11px] text-[#9CA3AF] truncate pt-0.5">
                         {album.bitDepth} / {album.sampleRate} · {formatTime(album.totalDuration)}
                       </p>
                     </button>
@@ -861,7 +865,7 @@ export const LibraryView = memo(function LibraryView({
                       onClick={() => onQueueAlbum(album.tracks)}
                       title={`Add ${album.album} to queue`}
                       aria-label={`Add ${album.album} to queue`}
-                      className="verlune-dock-plain-icon mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/80 hover:text-white transition-colors"
+                      className="verlune-dock-plain-icon mt-0.5 sm:mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/80 hover:text-white transition-colors"
                     >
                       <Plus className="h-4 w-4" />
                     </button>

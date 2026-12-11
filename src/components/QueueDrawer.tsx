@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowDown, ArrowUp, BookmarkPlus, Play, Trash2, X } from 'lucide-react';
 import type { AudioSourceType, Track } from '../types/media';
@@ -40,6 +40,18 @@ export const QueueDrawer = memo(function QueueDrawer({
 }: QueueDrawerProps) {
   const [showSaveInput, setShowSaveInput] = useState(false);
   const [playlistName, setPlaylistName] = useState('');
+  const [isMobilePhone, setIsMobilePhone] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const update = () => setIsMobilePhone(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
 
   const currentTrack = queue[currentIndex];
   const upcoming = queue
@@ -49,7 +61,7 @@ export const QueueDrawer = memo(function QueueDrawer({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-stretch justify-center sm:justify-end">
           <motion.div
             aria-hidden="true"
             initial={{ opacity: 0 }}
@@ -61,15 +73,20 @@ export const QueueDrawer = memo(function QueueDrawer({
 
           <motion.aside
             aria-label="Up Next Unified Queue"
-            initial={{ x: '100%' }}
-            animate={{ x: 0 }}
-            exit={{ x: '100%' }}
+            initial={isMobilePhone ? { y: '100%' } : { x: '100%' }}
+            animate={isMobilePhone ? { y: 0 } : { x: 0 }}
+            exit={isMobilePhone ? { y: '100%' } : { x: '100%' }}
             transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-            className="tvos-glass-elevated relative z-10 flex h-full w-full max-w-md flex-col border-l border-white/15 p-6 shadow-2xl"
+            className="tvos-glass-elevated relative z-10 flex max-h-[85dvh] sm:max-h-none sm:h-full w-full sm:max-w-md flex-col rounded-t-3xl sm:rounded-none border-t sm:border-t-0 sm:border-l border-white/15 px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:p-6 shadow-2xl"
           >
-            <div className="flex items-center justify-between gap-3 pb-4 border-b border-white/10">
+            {/* Mobile bottom sheet drag handle */}
+            <div className="sm:hidden flex justify-center pb-3">
+              <span className="h-1 w-10 rounded-full bg-white/25" aria-hidden="true" />
+            </div>
+
+            <div className="flex items-center justify-between gap-3 pb-3.5 sm:pb-4 border-b border-white/10">
               <div className="min-w-0">
-                <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-white">
+                <h2 className="font-display text-lg sm:text-xl font-bold tracking-[-0.02em] text-white">
                   Up Next
                 </h2>
                 <p className="text-xs text-[#9CA3AF]">
@@ -81,7 +98,7 @@ export const QueueDrawer = memo(function QueueDrawer({
                   type="button"
                   onClick={() => setShowSaveInput((prev) => !prev)}
                   title="Save queue as playlist"
-                  className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full bg-white/[0.08] border border-white/15 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors"
+                  className="inline-flex h-10 sm:h-auto items-center gap-1.5 whitespace-nowrap shrink-0 rounded-full bg-white/[0.08] border border-white/15 px-3.5 sm:px-3 py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors"
                 >
                   <BookmarkPlus className="h-3.5 w-3.5 shrink-0" />
                   <span>Save Mix</span>
@@ -90,7 +107,7 @@ export const QueueDrawer = memo(function QueueDrawer({
                   type="button"
                   onClick={onClose}
                   aria-label="Close queue"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.08] text-white/80 hover:bg-white/15 hover:text-white transition-colors"
+                  className="flex h-10 w-10 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.08] text-white/80 hover:bg-white/15 hover:text-white transition-colors"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -235,32 +252,32 @@ export const QueueDrawer = memo(function QueueDrawer({
                           </p>
                         </button>
 
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
                           <button
                             type="button"
                             disabled={pos === 0}
                             onClick={() => onMoveItem(idx, idx - 1)}
                             aria-label="Move up"
-                            className="flex h-7 w-7 items-center justify-center rounded-lg text-[#9CA3AF] hover:bg-white/10 hover:text-white disabled:opacity-25"
+                            className="flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-[#9CA3AF] hover:bg-white/10 hover:text-white disabled:opacity-25"
                           >
-                            <ArrowUp className="h-3.5 w-3.5" />
+                            <ArrowUp className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                           </button>
                           <button
                             type="button"
                             disabled={pos === upcoming.length - 1}
                             onClick={() => onMoveItem(idx, idx + 1)}
                             aria-label="Move down"
-                            className="flex h-7 w-7 items-center justify-center rounded-lg text-[#9CA3AF] hover:bg-white/10 hover:text-white disabled:opacity-25"
+                            className="flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-[#9CA3AF] hover:bg-white/10 hover:text-white disabled:opacity-25"
                           >
-                            <ArrowDown className="h-3.5 w-3.5" />
+                            <ArrowDown className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                           </button>
                           <button
                             type="button"
                             onClick={() => onRemoveItem(idx)}
                             aria-label="Remove from queue"
-                            className="flex h-7 w-7 items-center justify-center rounded-lg text-[#9CA3AF] hover:bg-red-500/20 hover:text-red-300"
+                            className="flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-lg text-[#9CA3AF] hover:bg-red-500/20 hover:text-red-300"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
                           </button>
                         </div>
                       </div>

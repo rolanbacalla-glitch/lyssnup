@@ -12,6 +12,8 @@ import { GlobalDropOverlay } from './components/GlobalDropOverlay';
 import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { LiquidGlassFilter } from './components/LiquidGlassFilter';
 import type { RadioBrowserFilters } from './components/LiveRadioView';
+import { MobileBottomDock, MobileTopBar } from './components/MobileBottomDock';
+import { MobileHomeView } from './components/MobileHomeView';
 import { MobilePortraitLock } from './components/MobilePortraitLock';
 import { NowPlayingStage } from './components/NowPlayingStage';
 import { MobileNowPlayingView } from './components/MobileNowPlayingView';
@@ -59,7 +61,7 @@ import {
   sanitizeRestoredQueue,
 } from './data/demoLibrary';
 import { fetchArtistAndTrackContext } from './services/contextualInfoService';
-import { detectPreferredCountryCode } from './services/localeService';
+import { detectPreferredCountryCode, getCountryName } from './services/localeService';
 import {
   enrichTrackMetadata,
   ensureAcceptableAlbumArtwork,
@@ -156,6 +158,8 @@ import {
   isPlaylistOrSidecarFile,
   parseM3uTrackOrderMap,
 } from './utils/universalAudioTranscoder';
+
+const FIRST_RUN_RADIO_INIT_KEY = 'lyssnup_first_run_radio_init';
 
 function applyQualityToTrack(track: Track, tier: StreamingQualityTier): Track {
   const chosen = pickQualityOption(track.availableQualities, tier);
@@ -533,13 +537,27 @@ export default function App() {
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 639px)').matches : false
   );
+  const [isMobileNowPlayingOpen, setIsMobileNowPlayingOpen] = useState<boolean>(false);
+  const prevMobileTabRef = useRef<NavTab>('listen-now');
+  const [hasLoadedRadioOnce, setHasLoadedRadioOnce] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [, setAudioGraphVersion] = useState<number>(0);
 
   useEffect(() => {
+    if (activeTab !== 'settings' && activeTab !== 'install') {
+      prevMobileTabRef.current = activeTab;
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
     if (typeof window === 'undefined') return;
     const mq = window.matchMedia('(max-width: 639px)');
-    const onChange = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches);
+    const onChange = (e: MediaQueryListEvent) => {
+      setIsMobileViewport(e.matches);
+      if (!e.matches) {
+        setIsMobileNowPlayingOpen(false);
+      }
+    };
     setIsMobileViewport(mq.matches);
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
@@ -576,6 +594,7 @@ export default function App() {
       setHasMoreRadio(res.hasMore);
       setRadioOffset(res.nextOffset);
       setIsLoadingRadio(false);
+      setHasLoadedRadioOnce(true);
     },
     []
   );
@@ -1850,6 +1869,15 @@ export default function App() {
   const trackLoadIdRef = useRef(0);
   const playbackRequestIdRef = useRef(0);
   const hasUserInitiatedPlaybackRef = useRef(false);
+  const isFirstRunRadioCandidateRef = useRef<boolean>(
+    !initialPlayback &&
+      restoredQueue.length === 0 &&
+      (typeof window === 'undefined' || !window.localStorage.getItem(FIRST_RUN_RADIO_INIT_KEY))
+  );
+  const hasCompletedFirstRunRadioRef = useRef(false);
+  const pendingAutoplayUnlockRef = useRef<Track | null>(null);
+  const countryCodeRef = useRef(countryCode);
+  countryCodeRef.current = countryCode;
   const isLeadInPendingRef = useRef(false);
   const setLeadInPendingSync = useCallback((pending: boolean) => {
     isLeadInPendingRef.current = pending;
@@ -1967,14 +1995,15 @@ export default function App() {
       nextQueue: Track[],
       autoPlay: boolean,
       seekStart = 0,
-      options?: { isInitialRestore?: boolean }
+      options?: { isInitialRestore?: boolean; isInitialAutoplay?: boolean }
     ) => {
       const manager = managerRef.current;
       const track = nextQueue[nextIndex];
       if (!manager || !track) return;
 
-      if (autoPlay && !options?.isInitialRestore) {
+      if (autoPlay && !options?.isInitialRestore && !options?.isInitialAutoplay) {
         hasUserInitiatedPlaybackRef.current = true;
+        pendingAutoplayUnlockRef.current = null;
         // Unlock Web Audio synchronously within the user click gesture before any await
         manager.prepareForUserGesture(track.source);
       }
@@ -2119,7 +2148,9 @@ export default function App() {
       if (autoPlay) {
         try {
           if (!options?.isInitialRestore) {
-            manager.prepareForUserGesture(track.source);
+            if (!options?.isInitialAutoplay) {
+              manager.prepareForUserGesture(track.source);
+            }
             setIsPlaying(true);
             setLeadInPendingSync(true);
             const usesLocalFileMedia = Boolean(!track.isLiveRadio && (track.objectUrl || track.streamUrl));
@@ -2193,6 +2224,7 @@ export default function App() {
             await manager.play();
           }
           if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
+          pendingAutoplayUnlockRef.current = null;
           setLeadInPendingSync(false);
           setIsPlaying(true);
           const updatedRecent = pbRef.current?.recordRecentPlayback(track, seekStart, nextQueue);
@@ -2215,6 +2247,11 @@ export default function App() {
           setIsPlaying(false);
           if (options?.isInitialRestore) {
             showToast(`Restored "${track.title}" — press Play to resume`);
+          } else if (options?.isInitialAutoplay) {
+            pendingAutoplayUnlockRef.current = track;
+            showToast(
+              `Top ${getCountryName(countryCodeRef.current)} station "${track.title}" ready — tap anywhere to play`
+            );
           } else if (err instanceof Error && err.message) {
             debugLogger.error('playback', `Playback:${track.source}`, err.message, err, {
               trackTitle: track.title,
@@ -2382,6 +2419,7 @@ export default function App() {
       // Never reload or restart an active track when syncing PocketBase later (e.g. volume, login, or settings).
       if (
         !hasCompletedRemoteRestoreRef.current &&
+        !hasCompletedFirstRunRadioRef.current &&
         resolvedOnline &&
         !hasUserInitiatedPlaybackRef.current &&
         playbackRequestIdRef.current === startReqId &&
@@ -2463,6 +2501,86 @@ export default function App() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // First-time load: automatically play the #1 most popular radio station for the user's detected locale
+  useEffect(() => {
+    if (
+      !hasLoadedRadioOnce ||
+      !isFirstRunRadioCandidateRef.current ||
+      hasCompletedFirstRunRadioRef.current ||
+      hasUserInitiatedPlaybackRef.current ||
+      queue.length > 0
+    ) {
+      return;
+    }
+    let cancelled = false;
+    const launchTopLocaleStation = async () => {
+      let targetStations = radioStations;
+      if (targetStations.length === 0 && countryCodeRef.current !== 'ALL') {
+        const fallback = await searchRadioStations({
+          countryCode: 'ALL',
+          query: '',
+          tag: 'All',
+          minBitrate: 0,
+          codec: 'ALL',
+          sortBy: 'clickcount',
+          offset: 0,
+          limit: 24,
+        });
+        if (cancelled) return;
+        if (fallback.stations.length > 0) {
+          setRadioStations(fallback.stations);
+          setHasMoreRadio(fallback.hasMore);
+          setRadioOffset(fallback.nextOffset);
+          targetStations = fallback.stations;
+        }
+      }
+      const topStation = targetStations[0];
+      if (!topStation || cancelled || hasUserInitiatedPlaybackRef.current) return;
+      isFirstRunRadioCandidateRef.current = false;
+      hasCompletedFirstRunRadioRef.current = true;
+      try {
+        window.localStorage.setItem(FIRST_RUN_RADIO_INIT_KEY, '1');
+      } catch {
+        // Ignore storage errors
+      }
+      const topTrack = stationToTrack(topStation, settings.preferredStreamingQuality);
+      setQueue([topTrack]);
+      void loadAndPlayIndex(0, [topTrack], true, 0, { isInitialAutoplay: true });
+    };
+    void launchTopLocaleStation();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    hasLoadedRadioOnce,
+    loadAndPlayIndex,
+    queue.length,
+    radioStations,
+    settings.preferredStreamingQuality,
+  ]);
+
+  // If browser autoplay policy blocked first-load audio, unlock immediately on the first user interaction
+  useEffect(() => {
+    const unlockPendingAutoplay = () => {
+      const pending = pendingAutoplayUnlockRef.current;
+      if (!pending) return;
+      pendingAutoplayUnlockRef.current = null;
+      if (hasUserInitiatedPlaybackRef.current) return;
+      const snap = latestSnapshotRef.current;
+      if (snap.wasPlaying) return;
+      const active = snap.queue[snap.currentIndex];
+      if (!active || active.id !== pending.id) return;
+      managerRef.current?.prepareForUserGesture(active.source);
+      void loadAndPlayIndex(snap.currentIndex, snap.queue, true, 0);
+    };
+    window.addEventListener('pointerdown', unlockPendingAutoplay, { passive: true });
+    window.addEventListener('keydown', unlockPendingAutoplay);
+    return () => {
+      window.removeEventListener('pointerdown', unlockPendingAutoplay);
+      window.removeEventListener('keydown', unlockPendingAutoplay);
+    };
+  }, [loadAndPlayIndex]);
 
   // Keep latest playback snapshot ready for shutdown/close persistence & periodic saves
   const latestSnapshotRef = useRef<PersistedPlaybackState>({
@@ -2689,6 +2807,7 @@ export default function App() {
         return;
       }
       hasUserInitiatedPlaybackRef.current = true;
+      pendingAutoplayUnlockRef.current = null;
       // Unlock Web Audio synchronously within the user click gesture before any async work
       manager.prepareForUserGesture(currentTrack.source);
       const startPos = playbackTimeStore.getSnapshot();
@@ -2954,6 +3073,68 @@ export default function App() {
     },
     [currentIndex, loadAndPlayIndex, queue, settings.preferredStreamingQuality]
   );
+
+  const handleMobileNext = useCallback(() => {
+    if (currentTrack.isLiveRadio) {
+      const currentUuid = currentTrack.radioStation?.stationuuid;
+      const inFavorites = Boolean(
+        currentUuid && favoriteStations.some((s) => s.stationuuid === currentUuid)
+      );
+      const pool: RadioStation[] =
+        inFavorites && favoriteStations.length > 1
+          ? favoriteStations
+          : radioStations.length > 0
+            ? radioStations
+            : favoriteStations;
+      if (pool.length === 0) return;
+      const idx = currentUuid ? pool.findIndex((s) => s.stationuuid === currentUuid) : -1;
+      const nextStation = pool[(idx + 1) % pool.length];
+      if (nextStation) {
+        handlePlayTrack(stationToTrack(nextStation, settings.preferredStreamingQuality));
+      }
+      return;
+    }
+    handleNext();
+  }, [
+    currentTrack.isLiveRadio,
+    currentTrack.radioStation?.stationuuid,
+    favoriteStations,
+    handleNext,
+    handlePlayTrack,
+    radioStations,
+    settings.preferredStreamingQuality,
+  ]);
+
+  const handleMobilePrev = useCallback(() => {
+    if (currentTrack.isLiveRadio) {
+      const currentUuid = currentTrack.radioStation?.stationuuid;
+      const inFavorites = Boolean(
+        currentUuid && favoriteStations.some((s) => s.stationuuid === currentUuid)
+      );
+      const pool: RadioStation[] =
+        inFavorites && favoriteStations.length > 1
+          ? favoriteStations
+          : radioStations.length > 0
+            ? radioStations
+            : favoriteStations;
+      if (pool.length === 0) return;
+      const idx = currentUuid ? pool.findIndex((s) => s.stationuuid === currentUuid) : 0;
+      const prevStation = pool[(idx - 1 + pool.length) % pool.length];
+      if (prevStation) {
+        handlePlayTrack(stationToTrack(prevStation, settings.preferredStreamingQuality));
+      }
+      return;
+    }
+    handlePrev();
+  }, [
+    currentTrack.isLiveRadio,
+    currentTrack.radioStation?.stationuuid,
+    favoriteStations,
+    handlePlayTrack,
+    handlePrev,
+    radioStations,
+    settings.preferredStreamingQuality,
+  ]);
 
   const handleRemoveRecentItem = useCallback((collectionKeyOrTrackId: string) => {
     const updated = pbRef.current?.removeRecentPlayback(collectionKeyOrTrackId);
@@ -4204,13 +4385,13 @@ export default function App() {
         luminance={ambientLuminance}
         theme={settings.theme}
         isPlaying={isPlaying}
-        suspended={isMobileViewport && activeTab === 'listen-now'}
+        suspended={isMobileViewport && isMobileNowPlayingOpen}
       />
 
       <GlobalDropOverlay visible={isDraggingFile} />
 
       {toastMessage && (
-        <div className="pointer-events-none fixed top-[max(0.75rem,calc(env(safe-area-inset-top)+0.5rem))] left-1/2 -translate-x-1/2 md:left-auto md:translate-x-0 md:top-6 md:right-6 z-50 max-w-[calc(100vw-8.5rem)] md:max-w-md">
+        <div className="pointer-events-none fixed top-[calc(env(safe-area-inset-top)+3.75rem)] sm:top-[max(0.75rem,calc(env(safe-area-inset-top)+0.5rem))] left-1/2 -translate-x-1/2 md:left-auto md:translate-x-0 md:top-6 md:right-6 z-50 max-w-[calc(100vw-2rem)] sm:max-w-[calc(100vw-8.5rem)] md:max-w-md">
           <div className="tvos-glass-elevated rounded-full px-4 py-2 text-xs font-medium text-white shadow-xl truncate">
             {toastMessage}
           </div>
@@ -4247,52 +4428,63 @@ export default function App() {
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
+          <MobileTopBar
+            activeTab={activeTab}
+            onSelectTab={(tab) => setActiveTab(tab)}
+            onBackFromSettings={() => setActiveTab(prevMobileTabRef.current)}
+          />
+
           <main className={`flex-1 ${activeTab === 'listen-now' ? 'pb-4' : 'pb-6'}`}>
+            {isMobileViewport && (activeTab === 'streaming' || activeTab === 'upnp') && (
+              <div className="sm:hidden px-4 pt-3">
+                <div className="grid grid-cols-2 gap-1 rounded-full bg-white/[0.06] border border-white/10 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('streaming')}
+                    className={`rounded-full py-2 text-xs font-semibold transition-all ${
+                      activeTab === 'streaming'
+                        ? 'bg-white text-[#070709] shadow'
+                        : 'text-[#D1D5DB] hover:text-white'
+                    }`}
+                  >
+                    Streaming Services
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('upnp')}
+                    className={`rounded-full py-2 text-xs font-semibold transition-all ${
+                      activeTab === 'upnp'
+                        ? 'bg-white text-[#070709] shadow'
+                        : 'text-[#D1D5DB] hover:text-white'
+                    }`}
+                  >
+                    UPnP &amp; Local
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div key={activeTab} className="verlune-tab-enter">
               {activeTab === 'listen-now' && (
-                <>
-                <MobileNowPlayingView
-                  isOpen={isMobileViewport && activeTab === 'listen-now'}
-                  onClose={() => setActiveTab('live-radio')}
-                  track={currentTrack}
-                  palette={ambientPalette}
-                  luminance={ambientLuminance}
-                  theme={settings.theme}
-                  isPlaying={isPlaying}
-                  duration={duration}
-                  volume={volume}
-                  muted={muted}
-                  shuffle={shuffle}
-                  repeat={repeat}
-                  isFavourite={isCurrentRadioSaved}
-                  outputDevices={allOutputDevices}
-                  activeOutputId={activeOutputId}
-                  isScanningOutputs={isScanningOutputs}
-                  castStatus={castStatus}
-                  onTogglePlay={() => void handleTogglePlay()}
-                  onNext={() => void handleNext()}
-                  onPrev={() => void handlePrev()}
-                  onSeek={handleSeek}
-                  onVolumeChange={handleVolumeChange}
-                  onToggleMute={handleToggleMute}
-                  onToggleShuffle={() => setShuffle((prev) => !prev)}
-                  onCycleRepeat={() =>
-                    setRepeat((prev) => (prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off'))
-                  }
-                  onToggleFavourite={
-                    currentTrack.radioStation
-                      ? () => void handleToggleFavoriteStation(currentTrack.radioStation!)
-                      : undefined
-                  }
-                  onOpenQueue={() => setIsQueueOpen(true)}
-                  onTriggerGoogleCast={() => void handleTriggerGoogleCast()}
-                  onDisconnectGoogleCast={handleDisconnectGoogleCast}
-                  onSelectOutput={handleSelectOutput}
-                  onScanOutputs={(prompt) => void handleScanOutputDevices(prompt)}
-                  onRefreshSpotifyDevices={spotifyUser ? handleRefreshSpotifyDevices : undefined}
-                  onAddCustomOutput={handleAddCustomOutput}
-                  onRemoveCustomOutput={handleRemoveCustomOutput}
-                />
+                isMobileViewport ? (
+                  <MobileHomeView
+                    currentTrack={currentTrack}
+                    isPlaying={isPlaying}
+                    palette={ambientPalette}
+                    recentItems={recentItems}
+                    favoriteStations={favoriteStations}
+                    localStations={radioStations}
+                    countryCode={countryCode}
+                    preferredStreamingQuality={settings.preferredStreamingQuality}
+                    onTogglePlay={() => void handleTogglePlay()}
+                    onOpenNowPlaying={() => setIsMobileNowPlayingOpen(true)}
+                    onResumeRecentItem={handleResumeRecentItem}
+                    onRemoveRecentItem={handleRemoveRecentItem}
+                    onPlayStation={handlePlayTrack}
+                    onToggleFavoriteStation={(station) => void handleToggleFavoriteStation(station)}
+                    onNavigateTab={(tab) => setActiveTab(tab)}
+                  />
+                ) : (
                 <NowPlayingStage
                   currentTrack={currentTrack}
                   isPlaying={isPlaying}
@@ -4386,8 +4578,8 @@ export default function App() {
                       }
                     }}
                   />
-                </>
-                )}
+                )
+              )}
 
                 {activeTab !== 'listen-now' && (
                   <Suspense
@@ -4592,8 +4784,8 @@ export default function App() {
           <footer
             className={`px-6 pt-4 text-center ${
               activeTab === 'listen-now' || queue.length === 0
-                ? 'pb-24 md:pb-10'
-                : 'pb-44 md:pb-40'
+                ? 'pb-36 sm:pb-24 md:pb-10'
+                : 'pb-40 sm:pb-44 md:pb-40'
             }`}
           >
             <p className="text-xs text-[#9CA3AF]">
@@ -4602,6 +4794,76 @@ export default function App() {
           </footer>
         </div>
       </div>
+
+      {isMobileViewport && (
+        <>
+          <MobileNowPlayingView
+            isOpen={isMobileNowPlayingOpen}
+            onClose={() => setIsMobileNowPlayingOpen(false)}
+            track={currentTrack}
+            palette={ambientPalette}
+            luminance={ambientLuminance}
+            theme={settings.theme}
+            deckModel={settings.deckModel ?? 'direct-drive'}
+            deckFinish={settings.deckFinish ?? 'black'}
+            tonearmMovementEnabled={settings.tonearmMovementEnabled ?? true}
+            analyser={managerRef.current?.getAnalyserNode() ?? null}
+            useOrganicWaveFallback={managerRef.current?.isCorsWaveFallback() ?? false}
+            preferredStreamingQuality={settings.preferredStreamingQuality}
+            isPlaying={isPlaying}
+            duration={duration}
+            volume={volume}
+            muted={muted}
+            shuffle={shuffle}
+            repeat={repeat}
+            isFavourite={isCurrentRadioSaved}
+            outputDevices={allOutputDevices}
+            activeOutputId={activeOutputId}
+            isScanningOutputs={isScanningOutputs}
+            castStatus={castStatus}
+            onTogglePlay={() => void handleTogglePlay()}
+            onNext={handleMobileNext}
+            onPrev={handleMobilePrev}
+            onSeek={handleSeek}
+            onVolumeChange={handleVolumeChange}
+            onToggleMute={handleToggleMute}
+            onToggleShuffle={() => setShuffle((prev) => !prev)}
+            onCycleRepeat={() =>
+              setRepeat((prev) => (prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off'))
+            }
+            onToggleFavourite={
+              currentTrack.radioStation
+                ? () => void handleToggleFavoriteStation(currentTrack.radioStation!)
+                : undefined
+            }
+            onOpenQueue={() => setIsQueueOpen(true)}
+            onPlayTrack={handlePlayTrack}
+            onSelectTrackQuality={handleSelectTrackQuality}
+            onUpdateTrackLrc={handleUpdateTrackLrc}
+            onTriggerGoogleCast={() => void handleTriggerGoogleCast()}
+            onDisconnectGoogleCast={handleDisconnectGoogleCast}
+            onSelectOutput={handleSelectOutput}
+            onScanOutputs={(prompt) => void handleScanOutputDevices(prompt)}
+            onRefreshSpotifyDevices={spotifyUser ? handleRefreshSpotifyDevices : undefined}
+            onAddCustomOutput={handleAddCustomOutput}
+            onRemoveCustomOutput={handleRemoveCustomOutput}
+          />
+          <MobileBottomDock
+            activeTab={activeTab}
+            currentTrack={currentTrack}
+            palette={ambientPalette}
+            isPlaying={isPlaying}
+            duration={duration}
+            hasTrack={queue.length > 0 && currentTrack.id !== IDLE_EMPTY_TRACK_ID}
+            hideMiniPlayer={isMobileNowPlayingOpen}
+            onSelectTab={(tab) => setActiveTab(tab)}
+            onTogglePlay={() => void handleTogglePlay()}
+            onNext={handleMobileNext}
+            onPrev={handleMobilePrev}
+            onOpenNowPlaying={() => setIsMobileNowPlayingOpen(true)}
+          />
+        </>
+      )}
 
       {activeTab !== 'listen-now' && queue.length > 0 && currentTrack.id !== IDLE_EMPTY_TRACK_ID && (
         <BottomControlDock

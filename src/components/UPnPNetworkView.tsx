@@ -77,6 +77,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
   const [selectedAlbumKey, setSelectedAlbumKey] = useState<string | null>(null);
   const [showBridgeScript, setShowBridgeScript] = useState(false);
   const [showFormatAnalyzer, setShowFormatAnalyzer] = useState(false);
+  const [showMobileAdvanced, setShowMobileAdvanced] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const supportedFormats = useMemo(() => getSupportedAudioFormatsMatrix(), []);
@@ -131,10 +132,10 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
   return (
     <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
       {/* Header & Local Drive Folder Mount / Bridge Controls */}
-      <div className="tvos-glass flex flex-col lg:flex-row lg:items-center justify-between gap-6 rounded-3xl p-6">
-        <div className="space-y-1.5 pr-12 md:pr-0 min-w-0">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
+      <div className="tvos-glass flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6 rounded-2xl sm:rounded-3xl p-4 sm:p-6">
+        <div className="space-y-1.5 min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            <h1 className="font-display text-xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
               UPnP &amp; Local Drive Media Servers
             </h1>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3 py-1 text-xs font-medium text-white/90">
@@ -150,18 +151,18 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
               </span>
             </span>
           </div>
-          <p className="text-sm text-[#9CA3AF]">
+          <p className="hidden sm:block text-sm text-[#9CA3AF]">
             {statusMessage ||
               'Mount any local music folder into your Album library or connect a Live Node Bridge to browse real UPnP/DLNA servers on your network.'}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
           <button
             type="button"
             onClick={onTriggerFolderPicker}
             disabled={isImportingFolder}
-            className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+            className="hidden sm:inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
           >
             <FolderPlus className="h-4 w-4" />
             <span>
@@ -169,62 +170,82 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
             </span>
           </button>
 
-          {/* Segmented Mode Switch: Local Drive vs Live Node.js Bridge */}
-          <div className="flex items-center gap-1 rounded-full bg-black/40 border border-white/10 p-1">
-            <button
-              type="button"
-              onClick={() => onModeChange('demo')}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                mode === 'demo'
-                  ? 'bg-white text-[#070709]'
-                  : 'text-[#9CA3AF] hover:text-white'
-              }`}
-            >
-              Local Drive
-            </button>
-            <button
-              type="button"
-              onClick={() => onModeChange('live')}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                mode === 'live'
-                  ? 'bg-white text-[#070709]'
-                  : 'text-[#9CA3AF] hover:text-white'
-              }`}
-            >
-              Live Node Bridge
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowFormatAnalyzer((prev) => !prev)}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              showFormatAnalyzer
-                ? 'bg-white text-[#070709] border-white'
-                : 'bg-white/[0.08] border-white/15 text-white hover:bg-white/15'
-            }`}
-          >
-            <Cpu className="h-3.5 w-3.5" />
-            <span>Formats &amp; Bitrates</span>
-          </button>
-
           <button
             type="button"
             onClick={onRefresh}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-full bg-white text-[#070709] sm:bg-white/[0.08] sm:border sm:border-white/15 px-3.5 py-2 text-xs font-semibold sm:font-medium sm:text-white hover:bg-white/90 sm:hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            <span>Scan</span>
+            <span>Scan Network</span>
           </button>
 
+          {/* Mobile-Only toggle for Desktop/Developer Bridge Tools */}
           <button
             type="button"
-            onClick={() => setShowBridgeScript((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/10 px-3.5 py-2 text-xs font-medium text-[#9CA3AF] hover:text-white transition-colors whitespace-nowrap shrink-0"
+            onClick={() => setShowMobileAdvanced((prev) => !prev)}
+            className={`sm:hidden inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              showMobileAdvanced
+                ? 'bg-white text-[#070709] border-white'
+                : 'bg-white/[0.08] border-white/15 text-white'
+            }`}
           >
             <Code2 className="h-3.5 w-3.5" />
-            <span>Bridge Script</span>
+            <span>{showMobileAdvanced ? 'Hide Bridge Tools' : 'Bridge & Formats'}</span>
           </button>
+
+          <div
+            className={`${
+              showMobileAdvanced ? 'flex' : 'hidden sm:flex'
+            } flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto pt-1 sm:pt-0`}
+          >
+            {/* Segmented Mode Switch: Local Drive vs Live Node.js Bridge */}
+            <div className="flex items-center gap-1 rounded-full bg-black/40 border border-white/10 p-1">
+              <button
+                type="button"
+                onClick={() => onModeChange('demo')}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  mode === 'demo'
+                    ? 'bg-white text-[#070709]'
+                    : 'text-[#9CA3AF] hover:text-white'
+                }`}
+              >
+                Local Drive
+              </button>
+              <button
+                type="button"
+                onClick={() => onModeChange('live')}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  mode === 'live'
+                    ? 'bg-white text-[#070709]'
+                    : 'text-[#9CA3AF] hover:text-white'
+                }`}
+              >
+                Live Node Bridge
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowFormatAnalyzer((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                showFormatAnalyzer
+                  ? 'bg-white text-[#070709] border-white'
+                  : 'bg-white/[0.08] border-white/15 text-white hover:bg-white/15'
+              }`}
+            >
+              <Cpu className="h-3.5 w-3.5" />
+              <span>Formats &amp; Bitrates</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowBridgeScript((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/10 px-3.5 py-2 text-xs font-medium text-[#9CA3AF] hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              <Code2 className="h-3.5 w-3.5" />
+              <span>Bridge Script</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -673,7 +694,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                 </div>
               ) : (
                 /* Server Album Grid (Click Any Album to View Tracks) */
-                <div className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
+                <div className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-5">
                   {activeServerAlbums.map((album) => {
                     const hasActiveTrack = album.tracks.some(
                       (t) => t.id === currentTrackId
@@ -681,13 +702,13 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                     return (
                       <div
                         key={album.key}
-                        className={`tvos-glass verlune-browse-card group relative flex flex-col overflow-hidden rounded-3xl p-4 transition-[transform,border-color,background-color] duration-200 hover:scale-[1.015] active:scale-[0.985] ${
+                        className={`tvos-glass verlune-browse-card group relative flex flex-col overflow-hidden rounded-2xl sm:rounded-3xl p-2.5 sm:p-4 transition-[transform,border-color,background-color] duration-200 hover:scale-[1.015] active:scale-[0.985] ${
                           hasActiveTrack
                             ? 'border-white/30 bg-white/[0.08]'
                             : 'hover:border-white/20'
                         }`}
                       >
-                        <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-black/40">
+                        <div className="relative aspect-square w-full overflow-hidden rounded-xl sm:rounded-2xl bg-black/40">
                           <button
                             type="button"
                             onClick={() => setSelectedAlbumKey(album.key)}
@@ -701,10 +722,10 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                               referrerPolicy="no-referrer"
                               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                             />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent opacity-80 group-hover:opacity-95 transition-opacity" />
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/75 sm:from-black/85 via-black/10 sm:via-black/15 to-transparent opacity-70 sm:opacity-80 group-hover:opacity-95 transition-opacity" />
                           </button>
 
-                          <span className="pointer-events-none absolute top-3 left-3 rounded-full bg-black/75 border border-white/15 px-2.5 py-0.5 font-mono-tabular text-[10px] font-semibold text-white">
+                          <span className="hidden sm:inline-block pointer-events-none absolute top-3 left-3 rounded-full bg-black/75 border border-white/15 px-2.5 py-0.5 font-mono-tabular text-[10px] font-semibold text-white">
                             {album.primaryFormat}
                             {album.avgBitrateKbps > 0
                               ? ` · ${album.avgBitrateKbps.toLocaleString()} kbps`
@@ -712,16 +733,16 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                           </span>
 
                           {album.coverResolution && (
-                            <span className="pointer-events-none absolute top-3 right-3 rounded-full bg-black/75 border border-white/15 px-2 py-0.5 font-mono-tabular text-[10px] text-white/85">
+                            <span className="hidden sm:inline-block pointer-events-none absolute top-3 right-3 rounded-full bg-black/75 border border-white/15 px-2 py-0.5 font-mono-tabular text-[10px] text-white/85">
                               {album.coverResolution}
                             </span>
                           )}
 
-                          <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
+                          <div className="absolute bottom-2.5 sm:bottom-3 left-2.5 sm:left-3 right-2.5 sm:right-3 flex items-center justify-end sm:justify-between gap-2">
                             <button
                               type="button"
                               onClick={() => setSelectedAlbumKey(album.key)}
-                              className="font-mono-tabular text-[11px] font-medium text-white/95 bg-black/75 px-3 py-1 rounded-full border border-white/15 truncate"
+                              className="hidden sm:inline-block font-mono-tabular text-[11px] font-medium text-white/95 bg-black/75 px-3 py-1 rounded-full border border-white/15 truncate"
                             >
                               {album.tracks.length}{' '}
                               {album.tracks.length === 1 ? 'track' : 'tracks'}
@@ -754,17 +775,21 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                           </div>
                         </div>
 
-                        <div className="mt-3.5 flex items-start justify-between gap-2">
+                        <div className="mt-2.5 sm:mt-3.5 flex items-start justify-between gap-1.5 sm:gap-2">
                           <button
                             type="button"
                             onClick={() => setSelectedAlbumKey(album.key)}
                             className="min-w-0 flex-1 text-left"
                           >
-                            <p className="font-display text-base font-bold text-white truncate">
+                            <p className="font-display text-sm sm:text-base font-bold text-white truncate">
                               {album.album}
                             </p>
                             <p className="text-xs text-[#9CA3AF] truncate">
                               {album.artist}
+                            </p>
+                            <p className="sm:hidden font-mono-tabular text-[10px] text-[#9CA3AF] truncate pt-0.5">
+                              {album.primaryFormat} · {album.tracks.length}{' '}
+                              {album.tracks.length === 1 ? 'track' : 'tracks'}
                             </p>
                           </button>
 
