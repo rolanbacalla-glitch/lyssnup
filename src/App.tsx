@@ -402,12 +402,14 @@ export default function App() {
     avatarUrl?: string;
   } | null>(() => pbRef.current?.getAuthenticatedUser() ?? null);
   const canAccessDiagnostics = isDiagnosticsOwnerEmail(authUser?.email);
+  const [isOwnerPublicPreview, setIsOwnerPublicPreview] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!canAccessDiagnostics) {
       setIsDiagnosticsOpen(false);
       setHasOpenedDiagnostics(false);
+      setIsOwnerPublicPreview(false);
     }
   }, [canAccessDiagnostics]);
   const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
@@ -4655,6 +4657,7 @@ export default function App() {
                     onShowToast={showToast}
                     onUpdateProvider={handleUpdateProvider}
                     onChangeProviderQuality={handleChangeProviderQuality}
+                    showOtherStreamingServices={canAccessDiagnostics && !isOwnerPublicPreview}
                   />
                 )}
 
@@ -4773,6 +4776,30 @@ export default function App() {
                     canAccessDiagnostics={canAccessDiagnostics}
                     onOpenDiagnostics={
                       canAccessDiagnostics ? () => setIsDiagnosticsOpen(true) : undefined
+                    }
+                    isOwnerPublicPreview={isOwnerPublicPreview}
+                    onToggleOwnerPublicPreview={
+                      canAccessDiagnostics
+                        ? () => {
+                            setIsOwnerPublicPreview((prev) => {
+                              const next = !prev;
+                              showToast(
+                                next
+                                  ? 'Public preview enabled — owner-only streaming setup hidden'
+                                  : 'Public preview disabled — owner-only streaming setup visible'
+                              );
+                              return next;
+                            });
+                          }
+                        : undefined
+                    }
+                    onOpenOtherStreamingServices={
+                      canAccessDiagnostics
+                        ? () => {
+                            setIsOwnerPublicPreview(false);
+                            setActiveTab('streaming');
+                          }
+                        : undefined
                     }
                   />
                 )}

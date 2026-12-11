@@ -7,7 +7,9 @@ import {
   Cpu,
   Database,
   Disc3,
+  Eye,
   Info,
+  Layers,
   Maximize2,
   Minimize2,
   RefreshCw,
@@ -98,6 +100,9 @@ interface SettingsViewProps {
   onOpenVisualizerLab?: () => void;
   canAccessDiagnostics?: boolean;
   onOpenDiagnostics?: () => void;
+  isOwnerPublicPreview?: boolean;
+  onToggleOwnerPublicPreview?: () => void;
+  onOpenOtherStreamingServices?: () => void;
 }
 
 export const SettingsView = memo(function SettingsView({
@@ -124,6 +129,9 @@ export const SettingsView = memo(function SettingsView({
   onOpenVisualizerLab: _onOpenVisualizerLab,
   canAccessDiagnostics = false,
   onOpenDiagnostics,
+  isOwnerPublicPreview = false,
+  onToggleOwnerPublicPreview,
+  onOpenOtherStreamingServices,
 }: SettingsViewProps) {
   const [spotifyCastPromptDevice, setSpotifyCastPromptDevice] = useState<string | null>(null);
   const isSpotifyTrack = currentTrack?.source === 'spotify';
@@ -835,6 +843,76 @@ export const SettingsView = memo(function SettingsView({
               </button>
             )}
           </div>
+
+          {canAccessDiagnostics && (
+            <div className="pt-3 border-t border-white/10 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="text-xs font-semibold text-white">
+                      Owner Workspace
+                    </p>
+                    <span className="rounded-full border border-white/15 bg-white/[0.08] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#D1D5DB]">
+                      Private
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#9CA3AF]">
+                    Other Streaming Services setup (TIDAL, Apple Music, Qobuz, Deezer, Amazon Music) is visible only inside your account.
+                  </p>
+                </div>
+
+                {onOpenOtherStreamingServices && (
+                  <button
+                    type="button"
+                    onClick={onOpenOtherStreamingServices}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Layers className="h-3.5 w-3.5" />
+                    <span>Other Streaming Services</span>
+                  </button>
+                )}
+              </div>
+
+              {onToggleOwnerPublicPreview && (
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <Eye className="mt-0.5 h-4 w-4 shrink-0 text-[#D1D5DB]" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-white">
+                        Preview as Public User
+                      </p>
+                      <p className="text-[11px] text-[#9CA3AF]">
+                        {isOwnerPublicPreview
+                          ? 'Hiding owner-only streaming setup so you see the public Sources view.'
+                          : 'Temporarily hide owner-only streaming setup without signing out.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={isOwnerPublicPreview}
+                    aria-label="Preview as Public User"
+                    onClick={onToggleOwnerPublicPreview}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                      isOwnerPublicPreview
+                        ? 'border-white bg-white'
+                        : 'border-white/20 bg-white/10'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 rounded-full transition-transform ${
+                        isOwnerPublicPreview
+                          ? 'translate-x-[23px] bg-[#070709]'
+                          : 'translate-x-[3px] bg-white'
+                      }`}
+                    />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </section>
 
         {/* Output Routing */}
@@ -1059,10 +1137,10 @@ export const SettingsView = memo(function SettingsView({
 
         {/* Troubleshooting & Crash Diagnostics (Owner-Only: rolan.bacalla@gmail.com) */}
         {canAccessDiagnostics && (
-          <section className="tvos-glass rounded-3xl p-6 space-y-4 md:col-span-2">
+          <section className="tvos-glass rounded-3xl p-4 sm:p-6 space-y-4 md:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3 min-w-0">
-                <Activity className="h-5 w-5 text-white shrink-0" />
+              <div className="flex items-start sm:items-center gap-3 min-w-0">
+                <Activity className="h-5 w-5 mt-0.5 sm:mt-0 text-white shrink-0" />
                 <div className="min-w-0">
                   <h2 className="font-display text-lg font-semibold text-white">
                     Troubleshooting &amp; Crash Recorder
@@ -1073,11 +1151,11 @@ export const SettingsView = memo(function SettingsView({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto sm:shrink-0">
                 <button
                   type="button"
                   onClick={handleQuickExportDiagnostics}
-                  className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2 text-xs font-medium text-white hover:bg-white/12 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center justify-center gap-2 rounded-full border border-white/20 bg-white/[0.08] px-4 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap max-w-full"
                 >
                   <span>Export JSON</span>
                 </button>
@@ -1085,7 +1163,7 @@ export const SettingsView = memo(function SettingsView({
                   <button
                     type="button"
                     onClick={onOpenDiagnostics}
-                    className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap max-w-full"
                   >
                     <span>Open Diagnostics Console</span>
                   </button>

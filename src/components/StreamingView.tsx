@@ -58,6 +58,7 @@ interface StreamingViewProps {
     id: StreamingProviderId,
     tier: StreamingQualityTier
   ) => void;
+  showOtherStreamingServices?: boolean;
 }
 
 export const StreamingView = memo(function StreamingView({
@@ -77,6 +78,7 @@ export const StreamingView = memo(function StreamingView({
   onShowToast,
   onUpdateProvider,
   onChangeProviderQuality,
+  showOtherStreamingServices = false,
 }: StreamingViewProps) {
   const [modalProvider, setModalProvider] = useState<StreamingProviderState | null>(null);
   const [clientIdDraft, setClientIdDraft] = useState('');
@@ -100,6 +102,12 @@ export const StreamingView = memo(function StreamingView({
     liveAudioBridge.ping();
     return unsub;
   }, []);
+
+  useEffect(() => {
+    if (!showOtherStreamingServices) {
+      setSetupServiceId(null);
+    }
+  }, [showOtherStreamingServices]);
 
   useEffect(() => {
     if (!modalProvider && !setupServiceId) return;
@@ -185,12 +193,20 @@ export const StreamingView = memo(function StreamingView({
           Streaming Integrations
         </h1>
         <p className="hidden sm:block text-sm text-[#9CA3AF]">
-          Connect Spotify directly, or set up TIDAL, Apple Music, Qobuz, Deezer, and Amazon Music using Verlune’s supported playback bridges.
+          {showOtherStreamingServices
+            ? 'Connect Spotify directly, or set up TIDAL, Apple Music, Qobuz, Deezer, and Amazon Music using Verlune’s supported playback bridges.'
+            : 'Connect your Spotify account to browse playlists, albums, and play directly inside Verlune.'}
         </p>
       </div>
 
       {/* Live Streaming & Guided Multi-Service Setup Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 items-start">
+      <div
+        className={
+          showOtherStreamingServices
+            ? 'grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 items-start'
+            : 'grid grid-cols-1 max-w-2xl gap-4 sm:gap-6 items-start'
+        }
+      >
         {activeProviders.map((provider) => {
           return (
             <section
@@ -303,16 +319,22 @@ export const StreamingView = memo(function StreamingView({
           );
         })}
 
-        {/* Other Streaming Services Guided Setup Card */}
+        {/* Other Streaming Services Guided Setup Card (Owner-Only) */}
+        {showOtherStreamingServices && (
         <section
           aria-label="Other Streaming Services Setup"
           className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 flex flex-col gap-4 sm:gap-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 space-y-1">
-              <h2 className="font-display text-xl font-bold text-white">
-                Other Streaming Services
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-xl font-bold text-white">
+                  Other Streaming Services
+                </h2>
+                <span className="rounded-full border border-white/15 bg-white/[0.08] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#D1D5DB]">
+                  Owner Only
+                </span>
+              </div>
               <p className="text-xs text-[#9CA3AF]">
                 TIDAL · Apple Music · Qobuz · Deezer · Amazon Music
               </p>
@@ -390,6 +412,7 @@ export const StreamingView = memo(function StreamingView({
             })}
           </div>
         </section>
+        )}
       </div>
 
       {/* Streaming SDK Connection Dialogue Pop-Out (Spotify) — Portaled above BottomControlDock */}
@@ -573,7 +596,8 @@ export const StreamingView = memo(function StreamingView({
 
       {/* Guided Multi-Service Setup Dialogue Pop-Out (TIDAL, Apple Music, Qobuz, Deezer, Amazon Music)
           Portaled to document.body above BottomControlDock; full-window scrollable with no nested card box */}
-      {activeSetupSpec &&
+      {showOtherStreamingServices &&
+        activeSetupSpec &&
         activeMethodSpec &&
         typeof document !== 'undefined' &&
         createPortal(
