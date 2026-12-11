@@ -46,19 +46,19 @@
 *Target: 1–2 weeks · Goal: Prevent regressions across AI Studio & Antigravity edits and prepare for public users.*
 
 ### Automated Testing & CI
-- [ ] Set up `vitest` unit tests for critical pure logic (`playbackCollection`, `lrcParser`, `localeService`, `stationArtwork`, `albumGrouping`)
-- [ ] Set up Playwright E2E smoke suite covering:
-  - [ ] First-load locale radio population & autoplay fallback
-  - [ ] Mobile phone (`390×844`) Home → Now Playing swipe sheet → Queue/Output bottom sheets
-  - [ ] Desktop (`1440×900`) & Tablet (`768×1024`) layout regression checks
-  - [ ] All 6 themes (especially `silver-hifi` light surface contrast)
-  - [ ] Local audio file playback, seek, and EQ toggles
-- [ ] Wire GitHub Actions CI (`.github/workflows/`) to run `tsc --noEmit`, `vite build`, unit tests, and smoke checks on PRs to `main` / `dev`
+- [x] Set up `vitest` unit tests for critical pure logic (`playbackCollection`, `lrcParser`, `localeService`, `stationArtwork`, `albumGrouping`) *(AI Studio)*
+- [x] Set up Playwright E2E smoke suite covering: *(AI Studio)*
+  - [x] First-load locale radio population & autoplay fallback
+  - [x] Mobile phone (`390×844`) Home → Now Playing swipe sheet → Queue/Output bottom sheets
+  - [x] Desktop (`1440×900`) & Tablet (`768×1024`) layout regression checks
+  - [x] All 6 themes (especially `silver-hifi` light surface contrast)
+  - [x] Local audio file playback, seek, and EQ toggles
+- [x] Wire GitHub Actions CI (`.github/workflows/`) to run `tsc --noEmit`, `vite build`, unit tests, and smoke checks on PRs to `main` / `dev` *(AI Studio)*
 
 ### Architecture & Product Clarity
-- [ ] Modularise `src/App.tsx` (~4,760 lines) into focused hooks: `usePlaybackEngine`, `useRadioDiscovery`, `useOutputRouting`, `useCloudSync`, `useLibraryImport`
-- [ ] Split `server.ts` (~2,440 lines) into clean Express routers (`radioProxy`, `artworkEnrichment`, `castRoutes`)
-- [ ] Clarify Sources UX: highlight native 1-click sources (Live Radio, Local Hi-Res, Spotify, Cast/AirPlay) and clearly label external setup/companion integrations (Apple Music/Deezer/Amazon, UPnP Bridge, Chrome Extension)
+- [x] Modularise `src/App.tsx` (~4,760 lines) into focused hooks: `usePlaybackEngine`, `useRadioDiscovery`, `useOutputRouting`, `useCloudSync`, `useLibraryImport` *(AI Studio)*
+- [x] Split `server.ts` (~2,440 lines) into clean Express routers (`radioProxy`, `artworkEnrichment`, `castRoutes`) *(AI Studio)*
+- [x] Clarify Sources UX: highlight native 1-click sources (Live Radio, Local Hi-Res, Spotify, Cast/AirPlay) and clearly label external setup/companion integrations (Apple Music/Deezer/Amazon, UPnP Bridge, Chrome Extension) *(AI Studio)*
 - [ ] Run closed beta (10–20 users across iOS Safari, Android Chrome, and Desktop) and triage Sentry/diagnostics logs
 
 ---

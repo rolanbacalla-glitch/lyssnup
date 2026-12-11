@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Analytics } from '@vercel/analytics/react';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import cobaltHorizonCover from './assets/images/album_cobalt_horizon_1795936405558.webp';
@@ -11,7 +11,6 @@ import { getInitialVisualizerMode, type VisualizerMode } from './components/Freq
 import { GlobalDropOverlay } from './components/GlobalDropOverlay';
 import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
 import { LiquidGlassFilter } from './components/LiquidGlassFilter';
-import type { RadioBrowserFilters } from './components/LiveRadioView';
 import { MobileBottomDock, MobileTopBar } from './components/MobileBottomDock';
 import { MobileHomeView } from './components/MobileHomeView';
 import { MobilePortraitLock } from './components/MobilePortraitLock';
@@ -60,6 +59,11 @@ const UPnPNetworkView = lazyWithRetry(() =>
   }))
 );
 import { useMobileWakeLock } from './hooks/useMobileWakeLock';
+import { FIRST_RUN_RADIO_INIT_KEY, useRadioDiscovery } from './hooks/useRadioDiscovery';
+import { useCloudSync } from './hooks/useCloudSync';
+import { useOutputRouting } from './hooks/useOutputRouting';
+import { usePlaybackEngine } from './hooks/usePlaybackEngine';
+import { useLibraryImport } from './hooks/useLibraryImport';
 import {
   IDLE_EMPTY_TRACK,
   IDLE_EMPTY_TRACK_ID,
@@ -71,10 +75,9 @@ import {
   sanitizeRestoredQueue,
 } from './data/demoLibrary';
 import { fetchArtistAndTrackContext } from './services/contextualInfoService';
-import { detectPreferredCountryCode, getCountryName } from './services/localeService';
+import { getCountryName } from './services/localeService';
 import {
   enrichTrackMetadata,
-  ensureAcceptableAlbumArtwork,
   fetchLiveRadioMetadata,
   probeImageResolution,
   subscribeToLiveRadioMetadata,
@@ -82,38 +85,18 @@ import {
 } from './services/metadataEnrichmentService';
 import { playbackTimeStore } from './services/playbackTimeStore';
 import { scrobbleTrack } from './services/scrobbleService';
-import {
-  createCustomNetworkOutputEndpoint,
-  discoverAttachedHardwareOutputs,
-  loadSavedCustomOutputEndpoints,
-  saveCustomOutputEndpoints,
-} from './services/outputDeviceDiscoveryService';
 import { PocketBaseRepository } from './services/pocketbaseService';
-import {
-  fetchRandomRadioStation,
-  searchRadioStations,
-  stationToTrack,
-  type RadioStationWithQualities,
-} from './services/radioBrowserService';
-import {
-  GoogleCastManager,
-  type GoogleCastStatus,
-} from './services/googleCastService';
+import { stationToTrack } from './services/radioBrowserService';
 import { airPlayController } from './services/airPlayService';
 import { debugLogger } from './services/debugLogger';
-import { isDiagnosticsOwnerEmail } from './services/diagnosticsAccess';
 import {
   getActiveSpotifySessionTokens,
   getSavedSpotifyClientId,
-  restoreSpotifySession,
   savePublicSpotifyClientId,
   spotifyService,
   type SpotifyConfigInfo,
 } from './services/spotifyService';
-import {
-  networkVolumeSyncService,
-  type DiscoveredLanOutputDevice,
-} from './services/networkVolumeSyncService';
+import { networkVolumeSyncService } from './services/networkVolumeSyncService';
 import {
   fetchTrackAudioProfile,
   getTrackAudioProfileKey,
@@ -121,55 +104,30 @@ import {
 import type {
   AudioSettings,
   ColorPalette,
-  FolderImportSummary,
-  ListeningHistoryEntry,
   NavTab,
-  OutputDevice,
-  OutputProtocolType,
   PersistedPlaybackState,
   RadioStation,
   RecentPlaybackItem,
   SavedPlaylist,
   ScreenWakeLockMode,
-  SkippedAudioFileReport,
   SpotifyDevice,
   SpotifyUserProfile,
   StreamingProviderId,
   StreamingProviderState,
   StreamingQualityTier,
   Track,
-  UPnPContainer,
   UPnPServer,
 } from './types/media';
-import { groupTracksIntoAlbums } from './utils/albumGrouping';
 import {
   attachCollectionToTracks,
   isSamePlaybackCollection,
   resolveTrackCollection,
 } from './utils/playbackCollection';
-import {
-  analyzeLocalAudioFile,
-  checkUnsupportedAudioReason,
-  extractFilesFromDataTransfer,
-  isFolderCoverImageFilename,
-  isSupportedAudioFilename,
-  probeAndVerifyAudioPlayable,
-  scoreCoverImageCandidate,
-  type FileWithRelativePath,
-} from './utils/audioFileAnalyzer';
 import { extractArtworkVisuals } from './utils/colorExtractor';
 import {
   generateStationBrandArtwork,
   resolveStationArtworkUrl,
 } from './utils/stationArtwork';
-import {
-  attemptUniversalAudioTranscode,
-  createCanonicalAudioObjectUrl,
-  isPlaylistOrSidecarFile,
-  parseM3uTrackOrderMap,
-} from './utils/universalAudioTranscoder';
-
-const FIRST_RUN_RADIO_INIT_KEY = 'lyssnup_first_run_radio_init';
 
 function applyQualityToTrack(track: Track, tier: StreamingQualityTier): Track {
   const chosen = pickQualityOption(track.availableQualities, tier);
@@ -208,10 +166,6 @@ export default function App() {
       ? Math.min(Math.max(0, initialPlayback?.currentIndex ?? 0), restoredQueue.length - 1)
       : 0;
   const restoredTrack = restoredQueue[restoredIndex] ?? IDLE_EMPTY_TRACK;
-
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const folderInputRef = useRef<HTMLInputElement | null>(null);
-  const dragCounterRef = useRef(0);
 
   const [activeTab, setActiveTab] = useState<NavTab>(() => {
     if (typeof window !== 'undefined') {
@@ -280,7 +234,6 @@ export default function App() {
   const [hasOpenedQueue, setHasOpenedQueue] = useState<boolean>(false);
   const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState<boolean>(false);
   const [hasOpenedDiagnostics, setHasOpenedDiagnostics] = useState<boolean>(false);
-  const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false);
 
   useEffect(() => {
     if (isCommandPaletteOpen) setHasOpenedCommandPalette(true);
@@ -337,40 +290,6 @@ export default function App() {
     };
   }, []);
 
-  const [activeOutputId, setActiveOutputId] = useState<string>(OUTPUT_DEVICES[0].id);
-  const [hardwareOutputs, setHardwareOutputs] = useState<OutputDevice[]>([]);
-  const [lanCastDevices, setLanCastDevices] = useState<
-    Array<{ id: string; name: string; model: string; host: string; port: number }>
-  >([]);
-  const [lanNetworkDevices, setLanNetworkDevices] = useState<DiscoveredLanOutputDevice[]>([]);
-  const applyingRemoteSyncRef = useRef<boolean>(false);
-  const activeOutputIdRef = useRef<string>(OUTPUT_DEVICES[0].id);
-  const allOutputDevicesRef = useRef<OutputDevice[]>(OUTPUT_DEVICES);
-  const activeSpotifyDeviceIdRef = useRef<string | null>(null);
-  const spotifySdkDeviceIdRef = useRef<string | null>(null);
-  const lastDirectCastVolAtRef = useRef<number>(0);
-  const [customOutputs, setCustomOutputs] = useState<OutputDevice[]>(() =>
-    loadSavedCustomOutputEndpoints()
-  );
-  const [isScanningOutputs, setIsScanningOutputs] = useState<boolean>(false);
-  const castManagerRef = useRef<GoogleCastManager | null>(null);
-  const [castStatus, setCastStatus] = useState<GoogleCastStatus>({
-    sdkLoaded: false,
-    isAvailable: false,
-    isConnected: false,
-    castState: 'NO_DEVICES_AVAILABLE',
-    deviceName: '',
-    sessionId: '',
-    receiverAppId: 'CC1AD845',
-    isMediaLoaded: false,
-    isRemotePaused: true,
-    remoteCurrentTime: 0,
-    remoteDuration: 0,
-    remoteVolume: 0.8,
-    remoteMuted: false,
-    activeCastTrackId: null,
-    statusMessage: 'Initializing Google Cast SDK...',
-  });
   const [streamingProviders, setStreamingProviders] = useState<StreamingProviderState[]>(() => {
     const savedClientId = getSavedSpotifyClientId();
     if (!savedClientId) return INITIAL_STREAMING_PROVIDERS;
@@ -410,58 +329,7 @@ export default function App() {
   const [upnpStatusMessage, setUpnpStatusMessage] = useState<string>(
     'Mount a local music folder or switch to Live Node Bridge to discover real UPnP/DLNA servers on your network.'
   );
-  const [folderImportSummary, setFolderImportSummary] = useState<FolderImportSummary | null>(
-    null
-  );
-  const [isImportingFolder, setIsImportingFolder] = useState<boolean>(false);
-
-  // Locale-Aware Live Radio State (Restored or Defaults to detected locale / GB)
-  const [countryCode, setCountryCode] = useState<string>(
-    () => initialPlayback?.countryCode || detectPreferredCountryCode()
-  );
-  const [radioFilters, setRadioFilters] = useState<RadioBrowserFilters>({
-    query: '',
-    tag: 'All',
-    minBitrate: 0,
-    codec: 'ALL',
-    sortBy: 'clickcount',
-  });
-  const [radioStations, setRadioStations] = useState<RadioStationWithQualities[]>([]);
-  const [radioOffset, setRadioOffset] = useState<number>(0);
-  const [hasMoreRadio, setHasMoreRadio] = useState<boolean>(false);
-  const [isLoadingRadio, setIsLoadingRadio] = useState<boolean>(false);
-  const [isLoadingMoreRadio, setIsLoadingMoreRadio] = useState<boolean>(false);
-  const [isSurprisingRadio, setIsSurprisingRadio] = useState<boolean>(false);
   const [isEnrichingMetadata, setIsEnrichingMetadata] = useState<boolean>(false);
-
-  // PocketBase Persistence State
-  const [pocketbaseOnline, setPocketbaseOnline] = useState<boolean>(false);
-  const [authUser, setAuthUser] = useState<{
-    id: string;
-    email: string;
-    name?: string;
-    avatarUrl?: string;
-  } | null>(() => pbRef.current?.getAuthenticatedUser() ?? null);
-  const canAccessDiagnostics = isDiagnosticsOwnerEmail(authUser?.email);
-  const [isOwnerPublicPreview, setIsOwnerPublicPreview] = useState<boolean>(false);
-  const [authError, setAuthError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!canAccessDiagnostics) {
-      setIsDiagnosticsOpen(false);
-      setHasOpenedDiagnostics(false);
-      setIsOwnerPublicPreview(false);
-    }
-  }, [canAccessDiagnostics]);
-  const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
-  const [favoriteStations, setFavoriteStations] = useState<RadioStation[]>(
-    () => pbRef.current?.getCachedFavoriteStations() ?? []
-  );
-  const [savedPlaylists, setSavedPlaylists] = useState<SavedPlaylist[]>([]);
-  const [listeningHistory, setListeningHistory] = useState<ListeningHistoryEntry[]>([]);
-  const [recentItems, setRecentItems] = useState<RecentPlaybackItem[]>(
-    () => pbRef.current?.getCachedRecentPlayback() ?? []
-  );
 
   const activeVisualizerModeRef = useRef<VisualizerMode>(getInitialVisualizerMode());
   const sensitivityByTypeRef = useRef<{ vu: number; eq: number }>({ vu: 0.5, eq: 1.1 });
@@ -575,6 +443,8 @@ export default function App() {
   }, [settings.theme]);
 
   const currentTrack = queue[currentIndex] ?? IDLE_EMPTY_TRACK;
+  const currentTrackRef = useRef(currentTrack);
+  currentTrackRef.current = currentTrack;
   const [ambientPalette, setAmbientPalette] = useState<ColorPalette>(currentTrack.palette);
   const [ambientLuminance, setAmbientLuminance] = useState<number>(0.32);
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
@@ -582,7 +452,6 @@ export default function App() {
   );
   const [isMobileNowPlayingOpen, setIsMobileNowPlayingOpen] = useState<boolean>(false);
   const prevMobileTabRef = useRef<NavTab>('listen-now');
-  const [hasLoadedRadioOnce, setHasLoadedRadioOnce] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [, setAudioGraphVersion] = useState<number>(0);
 
@@ -616,58 +485,46 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
-  const radioSearchSeqRef = useRef(0);
-
-  const loadStations = useCallback(
-    async (code: string, activeFilters: RadioBrowserFilters) => {
-      const seq = ++radioSearchSeqRef.current;
-      setIsLoadingRadio(true);
-      const res = await searchRadioStations({
-        countryCode: code,
-        query: activeFilters.query,
-        tag: activeFilters.tag,
-        minBitrate: activeFilters.minBitrate,
-        codec: activeFilters.codec,
-        sortBy: activeFilters.sortBy,
-        offset: 0,
-        limit: 24,
-      });
-      if (radioSearchSeqRef.current !== seq) return;
-      setRadioStations(res.stations);
-      setHasMoreRadio(res.hasMore);
-      setRadioOffset(res.nextOffset);
-      setIsLoadingRadio(false);
-      setHasLoadedRadioOnce(true);
-    },
-    []
+  // Cross-hook coordination refs
+  const handleNextRef = useRef<() => void>(() => {});
+  const trackLoadIdRef = useRef(0);
+  const playbackRequestIdRef = useRef(0);
+  const hasUserInitiatedPlaybackRef = useRef(false);
+  const isFirstRunRadioCandidateRef = useRef<boolean>(
+    !initialPlayback &&
+      restoredQueue.length === 0 &&
+      (typeof window === 'undefined' || !window.localStorage.getItem(FIRST_RUN_RADIO_INIT_KEY))
   );
-
-  const handleLoadMoreStations = useCallback(async () => {
-    if (isLoadingMoreRadio || !hasMoreRadio) return;
-    setIsLoadingMoreRadio(true);
-    const res = await searchRadioStations({
-      countryCode,
-      query: radioFilters.query,
-      tag: radioFilters.tag,
-      minBitrate: radioFilters.minBitrate,
-      codec: radioFilters.codec,
-      sortBy: radioFilters.sortBy,
-      offset: radioOffset,
-      limit: 24,
-    });
-    setRadioStations((prev) => {
-      const seen = new Set(prev.map((s) => s.stationuuid));
-      const additions = res.stations.filter((s) => !seen.has(s.stationuuid));
-      return [...prev, ...additions];
-    });
-    setHasMoreRadio(res.hasMore);
-    setRadioOffset(res.nextOffset);
-    setIsLoadingMoreRadio(false);
-  }, [countryCode, hasMoreRadio, isLoadingMoreRadio, radioFilters, radioOffset]);
-
+  const hasCompletedFirstRunRadioRef = useRef(false);
+  const pendingAutoplayUnlockRef = useRef<Track | null>(null);
+  const isLeadInPendingRef = useRef(false);
+  const setLeadInPendingSync = useCallback((pending: boolean) => {
+    isLeadInPendingRef.current = pending;
+    setIsLeadInPending(pending);
+  }, []);
   useEffect(() => {
-    void loadStations(countryCode, radioFilters);
-  }, [countryCode, radioFilters, loadStations]);
+    isLeadInPendingRef.current = isLeadInPending;
+  }, [isLeadInPending]);
+
+  const latestAudioVolRef = useRef({ volume, muted });
+  useEffect(() => {
+    latestAudioVolRef.current = { volume, muted };
+  }, [volume, muted]);
+
+  const loadAndPlayIndexRef = useRef<
+    (
+      nextIndex: number,
+      nextQueue: Track[],
+      autoPlay: boolean,
+      seekStart?: number,
+      options?: { isInitialRestore?: boolean; isInitialAutoplay?: boolean }
+    ) => Promise<void>
+  >(async () => {});
+  const handlePlayTrackRef = useRef<(track: Track, seekStart?: number) => void>(() => {});
+  const handleSelectSpotifyDeviceRef = useRef<(deviceId: string | null) => Promise<void>>(
+    async () => {}
+  );
+  const maybeScrobbleTrackRef = useRef<(track: Track | undefined | null) => void>(() => {});
 
   useEffect(() => {
     let cancelled = false;
@@ -773,6 +630,132 @@ export default function App() {
     showToast('Signed out of Spotify');
   }, [applySpotifyConnectedUser, showToast]);
 
+  const {
+    countryCode,
+    setCountryCode,
+    countryCodeRef,
+    radioFilters,
+    setRadioFilters,
+    radioStations,
+    hasMoreRadio,
+    isLoadingRadio,
+    isLoadingMoreRadio,
+    isSurprisingRadio,
+    loadStations,
+    handleLoadMoreStations,
+    handleSurpriseStation,
+  } = useRadioDiscovery({
+    initialCountryCode: initialPlayback?.countryCode,
+    managerRef,
+    preferredStreamingQuality: settings.preferredStreamingQuality,
+    queueLength: queue.length,
+    hasUserInitiatedPlaybackRef,
+    isFirstRunRadioCandidateRef,
+    hasCompletedFirstRunRadioRef,
+    setQueue,
+    loadAndPlayIndexRef,
+    handlePlayTrackRef,
+    showToast,
+  });
+
+  const {
+    pocketbaseOnline,
+    authUser,
+    canAccessDiagnostics,
+    isOwnerPublicPreview,
+    setIsOwnerPublicPreview,
+    authError,
+    isSigningIn,
+    favoriteStations,
+    savedPlaylists,
+    listeningHistory,
+    setListeningHistory,
+    recentItems,
+    setRecentItems,
+    latestSnapshotRef,
+    handleGoogleSignIn,
+    handleSignOut,
+    handleToggleFavoriteStation,
+    handleSaveQueueAsPlaylist,
+    handleDeletePlaylist,
+    handleRemoveRecentItem,
+    handleTestPocketbase,
+  } = useCloudSync({
+    pbRef,
+    initialPlaybackRef,
+    restoredQueue,
+    restoredIndex,
+    activeTab,
+    queue,
+    currentIndex,
+    isPlaying,
+    volume,
+    muted,
+    countryCode,
+    currentTrackRef,
+    playbackRequestIdRef,
+    hasUserInitiatedPlaybackRef,
+    hasCompletedFirstRunRadioRef,
+    latestAudioVolRef,
+    initialLocalSpotifyCheckedRef,
+    initialPocketBaseSpotifyCheckedRef,
+    spotifyRestorePromiseRef,
+    setQueue,
+    setVolume,
+    setMuted,
+    setCountryCode,
+    setStreamingProviders,
+    setSpotifyAuthError,
+    setIsSpotifyRestoring,
+    setIsDiagnosticsOpen,
+    setHasOpenedDiagnostics,
+    applySpotifyConnectedUser,
+    loadAndPlayIndexRef,
+    pocketbaseUrl: settings.pocketbaseUrl,
+    showToast,
+  });
+
+  const {
+    activeOutputId,
+    setActiveOutputId,
+    activeOutputIdRef,
+    allOutputDevices,
+    allOutputDevicesRef,
+    applyingRemoteSyncRef,
+    isScanningOutputs,
+    castManagerRef,
+    castStatus,
+    getLanCastDevice,
+    handleScanOutputDevices,
+    handleDisconnectGoogleCast,
+    handleTriggerGoogleCast,
+    handleSelectOutput,
+    handleAddCustomOutput,
+    handleRemoveCustomOutput,
+    applyOutputVolume,
+  } = useOutputRouting({
+    managerRef,
+    currentTrack,
+    currentTrackRef,
+    isPlaying,
+    setIsPlaying,
+    setDuration,
+    setVolume,
+    setMuted,
+    latestAudioVolRef,
+    spotifyUser,
+    spotifyDevices,
+    spotifySdkStatus,
+    activeSpotifyDeviceId,
+    upnpServers,
+    upnpSocketStatus,
+    handleRefreshSpotifyDevices,
+    handleSelectSpotifyDeviceRef,
+    maybeScrobbleTrackRef,
+    handleNextRef,
+    showToast,
+  });
+
   const handleSelectSpotifyDevice = useCallback(
     async (deviceId: string | null) => {
       setActiveSpotifyDeviceId(deviceId);
@@ -843,6 +826,7 @@ export default function App() {
       spotifyUser,
     ]
   );
+  handleSelectSpotifyDeviceRef.current = handleSelectSpotifyDevice;
 
   const handleToggleSpotifyLiveEq = useCallback(async () => {
     const manager = managerRef.current;
@@ -980,490 +964,6 @@ export default function App() {
     };
   }, [applySpotifyConnectedUser, showToast]);
 
-  const handleScanOutputDevices = useCallback(
-    async (requestBrowserPrompt = false) => {
-      setIsScanningOutputs(true);
-      try {
-        const [discovered, castRes, lanNetRes] = await Promise.all([
-          discoverAttachedHardwareOutputs(requestBrowserPrompt),
-          fetch('/api/cast/devices')
-            .then((r) => (r.ok ? r.json() : { devices: [] }))
-            .catch(() => ({ devices: [] })),
-          networkVolumeSyncService.discoverNetworkDevices(),
-          spotifyUser ? handleRefreshSpotifyDevices() : Promise.resolve(),
-        ]);
-        setHardwareOutputs(discovered);
-        if (Array.isArray(castRes?.devices)) {
-          setLanCastDevices(castRes.devices);
-        }
-        if (Array.isArray(lanNetRes)) {
-          setLanNetworkDevices(lanNetRes);
-        }
-        if (requestBrowserPrompt) {
-          showToast(
-            discovered.length > 0
-              ? `Discovered ${discovered.length} hardware DAC / audio output sink${discovered.length === 1 ? '' : 's'}`
-              : 'Hardware & network audio scan complete'
-          );
-        }
-      } finally {
-        setIsScanningOutputs(false);
-      }
-    },
-    [handleRefreshSpotifyDevices, showToast, spotifyUser]
-  );
-
-  useEffect(() => {
-    void handleScanOutputDevices(false);
-    if (
-      typeof navigator !== 'undefined' &&
-      navigator.mediaDevices &&
-      typeof navigator.mediaDevices.addEventListener === 'function'
-    ) {
-      const onDeviceChange = () => {
-        void handleScanOutputDevices(false);
-      };
-      navigator.mediaDevices.addEventListener('devicechange', onDeviceChange);
-      return () => {
-        navigator.mediaDevices.removeEventListener('devicechange', onDeviceChange);
-      };
-    }
-    return undefined;
-  }, [handleScanOutputDevices]);
-
-  const allOutputDevices = useMemo<OutputDevice[]>(() => {
-    const merged: OutputDevice[] = [];
-    const seen = new Set<string>();
-    const pushUnique = (dev: OutputDevice) => {
-      if (!seen.has(dev.id)) {
-        seen.add(dev.id);
-        merged.push(dev);
-      }
-    };
-
-    // 1. Default Web Audio Core + Attached Physical Hardware DACs & Sinks
-    pushUnique(OUTPUT_DEVICES[0]);
-    for (const hw of hardwareOutputs) {
-      pushUnique(hw);
-    }
-
-    // 1b. Live Connected Google Cast Hardware Receiver (if a Cast session is active)
-    if (castStatus.isConnected) {
-      pushUnique({
-        id: 'google-cast-active-session',
-        name: `${castStatus.deviceName || 'Google Cast Receiver'} (Live Cast)`,
-        category: 'chromecast',
-        protocol: 'Chromecast Built-in',
-        detail: `Connected Google Cast Session · App ${castStatus.receiverAppId}`,
-        manufacturer: 'Google Cast Hardware Receiver',
-        model: castStatus.deviceName || 'Chromecast / Nest Audio',
-        maxResolution: '24-bit / 96 kHz Lossless Cast',
-        signalPathQuality: 'lossless',
-        signalPathSummary: `Source → Google Cast CAF Receiver (${castStatus.deviceName || 'Cast'}) → Hardware DAC`,
-        isNetworkDiscovered: true,
-        exclusiveMode: true,
-      });
-    }
-
-    // 2. User-registered Custom Network / USB DAC Endpoints
-    for (const custom of customOutputs) {
-      pushUnique(custom);
-    }
-
-    // 3. Live-Discovered UPnP / DLNA Network Media Renderers (never include simulated demo servers)
-    if (upnpSocketStatus === 'connected') {
-      for (const srv of upnpServers) {
-        if (srv.id === 'upnp-local-drive') continue;
-        pushUnique({
-          id: `upnp-renderer-${srv.id}`,
-          name: srv.name,
-          category: 'upnp-dlna',
-          protocol: 'UPnP / DLNA Renderer',
-          detail: `${srv.model} · AVTransport Renderer`,
-          manufacturer: srv.manufacturer,
-          model: srv.model,
-          ipAddress: srv.ipAddress,
-          maxResolution: '24-bit / 192 kHz',
-          signalPathQuality: 'lossless',
-          signalPathSummary: `FLAC / PCM Source → UPnP AVTransport 2.0 → ${srv.name} (${srv.ipAddress})`,
-          isNetworkDiscovered: true,
-        });
-      }
-    }
-
-    // 3b. Live Spotify Connect Network Players
-    for (const dev of spotifyDevices) {
-      if (!dev.id || dev.id === spotifySdkStatus.sdkDeviceId) continue;
-      const metaParts = [
-        dev.type || 'Network Player',
-        dev.is_active ? 'Active' : null,
-        dev.is_restricted ? 'Restricted' : null,
-        typeof dev.volume_percent === 'number' ? `${dev.volume_percent}%` : null,
-      ].filter(Boolean);
-      pushUnique({
-        id: `spotify-connect-${dev.id}`,
-        spotifyDeviceId: dev.id,
-        name: dev.name,
-        category: 'spotify-connect',
-        protocol: 'Spotify Connect',
-        detail: metaParts.join(' · '),
-        manufacturer: 'Spotify Connect',
-        model: dev.type || 'Spotify Connect Player',
-        maxResolution: 'Up to 24-bit / 44.1 kHz (Device Native)',
-        signalPathQuality: 'high-quality',
-        signalPathSummary: `Spotify Connect → ${dev.name} (${dev.type || 'Network Player'})`,
-        isNetworkDiscovered: true,
-      });
-    }
-
-    // 3c. Server-discovered LAN Chromecast / Google Cast Receivers (mDNS)
-    const seenCastHosts = new Set<string>();
-    for (const dev of lanCastDevices) {
-      seenCastHosts.add(`${dev.host}:${dev.port}`);
-      pushUnique({
-        id: `lan-cast-${dev.id}`,
-        name: dev.name,
-        category: 'chromecast',
-        protocol: 'Chromecast Built-in',
-        detail: `${dev.model} · ${dev.host}:${dev.port}`,
-        manufacturer: 'Google Cast',
-        model: dev.model,
-        ipAddress: dev.host,
-        port: dev.port,
-        maxResolution: '24-bit / 96 kHz Lossless Cast',
-        signalPathQuality: 'lossless',
-        signalPathSummary: `Source → Server CastV2 (${dev.host}:${dev.port}) → ${dev.name}`,
-        isNetworkDiscovered: true,
-      });
-    }
-
-    // 3d. Server-discovered LAN UPnP/OpenHome, AirPlay 2 & Roon Network Receivers
-    for (const dev of lanNetworkDevices) {
-      if (dev.category === 'chromecast' && seenCastHosts.has(`${dev.host}:${dev.port}`)) {
-        continue;
-      }
-      pushUnique({
-        id: dev.id,
-        name: dev.name,
-        category: dev.category,
-        protocol: dev.protocol,
-        detail: `${dev.model} · ${dev.host}:${dev.port}`,
-        manufacturer: dev.manufacturer,
-        model: dev.model,
-        ipAddress: dev.host,
-        port: dev.port,
-        locationUrl: dev.locationUrl,
-        maxResolution:
-          dev.category === 'airplay' ? '24-bit / 48 kHz ALAC' : '24-bit / 192 kHz',
-        signalPathQuality: dev.category === 'airplay' ? 'high-quality' : 'lossless',
-        signalPathSummary: `Source → ${dev.protocol} (${dev.host}:${dev.port}) → ${dev.name}`,
-        isNetworkDiscovered: true,
-      });
-    }
-
-    return merged;
-  }, [
-    castStatus.deviceName,
-    castStatus.isConnected,
-    castStatus.receiverAppId,
-    customOutputs,
-    hardwareOutputs,
-    lanCastDevices,
-    lanNetworkDevices,
-    spotifyDevices,
-    spotifySdkStatus.sdkDeviceId,
-    upnpServers,
-    upnpSocketStatus,
-  ]);
-
-  useEffect(() => {
-    activeOutputIdRef.current = activeOutputId;
-  }, [activeOutputId]);
-
-  useEffect(() => {
-    allOutputDevicesRef.current = allOutputDevices;
-  }, [allOutputDevices]);
-
-  useEffect(() => {
-    activeSpotifyDeviceIdRef.current = activeSpotifyDeviceId;
-  }, [activeSpotifyDeviceId]);
-
-  useEffect(() => {
-    spotifySdkDeviceIdRef.current = spotifySdkStatus.sdkDeviceId;
-  }, [spotifySdkStatus.sdkDeviceId]);
-
-  const getLanCastDevice = useCallback(
-    (outputId: string, devices: OutputDevice[]): OutputDevice | null => {
-      if (outputId === 'google-cast-active-session') return null;
-      const dev = devices.find((d) => d.id === outputId);
-      if (!dev) return null;
-      if (
-        outputId.startsWith('lan-cast-') ||
-        dev.category === 'chromecast' ||
-        dev.protocol === 'Chromecast Built-in'
-      ) {
-        return dev;
-      }
-      return null;
-    },
-    []
-  );
-
-  const handleDisconnectGoogleCast = useCallback(() => {
-    castManagerRef.current?.disconnectSession(true);
-    managerRef.current?.setVolume(
-      latestAudioVolRef.current.volume,
-      latestAudioVolRef.current.muted
-    );
-    setActiveOutputId(OUTPUT_DEVICES[0].id);
-    showToast('Disconnected from Google Cast device');
-  }, [showToast]);
-
-  const handleTriggerGoogleCast = useCallback(async () => {
-    const castMgr = castManagerRef.current;
-    if (!castMgr) return;
-
-    // Tapping the Cast icon while already casting stops/disconnects the active Cast session
-    if (castMgr.getStatus().isConnected) {
-      handleDisconnectGoogleCast();
-      return;
-    }
-
-    if (currentTrack.source === 'spotify') {
-      showToast(
-        'Spotify uses DRM — select a Spotify Connect speaker in Audio Zones or use Chrome Cast Tab.'
-      );
-      return;
-    }
-
-    const mediaEl = managerRef.current?.getActiveMediaElement() ?? null;
-    const res = await castMgr.requestSession(mediaEl);
-    if (!res.connected) {
-      if (res.message && res.message !== 'Cast device picker closed') {
-        showToast(res.message);
-      }
-      return;
-    }
-
-    setActiveOutputId('google-cast-active-session');
-    // Mute local computer speakers while casting to the remote Google Cast device
-    managerRef.current?.setVolume(latestAudioVolRef.current.volume, true);
-    showToast(`Casting "${currentTrack.title}" to ${res.deviceName}`);
-
-    const casted = await castMgr.loadAndCastTrack(currentTrack, {
-      startTime: currentTrack.isLiveRadio ? 0 : playbackTimeStore.getSnapshot(),
-      autoPlay: isPlaying,
-    });
-    if (casted && isPlaying) {
-      setIsPlaying(true);
-    } else if (!casted) {
-      if (castMgr.getStatus().isConnected) {
-        castMgr.disconnectSession(true);
-      }
-      managerRef.current?.setVolume(
-        latestAudioVolRef.current.volume,
-        latestAudioVolRef.current.muted
-      );
-      setActiveOutputId(OUTPUT_DEVICES[0].id);
-    }
-  }, [currentTrack, handleDisconnectGoogleCast, isPlaying, showToast]);
-
-  const handleSelectOutput = useCallback(
-    (id: string) => {
-      const device = allOutputDevices.find((d) => d.id === id);
-      if (!device) return;
-
-      const isCastZone =
-        id === 'google-cast-active-session' ||
-        id.startsWith('lan-cast-') ||
-        device.category === 'chromecast' ||
-        device.protocol === 'Chromecast Built-in';
-
-      // Never connect/mute when selecting a Cast receiver during Spotify DRM playback
-      if (isCastZone && currentTrack.source === 'spotify') {
-        if (
-          id === 'google-cast-active-session' &&
-          castManagerRef.current?.getStatus().isConnected
-        ) {
-          handleDisconnectGoogleCast();
-          return;
-        }
-        showToast(
-          `Use Spotify Connect or Chrome Cast Tab for ${device.name} during Spotify playback.`
-        );
-        return;
-      }
-
-      // If user clicked a server-discovered LAN Chromecast, route to it and only start casting if already playing
-      if (id.startsWith('lan-cast-') && device.ipAddress) {
-        const streamUrl = currentTrack.streamUrl;
-        if (streamUrl && (streamUrl.startsWith('http://') || streamUrl.startsWith('https://'))) {
-          setActiveOutputId(id);
-          void networkVolumeSyncService.attachDevice(device);
-          managerRef.current?.setVolume(latestAudioVolRef.current.volume, true);
-          if (!isPlaying) {
-            showToast(`Output routed to ${device.name}`);
-            return;
-          }
-          showToast(`Casting "${currentTrack.title}" to ${device.name}...`);
-          void fetch('/api/cast/play', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              host: device.ipAddress,
-              port: device.port || 8009,
-              contentUrl: streamUrl,
-              title: currentTrack.title,
-              artist: currentTrack.artist,
-              album: currentTrack.album,
-              coverUrl: currentTrack.coverUrl,
-              streamType: currentTrack.isLiveRadio ? 'LIVE' : 'BUFFERED',
-              currentTime: currentTrack.isLiveRadio ? 0 : playbackTimeStore.getSnapshot(),
-            }),
-          })
-            .then(async (r) => {
-              if (!r.ok) {
-                const errData = (await r.json().catch(() => ({}))) as { error?: string };
-                throw new Error(errData.error || 'CastV2 playback failed');
-              }
-              setIsPlaying(true);
-              showToast(`Casting to ${device.name} via LAN CastV2`);
-            })
-            .catch((err) => {
-              debugLogger.error('integration', 'GoogleCast:CastV2', 'Failed to cast to LAN device', err, {
-                device: device.name,
-              });
-              managerRef.current?.setVolume(
-                latestAudioVolRef.current.volume,
-                latestAudioVolRef.current.muted
-              );
-              setActiveOutputId(OUTPUT_DEVICES[0].id);
-              showToast(err instanceof Error ? err.message : 'Failed to cast to device');
-            });
-          return;
-        }
-      }
-
-      // If user clicked a Google Cast / Chromecast zone and no Cast session is connected yet, launch the Google Cast picker
-      // (Do not switch activeOutputId prematurely before the user completes the Cast picker)
-      if (isCastZone && !castManagerRef.current?.getStatus().isConnected) {
-        void handleTriggerGoogleCast();
-        return;
-      }
-
-      // If switching away from an active LAN CastV2 device back to local/USB DAC
-      if (!isCastZone && activeOutputId.startsWith('lan-cast-')) {
-        void fetch('/api/cast/stop', { method: 'POST' }).catch(() => undefined);
-        managerRef.current?.setVolume(
-          latestAudioVolRef.current.volume,
-          latestAudioVolRef.current.muted
-        );
-      }
-
-      // If switching away from an active Google Cast session back to local/USB DAC
-      if (!isCastZone && castManagerRef.current?.getStatus().isConnected) {
-        castManagerRef.current.disconnectSession(true);
-        managerRef.current?.setVolume(
-          latestAudioVolRef.current.volume,
-          latestAudioVolRef.current.muted
-        );
-      }
-
-      // If user clicked a Spotify Connect network player, transfer Spotify Connect playback
-      if (device.category === 'spotify-connect' && device.spotifyDeviceId) {
-        if (activeOutputId.startsWith('lan-cast-')) {
-          void fetch('/api/cast/stop', { method: 'POST' }).catch(() => undefined);
-        }
-        if (castManagerRef.current?.getStatus().isConnected) {
-          castManagerRef.current.disconnectSession(true);
-          managerRef.current?.setVolume(
-            latestAudioVolRef.current.volume,
-            latestAudioVolRef.current.muted
-          );
-        }
-        void handleSelectSpotifyDevice(device.spotifyDeviceId);
-        return;
-      }
-
-      // If switching away from an active Spotify Connect player back to local/USB DAC,
-      // ALWAYS clear preferredDeviceId even if local SDK hasn't initialized yet so no
-      // external network speaker stays silently targeted.
-      if (activeOutputId.startsWith('spotify-connect-')) {
-        void handleSelectSpotifyDevice(spotifySdkStatus.sdkDeviceId || null);
-      }
-
-      setActiveOutputId(id);
-
-      // Route real browser audio sink if this is a physical computer / USB DAC sink
-      if (device.sinkId !== undefined) {
-        const sinkTarget = device.sinkId === 'default' ? '' : device.sinkId;
-        void managerRef.current?.setOutputSinkId(sinkTarget);
-      } else if (id === 'browser-webaudio') {
-        void managerRef.current?.setOutputSinkId('');
-      }
-
-      const qualityTag =
-        device.signalPathQuality === 'lossless'
-          ? 'Lossless Bit-Perfect'
-          : device.signalPathQuality === 'enhanced'
-            ? 'Enhanced 64-bit DSP'
-            : 'High-Quality Wireless';
-      showToast(`Routed audio to ${device.name} (${qualityTag})`);
-    },
-    [
-      activeOutputId,
-      allOutputDevices,
-      currentTrack.album,
-      currentTrack.artist,
-      currentTrack.coverUrl,
-      currentTrack.isLiveRadio,
-      currentTrack.source,
-      currentTrack.streamUrl,
-      currentTrack.title,
-      handleDisconnectGoogleCast,
-      handleSelectSpotifyDevice,
-      handleTriggerGoogleCast,
-      isPlaying,
-      showToast,
-      spotifySdkStatus.sdkDeviceId,
-    ]
-  );
-
-  const handleAddCustomOutput = useCallback(
-    (params: {
-      name: string;
-      protocol: OutputProtocolType;
-      ipAddress: string;
-      port?: number;
-      maxResolution?: string;
-    }) => {
-      const created = createCustomNetworkOutputEndpoint(params);
-      setCustomOutputs((prev) => {
-        const next = [created, ...prev];
-        saveCustomOutputEndpoints(next);
-        return next;
-      });
-      setActiveOutputId(created.id);
-      showToast(`Added & activated ${created.name} (${created.protocol})`);
-    },
-    [showToast]
-  );
-
-  const handleRemoveCustomOutput = useCallback(
-    (id: string) => {
-      setCustomOutputs((prev) => {
-        const next = prev.filter((item) => item.id !== id);
-        saveCustomOutputEndpoints(next);
-        return next;
-      });
-      if (activeOutputId === id) {
-        setActiveOutputId(OUTPUT_DEVICES[0].id);
-      }
-      showToast('Removed custom output zone');
-    },
-    [activeOutputId, showToast]
-  );
-
   const patchTrackInQueue = useCallback((trackId: string, patch: Partial<Track>) => {
     setQueue((prev) =>
       prev.map((item) => (item.id === trackId ? { ...item, ...patch } : item))
@@ -1510,8 +1010,6 @@ export default function App() {
   const liveMetaDebounceRef = useRef<number | null>(null);
   const liveMetaTokenRef = useRef(0);
   const lastAppliedLiveSignatureRef = useRef('');
-  const currentTrackRef = useRef(currentTrack);
-  currentTrackRef.current = currentTrack;
 
   const resolveStationBaseArtwork = useCallback((track: Track): string => {
     const cached = stationBaseCoverRef.current.get(track.id);
@@ -1881,6 +1379,7 @@ export default function App() {
       durationSeconds: track.duration > 0 ? Math.round(track.duration) : undefined,
     });
   }, []);
+  maybeScrobbleTrackRef.current = maybeScrobbleTrack;
 
   useEffect(() => {
     scrobbledTrackIdRef.current = null;
@@ -1907,130 +1406,6 @@ export default function App() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
-
-  const handleNextRef = useRef<() => void>(() => {});
-  const trackLoadIdRef = useRef(0);
-  const playbackRequestIdRef = useRef(0);
-  const hasUserInitiatedPlaybackRef = useRef(false);
-  const isFirstRunRadioCandidateRef = useRef<boolean>(
-    !initialPlayback &&
-      restoredQueue.length === 0 &&
-      (typeof window === 'undefined' || !window.localStorage.getItem(FIRST_RUN_RADIO_INIT_KEY))
-  );
-  const hasCompletedFirstRunRadioRef = useRef(false);
-  const pendingAutoplayUnlockRef = useRef<Track | null>(null);
-  const countryCodeRef = useRef(countryCode);
-  countryCodeRef.current = countryCode;
-  const isLeadInPendingRef = useRef(false);
-  const setLeadInPendingSync = useCallback((pending: boolean) => {
-    isLeadInPendingRef.current = pending;
-    setIsLeadInPending(pending);
-  }, []);
-  useEffect(() => {
-    isLeadInPendingRef.current = isLeadInPending;
-  }, [isLeadInPending]);
-
-  const latestAudioVolRef = useRef({ volume, muted });
-  useEffect(() => {
-    latestAudioVolRef.current = { volume, muted };
-  }, [volume, muted]);
-
-  // --- AirPlay (Safari / iOS): hand playback to a dedicated native <audio> element ---
-  const airPlayLiveRef = useRef({ isPlaying, track: currentTrack });
-  useEffect(() => {
-    airPlayLiveRef.current = { isPlaying, track: currentTrack };
-  }, [isPlaying, currentTrack]);
-
-  useEffect(() => {
-    airPlayController.setVolume(latestAudioVolRef.current.volume, latestAudioVolRef.current.muted);
-    airPlayController.setHandoff({
-      getLocalPosition: () => playbackTimeStore.getSnapshot(),
-      onActivated: () => {
-        // Keep local playback running (silently) so UI/progress stay in sync
-        managerRef.current?.setVolume(latestAudioVolRef.current.volume, true);
-        setActiveOutputId('airplay-active-session');
-        showToast('Playing via AirPlay');
-        airPlayController.loadTrack(airPlayLiveRef.current.track, airPlayLiveRef.current.isPlaying);
-      },
-      onDeactivated: () => {
-        managerRef.current?.setVolume(
-          latestAudioVolRef.current.volume,
-          latestAudioVolRef.current.muted
-        );
-        setActiveOutputId((prev) =>
-          prev === 'airplay-active-session' ? OUTPUT_DEVICES[0].id : prev
-        );
-        showToast('AirPlay disconnected');
-      },
-      onVolumeChange: (airPlayVol, airPlayMuted) => {
-        const clamped = Math.max(0, Math.min(1, Math.round(airPlayVol * 100) / 100));
-        setVolume((prev) => (Math.abs(prev - clamped) > 0.004 ? clamped : prev));
-        setMuted(airPlayMuted);
-        if (!applyingRemoteSyncRef.current) {
-          networkVolumeSyncService.publishVolume(clamped, airPlayMuted, 'airplay', true);
-        }
-      },
-    });
-    return () => airPlayController.setHandoff(null);
-  }, [showToast]);
-
-  // Network Hardware & Multi-Client Volume Synchronization Bus (SSE + CastV2/UPnP/OpenHome/Roon)
-  useEffect(() => {
-    networkVolumeSyncService.setCallbacks({
-      onRemoteVolumeUpdate: (syncState) => {
-        const clamped = Math.max(0, Math.min(1, Math.round(syncState.volume * 100) / 100));
-        applyingRemoteSyncRef.current = true;
-        setVolume((prev) => (Math.abs(prev - clamped) > 0.004 ? clamped : prev));
-        setMuted(syncState.muted);
-
-        airPlayController.setVolume(clamped, syncState.muted);
-        const castMgr = castManagerRef.current;
-        const lanCastDev = getLanCastDevice(
-          activeOutputIdRef.current,
-          allOutputDevicesRef.current
-        );
-        if (castMgr?.getStatus().isConnected) {
-          if (
-            syncState.source !== 'google-cast-sdk' &&
-            syncState.originClientId !== networkVolumeSyncService.clientId
-          ) {
-            castMgr.setRemoteVolume(clamped, syncState.muted);
-          }
-          managerRef.current?.setVolume(
-            clamped,
-            castMgr.isUsingFallbackRemotePlayback() ? syncState.muted : true
-          );
-        } else if (airPlayController.getStatus().isActive || lanCastDev) {
-          managerRef.current?.setVolume(clamped, true);
-        } else {
-          managerRef.current?.setVolume(clamped, syncState.muted);
-        }
-
-        window.setTimeout(() => {
-          applyingRemoteSyncRef.current = false;
-        }, 120);
-      },
-    });
-    networkVolumeSyncService.connect();
-    return () => {
-      networkVolumeSyncService.disconnect();
-    };
-  }, [getLanCastDevice]);
-
-  useEffect(() => {
-    const activeDevice = allOutputDevices.find((d) => d.id === activeOutputId);
-    if (activeDevice) {
-      void networkVolumeSyncService.attachDevice(activeDevice);
-    }
-  }, [activeOutputId, allOutputDevices]);
-
-  // Mirror transport + track changes onto the AirPlay element while it is active
-  useEffect(() => {
-    if (!airPlayController.getStatus().isActive) return;
-    airPlayController.loadTrack(currentTrack, isPlaying);
-    if (isPlaying) airPlayController.play();
-    else airPlayController.pause();
-  }, [currentTrack, isPlaying]);
 
   const loadAndPlayIndex = useCallback(
     async (
@@ -2310,224 +1685,7 @@ export default function App() {
     },
     [getLanCastDevice, patchTrackInQueue, setLeadInPendingSync, showToast]
   );
-
-  // Initialize Google Cast Web Sender SDK & sync remote Cast player events
-  useEffect(() => {
-    const castMgr = new GoogleCastManager({
-      onStatusChange: (nextStatus) => {
-        setCastStatus(nextStatus);
-        if (!nextStatus.isConnected) {
-          managerRef.current?.setVolume(
-            latestAudioVolRef.current.volume,
-            latestAudioVolRef.current.muted
-          );
-        }
-      },
-      onRemoteTimeUpdate: (remoteSec) => {
-        playbackTimeStore.set(remoteSec);
-      },
-      onRemoteDurationChange: (remoteDur) => {
-        if (remoteDur > 0) setDuration(remoteDur);
-      },
-      onRemotePlayStateChange: (remotePlaying) => {
-        const status = castMgr.getStatus();
-        if (!status.isConnected || !status.isMediaLoaded) return;
-        setIsPlaying(remotePlaying);
-        if (remotePlaying) {
-          void managerRef.current?.play().catch(() => undefined);
-        } else {
-          managerRef.current?.pause();
-        }
-      },
-      onRemoteVolumeChange: (remoteVol, remoteMuted) => {
-        const clamped = Math.max(0, Math.min(1, Math.round(remoteVol * 100) / 100));
-        setVolume((prev) => (Math.abs(prev - clamped) > 0.004 ? clamped : prev));
-        setMuted(remoteMuted);
-        managerRef.current?.setVolume(
-          clamped,
-          castMgr.isUsingFallbackRemotePlayback() ? remoteMuted : true
-        );
-        if (!applyingRemoteSyncRef.current) {
-          networkVolumeSyncService.publishVolume(clamped, remoteMuted, 'google-cast-sdk', true);
-        }
-      },
-      onRemoteTrackEnded: () => {
-        maybeScrobbleTrack(currentTrackRef.current);
-        handleNextRef.current();
-      },
-      onError: (msg) => {
-        debugLogger.error('integration', 'GoogleCast', msg);
-        showToast(msg);
-      },
-    });
-    castManagerRef.current = castMgr;
-    setCastStatus(castMgr.getStatus());
-    return () => {
-      castMgr.dispose();
-      if (castManagerRef.current === castMgr) {
-        castManagerRef.current = null;
-      }
-    };
-  }, [showToast]);
-
-  const hasCompletedRemoteRestoreRef = useRef(false);
-  const pocketbaseSyncSeqRef = useRef(0);
-  const lastAutoSyncedAuthKeyRef = useRef<string | null>(null);
-
-  const syncPocketBase = useCallback(
-    async (customUrl?: string, options?: { skipHealthCheck?: boolean }) => {
-      const repo = pbRef.current;
-      if (!repo) return;
-      const syncSeq = ++pocketbaseSyncSeqRef.current;
-      if (customUrl) {
-        repo.setUrl(customUrl);
-      }
-      const startReqId = playbackRequestIdRef.current;
-      const hadAuthBeforeSync = Boolean(repo.getAuthenticatedUser());
-      const online =
-        options?.skipHealthCheck && repo.getOnlineStatus()
-          ? true
-          : await repo.checkHealth();
-      if (pocketbaseSyncSeqRef.current !== syncSeq) return;
-      setPocketbaseOnline(online);
-
-      const isAuthedNow = Boolean(repo.getAuthenticatedUser());
-      const [favs, pls, hist, remotePlayback] = await Promise.all([
-        repo.getFavoriteStations({ forceRemote: isAuthedNow }),
-        repo.getPlaylists(),
-        repo.getListeningHistory(),
-        repo.getPlaybackState(),
-      ]);
-      if (pocketbaseSyncSeqRef.current !== syncSeq) return;
-
-      const resolvedOnline = repo.getOnlineStatus();
-      setPocketbaseOnline(resolvedOnline);
-      setFavoriteStations(favs);
-      setSavedPlaylists(pls);
-      setListeningHistory(hist);
-
-      const latestAuthUser = repo.getAuthenticatedUser();
-      if (hadAuthBeforeSync && !latestAuthUser) {
-        setAuthUser(null);
-      }
-
-      if (resolvedOnline && latestAuthUser) {
-        const restoreTask = (async () => {
-          try {
-            const activeTokens = await getActiveSpotifySessionTokens();
-            if (!activeTokens) {
-              const savedSpotify = await repo.loadSpotifySession();
-              if (savedSpotify) {
-                if (savedSpotify.clientId) {
-                  savePublicSpotifyClientId(savedSpotify.clientId);
-                  setStreamingProviders((prev) =>
-                    prev.map((p) =>
-                      p.id === 'spotify' && !p.clientId
-                        ? { ...p, clientId: savedSpotify.clientId }
-                        : p
-                    )
-                  );
-                }
-                const restored = await restoreSpotifySession(savedSpotify);
-                if (restored) {
-                  const restoredUser = await spotifyService.checkSession();
-                  if (restoredUser) {
-                    setSpotifyAuthError(null);
-                    applySpotifyConnectedUser(restoredUser);
-                  }
-                }
-              }
-            } else {
-              await repo.saveSpotifySession(activeTokens);
-            }
-          } finally {
-            initialPocketBaseSpotifyCheckedRef.current = true;
-            if (initialLocalSpotifyCheckedRef.current) {
-              setIsSpotifyRestoring(false);
-            }
-          }
-        })();
-        spotifyRestorePromiseRef.current = restoreTask;
-        await restoreTask;
-      } else {
-        initialPocketBaseSpotifyCheckedRef.current = true;
-        if (initialLocalSpotifyCheckedRef.current) {
-          setIsSpotifyRestoring(false);
-        }
-      }
-
-      if (pocketbaseSyncSeqRef.current !== syncSeq) return;
-
-      // Only restore remote playback state ONCE during initial startup before the user starts playing.
-      // Never reload or restart an active track when syncing PocketBase later (e.g. volume, login, or settings).
-      if (
-        !hasCompletedRemoteRestoreRef.current &&
-        !hasCompletedFirstRunRadioRef.current &&
-        resolvedOnline &&
-        !hasUserInitiatedPlaybackRef.current &&
-        playbackRequestIdRef.current === startReqId &&
-        !latestSnapshotRef.current.wasPlaying &&
-        remotePlayback &&
-        (!initialPlaybackRef.current ||
-          new Date(remotePlayback.updatedAt).getTime() >
-            new Date(initialPlaybackRef.current.updatedAt).getTime())
-      ) {
-        hasCompletedRemoteRestoreRef.current = true;
-        const sanitizedRemoteQueue = sanitizeRestoredQueue(remotePlayback.queue);
-        const sanitizedRemoteIndex =
-          sanitizedRemoteQueue.length > 0
-            ? Math.min(Math.max(0, remotePlayback.currentIndex), sanitizedRemoteQueue.length - 1)
-            : 0;
-        initialPlaybackRef.current = {
-          ...remotePlayback,
-          queue: sanitizedRemoteQueue,
-          currentIndex: sanitizedRemoteIndex,
-        };
-        latestAudioVolRef.current = {
-          volume: remotePlayback.volume,
-          muted: remotePlayback.muted,
-        };
-        setQueue(sanitizedRemoteQueue);
-        setVolume(remotePlayback.volume);
-        setMuted(remotePlayback.muted);
-        if (remotePlayback.countryCode) {
-          setCountryCode(remotePlayback.countryCode);
-        }
-        if (sanitizedRemoteQueue.length > 0) {
-          void loadAndPlayIndex(
-            sanitizedRemoteIndex,
-            sanitizedRemoteQueue,
-            false,
-            remotePlayback.currentTime,
-            { isInitialRestore: true }
-          );
-        }
-      } else if (resolvedOnline) {
-        hasCompletedRemoteRestoreRef.current = true;
-      }
-    },
-    [applySpotifyConnectedUser, loadAndPlayIndex]
-  );
-
-  // Sync once on startup and whenever the signed-in account changes (without firing duplicate overlapping syncs)
-  useEffect(() => {
-    const authKey = authUser?.id ?? '__guest__';
-    if (lastAutoSyncedAuthKeyRef.current === authKey) return;
-    lastAutoSyncedAuthKeyRef.current = authKey;
-    void syncPocketBase();
-  }, [authUser?.id, syncPocketBase]);
-
-  // If the user opens the Live Radio tab while signed in and remote favorites haven't synced yet, retry cleanly
-  useEffect(() => {
-    if (
-      activeTab === 'live-radio' &&
-      authUser?.id &&
-      pbRef.current &&
-      !pbRef.current.hasSyncedRemoteFavoritesForCurrentUser()
-    ) {
-      void syncPocketBase();
-    }
-  }, [activeTab, authUser?.id, syncPocketBase]);
+  loadAndPlayIndexRef.current = loadAndPlayIndex;
 
   useEffect(() => {
     const startQueue = sanitizeRestoredQueue(initialPlayback?.queue);
@@ -2545,554 +1703,51 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // First-time load: automatically play the #1 most popular radio station for the user's detected locale
-  useEffect(() => {
-    if (
-      !hasLoadedRadioOnce ||
-      !isFirstRunRadioCandidateRef.current ||
-      hasCompletedFirstRunRadioRef.current ||
-      hasUserInitiatedPlaybackRef.current ||
-      queue.length > 0
-    ) {
-      return;
-    }
-    let cancelled = false;
-    const launchTopLocaleStation = async () => {
-      let targetStations = radioStations;
-      if (targetStations.length === 0 && countryCodeRef.current !== 'ALL') {
-        const fallback = await searchRadioStations({
-          countryCode: 'ALL',
-          query: '',
-          tag: 'All',
-          minBitrate: 0,
-          codec: 'ALL',
-          sortBy: 'clickcount',
-          offset: 0,
-          limit: 24,
-        });
-        if (cancelled) return;
-        if (fallback.stations.length > 0) {
-          setRadioStations(fallback.stations);
-          setHasMoreRadio(fallback.hasMore);
-          setRadioOffset(fallback.nextOffset);
-          targetStations = fallback.stations;
-        }
-      }
-      const topStation = targetStations[0];
-      if (!topStation || cancelled || hasUserInitiatedPlaybackRef.current) return;
-      isFirstRunRadioCandidateRef.current = false;
-      hasCompletedFirstRunRadioRef.current = true;
-      try {
-        window.localStorage.setItem(FIRST_RUN_RADIO_INIT_KEY, '1');
-      } catch {
-        // Ignore storage errors
-      }
-      const topTrack = stationToTrack(topStation, settings.preferredStreamingQuality);
-      setQueue([topTrack]);
-      void loadAndPlayIndex(0, [topTrack], true, 0, { isInitialAutoplay: true });
-    };
-    void launchTopLocaleStation();
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    hasLoadedRadioOnce,
-    loadAndPlayIndex,
-    queue.length,
-    radioStations,
-    settings.preferredStreamingQuality,
-  ]);
-
-  // If browser autoplay policy blocked first-load audio, unlock immediately on the first user interaction
-  useEffect(() => {
-    const unlockPendingAutoplay = () => {
-      const pending = pendingAutoplayUnlockRef.current;
-      if (!pending) return;
-      pendingAutoplayUnlockRef.current = null;
-      if (hasUserInitiatedPlaybackRef.current) return;
-      const snap = latestSnapshotRef.current;
-      if (snap.wasPlaying) return;
-      const active = snap.queue[snap.currentIndex];
-      if (!active || active.id !== pending.id) return;
-      managerRef.current?.prepareForUserGesture(active.source);
-      void loadAndPlayIndex(snap.currentIndex, snap.queue, true, 0);
-    };
-    window.addEventListener('pointerdown', unlockPendingAutoplay, { passive: true });
-    window.addEventListener('keydown', unlockPendingAutoplay);
-    return () => {
-      window.removeEventListener('pointerdown', unlockPendingAutoplay);
-      window.removeEventListener('keydown', unlockPendingAutoplay);
-    };
-  }, [loadAndPlayIndex]);
-
-  // Keep latest playback snapshot ready for shutdown/close persistence & periodic saves
-  const latestSnapshotRef = useRef<PersistedPlaybackState>({
-    queue: restoredQueue,
-    currentIndex: restoredIndex,
-    currentTime: initialPlayback?.currentTime ?? 0,
-    volume: initialPlayback?.volume ?? 0.8,
-    muted: initialPlayback?.muted ?? false,
-    wasPlaying: false,
-    countryCode,
-    updatedAt: new Date().toISOString(),
-  });
-
-  useEffect(() => {
-    latestSnapshotRef.current = {
-      queue,
-      currentIndex,
-      currentTime: playbackTimeStore.getSnapshot(),
-      volume,
-      muted,
-      wasPlaying: isPlaying,
-      countryCode,
-      updatedAt: new Date().toISOString(),
-    };
-  }, [queue, currentIndex, volume, muted, isPlaying, countryCode]);
-
-  // Persist structural playback changes immediately (track switch, play/pause, quality, volume, country)
-  const initialStructKey = `${restoredQueue.map((t) => `${t.id}:${t.selectedQualityId ?? ''}`).join(',')}|${restoredIndex}|false|${initialPlayback?.volume ?? 0.8}|${initialPlayback?.muted ?? false}|${initialPlayback?.countryCode || detectPreferredCountryCode()}`;
-  const lastSavedStructKeyRef = useRef<string>(initialStructKey);
-  useEffect(() => {
-    const structKey = `${queue.map((t) => `${t.id}:${t.selectedQualityId ?? ''}`).join(',')}|${currentIndex}|${isPlaying}|${volume}|${muted}|${countryCode}`;
-    if (structKey === lastSavedStructKeyRef.current) return;
-    lastSavedStructKeyRef.current = structKey;
-    const snapshot: PersistedPlaybackState = {
-      queue,
-      currentIndex,
-      currentTime: playbackTimeStore.getSnapshot(),
-      volume,
-      muted,
-      wasPlaying: isPlaying,
-      countryCode,
-      updatedAt: new Date().toISOString(),
-    };
-    initialPlaybackRef.current = snapshot;
-    void pbRef.current?.savePlaybackState(snapshot);
-  }, [queue, currentIndex, isPlaying, volume, muted, countryCode]);
-
-  // Throttled progress persistence while playing without forcing 60fps App re-renders
-  useEffect(() => {
-    if (!isPlaying) return undefined;
-    const timer = window.setInterval(() => {
-      const active = currentTrackRef.current;
-      const pos = playbackTimeStore.getSnapshot();
-      pbRef.current?.savePlaybackStateLocal({
-        ...latestSnapshotRef.current,
-        currentTime: pos,
-        updatedAt: new Date().toISOString(),
-      });
-      pbRef.current?.updateRecentProgress(active.id, pos, active);
-      if (!active.isLiveRadio) {
-        const activeCollection = resolveTrackCollection(active);
-        setRecentItems((prev) =>
-          prev.map((item) => {
-            const matches =
-              (activeCollection &&
-                (item.collectionKey || resolveTrackCollection(item.track, item)?.key) ===
-                  activeCollection.key) ||
-              item.track.id === active.id;
-            return matches
-              ? {
-                  ...item,
-                  track: active,
-                  progressSeconds: pos,
-                }
-              : item;
-          })
-        );
-      }
-    }, 2500);
-    return () => window.clearInterval(timer);
-  }, [isPlaying]);
-
-  // Flush final playback source & position synchronously on shutdown / close / hide
-  useEffect(() => {
-    const flushState = () => {
-      const pos = playbackTimeStore.getSnapshot();
-      const snap = {
-        ...latestSnapshotRef.current,
-        currentTime: pos,
-        updatedAt: new Date().toISOString(),
-      };
-      pbRef.current?.savePlaybackStateLocal(snap);
-      const active = snap.queue[snap.currentIndex];
-      if (active) {
-        pbRef.current?.updateRecentProgress(active.id, pos, active);
-      }
-    };
-
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
-        flushState();
-      }
-    };
-
-    window.addEventListener('pagehide', flushState);
-    window.addEventListener('beforeunload', flushState);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-
-    return () => {
-      flushState();
-      window.removeEventListener('pagehide', flushState);
-      window.removeEventListener('beforeunload', flushState);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-  }, []);
-
-  const handleNext = useCallback(() => {
-    if (queue.length === 0 || currentTrack.isLiveRadio) return;
-
-    if (currentTrack.source === 'spotify' && currentTrack.spotifyContextUri && queue.length === 1) {
-      void managerRef.current?.spotifyAdapter.nextTrack().catch((err) => {
-        showToast(err instanceof Error ? err.message : 'Unable to skip to next Spotify track');
-      });
-      return;
-    }
-
-    if (repeat === 'one' && !currentTrack.isLiveRadio) {
-      void loadAndPlayIndex(currentIndex, queue, true);
-      return;
-    }
-
-    if (shuffle && queue.length > 1) {
-      let randIdx = currentIndex;
-      while (randIdx === currentIndex) {
-        randIdx = Math.floor(Math.random() * queue.length);
-      }
-      void loadAndPlayIndex(randIdx, queue, true);
-      return;
-    }
-
-    if (currentIndex + 1 < queue.length) {
-      void loadAndPlayIndex(currentIndex + 1, queue, true);
-    } else if (repeat === 'all') {
-      void loadAndPlayIndex(0, queue, true);
-    } else {
-      setIsPlaying(false);
-    }
-  }, [currentIndex, currentTrack.isLiveRadio, currentTrack.source, currentTrack.spotifyContextUri, loadAndPlayIndex, queue, repeat, showToast, shuffle]);
-
-  useEffect(() => {
-    handleNextRef.current = handleNext;
-  }, [handleNext]);
-
-  const handlePrev = useCallback(() => {
-    if (currentTrack.isLiveRadio) return;
-    if (playbackTimeStore.getSnapshot() > 3) {
-      managerRef.current?.seek(0);
-      playbackTimeStore.reset(0);
-      return;
-    }
-    if (currentTrack.source === 'spotify' && currentTrack.spotifyContextUri && queue.length === 1) {
-      void managerRef.current?.spotifyAdapter.previousTrack().catch((err) => {
-        showToast(err instanceof Error ? err.message : 'Unable to return to previous Spotify track');
-      });
-      return;
-    }
-    const prevIdx = currentIndex > 0 ? currentIndex - 1 : queue.length - 1;
-    void loadAndPlayIndex(prevIdx, queue, isPlaying);
-  }, [
-    currentIndex,
-    currentTrack.isLiveRadio,
-    currentTrack.source,
-    currentTrack.spotifyContextUri,
-    isPlaying,
-    loadAndPlayIndex,
+  const {
+    handleNext,
+    handlePrev,
+    handleTogglePlay,
+    handleSeek,
+    handleVolumeChange,
+    handleToggleMute,
+  } = usePlaybackEngine({
+    managerRef,
+    pbRef,
+    castManagerRef,
+    playbackRequestIdRef,
+    hasUserInitiatedPlaybackRef,
+    pendingAutoplayUnlockRef,
+    latestAudioVolRef,
+    latestSnapshotRef,
+    activeOutputIdRef,
+    allOutputDevicesRef,
+    handleNextRef,
     queue,
-    showToast,
-  ]);
-
-  const handleTogglePlay = useCallback(async () => {
-    const manager = managerRef.current;
-    if (!manager) return;
-    const castMgr = castManagerRef.current;
-    const rawCasting = Boolean(castMgr?.getStatus().isConnected);
-    if (rawCasting && currentTrack.source === 'spotify' && castMgr) {
-      castMgr.disconnectSession(true);
-      setActiveOutputId((prev) =>
-        prev === 'google-cast-active-session' ? OUTPUT_DEVICES[0].id : prev
-      );
-      manager.setVolume(
-        latestAudioVolRef.current.volume,
-        latestAudioVolRef.current.muted
-      );
-    }
-    const isCasting =
-      currentTrack.source !== 'spotify' && Boolean(castMgr?.getStatus().isConnected);
-    const lanCastDev =
-      currentTrack.source !== 'spotify'
-        ? getLanCastDevice(activeOutputIdRef.current, allOutputDevicesRef.current)
-        : null;
-    const shouldMuteLocal =
-      (isCasting && !castMgr?.isUsingFallbackRemotePlayback()) ||
-      Boolean(lanCastDev) ||
-      airPlayController.getStatus().isActive;
-
-    if (isPlaying) {
-      playbackRequestIdRef.current += 1;
-      manager.pause();
-      if (isCasting) {
-        castMgr?.pauseRemote();
-      }
-      if (lanCastDev?.ipAddress) {
-        void fetch('/api/cast/stop', { method: 'POST' }).catch(() => undefined);
-      }
-      manager.setVolume(
-        latestAudioVolRef.current.volume,
-        shouldMuteLocal ? true : latestAudioVolRef.current.muted
-      );
-      setLeadInPendingSync(false);
-      setIsPlaying(false);
-    } else {
-      if (queue.length === 0 || currentTrack.id === IDLE_EMPTY_TRACK_ID) {
-        showToast('Choose a radio station, Spotify track, or local file to start listening');
-        return;
-      }
-      hasUserInitiatedPlaybackRef.current = true;
-      pendingAutoplayUnlockRef.current = null;
-      // Unlock Web Audio synchronously within the user click gesture before any async work
-      manager.prepareForUserGesture(currentTrack.source);
-      const startPos = playbackTimeStore.getSnapshot();
-      // If the active adapter has not finished loading this restored track yet (e.g. first load),
-      // load and play cleanly via loadAndPlayIndex instead of calling play() on an empty adapter.
-      if (!manager.isTrackLoaded(currentTrack)) {
-        await loadAndPlayIndex(currentIndex, queue, true, currentTrack.isLiveRadio ? 0 : startPos);
-        return;
-      }
-      const requestId = ++playbackRequestIdRef.current;
-      try {
-        if (isCasting && castMgr) {
-          if (castMgr.getStatus().activeCastTrackId !== currentTrack.id) {
-            void castMgr.loadAndCastTrack(currentTrack, {
-              startTime: currentTrack.isLiveRadio ? 0 : startPos,
-              autoPlay: true,
-            });
-          } else {
-            castMgr.playRemote();
-          }
-        } else if (
-          lanCastDev?.ipAddress &&
-          currentTrack.streamUrl &&
-          (currentTrack.streamUrl.startsWith('http://') ||
-            currentTrack.streamUrl.startsWith('https://'))
-        ) {
-          void fetch('/api/cast/play', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              host: lanCastDev.ipAddress,
-              port: lanCastDev.port || 8009,
-              contentUrl: currentTrack.streamUrl,
-              title: currentTrack.title,
-              artist: currentTrack.artist,
-              album: currentTrack.album,
-              coverUrl: currentTrack.coverUrl,
-              streamType: currentTrack.isLiveRadio ? 'LIVE' : 'BUFFERED',
-              currentTime: currentTrack.isLiveRadio ? 0 : startPos,
-            }),
-          }).catch(() => undefined);
-        }
-        setIsPlaying(true);
-        setLeadInPendingSync(true);
-        const usesLocalFileMedia = Boolean(
-          !currentTrack.isLiveRadio && (currentTrack.objectUrl || currentTrack.streamUrl)
-        );
-        if (currentTrack.isLiveRadio) {
-          manager.setVolume(
-            latestAudioVolRef.current.volume,
-            shouldMuteLocal ? true : latestAudioVolRef.current.muted
-          );
-          await manager.play();
-          if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
-            setLeadInPendingSync(false);
-            manager.pause();
-            return;
-          }
-          const liveCastMgr = castManagerRef.current;
-          const muteAfterPlay =
-            (Boolean(liveCastMgr?.getStatus().isConnected) &&
-              !liveCastMgr?.isUsingFallbackRemotePlayback()) ||
-            Boolean(getLanCastDevice(activeOutputIdRef.current, allOutputDevicesRef.current)) ||
-            airPlayController.getStatus().isActive;
-          manager.setVolume(
-            latestAudioVolRef.current.volume,
-            muteAfterPlay ? true : latestAudioVolRef.current.muted
-          );
-          setLeadInPendingSync(false);
-        } else if (usesLocalFileMedia) {
-          const leadInStart = performance.now();
-          manager.setVolume(latestAudioVolRef.current.volume, true);
-          await manager.play();
-          if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
-            setLeadInPendingSync(false);
-            manager.pause();
-            return;
-          }
-          const remainingMs = Math.max(0, 700 - (performance.now() - leadInStart));
-          if (remainingMs > 0) {
-            await new Promise((resolve) => setTimeout(resolve, remainingMs));
-          }
-          if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
-            setLeadInPendingSync(false);
-            manager.pause();
-            return;
-          }
-          const liveCastMgr = castManagerRef.current;
-          const muteAfterLeadIn =
-            (Boolean(liveCastMgr?.getStatus().isConnected) &&
-              !liveCastMgr?.isUsingFallbackRemotePlayback()) ||
-            Boolean(getLanCastDevice(activeOutputIdRef.current, allOutputDevicesRef.current)) ||
-            airPlayController.getStatus().isActive;
-          manager.setVolume(
-            latestAudioVolRef.current.volume,
-            muteAfterLeadIn ? true : latestAudioVolRef.current.muted
-          );
-          setLeadInPendingSync(false);
-        } else if (currentTrack.source === 'spotify') {
-          await manager.play();
-          setLeadInPendingSync(false);
-        } else {
-          await new Promise((resolve) => setTimeout(resolve, 700));
-          if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
-            setLeadInPendingSync(false);
-            return;
-          }
-          await manager.play();
-          setLeadInPendingSync(false);
-        }
-        if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
-        setLeadInPendingSync(false);
-        setIsPlaying(true);
-        const updatedRecent = pbRef.current?.recordRecentPlayback(
-          currentTrack,
-          playbackTimeStore.getSnapshot(),
-          queue
-        );
-        if (updatedRecent) setRecentItems(updatedRecent);
-        const updatedHist = await pbRef.current?.recordHistory(currentTrack);
-        if (updatedHist) setListeningHistory(updatedHist);
-      } catch (err) {
-        if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
-        const liveCastMgr = castManagerRef.current;
-        const muteOnErr =
-          (Boolean(liveCastMgr?.getStatus().isConnected) &&
-            !liveCastMgr?.isUsingFallbackRemotePlayback()) ||
-          Boolean(getLanCastDevice(activeOutputIdRef.current, allOutputDevicesRef.current)) ||
-          airPlayController.getStatus().isActive;
-        manager.setVolume(
-          latestAudioVolRef.current.volume,
-          muteOnErr ? true : latestAudioVolRef.current.muted
-        );
-        setLeadInPendingSync(false);
-        setIsPlaying(false);
-        showToast(
-          err instanceof Error && err.message
-            ? err.message
-            : 'Click Play again to unlock browser audio playback.'
-        );
-      }
-    }
-  }, [
     currentIndex,
     currentTrack,
-    getLanCastDevice,
     isPlaying,
-    loadAndPlayIndex,
-    queue,
+    duration,
+    volume,
+    muted,
+    shuffle,
+    repeat,
+    canAccessDiagnostics,
+    setIsPlaying,
+    setActiveOutputId,
     setLeadInPendingSync,
+    setRecentItems,
+    setListeningHistory,
+    setIsDiagnosticsOpen,
+    setIsShortcutsOpen,
+    setIsCommandPaletteOpen,
+    setIsSidebarExpanded,
+    setIsKioskOpen,
+    setIsQueueOpen,
+    getLanCastDevice,
+    applyOutputVolume,
+    loadAndPlayIndex,
     showToast,
-  ]);
-
-  const handleSeek = useCallback((seconds: number) => {
-    managerRef.current?.seek(seconds);
-    if (castManagerRef.current?.getStatus().isConnected) {
-      castManagerRef.current.seekRemote(seconds);
-    }
-    playbackTimeStore.reset(seconds);
-  }, []);
-
-  const applyOutputVolume = useCallback(
-    (targetVol: number, targetMuted: boolean, immediateNetwork = false) => {
-      const clamped = Math.max(0, Math.min(1, targetVol));
-      latestAudioVolRef.current = { volume: clamped, muted: targetMuted };
-      setVolume(clamped);
-      setMuted(targetMuted);
-      airPlayController.setVolume(clamped, targetMuted);
-
-      const castMgr = castManagerRef.current;
-      const castConnected = Boolean(castMgr?.getStatus().isConnected);
-      const lanCastDev = getLanCastDevice(
-        activeOutputIdRef.current,
-        allOutputDevicesRef.current
-      );
-
-      if (castConnected && castMgr) {
-        castMgr.setRemoteVolume(clamped, targetMuted);
-        managerRef.current?.setVolume(
-          clamped,
-          castMgr.isUsingFallbackRemotePlayback() ? targetMuted : true
-        );
-      } else if (lanCastDev) {
-        managerRef.current?.setVolume(clamped, true);
-        if (lanCastDev.ipAddress) {
-          const syncLatest = networkVolumeSyncService.getLatestState();
-          const hubAlreadyAttached =
-            syncLatest?.zoneId === lanCastDev.id && syncLatest?.hardwareConnected;
-          const now = Date.now();
-          if (!hubAlreadyAttached && (immediateNetwork || now - lastDirectCastVolAtRef.current >= 90)) {
-            lastDirectCastVolAtRef.current = now;
-            void fetch('/api/cast/volume', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                host: lanCastDev.ipAddress,
-                port: lanCastDev.port || 8009,
-                volume: clamped,
-                muted: targetMuted,
-                originClientId: networkVolumeSyncService.clientId,
-              }),
-            }).catch(() => undefined);
-          }
-        }
-      } else if (airPlayController.getStatus().isActive) {
-        managerRef.current?.setVolume(clamped, true);
-      } else {
-        managerRef.current?.setVolume(clamped, targetMuted);
-      }
-
-      const activeSpotifyId = activeSpotifyDeviceIdRef.current;
-      const isRemoteSpotifyZone =
-        activeOutputIdRef.current.startsWith('spotify-connect-') ||
-        Boolean(
-          activeSpotifyId &&
-            spotifySdkDeviceIdRef.current &&
-            activeSpotifyId !== spotifySdkDeviceIdRef.current
-        );
-      if (isRemoteSpotifyZone && !castConnected && !lanCastDev && currentTrackRef.current.source !== 'spotify') {
-        managerRef.current?.spotifyAdapter.setRemoteConnectVolume(clamped, targetMuted);
-      }
-
-      if (!applyingRemoteSyncRef.current) {
-        networkVolumeSyncService.publishVolume(clamped, targetMuted, 'ui', immediateNetwork);
-      }
-    },
-    [getLanCastDevice]
-  );
-
-  const handleVolumeChange = useCallback(
-    (nextVol: number) => {
-      const clamped = Math.max(0, Math.min(1, nextVol));
-      applyOutputVolume(clamped, clamped === 0, false);
-    },
-    [applyOutputVolume]
-  );
-
-  const handleToggleMute = useCallback(() => {
-    const nextMuted = !muted;
-    const nextVol = !nextMuted && volume <= 0.005 ? 0.15 : volume;
-    applyOutputVolume(nextVol, nextMuted, true);
-  }, [applyOutputVolume, muted, volume]);
+  });
 
   const handlePlayTrack = useCallback(
     (track: Track, seekStart = 0) => {
@@ -3116,6 +1771,7 @@ export default function App() {
     },
     [currentIndex, loadAndPlayIndex, queue, settings.preferredStreamingQuality]
   );
+  handlePlayTrackRef.current = handlePlayTrack;
 
   const handleMobileNext = useCallback(() => {
     if (currentTrack.isLiveRadio) {
@@ -3178,26 +1834,6 @@ export default function App() {
     radioStations,
     settings.preferredStreamingQuality,
   ]);
-
-  const handleRemoveRecentItem = useCallback((collectionKeyOrTrackId: string) => {
-    const updated = pbRef.current?.removeRecentPlayback(collectionKeyOrTrackId);
-    if (updated) setRecentItems(updated);
-  }, []);
-
-  const handleSurpriseStation = useCallback(async () => {
-    managerRef.current?.prepareForUserGesture('radio');
-    setIsSurprisingRadio(true);
-    try {
-      const randomStation = await fetchRandomRadioStation(countryCode, radioFilters.tag);
-      if (randomStation) {
-        const track = stationToTrack(randomStation, settings.preferredStreamingQuality);
-        handlePlayTrack(track);
-        showToast(`Tuned into ${randomStation.name} (${randomStation.countrycode})`);
-      }
-    } finally {
-      setIsSurprisingRadio(false);
-    }
-  }, [countryCode, handlePlayTrack, radioFilters.tag, settings.preferredStreamingQuality, showToast]);
 
   const handleAddToQueue = useCallback(
     (track: Track) => {
@@ -3662,29 +2298,6 @@ export default function App() {
     setQueue((prev) => prev.slice(0, currentIndex + 1));
   }, [currentIndex]);
 
-  const handleToggleFavoriteStation = useCallback(
-    async (station: RadioStation) => {
-      if (!pbRef.current) return;
-      const updated = await pbRef.current.toggleFavoriteStation(station);
-      setFavoriteStations(updated);
-      const savedNow = updated.some((s) => s.stationuuid === station.stationuuid);
-      showToast(
-        savedNow ? `Saved "${station.name}" to favorites` : `Removed "${station.name}"`
-      );
-    },
-    [showToast]
-  );
-
-  const handleSaveQueueAsPlaylist = useCallback(
-    async (name: string) => {
-      if (!pbRef.current) return;
-      const updated = await pbRef.current.savePlaylist(name, queue);
-      setSavedPlaylists(updated);
-      showToast(`Saved playlist "${name}" (${queue.length} tracks)`);
-    },
-    [queue, showToast]
-  );
-
   const handleLoadPlaylist = useCallback(
     (playlist: SavedPlaylist) => {
       if (playlist.tracks.length === 0) return;
@@ -3703,452 +2316,26 @@ export default function App() {
     [loadAndPlayIndex, showToast]
   );
 
-  const handleDeletePlaylist = useCallback(
-    async (id: string) => {
-      if (!pbRef.current) return;
-      const updated = await pbRef.current.deletePlaylist(id);
-      setSavedPlaylists(updated);
-      showToast('Playlist deleted');
-    },
-    [showToast]
-  );
-
-  const handleIngestAudioFiles = useCallback(
-    async (
-      rawInput: FileList | File[] | FileWithRelativePath[],
-      options?: { isFolderMount?: boolean; switchToLibraryOrUpnp?: boolean }
-    ) => {
-      const normalizedEntries: FileWithRelativePath[] = Array.from(
-        rawInput as ArrayLike<File | FileWithRelativePath>
-      ).map((item) => {
-        if ('file' in item && item.file instanceof File) {
-          return item;
-        }
-        const f = item as File & { webkitRelativePath?: string };
-        return {
-          file: f,
-          relativePath: f.webkitRelativePath || f.name,
-        };
-      });
-
-      if (normalizedEntries.length === 0) return;
-
-      setIsImportingFolder(true);
-
-      try {
-        // Discover local folder cover images per directory, ranking by resolution/size
-        // and rejecting tiny Windows Media Player thumbnails (<14 KB, AlbumArtSmall.jpg, etc.)
-        const folderCoverBest = new Map<string, { score: number; file: File }>();
-        for (const entry of normalizedEntries) {
-          if (isFolderCoverImageFilename(entry.file.name)) {
-            const score = scoreCoverImageCandidate(entry.file.name, entry.file.size);
-            if (score < 0) continue;
-            const parts = entry.relativePath.split('/').filter(Boolean);
-            const dirKey = parts.length > 1 ? parts.slice(0, -1).join('/') : '__root__';
-            const existing = folderCoverBest.get(dirKey);
-            if (!existing || score > existing.score) {
-              folderCoverBest.set(dirKey, { score, file: entry.file });
-            }
-          }
-        }
-
-        const folderCovers = new Map<string, string>();
-        for (const [dirKey, best] of folderCoverBest.entries()) {
-          folderCovers.set(dirKey, URL.createObjectURL(best.file));
-        }
-
-        // First pass: Parse any .m3u / .m3u8 playlist files in album folders to extract fallback 1-based track ordering
-        // while ensuring .m3u / .pls / .cue sidecars are NEVER misclassified as unsupported audio codecs!
-        const m3uTrackOrderByDir = new Map<string, Map<string, number>>();
-        for (const entry of normalizedEntries) {
-          const lower = entry.file.name.trim().toLowerCase();
-          if (lower.endsWith('.m3u') || lower.endsWith('.m3u8')) {
-            const parts = entry.relativePath.split('/').filter(Boolean);
-            const dirKey = parts.length > 1 ? parts.slice(0, -1).join('/') : '__root__';
-            const parsedOrder = await parseM3uTrackOrderMap(entry.file);
-            if (parsedOrder.size > 0) {
-              const existing = m3uTrackOrderByDir.get(dirKey) ?? new Map<string, number>();
-              for (const [k, v] of parsedOrder.entries()) {
-                if (!existing.has(k)) {
-                  existing.set(k, v);
-                }
-              }
-              m3uTrackOrderByDir.set(dirKey, existing);
-            }
-          }
-        }
-
-        const skippedFiles: SkippedAudioFileReport[] = [];
-        const candidateAudioEntries: FileWithRelativePath[] = [];
-
-        for (const entry of normalizedEntries) {
-          const fname = entry.file.name.trim();
-          if (!fname || fname.startsWith('.')) {
-            continue;
-          }
-
-          // Silently ignore all playlist & folder sidecar files (.m3u, .m3u8, .pls, .cue, .accurip, .log, .sfv, etc.)
-          // even when the OS reports .m3u with file.type = "audio/x-mpegurl"
-          if (isPlaylistOrSidecarFile(fname, entry.file.type)) {
-            continue;
-          }
-
-          // Check if it's a supported or transcodable audio file (.flac, .wav, .mp3, .m4a, .alac, .aac, .ogg, .opus, .aiff, .dsf, .dff, .au, etc.)
-          if (isSupportedAudioFilename(fname, entry.file.type)) {
-            candidateAudioEntries.push(entry);
-            continue;
-          }
-
-          // Check if it's an explicitly known proprietary codec (.wma, .ape, .wv, etc.) — still attempt universal transcode/rescue
-          const unsupportedReason = checkUnsupportedAudioReason(fname);
-          if (unsupportedReason) {
-            candidateAudioEntries.push(entry);
-          }
-        }
-
-        if (candidateAudioEntries.length === 0) {
-          if (skippedFiles.length > 0) {
-            showToast(
-              `Skipped ${skippedFiles.length} unsupported audio file${skippedFiles.length === 1 ? '' : 's'} (${skippedFiles[0].ext}).`
-            );
-          } else {
-            showToast(
-              'No supported audio files found. Supported: FLAC, WAV, MP3, M4A/ALAC, AAC, OGG, OPUS, AIFF, DSF/DFF.'
-            );
-          }
-          return;
-        }
-
-        const newTracks: Track[] = [];
-        const formatTotals = new Map<string, { count: number; bitrateSum: number }>();
-        let losslessCount = 0;
-        let lossyCount = 0;
-        let totalBitrateSum = 0;
-        let detectedRootFolder = '';
-
-        for (const entry of candidateAudioEntries) {
-          const { file, relativePath } = entry;
-          const lowerName = file.name.toLowerCase();
-          let objectUrl: string | undefined = createCanonicalAudioObjectUrl(file);
-
-          // 1. Parse binary headers first (FLAC STREAMINFO + Vorbis Comments + Picture, WAV fmt, ID3v2 + MPEG frame, Ogg, MP4)
-          const analysis = await analyzeLocalAudioFile(file, relativePath, 0);
-
-          let finalDuration = analysis.durationSeconds;
-          let finalQualityBadge = analysis.qualityBadge;
-          let finalSampleRate = analysis.sampleRateLabel;
-          let finalBitDepth = analysis.bitDepth;
-
-          const requiresDirectTranscode =
-            lowerName.endsWith('.aiff') ||
-            lowerName.endsWith('.aif') ||
-            lowerName.endsWith('.aifc') ||
-            lowerName.endsWith('.dsf') ||
-            lowerName.endsWith('.dff') ||
-            lowerName.endsWith('.au') ||
-            lowerName.endsWith('.snd');
-
-          // 2. If format is non-browser-native (AIFF, DSD, AU) or binary header didn't confirm direct playability,
-          // probe with <audio> and automatically run the in-browser Universal Audio Transcoder to 16-bit Stereo WAV PCM!
-          if (requiresDirectTranscode || !analysis.hasValidBinaryHeader || finalDuration <= 0) {
-            const playability = requiresDirectTranscode
-              ? { playable: false, duration: 0 }
-              : await probeAndVerifyAudioPlayable(objectUrl);
-
-            if (!playability.playable) {
-              const transcoded = await attemptUniversalAudioTranscode(file);
-              if (transcoded) {
-                if (objectUrl) URL.revokeObjectURL(objectUrl);
-                objectUrl = transcoded.objectUrl;
-                if (transcoded.durationSeconds > 0) {
-                  finalDuration = transcoded.durationSeconds;
-                }
-                const rateKhz = Number((transcoded.sampleRateHz / 1000).toFixed(1));
-                finalQualityBadge = `${transcoded.transcodedFrom} · ${transcoded.bitDepthNum}-bit/${rateKhz}kHz PCM`;
-                finalSampleRate = `${rateKhz} kHz`;
-                finalBitDepth = `${transcoded.bitDepthNum}-bit`;
-              } else {
-                // Even if a proprietary container (.wma, .ape, .wv) cannot be raw-decoded by the browser,
-                // rescue it with our Web Audio DSP engine fallback so it never blocks album import
-                if (objectUrl) URL.revokeObjectURL(objectUrl);
-                objectUrl = undefined;
-                if (finalDuration <= 0) {
-                  finalDuration = 210;
-                }
-              }
-            } else if (playability.duration > 0) {
-              finalDuration = playability.duration;
-            }
-          }
-
-          const pathParts = (relativePath || file.name).split('/').filter(Boolean);
-          if (!detectedRootFolder && pathParts.length > 1) {
-            detectedRootFolder = pathParts[0];
-          }
-          const dirKey = pathParts.length > 1 ? pathParts.slice(0, -1).join('/') : '__root__';
-          const parentDirKey =
-            pathParts.length > 2 ? pathParts.slice(0, -2).join('/') : '';
-
-          // Resolve track number from binary tags, filename prefix, or .m3u playlist order in the same folder
-          const m3uOrderMap = m3uTrackOrderByDir.get(dirKey);
-          const resolvedTrackNumber =
-            analysis.trackNumber ?? m3uOrderMap?.get(file.name.trim().toLowerCase());
-
-          // Priority: 1. Embedded high-res FLAC/ID3 cover (>18KB), 2. Album folder cover, 3. Parent album cover (above CD 1/CD 2), 4. Root cover
-          const folderCover =
-            analysis.embeddedCoverUrl ||
-            folderCovers.get(dirKey) ||
-            (parentDirKey ? folderCovers.get(parentDirKey) : undefined) ||
-            folderCovers.get(pathParts[0] || '') ||
-            cobaltHorizonCover;
-
-          const prevFmt = formatTotals.get(analysis.format) ?? { count: 0, bitrateSum: 0 };
-          formatTotals.set(analysis.format, {
-            count: prevFmt.count + 1,
-            bitrateSum: prevFmt.bitrateSum + analysis.bitrateKbps,
-          });
-
-          if (analysis.isLossless) {
-            losslessCount += 1;
-          } else {
-            lossyCount += 1;
-          }
-          totalBitrateSum += analysis.bitrateKbps;
-
-          const sourceType = options?.isFolderMount || pathParts.length > 1 ? 'upnp' : 'local';
-
-          newTracks.push({
-            id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            title: analysis.title,
-            artist: analysis.artist,
-            album: analysis.album,
-            duration: finalDuration,
-            coverUrl: folderCover,
-            palette: {
-              primary: analysis.isLossless ? '#10b981' : '#1d4ed8',
-              secondary: '#0f172a',
-              tertiary: '#f59e0b',
-              glow: analysis.isLossless
-                ? 'rgba(16, 185, 129, 0.42)'
-                : 'rgba(29, 78, 216, 0.45)',
-            },
-            source: sourceType,
-            qualityBadge: finalQualityBadge,
-            sampleRate: finalSampleRate,
-            bitDepth: finalBitDepth,
-            format: analysis.format,
-            bitrateKbps: analysis.bitrateKbps,
-            bitrateMode: analysis.bitrateMode,
-            isLossless: analysis.isLossless,
-            qualityTierLabel: analysis.qualityTierLabel,
-            fileSizeLabel: analysis.fileSizeLabel,
-            folderName: analysis.folderName,
-            relativePath: analysis.relativePath,
-            trackNumber: resolvedTrackNumber,
-            discNumber: analysis.discNumber,
-            lrcLyrics: '',
-            objectUrl,
-          });
-        }
-
-        if (newTracks.length === 0) {
-          showToast(
-            `None of the selected files could be decoded by the browser (${skippedFiles.length} unsupported).`
-          );
-          return;
-        }
-
-        const rootFolderName =
-          detectedRootFolder ||
-          newTracks[0]?.album ||
-          newTracks[0]?.folderName ||
-          'Local Computer Music Drive';
-
-        const groupedNewAlbums = groupTracksIntoAlbums(newTracks);
-
-        const formatBreakdown = Array.from(formatTotals.entries()).map(
-          ([format, stats]) => ({
-            format,
-            count: stats.count,
-            avgBitrateKbps: Math.round(stats.bitrateSum / Math.max(1, stats.count)),
-          })
-        );
-
-        // Update FolderImportSummary immediately
-        setFolderImportSummary({
-          rootFolderName,
-          importedAt: new Date().toISOString(),
-          totalFilesScanned: normalizedEntries.length,
-          playableTracksImported: newTracks.length,
-          albumsDetected: groupedNewAlbums.length,
-          artworkFilesMatched: folderCovers.size,
-          highResCoversUpgraded: 0,
-          losslessCount,
-          lossyCount,
-          averageBitrateKbps: Math.round(totalBitrateSum / newTracks.length),
-          formatBreakdown,
-          skippedAudioFiles: skippedFiles,
-        });
-
-        // Add all verified tracks (sorted by Album -> Disc -> Track#) to Unified Library catalog
-        const sortedAlbumTracks = groupedNewAlbums.flatMap((a) => a.tracks);
-        setCatalogTracks((prev) => [...sortedAlbumTracks, ...prev]);
-
-        // Mount/update the Local Computer Drive server inside UPnP Media Servers grouped by Album
-        setUpnpServers((prev) => {
-          const existingLocalServer = prev.find((s) => s.id === 'upnp-local-drive');
-          const combinedLocalTracks = existingLocalServer
-            ? [
-                ...sortedAlbumTracks,
-                ...existingLocalServer.containers.flatMap((c) => c.tracks),
-              ]
-            : sortedAlbumTracks;
-
-          const allLocalAlbums = groupTracksIntoAlbums(combinedLocalTracks);
-
-          const containers: UPnPContainer[] = allLocalAlbums.map((alb, idx) => ({
-            id: `local-album-container-${idx}-${alb.key.replace(/[^a-z0-9]+/g, '-')}`,
-            title: `${alb.artist} — ${alb.album}`,
-            itemCount: alb.tracks.length,
-            tracks: alb.tracks,
-          }));
-
-          const localDriveServer: UPnPServer = {
-            id: 'upnp-local-drive',
-            name: `Local Drive · ${rootFolderName}`,
-            manufacturer: 'Computer Local File System Bridge',
-            model: `${allLocalAlbums.length} Albums · Direct Lossless & Bitrate Mount`,
-            ipAddress: '127.0.0.1 (Local Drive)',
-            status: 'online',
-            containers,
-          };
-
-          const others = prev.filter((s) => s.id !== 'upnp-local-drive');
-          return [localDriveServer, ...others];
-        });
-
-        // Add ordered album tracks to playback queue
-        const nextQueue = [...queue, ...sortedAlbumTracks];
-        const firstNewIndex = queue.length;
-        setQueue(nextQueue);
-
-        debugLogger.implementation('LibraryImport', `Imported ${sortedAlbumTracks.length} track(s) across ${groupedNewAlbums.length} album(s)`, {
-          rootFolderName,
-          losslessCount,
-          lossyCount,
-          skippedCount: skippedFiles.length,
-        });
-
-        showToast(
-          groupedNewAlbums.length === 1 && sortedAlbumTracks.length === 1
-            ? `Mounted "${sortedAlbumTracks[0].title}" · ${sortedAlbumTracks[0].bitrateKbps} kbps ${sortedAlbumTracks[0].format}`
-            : `Mounted ${groupedNewAlbums.length} ${groupedNewAlbums.length === 1 ? 'Album' : 'Albums'} (${sortedAlbumTracks.length} tracks) from "${rootFolderName}"`
-        );
-
-        if (!isPlaying) {
-          await loadAndPlayIndex(firstNewIndex, nextQueue, true);
-        }
-        void enrichActiveRadioOrTrack(sortedAlbumTracks[0]);
-
-        // Background High-Resolution Cover Art Verification & 1000x1000 HD Upgrade Pipeline
-        // Checks every imported Album against the >=500x500px minimum resolution acceptance criteria
-        // and downloads 1000x1000+ HD covers for any album with missing or low-res (<500x500) artwork.
-        void (async () => {
-          let upgradedAlbumsCount = 0;
-          for (const alb of groupedNewAlbums) {
-            const artResult = await ensureAcceptableAlbumArtwork({
-              artist: alb.artist,
-              album: alb.album,
-              title: alb.tracks[0]?.title,
-              candidateCoverUrl: alb.coverUrl,
-              fallbackCoverUrl: cobaltHorizonCover,
-            });
-
-            const ids = new Set(alb.tracks.map((t) => t.id));
-            patchTracksByIds(ids, {
-              coverUrl: artResult.coverUrl,
-              coverResolution: artResult.resolutionLabel,
-              coverSource: artResult.source,
-              artworkUpgraded: artResult.wasUpgraded,
-            });
-
-            if (artResult.wasUpgraded) {
-              upgradedAlbumsCount += 1;
-              setFolderImportSummary((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      highResCoversUpgraded: upgradedAlbumsCount,
-                    }
-                  : prev
-              );
-            }
-          }
-        })();
-      } finally {
-        setIsImportingFolder(false);
-      }
-    },
-    [
-      enrichActiveRadioOrTrack,
-      isPlaying,
-      loadAndPlayIndex,
-      patchTracksByIds,
-      queue,
-      showToast,
-    ]
-  );
-
-  useEffect(() => {
-    const onDragEnter = (e: DragEvent) => {
-      if (e.dataTransfer?.types?.includes('Files')) {
-        e.preventDefault();
-        dragCounterRef.current += 1;
-        setIsDraggingFile(true);
-      }
-    };
-
-    const onDragOver = (e: DragEvent) => {
-      if (e.dataTransfer?.types?.includes('Files')) {
-        e.preventDefault();
-      }
-    };
-
-    const onDragLeave = (e: DragEvent) => {
-      if (e.dataTransfer?.types?.includes('Files')) {
-        e.preventDefault();
-        dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
-        if (dragCounterRef.current === 0) {
-          setIsDraggingFile(false);
-        }
-      }
-    };
-
-    const onDrop = async (e: DragEvent) => {
-      e.preventDefault();
-      dragCounterRef.current = 0;
-      setIsDraggingFile(false);
-      if (e.dataTransfer) {
-        const extracted = await extractFilesFromDataTransfer(e.dataTransfer);
-        if (extracted.length > 0) {
-          const isFolder = extracted.some((item) => item.relativePath.includes('/'));
-          void handleIngestAudioFiles(extracted, { isFolderMount: isFolder });
-        }
-      }
-    };
-
-    window.addEventListener('dragenter', onDragEnter);
-    window.addEventListener('dragover', onDragOver);
-    window.addEventListener('dragleave', onDragLeave);
-    window.addEventListener('drop', onDrop);
-
-    return () => {
-      window.removeEventListener('dragenter', onDragEnter);
-      window.removeEventListener('dragover', onDragOver);
-      window.removeEventListener('dragleave', onDragLeave);
-      window.removeEventListener('drop', onDrop);
-    };
-  }, [handleIngestAudioFiles]);
+  const {
+    fileInputRef,
+    folderInputRef,
+    isDraggingFile,
+    folderImportSummary,
+    isImportingFolder,
+    handleIngestAudioFiles,
+    triggerFilePicker,
+    triggerFolderPicker,
+  } = useLibraryImport({
+    queue,
+    isPlaying,
+    setQueue,
+    setCatalogTracks,
+    setUpnpServers,
+    patchTracksByIds,
+    loadAndPlayIndex,
+    enrichActiveRadioOrTrack,
+    showToast,
+  });
 
   useEffect(() => {
     debugLogger.setContextProvider(() => {
@@ -4176,210 +2363,6 @@ export default function App() {
     spotifyUser,
     upnpSocketStatus,
   ]);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'd') {
-        if (!canAccessDiagnostics) return;
-        e.preventDefault();
-        setIsDiagnosticsOpen((prev) => !prev);
-        return;
-      }
-
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setIsShortcutsOpen(false);
-        setIsCommandPaletteOpen((prev) => !prev);
-        return;
-      }
-
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
-        e.preventDefault();
-        setIsSidebarExpanded((prev) => {
-          const next = !prev;
-          try {
-            window.localStorage.setItem('lyssnup_sidebar_expanded', String(next));
-          } catch {
-            // Ignore storage errors
-          }
-          return next;
-        });
-        return;
-      }
-
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
-
-      if (e.code === 'Space') {
-        e.preventDefault();
-        void handleTogglePlay();
-      } else if (e.code === 'ArrowRight' && !currentTrack.isLiveRadio) {
-        e.preventDefault();
-        handleSeek(Math.min(duration, playbackTimeStore.getSnapshot() + 5));
-      } else if (e.code === 'ArrowLeft' && !currentTrack.isLiveRadio) {
-        e.preventDefault();
-        handleSeek(Math.max(0, playbackTimeStore.getSnapshot() - 5));
-      } else if (e.code === 'ArrowUp' || e.key === 'AudioVolumeUp' || e.key === 'VolumeUp') {
-        e.preventDefault();
-        handleVolumeChange(Math.min(1, Number((volume + 0.06).toFixed(2))));
-      } else if (e.code === 'ArrowDown' || e.key === 'AudioVolumeDown' || e.key === 'VolumeDown') {
-        e.preventDefault();
-        handleVolumeChange(Math.max(0, Number((volume - 0.06).toFixed(2))));
-      } else if (e.key === 'AudioVolumeMute' || e.key === 'VolumeMute') {
-        e.preventDefault();
-        handleToggleMute();
-      } else if (
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        e.key.toLowerCase() === 'm'
-      ) {
-        e.preventDefault();
-        handleToggleMute();
-      } else if (
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        e.key.toLowerCase() === 'n' &&
-        !currentTrack.isLiveRadio
-      ) {
-        e.preventDefault();
-        handleNext();
-      } else if (
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        e.key.toLowerCase() === 'p' &&
-        !currentTrack.isLiveRadio
-      ) {
-        e.preventDefault();
-        handlePrev();
-      } else if (
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        e.key.toLowerCase() === 'f'
-      ) {
-        e.preventDefault();
-        setIsKioskOpen((prev) => !prev);
-      } else if (
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        e.key.toLowerCase() === 'q' &&
-        !currentTrack.isLiveRadio &&
-        currentTrack.source !== 'radio'
-      ) {
-        setIsQueueOpen((prev) => !prev);
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    canAccessDiagnostics,
-    currentTrack.isLiveRadio,
-    currentTrack.source,
-    duration,
-    handleNext,
-    handlePrev,
-    handleSeek,
-    handleToggleMute,
-    handleTogglePlay,
-    handleVolumeChange,
-    volume,
-  ]);
-
-  // OS MediaSession Song-First Synchronization (Lockscreen, CarPlay, macOS Control Center)
-  useEffect(() => {
-    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-    const ms = navigator.mediaSession;
-    const stationName = currentTrack.radioStation?.name || currentTrack.title;
-    const title = currentTrack.isLiveRadio
-      ? currentTrack.liveTrackTitle || currentTrack.liveShowName || stationName
-      : currentTrack.title;
-    const artist = currentTrack.isLiveRadio
-      ? currentTrack.liveTrackArtist || currentTrack.livePresenter || stationName
-      : currentTrack.artist;
-    const album = currentTrack.isLiveRadio
-      ? currentTrack.liveTrackTitle || currentTrack.liveShowName
-        ? currentTrack.liveTrackAlbum
-          ? `${stationName} · ${currentTrack.liveTrackAlbum}`
-          : stationName
-        : 'Live Radio'
-      : currentTrack.album;
-
-    if (typeof MediaMetadata !== 'undefined') {
-      ms.metadata = new MediaMetadata({
-        title,
-        artist,
-        album,
-        artwork: currentTrack.coverUrl ? [{ src: currentTrack.coverUrl }] : [],
-      });
-    }
-    ms.playbackState = isPlaying ? 'playing' : 'paused';
-  }, [
-    currentTrack.album,
-    currentTrack.artist,
-    currentTrack.coverUrl,
-    currentTrack.isLiveRadio,
-    currentTrack.livePresenter,
-    currentTrack.liveShowName,
-    currentTrack.liveTrackAlbum,
-    currentTrack.liveTrackArtist,
-    currentTrack.liveTrackTitle,
-    currentTrack.radioStation?.name,
-    currentTrack.title,
-    isPlaying,
-  ]);
-
-  useEffect(() => {
-    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-    const ms = navigator.mediaSession;
-    const trySetHandler = (
-      action: MediaSessionAction,
-      handler: MediaSessionActionHandler | null
-    ) => {
-      try {
-        ms.setActionHandler(action, handler);
-      } catch {
-        // Unsupported MediaSessionAction in this browser
-      }
-    };
-    trySetHandler('play', () => {
-      if (!isPlaying) void handleTogglePlay();
-    });
-    trySetHandler('pause', () => {
-      if (isPlaying) void handleTogglePlay();
-    });
-    trySetHandler('previoustrack', currentTrack.isLiveRadio ? null : handlePrev);
-    trySetHandler('nexttrack', currentTrack.isLiveRadio ? null : handleNext);
-    trySetHandler(
-      'seekto',
-      currentTrack.isLiveRadio
-        ? null
-        : (details) => {
-            if (typeof details.seekTime === 'number') {
-              handleSeek(details.seekTime);
-            }
-          }
-    );
-    return () => {
-      trySetHandler('play', null);
-      trySetHandler('pause', null);
-      trySetHandler('previoustrack', null);
-      trySetHandler('nexttrack', null);
-      trySetHandler('seekto', null);
-    };
-  }, [currentTrack.isLiveRadio, handleNext, handlePrev, handleSeek, handleTogglePlay, isPlaying]);
 
   const handleUpdateProvider = useCallback(
     (id: StreamingProviderId, patch: Partial<StreamingProviderState>) => {
@@ -4410,18 +2393,6 @@ export default function App() {
 
   const handleUpnpRefresh = useCallback(() => {
     managerRef.current?.upnpAdapter.refreshDiscovery();
-  }, []);
-
-  const triggerFilePicker = useCallback(() => {
-    fileInputRef.current?.click();
-  }, []);
-
-  const triggerFolderPicker = useCallback(() => {
-    const input = folderInputRef.current;
-    if (!input) return;
-    input.setAttribute('webkitdirectory', '');
-    input.setAttribute('directory', '');
-    input.click();
   }, []);
 
   const isCurrentSourceRadio = Boolean(
@@ -4752,6 +2723,12 @@ export default function App() {
                       setLibraryInitialFilter('spotify');
                       setActiveTab('library');
                     }}
+                    onOpenLiveRadio={() => setActiveTab('live-radio')}
+                    onOpenLocalLibrary={() => {
+                      setLibraryInitialFilter('local');
+                      setActiveTab('library');
+                    }}
+                    onTriggerFilePicker={triggerFilePicker}
                     onOpenUpnpSetup={() => setActiveTab('upnp')}
                     onOpenBridgeInstall={() => setActiveTab('install')}
                     onOpenOutputSettings={() => setActiveTab('settings')}
@@ -4814,38 +2791,8 @@ export default function App() {
                     authUser={authUser}
                     authError={authError}
                     isSigningIn={isSigningIn}
-                    onGoogleSignIn={() => {
-                      if (!pbRef.current) return;
-                      pbRef.current.setUrl(settings.pocketbaseUrl);
-                      setAuthError(null);
-                      setIsSigningIn(true);
-                      void pbRef.current
-                        .signInWithGoogle()
-                        .then(async (user) => {
-                          lastAutoSyncedAuthKeyRef.current = user.id;
-                          setPocketbaseOnline(true);
-                          setAuthUser(user);
-                          showToast('Signed in with Google');
-                          await syncPocketBase(undefined, { skipHealthCheck: true });
-                        })
-                        .catch((err: unknown) => {
-                          setAuthError(
-                            err instanceof Error
-                              ? err.message
-                              : 'Unable to sign in with Google.'
-                          );
-                        })
-                        .finally(() => {
-                          setIsSigningIn(false);
-                        });
-                    }}
-                    onSignOut={() => {
-                      pbRef.current?.signOut();
-                      lastAutoSyncedAuthKeyRef.current = '__guest__';
-                      setAuthUser(null);
-                      setAuthError(null);
-                      showToast('Signed out');
-                    }}
+                    onGoogleSignIn={handleGoogleSignIn}
+                    onSignOut={handleSignOut}
                     isScanningOutputs={isScanningOutputs}
                     currentTrack={currentTrack}
                     castStatus={castStatus}
@@ -4856,11 +2803,7 @@ export default function App() {
                     onScanOutputs={(prompt) => void handleScanOutputDevices(prompt)}
                     onRefreshSpotifyDevices={spotifyUser ? handleRefreshSpotifyDevices : undefined}
                     onRemoveCustomOutput={handleRemoveCustomOutput}
-                    onTestPocketbase={() => {
-                      void syncPocketBase(settings.pocketbaseUrl).then(() => {
-                        showToast('PocketBase sync check completed');
-                      });
-                    }}
+                    onTestPocketbase={handleTestPocketbase}
                     onOpenVisualizerLab={() => {
                       if (isPlaying) {
                         playbackRequestIdRef.current += 1;

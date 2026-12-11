@@ -3,15 +3,20 @@ import { createPortal } from 'react-dom';
 import {
   AlertCircle,
   ArrowUpRight,
+  Cast,
   Check,
   ChevronRight,
   Copy,
   ExternalLink,
+  FolderOpen,
   Library,
   LogIn,
   LogOut,
   Plus,
+  Puzzle,
+  Radio,
   RotateCcw,
+  Server,
   Settings2,
   X,
 } from 'lucide-react';
@@ -46,6 +51,9 @@ interface StreamingViewProps {
   onSpotifyLogin: (clientId?: string) => Promise<void>;
   onSpotifyLogout: () => Promise<void>;
   onBrowseSpotifyLibrary: () => void;
+  onOpenLiveRadio?: () => void;
+  onOpenLocalLibrary?: () => void;
+  onTriggerFilePicker?: () => void;
   onOpenUpnpSetup?: () => void;
   onOpenBridgeInstall?: () => void;
   onOpenOutputSettings?: () => void;
@@ -72,6 +80,9 @@ export const StreamingView = memo(function StreamingView({
   onSpotifyLogin,
   onSpotifyLogout,
   onBrowseSpotifyLibrary,
+  onOpenLiveRadio,
+  onOpenLocalLibrary,
+  onTriggerFilePicker,
   onOpenUpnpSetup,
   onOpenBridgeInstall,
   onOpenOutputSettings,
@@ -187,233 +198,394 @@ export const StreamingView = memo(function StreamingView({
   const configuredCount = Object.keys(savedSetups).length;
 
   return (
-    <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
+    <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-9">
       <div className="space-y-1.5">
         <h1 className="font-display text-xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
-          Streaming Integrations
+          Sources &amp; Integrations
         </h1>
         <p className="hidden sm:block text-sm text-[#9CA3AF]">
-          {showOtherStreamingServices
-            ? 'Connect Spotify directly, or set up TIDAL, Apple Music, Qobuz, Deezer, and Amazon Music using Verlune’s supported playback bridges.'
-            : 'Connect your Spotify account to browse playlists, albums, and play directly inside Verlune.'}
+          Start listening immediately with built-in 1-click sources, or connect optional companion bridges for network libraries and external players.
         </p>
       </div>
 
-      {/* Live Streaming & Guided Multi-Service Setup Grid */}
-      <div
-        className={
-          showOtherStreamingServices
-            ? 'grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 items-start'
-            : 'grid grid-cols-1 max-w-2xl gap-4 sm:gap-6 items-start'
-        }
-      >
-        {activeProviders.map((provider) => {
-          return (
-            <section
-              key={provider.id}
-              className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 flex flex-col gap-4 sm:gap-5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div
-                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/15 shadow-inner"
-                    style={{ backgroundColor: `${provider.accentColor}22` }}
-                  >
-                    <StreamingBrandLogo brand={provider.id} size="lg" />
-                  </div>
-                  <div>
-                    <h2 className="font-display text-xl font-bold text-white">
-                      {provider.name}
-                    </h2>
-                    <p className="text-xs text-[#9CA3AF]">
-                      {provider.sdkLabel}
-                    </p>
-                  </div>
-                </div>
+      {/* Tier 1: Native 1-Click Sources */}
+      <section aria-label="Native 1-Click Sources" className="space-y-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-emerald-400">
+              Native · 1-Click Ready
+            </p>
+            <h2 className="font-display text-lg sm:text-xl font-semibold text-white mt-0.5">
+              Built-in Audio Sources
+            </h2>
+          </div>
+          <span className="text-xs text-[#9CA3AF]">
+            Works directly in your browser — no extra apps required
+          </span>
+        </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  {provider.id === 'spotify' && (
-                    <button
-                      type="button"
-                      onClick={onBrowseSpotifyLibrary}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-3.5 py-1.5 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] transition-colors whitespace-nowrap"
-                    >
-                      <Library className="h-3.5 w-3.5" />
-                      <span>{spotifyUser ? 'Browse Library' : isSpotifyRestoring ? 'Restoring...' : 'Sign In'}</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => openModal(provider)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <Settings2 className="h-3.5 w-3.5" />
-                    <span>
-                      {provider.status === 'disconnected' ? 'Connect' : 'Configure'}
-                    </span>
-                  </button>
-                </div>
+        {/* Native 1-Click Quick-Launch Row */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-4">
+          <button
+            type="button"
+            onClick={onOpenLiveRadio}
+            className="tvos-glass group rounded-2xl p-4 sm:p-5 text-left flex flex-col justify-between gap-3 hover:border-white/25 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-400/25 text-emerald-300">
+                <Radio className="h-5 w-5" />
               </div>
-
-              <div className="flex items-center justify-between text-xs border-y border-white/10 py-2.5">
-                <span className="text-[#9CA3AF]">Session Mode</span>
-                <span className="inline-flex items-center gap-1.5 font-medium text-white">
-                  {provider.id === 'spotify' ? (
-                    spotifyUser ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-[#1DB954]" />
-                        <span>
-                          {spotifyUser.displayName} (
-                          {spotifyUser.product === 'premium' || spotifySdkStatus.sdkReady
-                            ? 'Premium'
-                            : spotifyUser.product === 'free'
-                              ? 'Free'
-                              : 'Connected'}
-                          ){spotifySdkStatus.sdkReady ? ' · Web SDK Ready' : ''}
-                        </span>
-                      </>
-                    ) : isSpotifyRestoring ? (
-                      <span className="text-[#9CA3AF]">Restoring saved session…</span>
-                    ) : (
-                      <span>Not Signed In</span>
-                    )
-                  ) : (
-                    <>
-                      {provider.status !== 'disconnected' && (
-                        <Check className="h-3.5 w-3.5 text-emerald-400" />
-                      )}
-                      {provider.accountLabel}
-                    </>
-                  )}
-                </span>
-              </div>
-
-              {/* Per-Provider Streaming Quality Selector */}
-              {provider.availableQualities.length > 1 && (
-                <div className="space-y-2">
-                  <span className="text-xs font-medium text-[#9CA3AF]">
-                    Streaming Quality
-                  </span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {provider.availableQualities.map((q) => {
-                      const active = provider.selectedQuality === q.id;
-                      return (
-                        <button
-                          key={q.id}
-                          type="button"
-                          onClick={() => onChangeProviderQuality(provider.id, q.id)}
-                          className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors border ${
-                            active
-                              ? 'bg-white text-[#070709] border-white'
-                              : 'bg-white/[0.05] text-[#9CA3AF] border-white/10 hover:text-white'
-                          }`}
-                        >
-                          {q.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </section>
-          );
-        })}
-
-        {/* Other Streaming Services Guided Setup Card (Owner-Only) */}
-        {showOtherStreamingServices && (
-        <section
-          aria-label="Other Streaming Services Setup"
-          className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 flex flex-col gap-4 sm:gap-5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-xl font-bold text-white">
-                  Other Streaming Services
-                </h2>
-                <span className="rounded-full border border-white/15 bg-white/[0.08] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#D1D5DB]">
-                  Owner Only
-                </span>
-              </div>
-              <p className="text-xs text-[#9CA3AF]">
-                TIDAL · Apple Music · Qobuz · Deezer · Amazon Music
+              <ChevronRight className="h-4 w-4 text-[#9CA3AF] group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-white">Live Radio</h3>
+              <p className="text-xs text-[#9CA3AF] mt-1 leading-relaxed">
+                Thousands of global &amp; local broadcasters with live track art and lyrics.
               </p>
             </div>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => openOtherServiceSetup('tidal')}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Set Up Service</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onOpenLocalLibrary ?? onTriggerFilePicker}
+            className="tvos-glass group rounded-2xl p-4 sm:p-5 text-left flex flex-col justify-between gap-3 hover:border-white/25 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/15 border border-sky-400/25 text-sky-300">
+                <FolderOpen className="h-5 w-5" />
+              </div>
+              <ChevronRight className="h-4 w-4 text-[#9CA3AF] group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-white">Local Hi-Res Files</h3>
+              <p className="text-xs text-[#9CA3AF] mt-1 leading-relaxed">
+                Drop FLAC, WAV, ALAC, AIFF, DSD, or MP3 folders directly into the player.
+              </p>
+            </div>
+          </button>
 
-          <div className="flex items-center justify-between text-xs border-y border-white/10 py-2.5">
-            <span className="text-[#9CA3AF]">Configured Bridges</span>
-            <span className="font-mono-tabular font-medium text-white">
-              {configuredCount > 0
-                ? `${configuredCount} of ${OTHER_STREAMING_SERVICES.length} configured`
-                : bridgeStatus.extensionInstalled
-                  ? 'Audio Bridge Extension Ready'
-                  : 'Choose a service below'}
-            </span>
-          </div>
+          <button
+            type="button"
+            onClick={onOpenOutputSettings}
+            className="tvos-glass group rounded-2xl p-4 sm:p-5 text-left flex flex-col justify-between gap-3 hover:border-white/25 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 border border-amber-400/25 text-amber-300">
+                <Cast className="h-5 w-5" />
+              </div>
+              <ChevronRight className="h-4 w-4 text-[#9CA3AF] group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-white">Cast, AirPlay &amp; DACs</h3>
+              <p className="text-xs text-[#9CA3AF] mt-1 leading-relaxed">
+                Route bit-perfect audio to USB DACs, Google Cast speakers, and AirPlay.
+              </p>
+            </div>
+          </button>
+        </div>
 
-          <div className="divide-y divide-white/10 -my-2">
-            {OTHER_STREAMING_SERVICES.map((service) => {
-              const saved = savedSetups[service.id];
-              const savedMethod = saved
-                ? service.methods.find((m) => m.id === saved.method)
-                : null;
-
-              return (
-                <button
-                  key={service.id}
-                  type="button"
-                  onClick={() => openOtherServiceSetup(service.id)}
-                  className="group w-full flex items-center justify-between gap-3 py-3 text-left transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-xl"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
+        {/* Native Spotify Integration Card */}
+        <div className="grid grid-cols-1 max-w-2xl gap-4 sm:gap-6 items-start">
+          {activeProviders.map((provider) => {
+            return (
+              <section
+                key={provider.id}
+                className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 flex flex-col gap-4 sm:gap-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3.5 min-w-0">
                     <div
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10"
-                      style={{ backgroundColor: `${service.accentColor}1a` }}
+                      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/15 shadow-inner"
+                      style={{ backgroundColor: `${provider.accentColor}22` }}
                     >
-                      <StreamingBrandLogo brand={service.brand} size="md" />
+                      <StreamingBrandLogo brand={provider.id} size="lg" />
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-white truncate">
-                        {service.name}
-                      </p>
-                      <p className="text-xs text-[#9CA3AF] truncate">
-                        {savedMethod
-                          ? savedMethod.label
-                          : `${service.maxQuality} · ${service.apiAccessLabel}`}
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-display text-xl font-bold text-white">
+                          {provider.name}
+                        </h3>
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-400">
+                          Native SDK
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#9CA3AF]">
+                        {provider.sdkLabel}
                       </p>
                     </div>
                   </div>
 
-                  <span className="inline-flex items-center gap-1 text-xs font-medium text-[#D1D5DB] group-hover:text-white whitespace-nowrap shrink-0">
-                    {saved ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-emerald-400" />
-                        <span>Configured</span>
-                      </>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {provider.id === 'spotify' && (
+                      <button
+                        type="button"
+                        onClick={onBrowseSpotifyLibrary}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-3.5 py-1.5 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] transition-colors whitespace-nowrap"
+                      >
+                        <Library className="h-3.5 w-3.5" />
+                        <span>{spotifyUser ? 'Browse Library' : isSpotifyRestoring ? 'Restoring...' : 'Sign In'}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openModal(provider)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Settings2 className="h-3.5 w-3.5" />
+                      <span>
+                        {provider.status === 'disconnected' ? 'Connect' : 'Configure'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between text-xs border-y border-white/10 py-2.5">
+                  <span className="text-[#9CA3AF]">Session Mode</span>
+                  <span className="inline-flex items-center gap-1.5 font-medium text-white">
+                    {provider.id === 'spotify' ? (
+                      spotifyUser ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-[#1DB954]" />
+                          <span>
+                            {spotifyUser.displayName} (
+                            {spotifyUser.product === 'premium' || spotifySdkStatus.sdkReady
+                              ? 'Premium'
+                              : spotifyUser.product === 'free'
+                                ? 'Free'
+                                : 'Connected'}
+                            ){spotifySdkStatus.sdkReady ? ' · Web SDK Ready' : ''}
+                          </span>
+                        </>
+                      ) : isSpotifyRestoring ? (
+                        <span className="text-[#9CA3AF]">Restoring saved session…</span>
+                      ) : (
+                        <span>Not Signed In</span>
+                      )
                     ) : (
                       <>
-                        <span>Set Up</span>
-                        <ChevronRight className="h-3.5 w-3.5 text-[#9CA3AF] group-hover:translate-x-0.5 transition-transform" />
+                        {provider.status !== 'disconnected' && (
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        )}
+                        {provider.accountLabel}
                       </>
                     )}
                   </span>
-                </button>
-              );
-            })}
+                </div>
+
+                {/* Per-Provider Streaming Quality Selector */}
+                {provider.availableQualities.length > 1 && (
+                  <div className="space-y-2">
+                    <span className="text-xs font-medium text-[#9CA3AF]">
+                      Streaming Quality
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {provider.availableQualities.map((q) => {
+                        const active = provider.selectedQuality === q.id;
+                        return (
+                          <button
+                            key={q.id}
+                            type="button"
+                            onClick={() => onChangeProviderQuality(provider.id, q.id)}
+                            className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors border ${
+                              active
+                                ? 'bg-white text-[#070709] border-white'
+                                : 'bg-white/[0.05] text-[#9CA3AF] border-white/10 hover:text-white'
+                            }`}
+                          >
+                            {q.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Tier 2: External Setup & Companion Bridges */}
+      <section aria-label="External Setup and Companion Integrations" className="space-y-4 pt-2 border-t border-white/10">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#9CA3AF]">
+              External Setup · Companion Tools
+            </p>
+            <h2 className="font-display text-lg sm:text-xl font-semibold text-white mt-0.5">
+              Network &amp; Companion Bridges
+            </h2>
           </div>
-        </section>
-        )}
-      </div>
+          <span className="text-xs text-[#9CA3AF]">
+            Optional add-ons for NAS drives, browser tab capture, and third-party services
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 items-start">
+          {/* UPnP / DLNA Bridge Card */}
+          <div className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 flex flex-col justify-between gap-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/[0.07] border border-white/15 text-white">
+                  <Server className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#9CA3AF]">
+                    Local Companion Bridge
+                  </p>
+                  <h3 className="font-display text-lg font-bold text-white">
+                    UPnP / DLNA Media Servers
+                  </h3>
+                </div>
+              </div>
+              {onOpenUpnpSetup && (
+                <button
+                  type="button"
+                  onClick={onOpenUpnpSetup}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <span>Configure</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-[#9CA3AF] leading-relaxed">
+              Connect a local Node.js UPnP bridge to browse Synology, MinimServer, Plex DLNA, or local network drives over WebSockets.
+            </p>
+          </div>
+
+          {/* Chrome Audio Bridge Extension Card */}
+          <div className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 flex flex-col justify-between gap-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white/[0.07] border border-white/15 text-white">
+                  <Puzzle className="h-5 w-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#9CA3AF]">
+                    Companion Chrome Extension
+                  </p>
+                  <h3 className="font-display text-lg font-bold text-white">
+                    Verlune Audio Bridge
+                  </h3>
+                </div>
+              </div>
+              {onOpenBridgeInstall && (
+                <button
+                  type="button"
+                  onClick={onOpenBridgeInstall}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <span>{bridgeStatus.extensionInstalled ? 'Manage' : 'Install'}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-[#9CA3AF] leading-relaxed">
+              {bridgeStatus.captureActive
+                ? 'Active — currently capturing live browser tab audio into Verlune’s DSP and visualizers.'
+                : bridgeStatus.extensionInstalled
+                  ? 'Installed — press Alt+Shift+V on any music tab to route live audio into Verlune.'
+                  : 'Optional Chrome extension for visualizing and routing audio from external web players into Verlune.'}
+            </p>
+          </div>
+
+          {/* Other Streaming Services Guided Setup Card (Owner-Only) */}
+          {showOtherStreamingServices && (
+            <section
+              aria-label="Other Streaming Services Setup"
+              className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 flex flex-col gap-4 sm:gap-5 md:col-span-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-display text-xl font-bold text-white">
+                      Other Streaming Services
+                    </h3>
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#9CA3AF]">
+                      External Setup · Owner Only
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#9CA3AF]">
+                    TIDAL · Apple Music · Qobuz · Deezer · Amazon Music
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => openOtherServiceSetup('tidal')}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Set Up Service</span>
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between text-xs border-y border-white/10 py-2.5">
+                <span className="text-[#9CA3AF]">Configured Bridges</span>
+                <span className="font-mono-tabular font-medium text-white">
+                  {configuredCount > 0
+                    ? `${configuredCount} of ${OTHER_STREAMING_SERVICES.length} configured`
+                    : bridgeStatus.extensionInstalled
+                      ? 'Audio Bridge Extension Ready'
+                      : 'Choose a service below'}
+                </span>
+              </div>
+
+              <div className="divide-y divide-white/10 -my-2">
+                {OTHER_STREAMING_SERVICES.map((service) => {
+                  const saved = savedSetups[service.id];
+                  const savedMethod = saved
+                    ? service.methods.find((m) => m.id === saved.method)
+                    : null;
+
+                  return (
+                    <button
+                      key={service.id}
+                      type="button"
+                      onClick={() => openOtherServiceSetup(service.id)}
+                      className="group w-full flex items-center justify-between gap-3 py-3 text-left transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-xl"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10"
+                          style={{ backgroundColor: `${service.accentColor}1a` }}
+                        >
+                          <StreamingBrandLogo brand={service.brand} size="md" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-white truncate">
+                            {service.name}
+                          </p>
+                          <p className="text-xs text-[#9CA3AF] truncate">
+                            {savedMethod
+                              ? savedMethod.label
+                              : `${service.maxQuality} · ${service.apiAccessLabel}`}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-[#D1D5DB] group-hover:text-white whitespace-nowrap shrink-0">
+                        {saved ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-400" />
+                            <span>Configured</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>Set Up</span>
+                            <ChevronRight className="h-3.5 w-3.5 text-[#9CA3AF] group-hover:translate-x-0.5 transition-transform" />
+                          </>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </div>
+      </section>
 
       {/* Streaming SDK Connection Dialogue Pop-Out (Spotify) — Portaled above BottomControlDock */}
       {modalProvider &&
