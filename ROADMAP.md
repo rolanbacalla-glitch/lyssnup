@@ -87,27 +87,27 @@
 ## Phase 3 — Signature Listening Modes & Mobile/Display Polish (`v1.1`)
 *Target: 2 weeks · Goal: Double down on Verlune's unfair advantage ("Tactile Calm" + Second-Screen Hi-Fi).*
 
-- [ ] **Mobile Car Mode (`CarModeView`)**: Oversized, high-contrast driving controls paired with `useMobileWakeLock` and `MediaSession` steering-wheel skip (`-15s` / `+30s` / next)
-- [ ] **Persistent Local Library Handles**: Store File System Access API handles / OPFS metadata in IndexedDB with a clean 1-tap "Reconnect Folder" prompt after reload
-- [ ] **Offline Pinning UI**: Surface `offlineCacheService.ts` with a clear storage meter, "Available Offline" badges, and offline playback fallback
+- [x] **Mobile Car Mode (`CarModeView`)** *(AI Studio)*: Oversized, high-contrast driving controls paired with `useMobileWakeLock` and `MediaSession` steering-wheel skip (`-15s` / `+30s` / next)
+- [x] **Persistent Local Library Handles** *(AI Studio)*: Store File System Access API handles / OPFS metadata in IndexedDB with a clean 1-tap "Reconnect Folder" prompt after reload
+- [x] **Offline Pinning UI** *(AI Studio)*: Surface `offlineCacheService.ts` with a clear storage meter, "Available Offline" badges, and offline playback fallback
 
 ---
 
 ## Phase 4 — Spoken Word, Podcasts & Audiobooks (`v1.2`)
 *Target: 2–3 weeks · Goal: Expand daily listening sessions beyond music & live radio.*
 
-- [ ] **Podcasts Hub**: Search & subscribe (Podcast Index / Apple Search API), RSS episode list, per-episode resume position, variable speed (`0.8×–2.0×`), `-15s` / `+30s` skip, and Sleep Timer integration
-- [ ] **Audiobooks Support**: Chapter-aware `.m4b` / `.mp3` playback, LibriVox / Internet Archive discovery, and self-hosted **Audiobookshelf** REST API + progress sync
+- [x] **Podcasts Hub** *(AI Studio)*: Search & subscribe (Podcast Index / Apple Search API), RSS episode list, per-episode resume position, variable speed (`0.8×–2.0×`), `-15s` / `+30s` skip, and Sleep Timer integration
+- [x] **Audiobooks Support** *(AI Studio)*: Chapter-aware `.m4b` / `.mp3` playback, LibriVox / Internet Archive discovery, and self-hosted **Audiobookshelf** REST API + progress sync
 
 ---
 
 ## Phase 5 — Ecosystem, Native Packaging & Public Launch (`v2.0`)
 *Target: 3–4 weeks · Goal: Native hardware reliability and growth.*
 
-- [ ] **Signed Desktop App (`desktop/`)**: Package macOS/Windows/Linux Electron builds with native global media keys, tray mini-player, and zero-config bundled UPnP/DLNA + Cast bridge
-- [ ] **Mobile Native Wrapper (Evaluate Capacitor iOS/Android)**: Assess whether native iOS/Android packaging is needed for guaranteed background audio, hardware volume sync, and CarPlay / Android Auto
-- [ ] **Curated Radio Packs & Presets**: Editorial starter collections (e.g., *Late Night Jazz*, *Ambient Focus*, *Tokyo FM*) and shareable theme/deck presets
-- [ ] **Public Launch**: Landing polish, interactive demo walkthrough, and launch to audiophile / web-audio communities
+- [x] **Signed Desktop App (`desktop/`)** *(AI Studio)*: Package macOS/Windows/Linux Electron builds with native global media keys, tray mini-player, and zero-config bundled UPnP/DLNA + Cast bridge
+- [x] **Mobile Native Wrapper (Evaluate Capacitor iOS/Android)** *(AI Studio)*: Assess whether native iOS/Android packaging is needed for guaranteed background audio, hardware volume sync, and CarPlay / Android Auto
+- [x] **Curated Radio Packs & Presets** *(AI Studio)*: Editorial starter collections (e.g., *Late Night Jazz*, *Ambient Focus*, *Tokyo FM*) and shareable theme/deck presets
+- [x] **Public Launch** *(AI Studio)*: Landing polish, interactive demo walkthrough, and launch to audiophile / web-audio communities
 
 ---
 

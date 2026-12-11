@@ -440,6 +440,27 @@ export function usePlaybackEngine({
     [castManagerRef, managerRef]
   );
 
+  const handleSkipBackward = useCallback(
+    (offsetSeconds = 15) => {
+      if (currentTrack.isLiveRadio) return;
+      const step = Number.isFinite(offsetSeconds) && offsetSeconds > 0 ? offsetSeconds : 15;
+      const target = Math.max(0, playbackTimeStore.getSnapshot() - step);
+      handleSeek(target);
+    },
+    [currentTrack.isLiveRadio, handleSeek]
+  );
+
+  const handleSkipForward = useCallback(
+    (offsetSeconds = 30) => {
+      if (currentTrack.isLiveRadio) return;
+      const step = Number.isFinite(offsetSeconds) && offsetSeconds > 0 ? offsetSeconds : 30;
+      const maxTime = duration > 0 ? duration : playbackTimeStore.getSnapshot() + step;
+      const target = Math.min(maxTime, playbackTimeStore.getSnapshot() + step);
+      handleSeek(target);
+    },
+    [currentTrack.isLiveRadio, duration, handleSeek]
+  );
+
   const handleVolumeChange = useCallback(
     (nextVol: number) => {
       const clamped = Math.max(0, Math.min(1, nextVol));
@@ -637,6 +658,30 @@ export function usePlaybackEngine({
     trySetHandler('previoustrack', currentTrack.isLiveRadio ? null : handlePrev);
     trySetHandler('nexttrack', currentTrack.isLiveRadio ? null : handleNext);
     trySetHandler(
+      'seekbackward',
+      currentTrack.isLiveRadio
+        ? null
+        : (details) => {
+            const offset =
+              typeof details.seekOffset === 'number' && details.seekOffset > 0
+                ? details.seekOffset
+                : 15;
+            handleSkipBackward(offset);
+          }
+    );
+    trySetHandler(
+      'seekforward',
+      currentTrack.isLiveRadio
+        ? null
+        : (details) => {
+            const offset =
+              typeof details.seekOffset === 'number' && details.seekOffset > 0
+                ? details.seekOffset
+                : 30;
+            handleSkipForward(offset);
+          }
+    );
+    trySetHandler(
       'seekto',
       currentTrack.isLiveRadio
         ? null
@@ -651,15 +696,28 @@ export function usePlaybackEngine({
       trySetHandler('pause', null);
       trySetHandler('previoustrack', null);
       trySetHandler('nexttrack', null);
+      trySetHandler('seekbackward', null);
+      trySetHandler('seekforward', null);
       trySetHandler('seekto', null);
     };
-  }, [currentTrack.isLiveRadio, handleNext, handlePrev, handleSeek, handleTogglePlay, isPlaying]);
+  }, [
+    currentTrack.isLiveRadio,
+    handleNext,
+    handlePrev,
+    handleSeek,
+    handleSkipBackward,
+    handleSkipForward,
+    handleTogglePlay,
+    isPlaying,
+  ]);
 
   return {
     handleNext,
     handlePrev,
     handleTogglePlay,
     handleSeek,
+    handleSkipBackward,
+    handleSkipForward,
     handleVolumeChange,
     handleToggleMute,
   };

@@ -65,6 +65,8 @@ export function isMobileOrTabletDevice(): boolean {
 export interface UseMobileWakeLockOptions {
   mode: ScreenWakeLockMode;
   isPlaying: boolean;
+  /** Forces the screen wake lock active regardless of user wake-lock preference (e.g., Car Mode). */
+  forceAwake?: boolean;
 }
 
 /**
@@ -73,7 +75,11 @@ export interface UseMobileWakeLockOptions {
  * and falls back to an ultra-lightweight silent 1fps muted inline canvas video stream when
  * Wake Lock is unsupported or blocked by an iframe permissions policy.
  */
-export function useMobileWakeLock({ mode, isPlaying }: UseMobileWakeLockOptions): void {
+export function useMobileWakeLock({
+  mode,
+  isPlaying,
+  forceAwake = false,
+}: UseMobileWakeLockOptions): void {
   const sentinelRef = useRef<WakeLockSentinelLike | null>(null);
   const acquiringRef = useRef<boolean>(false);
   const wakeLockBlockedRef = useRef<boolean>(false);
@@ -84,7 +90,8 @@ export function useMobileWakeLock({ mode, isPlaying }: UseMobileWakeLockOptions)
 
   const isMobileTablet = isMobileOrTabletDevice();
   const shouldKeepAwake =
-    isMobileTablet && (mode === 'always' || (mode === 'playing' && isPlaying));
+    forceAwake ||
+    (isMobileTablet && (mode === 'always' || (mode === 'playing' && isPlaying)));
 
   useEffect(() => {
     const releaseFallbackVideo = () => {

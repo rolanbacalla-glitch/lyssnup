@@ -2,8 +2,10 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AudioWaveform,
+  CarFront,
   Check,
   Command,
+  Compass,
   Disc3,
   FolderPlus,
   Heart,
@@ -14,14 +16,18 @@ import {
   Palette,
   Pause,
   Play,
+  Podcast,
   Radio,
   Search,
   Server,
   Settings,
+  Share2,
   Shuffle,
   Speaker,
   X,
 } from 'lucide-react';
+import { CURATED_RADIO_PACKS } from '../data/curatedRadioPacks';
+import { CURATED_DECK_PRESETS } from '../utils/presetSharing';
 import type {
   AudioSettings,
   NavTab,
@@ -43,6 +49,7 @@ export interface CommandPaletteModalProps {
   isPlaying: boolean;
   isCurrentSourceRadio: boolean;
   isKioskOpen: boolean;
+  isCarModeOpen?: boolean;
   activeTab: NavTab;
   settings: AudioSettings;
   preferredStreamingQuality: StreamingQualityTier;
@@ -56,6 +63,10 @@ export interface CommandPaletteModalProps {
   onToggleQueue: () => void;
   onOpenShortcuts: () => void;
   onToggleKiosk: () => void;
+  onToggleCarMode?: () => void;
+  onOpenWalkthrough?: () => void;
+  onSelectCuratedRadioPack?: (packId: string) => void;
+  onCopySharePresetUrl?: () => void;
   onSurpriseStation: () => void;
   onSearchLiveRadio: (query: string) => void;
   onTriggerFilePicker: () => void;
@@ -103,6 +114,7 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
   isPlaying,
   isCurrentSourceRadio,
   isKioskOpen,
+  isCarModeOpen = false,
   activeTab,
   settings,
   preferredStreamingQuality,
@@ -116,6 +128,10 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
   onToggleQueue,
   onOpenShortcuts,
   onToggleKiosk,
+  onToggleCarMode,
+  onOpenWalkthrough,
+  onSelectCuratedRadioPack,
+  onCopySharePresetUrl,
   onSurpriseStation,
   onSearchLiveRadio,
   onTriggerFilePicker,
@@ -178,6 +194,19 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
         keywords: 'kiosk fullscreen ambient living room desk monitor second screen stage',
         onSelect: runAndClose(onToggleKiosk),
       },
+      ...(onToggleCarMode
+        ? [
+            {
+              id: 'action-car-mode',
+              group: 'Quick Actions' as const,
+              title: isCarModeOpen ? 'Exit Car Mode' : 'Open Car Mode',
+              subtitle: 'Oversized high-contrast driving controls with wake lock & -15s/+30s skip',
+              icon: CarFront,
+              keywords: 'car mode drive driving hud steering wheel oversized mobile wake lock',
+              onSelect: runAndClose(onToggleCarMode),
+            },
+          ]
+        : []),
       {
         id: 'action-play-pause',
         group: 'Quick Actions',
@@ -222,6 +251,32 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
         keywords: 'import open upload local files flac wav audio folder',
         onSelect: runAndClose(onTriggerFilePicker),
       },
+      ...(onOpenWalkthrough
+        ? [
+            {
+              id: 'action-walkthrough',
+              group: 'Quick Actions' as const,
+              title: 'Interactive Product Walkthrough',
+              subtitle: 'Guided 5-step tour of turntables, radio packs, podcasts, Kiosk & sharing',
+              icon: Compass,
+              keywords: 'tour walkthrough demo onboarding guide launch help features',
+              onSelect: runAndClose(onOpenWalkthrough),
+            },
+          ]
+        : []),
+      ...(onCopySharePresetUrl
+        ? [
+            {
+              id: 'action-share-preset',
+              group: 'Quick Actions' as const,
+              title: 'Copy Shareable Theme & Deck Link',
+              subtitle: 'Share your exact theme, turntable plinth, finish & visualizer setup',
+              icon: Share2,
+              keywords: 'share preset link url theme deck rig export copy',
+              onSelect: runAndClose(onCopySharePresetUrl),
+            },
+          ]
+        : []),
       {
         id: 'action-shortcuts',
         group: 'Quick Actions',
@@ -237,6 +292,7 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
     const navTargets: { id: NavTab; label: string; icon: typeof Disc3; keywords: string }[] = [
       { id: 'listen-now', label: 'Go to Listen Now', icon: Disc3, keywords: 'home stage vinyl deck now playing' },
       { id: 'live-radio', label: 'Go to Live Radio', icon: Radio, keywords: 'radio directory stations countries' },
+      { id: 'podcasts', label: 'Go to Podcasts & Audiobooks', icon: Podcast, keywords: 'podcasts audiobooks rss librivox archive audiobookshelf sleep timer speed' },
       { id: 'library', label: 'Go to Library', icon: Library, keywords: 'library albums tracks folders local' },
       { id: 'streaming', label: 'Go to Streaming', icon: AudioWaveform, keywords: 'spotify streaming services connect' },
       { id: 'upnp', label: 'Go to UPnP Network', icon: Server, keywords: 'upnp dlna nas network servers' },
@@ -271,6 +327,22 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
         ),
       });
     });
+
+    // Curated Radio Packs
+    if (onSelectCuratedRadioPack) {
+      CURATED_RADIO_PACKS.forEach((pack) => {
+        items.push({
+          id: `radio-pack-${pack.id}`,
+          group: 'Live Radio',
+          title: `Radio Pack: ${pack.title}`,
+          subtitle: pack.subtitle,
+          badge: pack.countryLabel,
+          icon: Radio,
+          keywords: `curated pack radio starter collection ${pack.title} ${pack.subtitle} ${pack.tag} ${pack.countryLabel}`,
+          onSelect: runAndClose(() => onSelectCuratedRadioPack(pack.id)),
+        });
+      });
+    }
 
     // Live Radio Stations (deduped against favorites)
     const favIds = new Set(favoriteStations.map((s) => s.stationuuid));
@@ -410,24 +482,42 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
       }
     );
 
+    // Curated Shareable Deck & Theme Rigs
+    CURATED_DECK_PRESETS.forEach((rig) => {
+      items.push({
+        id: `rig-preset-${rig.id}`,
+        group: 'Themes & Decks',
+        title: `Rig Preset: ${rig.name}`,
+        subtitle: rig.subtitle,
+        icon: Palette,
+        keywords: `preset rig shareable setup ${rig.name} ${rig.subtitle} ${rig.settings.theme} ${rig.settings.deckModel}`,
+        onSelect: runAndClose(() => onUpdateSettings(rig.settings)),
+      });
+    });
+
     return items;
   }, [
     activeOutputId,
     activeTab,
     catalogTracks,
     favoriteStations,
+    isCarModeOpen,
     isCurrentSourceRadio,
     isKioskOpen,
     isPlaying,
     localAlbums,
     onClose,
+    onCopySharePresetUrl,
     onOpenShortcuts,
+    onOpenWalkthrough,
     onPlayAlbum,
     onPlayTrack,
     onSearchLiveRadio,
+    onSelectCuratedRadioPack,
     onSelectOutput,
     onSelectTab,
     onSurpriseStation,
+    onToggleCarMode,
     onToggleKiosk,
     onTogglePlay,
     onToggleQueue,

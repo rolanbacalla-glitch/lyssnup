@@ -29,6 +29,7 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
   private nativeMobilePlayback = false;
   private lastKnownStreamTime = 0;
   private networkListenersBound = false;
+  private playbackRate = 1.0;
 
   private readonly handleOnlineRecovery = () => {
     if (!this.isPlaying || !this.currentTrack?.streamUrl || !this.audioEl) return;
@@ -112,6 +113,32 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
   getCrossfadeSeconds(): 0 | 3 | 5 | 8 {
     return this.crossfadeSeconds;
+  }
+
+  private applyPlaybackRateToElement(el: HTMLAudioElement): void {
+    const rate = Math.max(0.8, Math.min(2.0, Number(this.playbackRate.toFixed(2))));
+    el.defaultPlaybackRate = rate;
+    el.playbackRate = rate;
+    const pitchEl = el as HTMLAudioElement & {
+      preservesPitch?: boolean;
+      mozPreservesPitch?: boolean;
+      webkitPreservesPitch?: boolean;
+    };
+    if ('preservesPitch' in pitchEl) pitchEl.preservesPitch = true;
+    if ('mozPreservesPitch' in pitchEl) pitchEl.mozPreservesPitch = true;
+    if ('webkitPreservesPitch' in pitchEl) pitchEl.webkitPreservesPitch = true;
+  }
+
+  setPlaybackRate(rate: number): void {
+    const clamped = Math.max(0.8, Math.min(2.0, Number(rate.toFixed(2))));
+    this.playbackRate = clamped;
+    if (this.audioEl) {
+      this.applyPlaybackRateToElement(this.audioEl);
+    }
+  }
+
+  getPlaybackRate(): number {
+    return this.playbackRate;
   }
 
   private maybeScheduleFadeOut(currentTime: number, duration: number): void {
@@ -562,6 +589,7 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       }
       const el = this.ensureAudioElement(useNativeMobile);
       el.src = track.objectUrl || track.streamUrl || '';
+      this.applyPlaybackRateToElement(el);
       this.syncNativeVolume(el);
       el.load();
       callbacks.onTimeUpdate(0);
@@ -621,6 +649,7 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
     if (this.currentTrack.objectUrl || this.currentTrack.streamUrl) {
       const el = this.ensureAudioElement(false);
+      this.applyPlaybackRateToElement(el);
       this.syncNativeVolume(el);
       this.isPlaying = true;
       await el.play();
@@ -652,7 +681,12 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
   seek(seconds: number): void {
     if (!this.currentTrack) return;
-    const clamped = Math.max(0, Math.min(this.currentTrack.duration, seconds));
+    const elDur =
+      this.audioEl && Number.isFinite(this.audioEl.duration) && this.audioEl.duration > 0
+        ? this.audioEl.duration
+        : 0;
+    const maxDur = Math.max(this.currentTrack.duration || 0, elDur);
+    const clamped = maxDur > 0 ? Math.max(0, Math.min(maxDur, seconds)) : Math.max(0, seconds);
     this.fadeOutScheduledForTrackId = null;
     if (this.gainNode && this.audioCtx) {
       const target = this.muted ? 0 : this.volume;

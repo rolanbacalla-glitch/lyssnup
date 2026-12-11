@@ -8,6 +8,14 @@ import {
 } from 'react';
 import cobaltHorizonCover from '../assets/images/album_cobalt_horizon_1795936405558.webp';
 import { debugLogger } from '../services/debugLogger';
+import {
+  isFileSystemAccessSupported,
+  listSavedDirectoryHandles,
+  pickAndPersistDirectoryHandle,
+  reconnectSavedDirectoryHandle,
+  removeSavedDirectoryHandle,
+  type SavedLocalFolderRecord,
+} from '../services/localFolderHandleService';
 import { ensureAcceptableAlbumArtwork } from '../services/metadataEnrichmentService';
 import type {
   FolderImportSummary,
@@ -33,6 +41,7 @@ import {
   isPlaylistOrSidecarFile,
   parseM3uTrackOrderMap,
 } from '../utils/universalAudioTranscoder';
+import { extractLocalAudiobookChapters } from '../utils/audiobookChapterParser';
 
 export interface UseLibraryImportOptions {
   queue: Track[];
@@ -72,6 +81,20 @@ export function useLibraryImport({
     null
   );
   const [isImportingFolder, setIsImportingFolder] = useState<boolean>(false);
+  const [savedFolderHandles, setSavedFolderHandles] = useState<SavedLocalFolderRecord[]>([]);
+  const [connectedFolderIds, setConnectedFolderIds] = useState<string[]>([]);
+  const [reconnectingFolderId, setReconnectingFolderId] = useState<string | null>(null);
+
+  const hasPersistentFolderSupport = isFileSystemAccessSupported();
+
+  const refreshSavedFolders = useCallback(async () => {
+    const records = await listSavedDirectoryHandles();
+    setSavedFolderHandles(records);
+  }, []);
+
+  useEffect(() => {
+    void refreshSavedFolders();
+  }, [refreshSavedFolders]);
 
   const handleIngestAudioFiles = useCallback(
     async (
@@ -260,7 +283,17 @@ export function useLibraryImport({
           }
           totalBitrateSum += analysis.bitrateKbps;
 
-          const sourceType = options?.isFolderMount || pathParts.length > 1 ? 'upnp' : 'local';
+          const isM4bAudiobook = lowerName.endsWith('.m4b');
+          const extractedChapters =
+            isM4bAudiobook || lowerName.endsWith('.m4a')
+              ? await extractLocalAudiobookChapters(file, finalDuration)
+              : [];
+
+          const sourceType = isM4bAudiobook
+            ? 'audiobook'
+            : options?.isFolderMount || pathParts.length > 1
+              ? 'upnp'
+              : 'local';
 
           newTracks.push({
             id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -278,10 +311,17 @@ export function useLibraryImport({
                 : 'rgba(29, 78, 216, 0.45)',
             },
             source: sourceType,
-            qualityBadge: finalQualityBadge,
+            isSpokenWord: isM4bAudiobook || extractedChapters.length > 0,
+            audiobookProvider: isM4bAudiobook ? 'local' : undefined,
+            chapters: extractedChapters.length > 0 ? extractedChapters : undefined,
+            qualityBadge: isM4bAudiobook
+              ? extractedChapters.length > 0
+                ? `M4B · ${extractedChapters.length} Chapters`
+                : 'M4B Audiobook'
+              : finalQualityBadge,
             sampleRate: finalSampleRate,
             bitDepth: finalBitDepth,
-            format: analysis.format,
+            format: isM4bAudiobook ? 'M4B' : analysis.format,
             bitrateKbps: analysis.bitrateKbps,
             bitrateMode: analysis.bitrateMode,
             isLossless: analysis.isLossless,
@@ -507,14 +547,108 @@ export function useLibraryImport({
     input.click();
   }, []);
 
+  const handleMountPersistentFolder = useCallback(async () => {
+    if (!hasPersistentFolderSupport) {
+      triggerFolderPicker();
+      return;
+    }
+
+    setIsImportingFolder(true);
+    try {
+      const result = await pickAndPersistDirectoryHandle();
+      if (result.status === 'cancelled') {
+        return;
+      }
+      if (result.status === 'fallback_required') {
+        triggerFolderPicker();
+        return;
+      }
+
+      await refreshSavedFolders();
+      setConnectedFolderIds((prev) =>
+        prev.includes(result.record.id) ? prev : [...prev, result.record.id]
+      );
+
+      if (result.files.length === 0) {
+        showToast(`Saved "${result.record.name}", but no playable audio files were found.`);
+        return;
+      }
+
+      await handleIngestAudioFiles(result.files, { isFolderMount: true });
+    } finally {
+      setIsImportingFolder(false);
+    }
+  }, [
+    handleIngestAudioFiles,
+    hasPersistentFolderSupport,
+    refreshSavedFolders,
+    showToast,
+    triggerFolderPicker,
+  ]);
+
+  const handleReconnectSavedFolder = useCallback(
+    async (folderId: string) => {
+      setReconnectingFolderId(folderId);
+      try {
+        const result = await reconnectSavedDirectoryHandle(folderId);
+        if (result.status === 'permission_denied') {
+          showToast('Folder access was not granted. Click Reconnect again to allow read access.');
+          return;
+        }
+        if (result.status === 'not_found') {
+          await removeSavedDirectoryHandle(folderId);
+          await refreshSavedFolders();
+          showToast('That folder could no longer be found on disk and was removed.');
+          return;
+        }
+        if (result.status === 'error') {
+          showToast(result.message);
+          return;
+        }
+
+        await refreshSavedFolders();
+        setConnectedFolderIds((prev) =>
+          prev.includes(result.record.id) ? prev : [...prev, result.record.id]
+        );
+
+        if (result.files.length === 0) {
+          showToast(`Reconnected "${result.record.name}", but no playable audio files were found.`);
+          return;
+        }
+
+        await handleIngestAudioFiles(result.files, { isFolderMount: true });
+      } finally {
+        setReconnectingFolderId(null);
+      }
+    },
+    [handleIngestAudioFiles, refreshSavedFolders, showToast]
+  );
+
+  const handleRemoveSavedFolder = useCallback(
+    async (folderId: string) => {
+      await removeSavedDirectoryHandle(folderId);
+      setConnectedFolderIds((prev) => prev.filter((id) => id !== folderId));
+      await refreshSavedFolders();
+      showToast('Removed saved folder shortcut.');
+    },
+    [refreshSavedFolders, showToast]
+  );
+
   return {
     fileInputRef,
     folderInputRef,
     isDraggingFile,
     folderImportSummary,
     isImportingFolder,
+    savedFolderHandles,
+    connectedFolderIds,
+    reconnectingFolderId,
+    hasPersistentFolderSupport,
     handleIngestAudioFiles,
     triggerFilePicker,
     triggerFolderPicker,
+    handleMountPersistentFolder,
+    handleReconnectSavedFolder,
+    handleRemoveSavedFolder,
   };
 }

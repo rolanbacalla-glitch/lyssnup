@@ -17,7 +17,13 @@ import { MobilePortraitLock } from './components/MobilePortraitLock';
 import { NowPlayingStage } from './components/NowPlayingStage';
 import { MobileNowPlayingView } from './components/MobileNowPlayingView';
 import { SidebarNav } from './components/SidebarNav';
+import { SpokenWordControlBar } from './components/SpokenWordControlBar';
 
+const CarModeView = lazyWithRetry(() =>
+  import('./components/CarModeView').then((m) => ({
+    default: m.CarModeView,
+  }))
+);
 const CommandPaletteModal = lazyWithRetry(() =>
   import('./components/CommandPaletteModal').then((m) => ({
     default: m.CommandPaletteModal,
@@ -38,6 +44,11 @@ const KioskStageModal = lazyWithRetry(() =>
     default: m.KioskStageModal,
   }))
 );
+const LaunchWalkthroughModal = lazyWithRetry(() =>
+  import('./components/LaunchWalkthroughModal').then((m) => ({
+    default: m.LaunchWalkthroughModal,
+  }))
+);
 const LibraryView = lazyWithRetry(() =>
   import('./components/LibraryView').then((m) => ({ default: m.LibraryView }))
 );
@@ -49,6 +60,11 @@ const QueueDrawer = lazyWithRetry(() =>
 );
 const SettingsView = lazyWithRetry(() =>
   import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+const SpokenWordHubView = lazyWithRetry(() =>
+  import('./components/SpokenWordHubView').then((m) => ({
+    default: m.SpokenWordHubView,
+  }))
 );
 const StreamingView = lazyWithRetry(() =>
   import('./components/StreamingView').then((m) => ({ default: m.StreamingView }))
@@ -64,6 +80,8 @@ import { useCloudSync } from './hooks/useCloudSync';
 import { useOutputRouting } from './hooks/useOutputRouting';
 import { usePlaybackEngine } from './hooks/usePlaybackEngine';
 import { useLibraryImport } from './hooks/useLibraryImport';
+import { useOfflineLibrary } from './hooks/useOfflineLibrary';
+import { useSleepTimer } from './hooks/useSleepTimer';
 import {
   IDLE_EMPTY_TRACK,
   IDLE_EMPTY_TRACK_ID,
@@ -97,6 +115,23 @@ import {
   type SpotifyConfigInfo,
 } from './services/spotifyService';
 import { networkVolumeSyncService } from './services/networkVolumeSyncService';
+import {
+  readSavedPlaybackSpeed,
+  savePlaybackSpeed,
+  saveSpokenResumeProgress,
+  syncAudiobookshelfProgress,
+  type AudiobookshelfSession,
+} from './services/spokenWordService';
+import {
+  subscribeDesktopMediaCommands,
+  syncDesktopNowPlaying,
+} from './services/desktopBridgeService';
+import { CURATED_RADIO_PACKS } from './data/curatedRadioPacks';
+import {
+  buildShareableCurrentSetupUrl,
+  CURATED_DECK_PRESETS,
+  parsePresetFromUrl,
+} from './utils/presetSharing';
 import {
   fetchTrackAudioProfile,
   getTrackAudioProfileKey,
@@ -213,6 +248,10 @@ export default function App() {
   const [hasOpenedCommandPalette, setHasOpenedCommandPalette] = useState<boolean>(false);
   const [isKioskOpen, setIsKioskOpen] = useState<boolean>(false);
   const [hasOpenedKiosk, setHasOpenedKiosk] = useState<boolean>(false);
+  const [isCarModeOpen, setIsCarModeOpen] = useState<boolean>(false);
+  const [hasOpenedCarMode, setHasOpenedCarMode] = useState<boolean>(false);
+  const [isWalkthroughOpen, setIsWalkthroughOpen] = useState<boolean>(false);
+  const [hasOpenedWalkthrough, setHasOpenedWalkthrough] = useState<boolean>(false);
   const scrobbledTrackIdRef = useRef<string | null>(null);
   const [isLeadInPending, setIsLeadInPending] = useState<boolean>(false);
   const [duration, setDuration] = useState<number>(restoredTrack.duration);
@@ -220,6 +259,12 @@ export default function App() {
   const [muted, setMuted] = useState<boolean>(initialPlayback?.muted ?? false);
   const [shuffle, setShuffle] = useState<boolean>(false);
   const [repeat, setRepeat] = useState<'off' | 'all' | 'one'>('off');
+  const [playbackSpeed, setPlaybackSpeed] = useState<number>(() => readSavedPlaybackSpeed());
+  const playbackSpeedRef = useRef<number>(playbackSpeed);
+  playbackSpeedRef.current = playbackSpeed;
+  const [absSession, setAbsSession] = useState<AudiobookshelfSession | null>(null);
+  const absSessionRef = useRef<AudiobookshelfSession | null>(null);
+  absSessionRef.current = absSession;
   const [isQueueOpen, setIsQueueOpen] = useState<boolean>(false);
   const [isQueuePinned, setIsQueuePinned] = useState<boolean>(() => {
     try {
@@ -242,6 +287,14 @@ export default function App() {
   useEffect(() => {
     if (isKioskOpen) setHasOpenedKiosk(true);
   }, [isKioskOpen]);
+
+  useEffect(() => {
+    if (isCarModeOpen) setHasOpenedCarMode(true);
+  }, [isCarModeOpen]);
+
+  useEffect(() => {
+    if (isWalkthroughOpen) setHasOpenedWalkthrough(true);
+  }, [isWalkthroughOpen]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -414,6 +467,7 @@ export default function App() {
   useMobileWakeLock({
     mode: settings.keepScreenAwake ?? 'always',
     isPlaying,
+    forceAwake: isCarModeOpen,
   });
 
   useEffect(() => {
@@ -478,6 +532,34 @@ export default function App() {
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
   }, []);
+
+  const {
+    pinnedRecords,
+    pinnedTrackIds,
+    pinningTrackIds,
+    storageOverview: offlineStorageOverview,
+    isOnline,
+    handleTogglePinTrack,
+    handlePinAlbum,
+    handleClearOfflineCache,
+    resolvePlayableOfflineTrack,
+  } = useOfflineLibrary({ showToast });
+
+  // Hydrate pinned offline tracks into the catalog so they remain browsable and playable after reload
+  useEffect(() => {
+    if (pinnedRecords.length === 0) return;
+    setCatalogTracks((prev) => {
+      const existingIds = new Set(prev.map((t) => t.id));
+      const missingPinned = pinnedRecords
+        .map((rec) => ({
+          ...rec.track,
+          coverUrl: rec.track.coverUrl || cobaltHorizonCover,
+        }))
+        .filter((t) => !existingIds.has(t.id));
+      if (missingPinned.length === 0) return prev;
+      return [...missingPinned, ...prev];
+    });
+  }, [pinnedRecords]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -1442,7 +1524,10 @@ export default function App() {
         if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
       }
 
-      await manager.loadTrack(track, {
+      const playableTrack = await resolvePlayableOfflineTrack(track);
+      if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
+
+      await manager.loadTrack(playableTrack, {
         onTimeUpdate: (time) => {
           if (trackLoadIdRef.current === loadId) {
             playbackTimeStore.set(time);
@@ -1531,6 +1616,9 @@ export default function App() {
         latestAudioVolRef.current.volume,
         shouldMuteLocalOutput ? true : latestAudioVolRef.current.muted
       );
+      const trackIsSpoken =
+        track.source === 'podcast' || track.source === 'audiobook' || Boolean(track.isSpokenWord);
+      manager.setPlaybackRate(trackIsSpoken ? playbackSpeedRef.current : 1.0);
       if (seekStart > 0 && !track.isLiveRadio) {
         manager.seek(seekStart);
       }
@@ -1571,7 +1659,9 @@ export default function App() {
             }
             setIsPlaying(true);
             setLeadInPendingSync(true);
-            const usesLocalFileMedia = Boolean(!track.isLiveRadio && (track.objectUrl || track.streamUrl));
+            const usesLocalFileMedia = Boolean(
+              !playableTrack.isLiveRadio && (playableTrack.objectUrl || playableTrack.streamUrl)
+            );
             if (track.isLiveRadio) {
               // Play live radio directly at target volume so initial audio is never trapped muted during buffering
               manager.setVolume(
@@ -1683,7 +1773,7 @@ export default function App() {
         setIsPlaying(false);
       }
     },
-    [getLanCastDevice, patchTrackInQueue, setLeadInPendingSync, showToast]
+    [getLanCastDevice, patchTrackInQueue, resolvePlayableOfflineTrack, setLeadInPendingSync, showToast]
   );
   loadAndPlayIndexRef.current = loadAndPlayIndex;
 
@@ -1708,6 +1798,8 @@ export default function App() {
     handlePrev,
     handleTogglePlay,
     handleSeek,
+    handleSkipBackward,
+    handleSkipForward,
     handleVolumeChange,
     handleToggleMute,
   } = usePlaybackEngine({
@@ -1748,6 +1840,160 @@ export default function App() {
     loadAndPlayIndex,
     showToast,
   });
+
+  const isCurrentTrackSpokenWord =
+    currentTrack.source === 'podcast' ||
+    currentTrack.source === 'audiobook' ||
+    Boolean(currentTrack.isSpokenWord);
+
+  const handleChangePlaybackSpeed = useCallback(
+    (rate: number) => {
+      const clamped = Math.max(0.8, Math.min(2.0, Number(rate.toFixed(2))));
+      savePlaybackSpeed(clamped);
+      setPlaybackSpeed(clamped);
+      if (isCurrentTrackSpokenWord) {
+        managerRef.current?.setPlaybackRate(clamped);
+      }
+      showToast(
+        `Playback speed set to ${clamped.toFixed(clamped % 1 === 0 ? 1 : 2).replace(/0$/, '')}×`
+      );
+    },
+    [isCurrentTrackSpokenWord, showToast]
+  );
+
+  // Keep audio playbackRate matched to spoken-word speed (1.0x for music tracks)
+  useEffect(() => {
+    managerRef.current?.setPlaybackRate(isCurrentTrackSpokenWord ? playbackSpeed : 1.0);
+  }, [currentTrack.id, isCurrentTrackSpokenWord, playbackSpeed]);
+
+  const handleSleepTimerExpire = useCallback(() => {
+    if (isPlaying) {
+      void handleTogglePlay();
+    }
+  }, [handleTogglePlay, isPlaying]);
+
+  const {
+    sleepTimerMode,
+    sleepTimerLabel,
+    setSleepTimerMinutes,
+    setSleepTimerEndOfTrack,
+    cancelSleepTimer,
+  } = useSleepTimer({
+    isPlaying,
+    currentTrackId: currentTrack.id,
+    onExpire: handleSleepTimerExpire,
+    showToast,
+  });
+
+  // Persist per-episode / audiobook resume position & sync Audiobookshelf progress
+  useEffect(() => {
+    if (!isCurrentTrackSpokenWord || currentTrack.id === IDLE_EMPTY_TRACK_ID) return;
+
+    const persistNow = (syncRemote: boolean) => {
+      const pos = playbackTimeStore.getSnapshot();
+      const total = Math.max(duration || 0, currentTrack.duration || 0);
+      if (pos > 1) {
+        saveSpokenResumeProgress(currentTrack.id, pos, total);
+      }
+      if (
+        syncRemote &&
+        currentTrack.audiobookshelfItemId &&
+        absSessionRef.current &&
+        pos > 1
+      ) {
+        void syncAudiobookshelfProgress(
+          absSessionRef.current.sessionId,
+          currentTrack.audiobookshelfItemId,
+          pos,
+          total
+        ).catch(() => undefined);
+      }
+    };
+
+    if (!isPlaying) {
+      persistNow(true);
+      return;
+    }
+
+    let ticks = 0;
+    const interval = window.setInterval(() => {
+      ticks += 1;
+      persistNow(ticks % 3 === 0);
+    }, 5000);
+
+    return () => {
+      window.clearInterval(interval);
+      persistNow(true);
+    };
+  }, [
+    currentTrack.audiobookshelfItemId,
+    currentTrack.duration,
+    currentTrack.id,
+    duration,
+    isCurrentTrackSpokenWord,
+    isPlaying,
+  ]);
+
+  const handleSelectCuratedRadioPack = useCallback(
+    (packId: string) => {
+      const pack = CURATED_RADIO_PACKS.find((p) => p.id === packId);
+      if (!pack) return;
+      setCountryCode(pack.countryCode);
+      setRadioFilters({
+        query: pack.query,
+        tag: pack.tag,
+        minBitrate: pack.minBitrate,
+        codec: 'ALL',
+        sortBy: pack.sortBy,
+      });
+      setActiveTab('live-radio');
+      showToast(`Loaded "${pack.title}" curated radio pack`);
+    },
+    [setCountryCode, setRadioFilters, showToast]
+  );
+
+  // Bridge native Electron desktop global media keys & system tray mini-player
+  useEffect(() => {
+    return subscribeDesktopMediaCommands((command) => {
+      if (command === 'toggle-play') {
+        void handleTogglePlay();
+      } else if (command === 'pause') {
+        if (isPlaying) void handleTogglePlay();
+      } else if (command === 'next') {
+        handleNext();
+      } else if (command === 'previous') {
+        handlePrev();
+      } else if (command === 'toggle-kiosk') {
+        setIsKioskOpen((prev) => !prev);
+      }
+    });
+  }, [handleNext, handlePrev, handleTogglePlay, isPlaying]);
+
+  useEffect(() => {
+    const isLive = Boolean(currentTrack.isLiveRadio || currentTrack.source === 'radio');
+    const title = isLive
+      ? currentTrack.liveTrackTitle || currentTrack.liveShowName || currentTrack.title
+      : currentTrack.title;
+    const artist = isLive
+      ? currentTrack.liveTrackArtist || currentTrack.radioStation?.name || currentTrack.artist
+      : currentTrack.artist;
+    syncDesktopNowPlaying({
+      title: currentTrack.id === IDLE_EMPTY_TRACK_ID ? 'Verlune' : title,
+      artist: currentTrack.id === IDLE_EMPTY_TRACK_ID ? 'Ready to play' : artist,
+      isPlaying,
+    });
+  }, [
+    currentTrack.artist,
+    currentTrack.id,
+    currentTrack.isLiveRadio,
+    currentTrack.liveShowName,
+    currentTrack.liveTrackArtist,
+    currentTrack.liveTrackTitle,
+    currentTrack.radioStation?.name,
+    currentTrack.source,
+    currentTrack.title,
+    isPlaying,
+  ]);
 
   const handlePlayTrack = useCallback(
     (track: Track, seekStart = 0) => {
@@ -2241,6 +2487,47 @@ export default function App() {
     []
   );
 
+  const handleApplyFeaturedPreset = useCallback(
+    (presetId: string) => {
+      const rig = CURATED_DECK_PRESETS.find((p) => p.id === presetId);
+      if (!rig) return;
+      handleUpdateSettings(rig.settings);
+      showToast(`Applied "${rig.name}" rig preset`);
+    },
+    [handleUpdateSettings, showToast]
+  );
+
+  const handleCopyCurrentPresetUrl = useCallback(() => {
+    const shareUrl = buildShareableCurrentSetupUrl(settings);
+    void navigator.clipboard
+      .writeText(shareUrl)
+      .then(() => {
+        showToast('Copied shareable link for your current deck & theme setup');
+      })
+      .catch(() => {
+        showToast('Unable to access clipboard');
+      });
+  }, [settings, showToast]);
+
+  // Apply shareable theme/deck preset from URL query string on first load
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const parsed = parsePresetFromUrl(window.location.search);
+    if (!parsed) return;
+    handleUpdateSettings(parsed.patch);
+    showToast(`Applied shared preset "${parsed.name}"`);
+    try {
+      const cleanUrl = new URL(window.location.href);
+      ['preset', 'theme', 'deck', 'finish', 'viz', 'surface', 'vcolor', 'presetName'].forEach(
+        (key) => cleanUrl.searchParams.delete(key)
+      );
+      window.history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+    } catch {
+      // Ignore history errors
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleVisualizerModeChange = useCallback((mode: VisualizerMode) => {
     activeVisualizerModeRef.current = mode;
     const nextSensitivity =
@@ -2322,9 +2609,14 @@ export default function App() {
     isDraggingFile,
     folderImportSummary,
     isImportingFolder,
+    savedFolderHandles,
+    connectedFolderIds,
+    reconnectingFolderId,
     handleIngestAudioFiles,
     triggerFilePicker,
-    triggerFolderPicker,
+    handleMountPersistentFolder,
+    handleReconnectSavedFolder,
+    handleRemoveSavedFolder,
   } = useLibraryImport({
     queue,
     isPlaying,
@@ -2497,6 +2789,7 @@ export default function App() {
           onOpenShortcuts={() => setIsShortcutsOpen(true)}
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
           onOpenKiosk={() => setIsKioskOpen(true)}
+          onOpenWalkthrough={() => setIsWalkthroughOpen(true)}
           onTriggerFilePicker={triggerFilePicker}
         />
 
@@ -2635,6 +2928,7 @@ export default function App() {
                     }}
                     onOpenSourceView={(source) => {
                       if (source === 'radio') setActiveTab('live-radio');
+                      else if (source === 'podcast' || source === 'audiobook') setActiveTab('podcasts');
                       else if (source === 'upnp') setActiveTab('upnp');
                       else if (source === 'spotify') {
                         setLibraryInitialFilter('spotify');
@@ -2654,6 +2948,25 @@ export default function App() {
                   />
                 )
               )}
+
+              {activeTab === 'listen-now' &&
+                (isCurrentTrackSpokenWord || sleepTimerMode !== 'off') && (
+                  <div className="mx-auto mt-3 max-w-[960px] px-4 sm:px-6">
+                    <SpokenWordControlBar
+                      currentTrack={currentTrack}
+                      playbackSpeed={playbackSpeed}
+                      onChangePlaybackSpeed={handleChangePlaybackSpeed}
+                      onSkipBackward={handleSkipBackward}
+                      onSkipForward={handleSkipForward}
+                      onSeek={handleSeek}
+                      sleepTimerMode={sleepTimerMode}
+                      sleepTimerLabel={sleepTimerLabel}
+                      onSetSleepTimerMinutes={setSleepTimerMinutes}
+                      onSetSleepTimerEndOfTrack={setSleepTimerEndOfTrack}
+                      onCancelSleepTimer={() => cancelSleepTimer(false)}
+                    />
+                  </div>
+                )}
 
                 {activeTab !== 'listen-now' && (
                   <Suspense
@@ -2686,6 +2999,30 @@ export default function App() {
                   />
                 )}
 
+                {activeTab === 'podcasts' && (
+                  <SpokenWordHubView
+                    currentTrack={currentTrack}
+                    catalogTracks={catalogTracks}
+                    playbackSpeed={playbackSpeed}
+                    sleepTimerMode={sleepTimerMode}
+                    sleepTimerLabel={sleepTimerLabel}
+                    absSession={absSession}
+                    onAbsSessionChange={setAbsSession}
+                    onChangePlaybackSpeed={handleChangePlaybackSpeed}
+                    onSkipBackward={handleSkipBackward}
+                    onSkipForward={handleSkipForward}
+                    onSeek={handleSeek}
+                    onSetSleepTimerMinutes={setSleepTimerMinutes}
+                    onSetSleepTimerEndOfTrack={setSleepTimerEndOfTrack}
+                    onCancelSleepTimer={() => cancelSleepTimer(false)}
+                    onPlayTrack={handlePlayTrack}
+                    onPlayAlbum={handlePlayAlbum}
+                    onAddToQueue={handleAddToQueue}
+                    onTriggerFilePicker={triggerFilePicker}
+                    showToast={showToast}
+                  />
+                )}
+
                 {activeTab === 'upnp' && (
                   <UPnPNetworkView
                     mode={upnpMode}
@@ -2703,7 +3040,7 @@ export default function App() {
                     onPlayAlbum={handlePlayAlbum}
                     onAddToQueue={handleAddToQueue}
                     onQueueAlbum={handleQueueAlbum}
-                    onTriggerFolderPicker={triggerFolderPicker}
+                    onTriggerFolderPicker={() => void handleMountPersistentFolder()}
                     onOpenLibrary={() => setActiveTab('library')}
                   />
                 )}
@@ -2771,7 +3108,19 @@ export default function App() {
                     onLoadPlaylist={handleLoadPlaylist}
                     onDeletePlaylist={(id) => void handleDeletePlaylist(id)}
                     onTriggerFilePicker={triggerFilePicker}
-                    onTriggerFolderPicker={triggerFolderPicker}
+                    onTriggerFolderPicker={() => void handleMountPersistentFolder()}
+                    savedFolderHandles={savedFolderHandles}
+                    connectedFolderIds={connectedFolderIds}
+                    reconnectingFolderId={reconnectingFolderId}
+                    onReconnectSavedFolder={(id) => void handleReconnectSavedFolder(id)}
+                    onRemoveSavedFolder={(id) => void handleRemoveSavedFolder(id)}
+                    pinnedTrackIds={pinnedTrackIds}
+                    pinningTrackIds={pinningTrackIds}
+                    offlineStorage={offlineStorageOverview}
+                    isOnline={isOnline}
+                    onTogglePinTrack={(track) => void handleTogglePinTrack(track)}
+                    onPinAlbum={(albumTracks) => void handlePinAlbum(albumTracks)}
+                    onClearOfflineCache={() => void handleClearOfflineCache()}
                   />
                 )}
 
@@ -2779,6 +3128,7 @@ export default function App() {
                   <DesktopAppInstallView
                     onOpenPlayer={() => setActiveTab('listen-now')}
                     onShowToast={showToast}
+                    onOpenWalkthrough={() => setIsWalkthroughOpen(true)}
                   />
                 )}
 
@@ -2846,6 +3196,8 @@ export default function App() {
                         : undefined
                     }
                     onOpenShortcuts={() => setIsShortcutsOpen(true)}
+                    onOpenWalkthrough={() => setIsWalkthroughOpen(true)}
+                    onShowToast={showToast}
                   />
                 )}
                   </Suspense>
@@ -2919,6 +3271,10 @@ export default function App() {
                 : undefined
             }
             onOpenQueue={() => setIsQueueOpen(true)}
+            onOpenCarMode={() => {
+              setIsMobileNowPlayingOpen(false);
+              setIsCarModeOpen(true);
+            }}
             onPlayTrack={handlePlayTrack}
             onSelectTrackQuality={handleSelectTrackQuality}
             onUpdateTrackLrc={handleUpdateTrackLrc}
@@ -3044,6 +3400,7 @@ export default function App() {
             isPlaying={isPlaying}
             isCurrentSourceRadio={isCurrentSourceRadio}
             isKioskOpen={isKioskOpen}
+            isCarModeOpen={isCarModeOpen}
             activeTab={activeTab}
             settings={settings}
             preferredStreamingQuality={settings.preferredStreamingQuality}
@@ -3057,6 +3414,10 @@ export default function App() {
             onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
             onOpenShortcuts={() => setIsShortcutsOpen(true)}
             onToggleKiosk={() => setIsKioskOpen((prev) => !prev)}
+            onToggleCarMode={() => setIsCarModeOpen((prev) => !prev)}
+            onOpenWalkthrough={() => setIsWalkthroughOpen(true)}
+            onSelectCuratedRadioPack={handleSelectCuratedRadioPack}
+            onCopySharePresetUrl={handleCopyCurrentPresetUrl}
             onSurpriseStation={() => void handleSurpriseStation()}
             onSearchLiveRadio={(q) => {
               setRadioFilters((prev) => ({ ...prev, query: q, tag: 'All' }));
@@ -3096,6 +3457,48 @@ export default function App() {
             onVolumeChange={handleVolumeChange}
             onToggleMute={handleToggleMute}
             onUpdateTrackLrc={handleUpdateTrackLrc}
+          />
+        </Suspense>
+      )}
+      {hasOpenedWalkthrough && (
+        <Suspense fallback={null}>
+          <LaunchWalkthroughModal
+            isOpen={isWalkthroughOpen}
+            onClose={() => setIsWalkthroughOpen(false)}
+            onSelectTab={(tab) => setActiveTab(tab)}
+            onOpenKiosk={() => setIsKioskOpen(true)}
+            onOpenCarMode={() => setIsCarModeOpen(true)}
+            onApplyFeaturedPreset={handleApplyFeaturedPreset}
+            onSelectCuratedRadioPack={handleSelectCuratedRadioPack}
+            onCopyCurrentPresetUrl={handleCopyCurrentPresetUrl}
+          />
+        </Suspense>
+      )}
+      {hasOpenedCarMode && (
+        <Suspense fallback={null}>
+          <CarModeView
+            isOpen={isCarModeOpen}
+            onClose={() => setIsCarModeOpen(false)}
+            track={currentTrack}
+            theme={settings.theme}
+            isPlaying={isPlaying}
+            duration={duration}
+            muted={muted}
+            isFavourite={isCurrentRadioSaved}
+            canSkipTracks={queue.length > 1 || Boolean(currentTrack.spotifyContextUri)}
+            onTogglePlay={() => void handleTogglePlay()}
+            onPrev={handlePrev}
+            onNext={handleNext}
+            onSkipBackward={handleSkipBackward}
+            onSkipForward={handleSkipForward}
+            onSeek={handleSeek}
+            onToggleMute={handleToggleMute}
+            onToggleFavourite={
+              currentTrack.radioStation
+                ? () => void handleToggleFavoriteStation(currentTrack.radioStation!)
+                : undefined
+            }
+            onSurpriseStation={() => void handleSurpriseStation()}
           />
         </Suspense>
       )}

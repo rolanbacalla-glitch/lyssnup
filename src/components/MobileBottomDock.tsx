@@ -6,6 +6,7 @@ import {
   Library,
   Pause,
   Play,
+  Podcast,
   Radio,
   Settings,
   SkipForward,
@@ -25,6 +26,7 @@ interface MobileTopBarProps {
 const MOBILE_PAGE_TITLES: Record<NavTab, string> = {
   'listen-now': 'Verlune',
   'live-radio': 'Live Radio',
+  podcasts: 'Podcasts & Books',
   library: 'Library',
   streaming: 'Sources',
   upnp: 'Sources',
@@ -128,13 +130,14 @@ interface MobileBottomDockProps {
 }
 
 const MOBILE_TABS: {
-  id: 'listen-now' | 'live-radio' | 'library' | 'streaming';
+  id: 'listen-now' | 'live-radio' | 'podcasts' | 'library' | 'streaming';
   label: string;
   icon: typeof Disc3;
   matchTabs: NavTab[];
 }[] = [
   { id: 'listen-now', label: 'Home', icon: Disc3, matchTabs: ['listen-now'] },
   { id: 'live-radio', label: 'Radio', icon: Radio, matchTabs: ['live-radio'] },
+  { id: 'podcasts', label: 'Podcasts', icon: Podcast, matchTabs: ['podcasts'] },
   { id: 'library', label: 'Library', icon: Library, matchTabs: ['library'] },
   { id: 'streaming', label: 'Sources', icon: AudioWaveform, matchTabs: ['streaming', 'upnp'] },
 ];
@@ -285,8 +288,8 @@ export const MobileBottomDock = memo(function MobileBottomDock({
         </div>
       )}
 
-      {/* Clean 4-Tab Thumb Navigation Bar */}
-      <nav aria-label="Mobile navigation" className="grid grid-cols-4 items-center h-[60px] px-2">
+      {/* Clean 5-Tab Thumb Navigation Bar */}
+      <nav aria-label="Mobile navigation" className="grid grid-cols-5 items-center h-[60px] px-1">
         {MOBILE_TABS.map((tab) => {
           const Icon = tab.icon;
           const isActive = tab.matchTabs.includes(activeTab);

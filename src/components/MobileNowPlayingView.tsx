@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Activity,
+  CarFront,
   Check,
   ChevronDown,
   Disc3,
@@ -97,6 +98,7 @@ interface MobileNowPlayingViewProps {
   onToggleFavourite?: () => void;
   onOpenQueue?: () => void;
   onOpenOutput?: () => void;
+  onOpenCarMode?: () => void;
   onPlayTrack?: (track: Track) => void;
   onSelectTrackQuality?: (trackId: string, tier: StreamingQualityTier) => void;
   onUpdateTrackLrc?: (trackId: string, lrc: string) => void;
@@ -151,6 +153,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
   onToggleFavourite,
   onOpenQueue,
   onOpenOutput,
+  onOpenCarMode,
   onPlayTrack,
   onSelectTrackQuality,
   onUpdateTrackLrc,
@@ -432,20 +435,34 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setIsWalkFocusMode((prev) => !prev)}
-          aria-label={isWalkFocusMode ? 'Exit Walk Focus mode' : 'Enable Walk Focus mode'}
-          aria-pressed={isWalkFocusMode}
-          title={isWalkFocusMode ? 'Standard Player View' : 'Walk Focus Mode (Large Controls)'}
-          className={`inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-            isWalkFocusMode
-              ? 'bg-white text-[#070709] shadow-md'
-              : 'verlune-dock-plain-icon text-[#D1D5DB] hover:text-white'
-          }`}
-        >
-          <Footprints className="h-5 w-5" />
-        </button>
+        <div className="flex items-center gap-1">
+          {onOpenCarMode && (
+            <button
+              type="button"
+              onClick={onOpenCarMode}
+              aria-label="Open Car Mode driving controls"
+              title="Car Mode (High-Contrast Driving Controls)"
+              className="verlune-dock-plain-icon inline-flex h-11 w-11 items-center justify-center rounded-full text-[#D1D5DB] hover:text-white active:scale-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+            >
+              <CarFront className="h-5 w-5" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setIsWalkFocusMode((prev) => !prev)}
+            aria-label={isWalkFocusMode ? 'Exit Walk Focus mode' : 'Enable Walk Focus mode'}
+            aria-pressed={isWalkFocusMode}
+            title={isWalkFocusMode ? 'Standard Player View' : 'Walk Focus Mode (Large Controls)'}
+            className={`inline-flex h-11 w-11 items-center justify-center rounded-full transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+              isWalkFocusMode
+                ? 'bg-white text-[#070709] shadow-md'
+                : 'verlune-dock-plain-icon text-[#D1D5DB] hover:text-white'
+            }`}
+          >
+            <Footprints className="h-5 w-5" />
+          </button>
+        </div>
       </div>
 
       {/* Main Content Area: Either Oversized Walk Focus Mode OR Swipeable 3-Mode Stage */}

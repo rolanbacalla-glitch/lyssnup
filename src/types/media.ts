@@ -2,6 +2,8 @@ export type AudioSourceType =
   | 'local'
   | 'upnp'
   | 'radio'
+  | 'podcast'
+  | 'audiobook'
   | 'spotify'
   | 'apple-music'
   | 'deezer'
@@ -10,6 +12,7 @@ export type AudioSourceType =
 export type NavTab =
   | 'listen-now'
   | 'live-radio'
+  | 'podcasts'
   | 'upnp'
   | 'streaming'
   | 'library'
@@ -178,6 +181,22 @@ export interface Track {
   collectionTrackCount?: number;
   isExplicit?: boolean;
   audioProfile?: TrackAudioProfile;
+  isSpokenWord?: boolean;
+  chapters?: TrackChapter[];
+  podcastFeedUrl?: string;
+  podcastShowTitle?: string;
+  episodeDescription?: string;
+  publishedAt?: string;
+  audiobookProvider?: 'local' | 'librivox' | 'archive' | 'audiobookshelf';
+  audiobookshelfItemId?: string;
+}
+
+export interface TrackChapter {
+  id: string;
+  title: string;
+  startTime: number;
+  endTime?: number;
+  durationSeconds?: number;
 }
 
 export interface SkippedAudioFileReport {
@@ -365,7 +384,9 @@ export type PlaybackCollectionType =
   | 'album'
   | 'artist'
   | 'folder'
-  | 'upnp';
+  | 'upnp'
+  | 'podcast'
+  | 'audiobook';
 
 export interface RecentPlaybackItem {
   track: Track;

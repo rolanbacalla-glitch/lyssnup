@@ -5,24 +5,36 @@ import {
   ArrowLeft,
   CheckCircle2,
   Clock,
+  CloudDownload,
   Cpu,
   Disc3,
   FileAudio,
+  FolderOpen,
   FolderPlus,
   HardDrive,
   Image as ImageIcon,
   LayoutGrid,
   ListMusic,
+  Loader2,
   Music2,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Sparkles,
   Trash2,
   UploadCloud,
+  WifiOff,
+  X,
 } from 'lucide-react';
 import type { SpotifyAdapterStatus } from '../audio/SpotifyAdapter';
+import type { SavedLocalFolderRecord } from '../services/localFolderHandleService';
 import { MIN_ACCEPTABLE_ARTWORK_PX, TARGET_HD_ARTWORK_PX } from '../services/metadataEnrichmentService';
+import {
+  canPinTrackOffline,
+  formatOfflineBytes,
+  type OfflineStorageOverview,
+} from '../services/offlineCacheService';
 import type { SpotifyConfigInfo } from '../services/spotifyService';
 import type {
   AudioSourceType,
@@ -77,11 +89,24 @@ interface LibraryViewProps {
   onDeletePlaylist: (id: string) => void;
   onTriggerFilePicker: () => void;
   onTriggerFolderPicker: () => void;
+  savedFolderHandles?: SavedLocalFolderRecord[];
+  connectedFolderIds?: string[];
+  reconnectingFolderId?: string | null;
+  onReconnectSavedFolder?: (folderId: string) => void;
+  onRemoveSavedFolder?: (folderId: string) => void;
+  pinnedTrackIds?: Set<string>;
+  pinningTrackIds?: Set<string>;
+  offlineStorage?: OfflineStorageOverview;
+  isOnline?: boolean;
+  onTogglePinTrack?: (track: Track) => void;
+  onPinAlbum?: (albumTracks: Track[]) => void;
+  onClearOfflineCache?: () => void;
 }
 
 type SourceFilter =
   | 'all'
   | 'local'
+  | 'offline'
   | 'upnp'
   | 'streaming'
   | 'spotify'
@@ -127,6 +152,18 @@ export const LibraryView = memo(function LibraryView({
   onDeletePlaylist,
   onTriggerFilePicker,
   onTriggerFolderPicker,
+  savedFolderHandles = [],
+  connectedFolderIds = [],
+  reconnectingFolderId = null,
+  onReconnectSavedFolder,
+  onRemoveSavedFolder,
+  pinnedTrackIds,
+  pinningTrackIds,
+  offlineStorage,
+  isOnline = true,
+  onTogglePinTrack,
+  onPinAlbum,
+  onClearOfflineCache,
 }: LibraryViewProps) {
   const [filter, setFilter] = useState<SourceFilter>(initialSourceFilter ?? 'local');
   const [displayMode, setDisplayMode] = useState<DisplayMode>('albums');
@@ -143,6 +180,8 @@ export const LibraryView = memo(function LibraryView({
   }, [initialSourceFilter]);
 
   const supportedFormats = useMemo(() => getSupportedAudioFormatsMatrix(), []);
+  const pinnedIds = useMemo(() => pinnedTrackIds ?? new Set<string>(), [pinnedTrackIds]);
+  const pinningIds = useMemo(() => pinningTrackIds ?? new Set<string>(), [pinningTrackIds]);
 
   const filteredTracks = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -152,11 +191,13 @@ export const LibraryView = memo(function LibraryView({
       const matchesSource =
         filter === 'all'
           ? true
-          : filter === 'local'
-            ? track.source === 'local' || Boolean(track.objectUrl)
-            : filter === 'streaming'
-              ? STREAMING_SOURCES.includes(track.source)
-              : track.source === filter;
+          : filter === 'offline'
+            ? pinnedIds.has(track.id)
+            : filter === 'local'
+              ? track.source === 'local' || Boolean(track.objectUrl) || pinnedIds.has(track.id)
+              : filter === 'streaming'
+                ? STREAMING_SOURCES.includes(track.source)
+                : track.source === filter;
 
       const matchesQuery =
         !q ||
@@ -168,7 +209,7 @@ export const LibraryView = memo(function LibraryView({
 
       return matchesSource && matchesQuery;
     });
-  }, [tracks, filter, query]);
+  }, [tracks, filter, query, pinnedIds]);
 
   const albums = useMemo(
     () => groupTracksIntoAlbums(filteredTracks),
@@ -396,12 +437,172 @@ export const LibraryView = memo(function LibraryView({
         </section>
       )}
 
+      {/* Persistent Local Library Handles — 1-Tap Reconnect Prompt after Reload */}
+      {savedFolderHandles.length > 0 && onReconnectSavedFolder && (
+        <section
+          aria-label="Saved Local Music Folders"
+          className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-white/15 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <FolderOpen className="h-4 w-4 shrink-0 text-white/80" />
+              <h2 className="font-display text-sm sm:text-base font-bold text-white truncate">
+                Saved Local Folders
+              </h2>
+              <span className="font-mono-tabular text-xs text-[#9CA3AF]">
+                · 1-tap reconnect after reload
+              </span>
+            </div>
+          </div>
+
+          <div className="divide-y divide-white/[0.08]">
+            {savedFolderHandles.map((folder) => {
+              const isConnected = connectedFolderIds.includes(folder.id);
+              const isReconnecting = reconnectingFolderId === folder.id;
+              return (
+                <div
+                  key={folder.id}
+                  className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 py-2.5 first:pt-1 last:pb-0"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-white truncate">
+                      {folder.name}
+                    </p>
+                    <p className="font-mono-tabular text-xs text-[#9CA3AF] truncate">
+                      {folder.trackCount} {folder.trackCount === 1 ? 'track' : 'tracks'}
+                      {isConnected ? ' · Connected in this session' : ' · Ready to reconnect'}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onReconnectSavedFolder(folder.id)}
+                      disabled={isReconnecting || isImportingFolder}
+                      className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap disabled:opacity-60 ${
+                        isConnected
+                          ? 'bg-white/[0.08] border border-white/15 text-white hover:bg-white/15'
+                          : 'bg-white text-[#070709] hover:bg-white/90'
+                      }`}
+                    >
+                      {isReconnecting ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      )}
+                      <span>
+                        {isReconnecting
+                          ? 'Reconnecting...'
+                          : isConnected
+                            ? 'Rescan Folder'
+                            : 'Reconnect Folder'}
+                      </span>
+                    </button>
+
+                    {onRemoveSavedFolder && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveSavedFolder(folder.id)}
+                        aria-label={`Remove saved folder ${folder.name}`}
+                        title="Forget saved folder"
+                        className="verlune-dock-plain-icon inline-flex h-9 w-9 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Offline Storage Meter & Cache Status */}
+      {(offlineStorage && (offlineStorage.count > 0 || filter === 'offline' || !isOnline)) && (
+        <section
+          aria-label="Offline Storage Meter"
+          className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-white/15 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/[0.08] border border-white/15">
+                {isOnline ? (
+                  <CloudDownload className="h-4 w-4 text-emerald-300" />
+                ) : (
+                  <WifiOff className="h-4 w-4 text-amber-300" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <h2 className="font-display text-sm sm:text-base font-bold text-white">
+                    Offline Audio Storage
+                  </h2>
+                  {!isOnline && (
+                    <span className="text-xs font-semibold text-amber-300">
+                      · Offline Mode Active
+                    </span>
+                  )}
+                </div>
+                <p className="font-mono-tabular text-xs text-[#9CA3AF]">
+                  {offlineStorage.count} {offlineStorage.count === 1 ? 'track' : 'tracks'} available offline ·{' '}
+                  <span className="text-white font-medium">
+                    {formatOfflineBytes(offlineStorage.estimatedBytes)}
+                  </span>
+                  {offlineStorage.quotaBytes
+                    ? ` used of ${formatOfflineBytes(offlineStorage.quotaBytes)} browser quota`
+                    : ' cached locally'}
+                </p>
+              </div>
+            </div>
+
+            {offlineStorage.count > 0 && onClearOfflineCache && (
+              <button
+                type="button"
+                onClick={onClearOfflineCache}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3.5 py-1.5 text-xs font-medium text-[#D1D5DB] hover:bg-white/15 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Clear Offline Cache</span>
+              </button>
+            )}
+          </div>
+
+          <div className="space-y-1">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-emerald-400 transition-[width] duration-300"
+                style={{
+                  width: `${
+                    offlineStorage.count === 0
+                      ? 0
+                      : Math.max(
+                          2,
+                          offlineStorage.usagePercent ??
+                            Math.min(100, (offlineStorage.estimatedBytes / (500 * 1024 * 1024)) * 100)
+                        )
+                  }%`,
+                }}
+              />
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Source Filter & Albums vs Tracks View Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar max-w-full py-0.5">
           {(
             [
               { id: 'local', label: 'Local Drive Collection', icon: HardDrive },
+              {
+                id: 'offline',
+                label:
+                  pinnedIds.size > 0
+                    ? `Available Offline (${pinnedIds.size})`
+                    : 'Available Offline',
+                icon: CloudDownload,
+              },
               { id: 'upnp', label: 'UPnP Network', icon: Disc3 },
               { id: 'spotify', label: 'Spotify', brand: 'spotify' },
             ] as {
@@ -612,11 +813,46 @@ export const LibraryView = memo(function LibraryView({
                     type="button"
                     whileTap={{ scale: 0.96 }}
                     onClick={() => onQueueAlbum(activeAlbum.tracks)}
-                    className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 px-5 py-2.5 text-sm font-medium text-white hover:bg-white/15 transition-colors"
+                    className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 px-5 py-2.5 text-sm font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap"
                   >
                     <Plus className="h-4 w-4" />
                     <span>Add Album to Queue</span>
                   </motion.button>
+
+                  {onPinAlbum && activeAlbum.tracks.some((t) => canPinTrackOffline(t)) && (() => {
+                    const pinnable = activeAlbum.tracks.filter((t) => canPinTrackOffline(t));
+                    const allPinned =
+                      pinnable.length > 0 && pinnable.every((t) => pinnedIds.has(t.id));
+                    const anyPinning = pinnable.some((t) => pinningIds.has(t.id));
+                    return (
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.96 }}
+                        onClick={() => onPinAlbum(activeAlbum.tracks)}
+                        disabled={anyPinning}
+                        className={`inline-flex items-center gap-2 rounded-full border px-5 py-2.5 text-sm font-medium transition-colors whitespace-nowrap disabled:opacity-60 ${
+                          allPinned
+                            ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200 hover:bg-emerald-500/25'
+                            : 'bg-white/[0.08] border-white/15 text-white hover:bg-white/15'
+                        }`}
+                      >
+                        {anyPinning ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : allPinned ? (
+                          <CheckCircle2 className="h-4 w-4" />
+                        ) : (
+                          <CloudDownload className="h-4 w-4" />
+                        )}
+                        <span>
+                          {anyPinning
+                            ? 'Saving Offline...'
+                            : allPinned
+                              ? 'Available Offline'
+                              : 'Save Album Offline'}
+                        </span>
+                      </motion.button>
+                    );
+                  })()}
                 </div>
               </div>
             </div>
@@ -710,6 +946,11 @@ export const LibraryView = memo(function LibraryView({
                               <p className="text-xs text-[#9CA3AF] truncate">
                                 {track.artist}
                                 {track.fileSizeLabel ? ` · ${track.fileSizeLabel}` : ''}
+                                {pinnedIds.has(track.id) && (
+                                  <span className="text-emerald-300 font-medium">
+                                    {' '}· Available Offline
+                                  </span>
+                                )}
                               </p>
                             </button>
 
@@ -725,6 +966,38 @@ export const LibraryView = memo(function LibraryView({
                             <span className="font-mono-tabular text-xs text-[#9CA3AF] w-12 text-right shrink-0">
                               {formatTime(track.duration)}
                             </span>
+
+                            {onTogglePinTrack && canPinTrackOffline(track) && (
+                              <button
+                                type="button"
+                                onClick={() => onTogglePinTrack(track)}
+                                disabled={pinningIds.has(track.id)}
+                                title={
+                                  pinnedIds.has(track.id)
+                                    ? 'Available offline — click to remove from offline cache'
+                                    : 'Pin track for offline playback'
+                                }
+                                aria-label={
+                                  pinnedIds.has(track.id)
+                                    ? `Remove ${track.title} from offline storage`
+                                    : `Pin ${track.title} for offline playback`
+                                }
+                                aria-pressed={pinnedIds.has(track.id)}
+                                className={`verlune-dock-plain-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-50 ${
+                                  pinnedIds.has(track.id)
+                                    ? 'text-emerald-300 hover:text-emerald-200'
+                                    : 'text-[#9CA3AF] hover:text-white'
+                                }`}
+                              >
+                                {pinningIds.has(track.id) ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : pinnedIds.has(track.id) ? (
+                                  <CheckCircle2 className="h-4 w-4" />
+                                ) : (
+                                  <CloudDownload className="h-4 w-4" />
+                                )}
+                              </button>
+                            )}
 
                             <button
                               type="button"
@@ -860,6 +1133,10 @@ export const LibraryView = memo(function LibraryView({
                       </p>
                       <p className="hidden sm:block font-mono-tabular text-[11px] text-[#9CA3AF] truncate pt-0.5">
                         {album.bitDepth} / {album.sampleRate} · {formatTime(album.totalDuration)}
+                        {album.tracks.length > 0 &&
+                        album.tracks.every((t) => pinnedIds.has(t.id)) ? (
+                          <span className="text-emerald-300 font-medium"> · Offline</span>
+                        ) : null}
                       </p>
                     </button>
 
@@ -952,18 +1229,62 @@ export const LibraryView = memo(function LibraryView({
                         ·
                       </span>
                       <span>{formatTime(track.duration)}</span>
+                      {pinnedIds.has(track.id) && (
+                        <>
+                          <span aria-hidden="true" className="text-white/30">
+                            ·
+                          </span>
+                          <span className="font-medium text-emerald-300">
+                            Available Offline
+                          </span>
+                        </>
+                      )}
                     </div>
                   </button>
 
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.88 }}
-                    onClick={() => onAddToQueue(track)}
-                    aria-label={`Add ${track.title} to queue`}
-                    className="verlune-dock-plain-icon mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/80 hover:text-white transition-colors"
-                  >
-                    <Plus className="h-4 w-4" />
-                  </motion.button>
+                  <div className="mt-1 flex items-center gap-1 shrink-0">
+                    {onTogglePinTrack && canPinTrackOffline(track) && (
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.88 }}
+                        onClick={() => onTogglePinTrack(track)}
+                        disabled={pinningIds.has(track.id)}
+                        aria-label={
+                          pinnedIds.has(track.id)
+                            ? `Remove ${track.title} from offline storage`
+                            : `Pin ${track.title} for offline playback`
+                        }
+                        title={
+                          pinnedIds.has(track.id)
+                            ? 'Available offline — click to remove'
+                            : 'Pin track for offline playback'
+                        }
+                        className={`verlune-dock-plain-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-50 ${
+                          pinnedIds.has(track.id)
+                            ? 'text-emerald-300 hover:text-emerald-200'
+                            : 'text-white/80 hover:text-white'
+                        }`}
+                      >
+                        {pinningIds.has(track.id) ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : pinnedIds.has(track.id) ? (
+                          <CheckCircle2 className="h-4 w-4" />
+                        ) : (
+                          <CloudDownload className="h-4 w-4" />
+                        )}
+                      </motion.button>
+                    )}
+
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.88 }}
+                      onClick={() => onAddToQueue(track)}
+                      aria-label={`Add ${track.title} to queue`}
+                      className="verlune-dock-plain-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/80 hover:text-white transition-colors"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </motion.button>
+                  </div>
                 </div>
               </div>
             );

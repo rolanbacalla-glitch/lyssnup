@@ -18,6 +18,7 @@ import { assertSafeExternalStreamUrl, isPrivateOrBlockedIp } from './server/netw
 import { createRadioProxyRouter } from './server/radioProxy.ts';
 import { createArtworkEnrichmentRouter } from './server/artworkEnrichment.ts';
 import { createCastRouter } from './server/castRoutes.ts';
+import { createSpokenWordRouter } from './server/spokenWordRoutes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -287,6 +288,7 @@ async function createAppServer() {
   app.use('/api', radioProxy.router);
   app.use('/api', createArtworkEnrichmentRouter());
   app.use('/api', createCastRouter({ requireLanOrLoopback }));
+  app.use('/api', createSpokenWordRouter());
   app.use('/api/network-volume', requireLanOrLoopback, createNetworkVolumeRouter());
   registerRadioMetadataRoutes(app, assertSafeExternalStreamUrl);
 

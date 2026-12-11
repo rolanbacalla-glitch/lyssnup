@@ -25,6 +25,7 @@ import {
   type RadioCodecFilter,
   type RadioSortBy,
 } from '../services/radioBrowserService';
+import { CURATED_RADIO_PACKS, type CuratedRadioPack } from '../data/curatedRadioPacks';
 import type { RadioStation, StreamingQualityTier, Track } from '../types/media';
 
 export interface RadioBrowserFilters {
@@ -637,6 +638,75 @@ export const LiveRadioView = memo(function LiveRadioView({
           </button>
         )}
       </div>
+
+      {/* Curated Editorial Radio Starter Packs */}
+      {!isSearchActive && !savedOnly && (
+        <section className="space-y-3" aria-label="Curated Radio Packs">
+          <div className="flex items-baseline justify-between gap-3">
+            <div>
+              <h2 className="font-display text-base sm:text-lg font-semibold text-white">
+                Curated Radio Packs
+              </h2>
+              <p className="text-xs text-[#9CA3AF]">
+                One-click editorial starter collections tuned for mood, bitrate, and region.
+              </p>
+            </div>
+            <span className="hidden sm:inline text-xs font-mono-tabular text-[#9CA3AF]">
+              {CURATED_RADIO_PACKS.length} collections
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {CURATED_RADIO_PACKS.map((pack: CuratedRadioPack) => {
+              const isPackActive =
+                countryCode === pack.countryCode &&
+                filters.tag.toLowerCase() === pack.tag.toLowerCase() &&
+                filters.minBitrate === pack.minBitrate;
+              return (
+                <button
+                  key={pack.id}
+                  type="button"
+                  onClick={() => {
+                    setDraftQuery(pack.query);
+                    setSavedOnly(false);
+                    onCountryChange(pack.countryCode);
+                    onFiltersChange({
+                      query: pack.query,
+                      tag: pack.tag,
+                      minBitrate: pack.minBitrate,
+                      codec: 'ALL',
+                      sortBy: pack.sortBy,
+                    });
+                  }}
+                  style={{
+                    backgroundImage: `linear-gradient(135deg, ${pack.accentFrom}44 0%, ${pack.accentTo}88 100%)`,
+                  }}
+                  className={`group relative flex flex-col justify-between gap-2.5 rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                    isPackActive
+                      ? 'border-white/55 shadow-lg'
+                      : 'border-white/12 hover:border-white/30'
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-sm font-semibold text-white truncate">
+                        {pack.title}
+                      </span>
+                      <span className="text-[11px] font-medium text-white/75 whitespace-nowrap shrink-0">
+                        {isPackActive ? 'Active' : 'Explore'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#E5E7EB]/85 line-clamp-1">{pack.subtitle}</p>
+                  </div>
+                  <p className="text-[11px] text-[#D1D5DB]/75 font-mono-tabular truncate">
+                    {pack.metaLine}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Saved Favorite Stations */}
       {favoriteStations.length > 0 && (

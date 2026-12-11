@@ -54,7 +54,7 @@ test.describe('Verlune Phase 2 E2E Smoke Suite', () => {
     // Navigate to Live Radio and confirm locale stations populate
     const radioNav = page.getByRole('button', { name: /Live Radio|Radio/i }).first();
     await radioNav.click();
-    await expect(page.getByText(/Live Radio/i).first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Live Radio/i }).first()).toBeVisible();
 
     // Legal standalone pages load cleanly
     await page.goto('/privacy', { waitUntil: 'domcontentloaded' });
@@ -112,7 +112,7 @@ test.describe('Verlune Phase 2 E2E Smoke Suite', () => {
 
       // Command palette opens on Meta/Control + K
       await page.keyboard.press('Control+k');
-      await expect(page.getByPlaceholder(/Jump to tracks|Search/i).first()).toBeVisible();
+      await expect(page.getByPlaceholder(/Jump to stations|Jump to tracks|Search/i).first()).toBeVisible();
       await page.keyboard.press('Escape');
     }
   });
@@ -155,7 +155,7 @@ test.describe('Verlune Phase 2 E2E Smoke Suite', () => {
     const settingsBtn = page.getByRole('button', { name: /Settings/i }).first();
     if (await settingsBtn.isVisible().catch(() => false)) {
       await settingsBtn.click();
-      await expect(page.getByText(/Settings/i).first()).toBeVisible();
+      await expect(page.getByRole('heading', { name: /Settings/i }).first()).toBeVisible();
     }
   });
 });

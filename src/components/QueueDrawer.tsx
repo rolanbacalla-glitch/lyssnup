@@ -34,6 +34,8 @@ const SOURCE_LABELS: Record<AudioSourceType, string> = {
   local: 'LOCAL',
   upnp: 'UPNP',
   radio: 'LIVE RADIO',
+  podcast: 'PODCAST',
+  audiobook: 'AUDIOBOOK',
   spotify: 'SPOTIFY',
   'apple-music': 'APPLE MUSIC',
   deezer: 'DEEZER',

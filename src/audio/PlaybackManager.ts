@@ -39,6 +39,8 @@ export class PlaybackManager {
     this.adapters = {
       local: this.localAdapter,
       radio: this.radioAdapter,
+      podcast: this.localAdapter,
+      audiobook: this.localAdapter,
       upnp: this.upnpAdapter,
       spotify: this.spotifyAdapter,
       'apple-music': this.appleMusicAdapter,
@@ -168,6 +170,14 @@ export class PlaybackManager {
 
   setVolume(volume: number, muted: boolean): void {
     this.activeAdapter.setVolume(volume, muted);
+  }
+
+  setPlaybackRate(rate: number): void {
+    this.localAdapter.setPlaybackRate(rate);
+  }
+
+  getPlaybackRate(): number {
+    return this.localAdapter.getPlaybackRate();
   }
 
   async setOutputSinkId(sinkId: string): Promise<boolean> {

@@ -4,6 +4,8 @@ import {
   Activity,
   Cast,
   Check,
+  Compass,
+  Copy,
   Cpu,
   Database,
   Disc3,
@@ -13,6 +15,7 @@ import {
   Maximize2,
   Minimize2,
   RefreshCw,
+  Share2,
   SlidersHorizontal,
   Speaker,
   Trash2,
@@ -22,6 +25,11 @@ import {
 } from 'lucide-react';
 import { debugLogger, useDebugLogs } from '../services/debugLogger';
 import type { GoogleCastStatus } from '../services/googleCastService';
+import {
+  buildShareableCurrentSetupUrl,
+  buildShareablePresetUrl,
+  CURATED_DECK_PRESETS,
+} from '../utils/presetSharing';
 import type {
   AudioSettings,
   OutputDevice,
@@ -104,6 +112,8 @@ interface SettingsViewProps {
   onToggleOwnerPublicPreview?: () => void;
   onOpenOtherStreamingServices?: () => void;
   onOpenShortcuts?: () => void;
+  onOpenWalkthrough?: () => void;
+  onShowToast?: (message: string) => void;
 }
 
 export const SettingsView = memo(function SettingsView({
@@ -134,8 +144,11 @@ export const SettingsView = memo(function SettingsView({
   onToggleOwnerPublicPreview,
   onOpenOtherStreamingServices,
   onOpenShortcuts,
+  onOpenWalkthrough,
+  onShowToast,
 }: SettingsViewProps) {
   const [spotifyCastPromptDevice, setSpotifyCastPromptDevice] = useState<string | null>(null);
+  const [copiedPresetId, setCopiedPresetId] = useState<string | null>(null);
   const isSpotifyTrack = currentTrack?.source === 'spotify';
   const isCastDisabled = Boolean(isSpotifyTrack && !castStatus?.isConnected);
 
@@ -218,6 +231,139 @@ export const SettingsView = memo(function SettingsView({
               </button>
             );
           })}
+        </div>
+
+        {/* Shareable Deck & Theme Presets */}
+        <div className="border-t border-white/10 pt-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-sm font-semibold text-white">
+                Shareable Deck &amp; Theme Presets
+              </h3>
+              <p className="text-xs text-[#9CA3AF]">
+                Apply complete theme, turntable, and visualizer rigs or copy a link that recreates your setup.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const url = buildShareableCurrentSetupUrl(settings);
+                    await navigator.clipboard.writeText(url);
+                    setCopiedPresetId('__current__');
+                    onShowToast?.('Copied shareable link for your current deck & theme rig');
+                    window.setTimeout(() => setCopiedPresetId(null), 2200);
+                  } catch {
+                    onShowToast?.('Unable to copy preset link to clipboard');
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0"
+              >
+                {copiedPresetId === '__current__' ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <Share2 className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {copiedPresetId === '__current__' ? 'Rig Link Copied' : 'Share Current Setup'}
+                </span>
+              </button>
+
+              {onOpenWalkthrough && (
+                <button
+                  type="button"
+                  onClick={onOpenWalkthrough}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-2 text-xs font-medium text-white hover:bg-white/[0.12] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Compass className="h-3.5 w-3.5" />
+                  <span>Product Tour</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {CURATED_DECK_PRESETS.map((rig) => {
+              const isMatch =
+                (settings.theme ?? 'default') === rig.settings.theme &&
+                (settings.deckModel ?? 'direct-drive') === rig.settings.deckModel &&
+                (settings.deckFinish ?? 'black') === rig.settings.deckFinish &&
+                (settings.visualizerMode ?? 'analog-vu') === rig.settings.visualizerMode;
+              return (
+                <article
+                  key={rig.id}
+                  aria-label={rig.name}
+                  className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 transition-colors ${
+                    isMatch
+                      ? 'border-white/50 bg-white/[0.11]'
+                      : 'border-white/10 bg-white/[0.03] hover:border-white/25'
+                  }`}
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        {rig.swatches.map((hex, i) => (
+                          <span
+                            key={i}
+                            className="h-3 w-3 rounded-full border border-white/25"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
+                      <span className="text-[11px] font-mono-tabular text-[#9CA3AF]">
+                        {rig.settings.deckModel === 'direct-drive' ? 'Deck 2' : 'Deck 1'} ·{' '}
+                        {rig.settings.deckFinish}
+                      </span>
+                    </div>
+                    <p className="font-display text-xs font-bold text-white">{rig.name}</p>
+                    <p className="text-[11px] text-[#9CA3AF] leading-relaxed line-clamp-2">
+                      {rig.subtitle}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateSettings(rig.settings);
+                        onShowToast?.(`Applied "${rig.name}" rig preset`);
+                      }}
+                      className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                        isMatch
+                          ? 'bg-white text-[#070709]'
+                          : 'bg-white/[0.08] text-white hover:bg-white/15'
+                      }`}
+                    >
+                      {isMatch ? 'Active Rig' : 'Apply Rig'}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Copy share link for ${rig.name}`}
+                      onClick={async () => {
+                        try {
+                          const shareUrl = buildShareablePresetUrl(rig);
+                          await navigator.clipboard.writeText(shareUrl);
+                          setCopiedPresetId(rig.id);
+                          onShowToast?.(`Copied share link for "${rig.name}"`);
+                          window.setTimeout(() => setCopiedPresetId(null), 2000);
+                        } catch {
+                          onShowToast?.('Unable to copy preset link');
+                        }
+                      }}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/[0.04] text-white/80 hover:bg-white/12 hover:text-white transition-colors shrink-0"
+                    >
+                      {copiedPresetId === rig.id ? (
+                        <Check className="h-3.5 w-3.5" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         </div>
 
         {/* Dedicated Vinyl Deck Settings Section */}
