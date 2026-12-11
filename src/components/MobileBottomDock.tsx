@@ -230,7 +230,7 @@ export const MobileBottomDock = memo(function MobileBottomDock({
               {isPlaying && (
                 <span
                   aria-hidden="true"
-                  className="absolute inset-x-0 bottom-0 flex h-3.5 items-end justify-center gap-[2px] bg-gradient-to-t from-black/80 to-transparent pb-0.5"
+                  className="verlune-cover-overlay absolute inset-x-0 bottom-0 flex h-3.5 items-end justify-center gap-[2px] bg-gradient-to-t from-black/80 to-transparent pb-0.5"
                 >
                   <span className="verlune-eq-bar w-[2px] rounded-full bg-white" style={{ animationDelay: '0ms' }} />
                   <span className="verlune-eq-bar w-[2px] rounded-full bg-white" style={{ animationDelay: '150ms' }} />
@@ -286,7 +286,7 @@ export const MobileBottomDock = memo(function MobileBottomDock({
       )}
 
       {/* Clean 4-Tab Thumb Navigation Bar */}
-      <nav aria-label="Mobile navigation" className="grid grid-cols-4 items-center h-14 px-2">
+      <nav aria-label="Mobile navigation" className="grid grid-cols-4 items-center h-[60px] px-2">
         {MOBILE_TABS.map((tab) => {
           const Icon = tab.icon;
           const isActive = tab.matchTabs.includes(activeTab);
@@ -296,15 +296,27 @@ export const MobileBottomDock = memo(function MobileBottomDock({
               type="button"
               onClick={() => onSelectTab(tab.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex h-full flex-col items-center justify-center gap-1 rounded-xl transition-colors active:scale-95 ${
-                isActive ? 'text-white' : 'text-[#9CA3AF]'
+              className={`verlune-mobile-nav-btn relative flex h-full flex-col items-center justify-center gap-0.5 rounded-xl transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/80 ${
+                isActive ? 'verlune-mobile-nav-btn-active text-white' : 'text-[#A3ABB8]'
               }`}
             >
-              <Icon
-                className={`h-5 w-5 shrink-0 ${isActive ? 'stroke-[2.2]' : 'stroke-[1.65]'}`}
-              />
+              {isActive && (
+                <span
+                  aria-hidden="true"
+                  className="verlune-mobile-nav-indicator pointer-events-none absolute top-0 left-1/2 h-[2.5px] w-7 -translate-x-1/2 rounded-full"
+                />
+              )}
               <span
-                className={`text-[10px] leading-none tracking-tight ${
+                className={`verlune-mobile-nav-pill inline-flex h-7 w-12 items-center justify-center rounded-full transition-all ${
+                  isActive ? 'verlune-mobile-nav-pill-active' : ''
+                }`}
+              >
+                <Icon
+                  className={`h-[19px] w-[19px] shrink-0 ${isActive ? 'stroke-[2.25]' : 'stroke-[1.7]'}`}
+                />
+              </span>
+              <span
+                className={`text-[11px] leading-none tracking-[-0.01em] ${
                   isActive ? 'font-semibold' : 'font-medium'
                 }`}
               >

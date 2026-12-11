@@ -913,7 +913,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', stiffness: 360, damping: 34 }}
-              className="tvos-glass-elevated relative z-10 flex max-h-[78dvh] w-full flex-col rounded-t-3xl border-t border-white/15 bg-[#0a0b0f]/96 shadow-2xl"
+              className="verlune-mobile-peek-sheet tvos-glass-elevated relative z-10 flex max-h-[78dvh] w-full flex-col rounded-t-3xl border-t border-white/15 bg-[#0a0b0f]/96 shadow-2xl"
               style={{
                 paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
               }}

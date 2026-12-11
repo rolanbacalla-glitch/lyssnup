@@ -1,0 +1,95 @@
+# Verlune (`lyssnup`) — Release Roadmap & Shared Task Checklist
+
+> **Single Source of Truth for AI Studio (`main`) & Antigravity (`dev`)**  
+> Update checkboxes (`[ ]` → `[~]` in progress → `[x]` done) and append the environment/commit tag when completing tasks so both environments stay aligned.
+>
+> **Status Legend:**  
+> `- [ ]` Not started · `- [~]` In progress *(add `(AI Studio)` or `(Antigravity)`)* · `- [x]` Completed
+
+---
+
+## Phase 0 — Shipped Beta Baseline (`v0.9`)
+*Core foundation already built and verified.*
+
+- [x] Multi-source playback engine (`LocalWebAudioAdapter`, `RadioAdapter`, `SpotifyAdapter`)
+- [x] Photorealistic Direct-Drive & Studio vinyl turntables, specular lighting, and 6 themes
+- [x] Real-time visualisers (Analog VU, Linear VU, Ferrofluid, Waveform) & synced LRC lyrics
+- [x] Mobile walking dropout resilience (stream proxy keep-alive, reconnect backoff, audio focus recovery)
+- [x] First-load locale detection & top country radio station auto-play + locale-populated Radio view
+- [x] Collection-grouped "Listening to last" history (albums, playlists, radio stations)
+- [x] Dedicated mobile phone shell (`< 640px`): Home hub, sticky top bar, fused 4-tab bottom dock + Ambient Mini-Player, swipeable Now Playing sheet (`Cover | Vinyl | VU Meter`, Walk Focus, slide-up Lyrics/Info/Quality), native bottom sheets for Queue & Output
+- [x] 6-theme WCAG 2.1 AA/AAA accessibility pass (AI Studio): fixed `glassmorphism` dark-ink leak on mobile nav, added structural active pill + top indicator across all 6 themes, lifted `iridescent-glass` light pill opacity, fixed `silver-hifi` peek sheet & artwork overlay contrast
+- [x] PWA Service Worker with Last-Known-Good (LKG) rollback, Sentry, ErrorBoundary, and `/diagnostics`
+
+---
+
+## Phase 1 — Production Hardening & Launch Blockers (`v1.0-rc`)
+*Target: 3–5 days · Goal: Remove staging artifacts, lock down security/cost risks, and pass OAuth/store requirements.*
+
+### Branding, PWA & Metadata
+- [ ] Remove `(Dev)` from `index.html` (`<title>`, `og:title`, `apple-mobile-web-app-title`) and `public/manifest.webmanifest`
+- [ ] Add maskable PWA icons (`purpose: "maskable"`) and a branded `1200×630` social share image (`og:image` / Twitter card)
+- [ ] Add dedicated `/privacy` and `/terms` pages (required for Spotify OAuth production quota & Google OAuth verification)
+
+### Security, Bandwidth & Infrastructure
+- [ ] Add per-IP active stream concurrency caps and idle timeouts on `/api/radio-stream` and `/api/hls-proxy` to prevent proxy bandwidth abuse
+- [ ] Prefer direct browser HTTPS playback for CORS-friendly radio stations; use `/api/radio-stream` only as fallback for `http://` mixed-content or ICY metadata
+- [ ] Add a strict `Content-Security-Policy` (CSP) header in `server.ts` and `vercel.json`
+- [ ] Audit PocketBase collection rules, auth quotas, and remove or gate `VITE_ALLOWED_GOOGLE_EMAILS` for public signup readiness
+- [ ] Finalise persistent Node production hosting (Fly.io / Cloud Run / Railway) with health-check monitoring and environment secret management
+
+---
+
+## Phase 2 — Reliability, Automated Testing & Modularity (`v1.0 GA`)
+*Target: 1–2 weeks · Goal: Prevent regressions across AI Studio & Antigravity edits and prepare for public users.*
+
+### Automated Testing & CI
+- [ ] Set up `vitest` unit tests for critical pure logic (`playbackCollection`, `lrcParser`, `localeService`, `stationArtwork`, `albumGrouping`)
+- [ ] Set up Playwright E2E smoke suite covering:
+  - [ ] First-load locale radio population & autoplay fallback
+  - [ ] Mobile phone (`390×844`) Home → Now Playing swipe sheet → Queue/Output bottom sheets
+  - [ ] Desktop (`1440×900`) & Tablet (`768×1024`) layout regression checks
+  - [ ] All 6 themes (especially `silver-hifi` light surface contrast)
+  - [ ] Local audio file playback, seek, and EQ toggles
+- [ ] Wire GitHub Actions CI (`.github/workflows/`) to run `tsc --noEmit`, `vite build`, unit tests, and smoke checks on PRs to `main` / `dev`
+
+### Architecture & Product Clarity
+- [ ] Modularise `src/App.tsx` (~4,760 lines) into focused hooks: `usePlaybackEngine`, `useRadioDiscovery`, `useOutputRouting`, `useCloudSync`, `useLibraryImport`
+- [ ] Split `server.ts` (~2,440 lines) into clean Express routers (`radioProxy`, `artworkEnrichment`, `castRoutes`)
+- [ ] Clarify Sources UX: highlight native 1-click sources (Live Radio, Local Hi-Res, Spotify, Cast/AirPlay) and clearly label external setup/companion integrations (Apple Music/Deezer/Amazon, UPnP Bridge, Chrome Extension)
+- [ ] Run closed beta (10–20 users across iOS Safari, Android Chrome, and Desktop) and triage Sentry/diagnostics logs
+
+---
+
+## Phase 3 — Signature Listening Modes & Mobile/Display Polish (`v1.1`)
+*Target: 2 weeks · Goal: Double down on Verlune's unfair advantage ("Tactile Calm" + Second-Screen Hi-Fi).*
+
+- [ ] **Mobile Car Mode (`CarModeView`)**: Oversized, high-contrast driving controls paired with `useMobileWakeLock` and `MediaSession` steering-wheel skip (`-15s` / `+30s` / next)
+- [ ] **Living-Room / Desk Kiosk Mode**: One-tap full-screen ambient display (Vinyl Deck, Analog VU, or Synced Lyrics) with auto-hiding chrome for iPads, second monitors, and TVs
+- [ ] **Persistent Local Library Handles**: Store File System Access API handles / OPFS metadata in IndexedDB with a clean 1-tap "Reconnect Folder" prompt after reload
+- [ ] **Offline Pinning UI**: Surface `offlineCacheService.ts` with a clear storage meter, "Available Offline" badges, and offline playback fallback
+
+---
+
+## Phase 4 — Spoken Word, Podcasts & Audiobooks (`v1.2`)
+*Target: 2–3 weeks · Goal: Expand daily listening sessions beyond music & live radio.*
+
+- [ ] **Podcasts Hub**: Search & subscribe (Podcast Index / Apple Search API), RSS episode list, per-episode resume position, variable speed (`0.8×–2.0×`), `-15s` / `+30s` skip, and Sleep Timer integration
+- [ ] **Audiobooks Support**: Chapter-aware `.m4b` / `.mp3` playback, LibriVox / Internet Archive discovery, and self-hosted **Audiobookshelf** REST API + progress sync
+
+---
+
+## Phase 5 — Ecosystem, Native Packaging & Public Launch (`v2.0`)
+*Target: 3–4 weeks · Goal: Native hardware reliability and growth.*
+
+- [ ] **Signed Desktop App (`desktop/`)**: Package macOS/Windows/Linux Electron builds with native global media keys, tray mini-player, and zero-config bundled UPnP/DLNA + Cast bridge
+- [ ] **Mobile Native Wrapper (Evaluate Capacitor iOS/Android)**: Assess whether native iOS/Android packaging is needed for guaranteed background audio, hardware volume sync, and CarPlay / Android Auto
+- [ ] **Curated Radio Packs & Presets**: Editorial starter collections (e.g., *Late Night Jazz*, *Ambient Focus*, *Tokyo FM*) and shareable theme/deck presets
+- [ ] **Public Launch**: Landing polish, interactive demo walkthrough, and launch to audiophile / web-audio communities
+
+---
+
+## Workflow Rules for AI Studio ↔ Antigravity Sync
+1. **Before starting a session:** Pull/sync the latest `ROADMAP.md` and pick 1–3 tasks from the active phase.
+2. **While working:** Mark active items `- [~] ... (AI Studio)` or `- [~] ... (Antigravity)` to prevent duplicate work across branches.
+3. **When finishing a task:** Mark `- [x]` and merge `main` ↔ `dev` cleanly at phase checkpoints so `prd.md` and `ROADMAP.md` never drift.

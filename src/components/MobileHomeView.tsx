@@ -165,7 +165,7 @@ export const MobileHomeView = memo(function MobileHomeView({
                 {isPlaying && (
                   <span
                     aria-hidden="true"
-                    className="absolute bottom-1.5 right-1.5 flex h-4 items-end gap-[2px] rounded-md bg-black/65 px-1 py-0.5 backdrop-blur-sm"
+                    className="verlune-cover-overlay absolute bottom-1.5 right-1.5 flex h-4 items-end gap-[2px] rounded-md border border-white/20 bg-black/75 px-1 py-0.5 backdrop-blur-sm"
                   >
                     <span className="verlune-eq-bar w-[2px] rounded-full bg-white" style={{ animationDelay: '0ms' }} />
                     <span className="verlune-eq-bar w-[2px] rounded-full bg-white" style={{ animationDelay: '160ms' }} />
@@ -327,7 +327,7 @@ export const MobileHomeView = memo(function MobileHomeView({
                       type="button"
                       onClick={() => onRemoveRecentItem(collection.key)}
                       aria-label={`Remove ${collection.title}`}
-                      className="absolute top-1.5 right-5 z-20 flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white/80 backdrop-blur-sm active:scale-90"
+                      className="verlune-cover-overlay absolute top-1.5 right-5 z-20 flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-black/75 text-white shadow-md backdrop-blur-sm active:scale-90"
                       style={{ right: isCurrent ? '1.35rem' : '0.375rem' }}
                     >
                       <X className="h-3.5 w-3.5" />

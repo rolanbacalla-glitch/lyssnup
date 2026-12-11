@@ -1154,7 +1154,7 @@ html[data-theme='glassmorphism'] :is(
     transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-html[data-theme='glassmorphism'] nav button[aria-current='page'] {
+html[data-theme='glassmorphism'] nav button[aria-current='page']:not(.verlune-mobile-nav-btn) {
   color: #070a12 !important;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.30);
 }
@@ -1493,37 +1493,37 @@ html[data-theme='iridescent-glass'] {
     inset 0 -0.85px 0.45px 0 rgba(224, 242, 254, 0.24),
     0 3px 9px -4px rgba(0, 0, 0, 0.30);
 
-  /* 50% Frosted Smoked-Pearl (Enabled / Active Buttons & Pills — Crisp Dark Ink Over Frosted Glow) */
+  /* High-Contrast Frosted Smoked-Pearl (Enabled / Active Buttons & Pills — WCAG AAA Dark Ink Over Frosted Glow) */
   --if-light-pill-bg:
-    radial-gradient(64% 60% at 18% 98%, rgba(245, 208, 254, 0.24) 0%, rgba(255, 255, 255, 0.10) 48%, transparent 78%),
-    radial-gradient(64% 60% at 82% 98%, rgba(207, 250, 254, 0.26) 0%, rgba(255, 255, 255, 0.10) 48%, transparent 78%),
-    radial-gradient(88% 44% at 50% 0%, rgba(255, 255, 255, 0.18) 0%, transparent 72%),
+    radial-gradient(64% 60% at 18% 98%, rgba(245, 208, 254, 0.32) 0%, rgba(255, 255, 255, 0.14) 48%, transparent 78%),
+    radial-gradient(64% 60% at 82% 98%, rgba(207, 250, 254, 0.34) 0%, rgba(255, 255, 255, 0.14) 48%, transparent 78%),
+    radial-gradient(88% 44% at 50% 0%, rgba(255, 255, 255, 0.28) 0%, transparent 72%),
     linear-gradient(
       180deg,
-      rgba(216, 218, 232, 0.46) 0%,
-      rgba(226, 228, 242, 0.50) 46%,
-      rgba(236, 238, 250, 0.54) 76%,
-      rgba(244, 246, 255, 0.58) 100%
+      rgba(226, 229, 242, 0.80) 0%,
+      rgba(234, 236, 248, 0.84) 46%,
+      rgba(241, 243, 252, 0.87) 76%,
+      rgba(248, 249, 255, 0.90) 100%
     );
   --if-light-pill-bg-hover:
-    radial-gradient(64% 60% at 18% 98%, rgba(245, 208, 254, 0.30) 0%, rgba(255, 255, 255, 0.13) 50%, transparent 78%),
-    radial-gradient(64% 60% at 82% 98%, rgba(207, 250, 254, 0.32) 0%, rgba(255, 255, 255, 0.13) 50%, transparent 78%),
-    radial-gradient(88% 44% at 50% 0%, rgba(255, 255, 255, 0.22) 0%, transparent 74%),
+    radial-gradient(64% 60% at 18% 98%, rgba(245, 208, 254, 0.36) 0%, rgba(255, 255, 255, 0.18) 50%, transparent 78%),
+    radial-gradient(64% 60% at 82% 98%, rgba(207, 250, 254, 0.38) 0%, rgba(255, 255, 255, 0.18) 50%, transparent 78%),
+    radial-gradient(88% 44% at 50% 0%, rgba(255, 255, 255, 0.32) 0%, transparent 74%),
     linear-gradient(
       180deg,
-      rgba(224, 226, 240, 0.54) 0%,
-      rgba(234, 236, 248, 0.58) 46%,
-      rgba(242, 244, 254, 0.61) 76%,
-      rgba(250, 250, 255, 0.65) 100%
+      rgba(234, 237, 248, 0.88) 0%,
+      rgba(242, 244, 253, 0.91) 46%,
+      rgba(248, 249, 255, 0.94) 76%,
+      rgba(252, 253, 255, 0.96) 100%
     );
   --if-light-pill-bg-active:
     linear-gradient(
       180deg,
-      rgba(198, 202, 220, 0.48) 0%,
-      rgba(216, 218, 234, 0.52) 50%,
-      rgba(236, 238, 250, 0.56) 100%
+      rgba(212, 216, 232, 0.78) 0%,
+      rgba(224, 227, 242, 0.82) 50%,
+      rgba(238, 240, 252, 0.86) 100%
     );
-  --if-light-pill-border: rgba(255, 255, 255, 0.34);
+  --if-light-pill-border: rgba(255, 255, 255, 0.44);
   --if-light-pill-shadow:
     inset 0 0.85px 0.4px 0 rgba(255, 255, 255, 0.66),
     inset 0 4px 9px -5px rgba(15, 23, 42, 0.15),
@@ -2262,7 +2262,7 @@ html[data-theme='silver-hifi'] div[class*='bg-[#070709]']:not(.verlune-diagnosti
 html[data-theme='silver-hifi'] aside[class*='bg-[#070709]'] {
   backdrop-filter: blur(20px);
 }
-html[data-theme='silver-hifi'] [class*='bg-black/']:not(.verlune-modal-backdrop):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
+html[data-theme='silver-hifi'] [class*='bg-black/']:not(.verlune-modal-backdrop):not(.verlune-cover-overlay):not(.verlune-cover-overlay *):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
   background-color: rgba(15, 23, 42, 0.05) !important;
 }
 html[data-theme='silver-hifi'] .verlune-modal-backdrop {
@@ -2270,8 +2270,8 @@ html[data-theme='silver-hifi'] .verlune-modal-backdrop {
   backdrop-filter: blur(18px) saturate(120%) !important;
   -webkit-backdrop-filter: blur(18px) saturate(120%) !important;
 }
-html[data-theme='silver-hifi'] [class*='bg-white/[0.']:not([role='switch']):not([role='switch'] *):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *),
-html[data-theme='silver-hifi'] [class*='bg-white/']:not([role='switch']):not([role='switch'] *):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
+html[data-theme='silver-hifi'] [class*='bg-white/[0.']:not([role='switch']):not([role='switch'] *):not(.verlune-cover-overlay):not(.verlune-cover-overlay *):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *),
+html[data-theme='silver-hifi'] [class*='bg-white/']:not([role='switch']):not([role='switch'] *):not(.verlune-cover-overlay):not(.verlune-cover-overlay *):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
   background-color: rgba(15, 23, 42, 0.06) !important;
 }
 html[data-theme='silver-hifi'] [class*='bg-white/[0.12]']:not(.lyssn-vinyl-deck *):not(.verlune-diagnostics-standalone *),
@@ -2288,11 +2288,19 @@ html[data-theme='silver-hifi'] a[class~='bg-white']:not(.verlune-diagnostics-sta
   color: #0f172a !important;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14), inset 0 0 0 1px rgba(15, 23, 42, 0.18) !important;
 }
-html[data-theme='silver-hifi'] [class*='border-white/']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
+html[data-theme='silver-hifi'] [class*='border-white/']:not(.verlune-cover-overlay):not(.verlune-cover-overlay *):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
   border-color: rgba(15, 23, 42, 0.2) !important;
 }
-html[data-theme='silver-hifi'] [class*='text-white']:not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.lyssn-genre-banner):not(.lyssn-genre-banner *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
+html[data-theme='silver-hifi'] [class*='text-white']:not(.verlune-cover-overlay):not(.verlune-cover-overlay *):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.lyssn-genre-banner):not(.lyssn-genre-banner *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
   color: #111827 !important;
+}
+html[data-theme='silver-hifi'] .verlune-cover-overlay {
+  background-color: rgba(10, 12, 18, 0.80) !important;
+  border-color: rgba(255, 255, 255, 0.35) !important;
+  color: #ffffff !important;
+}
+html[data-theme='silver-hifi'] .verlune-cover-overlay .verlune-eq-bar {
+  background-color: #ffffff !important;
 }
 html[data-theme='silver-hifi'] [class*='bg-[#1DB954]'] [class*='text-white'],
 html[data-theme='silver-hifi'] [class*='bg-[#1DB954]'].text-white,
@@ -2588,7 +2596,7 @@ body :where(
   button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
   button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
   button.verlune-chrome-btn
-):not(.verlune-hero-stage *):not([data-tap-status]):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([aria-pressed='true']):not([aria-selected='true']):not([aria-current='page']):not([aria-expanded='true']):not([class*='bg-[#1DB954]']):not([class*='bg-emerald-']):not([class*='bg-sky-']):not([class*='bg-amber-']):not([class*='bg-rose-']):not([class*='bg-red-']):not([class*='bg-violet-']):not([class*='bg-cyan-']):not([role='switch']):not([role='switch'] *):not(.verlune-artwork-trigger):not(.verlune-dock-plain-icon):not(.verlune-logo):not(.verlune-floating-pill):not(.verlune-floating-button):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
+):not(.verlune-hero-stage *):not(.verlune-cover-overlay):not(.verlune-mobile-nav-btn):not([data-tap-status]):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([aria-pressed='true']):not([aria-selected='true']):not([aria-current='page']):not([aria-expanded='true']):not([class*='bg-[#1DB954]']):not([class*='bg-emerald-']):not([class*='bg-sky-']):not([class*='bg-amber-']):not([class*='bg-rose-']):not([class*='bg-red-']):not([class*='bg-violet-']):not([class*='bg-cyan-']):not([role='switch']):not([role='switch'] *):not(.verlune-artwork-trigger):not(.verlune-dock-plain-icon):not(.verlune-logo):not(.verlune-floating-pill):not(.verlune-floating-button):not(.lyssn-vinyl-deck):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone):not(.verlune-diagnostics-standalone *) {
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
@@ -2607,7 +2615,7 @@ html:not([data-theme='silver-hifi']) body :where(
   button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
   button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
   button.verlune-chrome-btn
-):not(.verlune-hero-stage *):not([data-tap-status]):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([aria-pressed='true']):not([aria-selected='true']):not([aria-current='page']):not([aria-expanded='true']):not([class*='bg-[#1DB954]']):not([class*='bg-emerald-']):not([class*='bg-sky-']):not([class*='bg-amber-']):not([class*='bg-rose-']):not([class*='bg-red-']):not([class*='bg-violet-']):not([class*='bg-cyan-']):not([role='switch']):not([role='switch'] *):not(.verlune-artwork-trigger):not(.verlune-dock-plain-icon):not(.verlune-logo):not(.verlune-floating-pill):not(.verlune-floating-button):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):hover:not(:disabled) {
+):not(.verlune-hero-stage *):not(.verlune-cover-overlay):not(.verlune-mobile-nav-btn):not([data-tap-status]):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([aria-pressed='true']):not([aria-selected='true']):not([aria-current='page']):not([aria-expanded='true']):not([class*='bg-[#1DB954]']):not([class*='bg-emerald-']):not([class*='bg-sky-']):not([class*='bg-amber-']):not([class*='bg-rose-']):not([class*='bg-red-']):not([class*='bg-violet-']):not([class*='bg-cyan-']):not([role='switch']):not([role='switch'] *):not(.verlune-artwork-trigger):not(.verlune-dock-plain-icon):not(.verlune-logo):not(.verlune-floating-pill):not(.verlune-floating-button):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):hover:not(:disabled) {
   color: #ffffff !important;
 }
 
@@ -2619,7 +2627,7 @@ html[data-theme='silver-hifi'] body :where(
   button.rounded-xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
   button.rounded-2xl:not(.tvos-glass):not(.tvos-card):not([class*='text-left']),
   button.verlune-chrome-btn
-):not(.verlune-hero-stage *):not([data-tap-status]):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([aria-pressed='true']):not([aria-selected='true']):not([aria-current='page']):not([aria-expanded='true']):not([class*='bg-[#1DB954]']):not([class*='bg-emerald-']):not([class*='bg-sky-']):not([class*='bg-amber-']):not([class*='bg-rose-']):not([class*='bg-red-']):not([class*='bg-violet-']):not([class*='bg-cyan-']):not([role='switch']):not([role='switch'] *):not(.verlune-artwork-trigger):not(.verlune-dock-plain-icon):not(.verlune-logo):not(.verlune-floating-pill):not(.verlune-floating-button):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):hover:not(:disabled) {
+):not(.verlune-hero-stage *):not(.verlune-cover-overlay):not(.verlune-mobile-nav-btn):not([data-tap-status]):not([class~='bg-white']):not([class~='bg-white/90']):not([class~='bg-white/95']):not([aria-pressed='true']):not([aria-selected='true']):not([aria-current='page']):not([aria-expanded='true']):not([class*='bg-[#1DB954]']):not([class*='bg-emerald-']):not([class*='bg-sky-']):not([class*='bg-amber-']):not([class*='bg-rose-']):not([class*='bg-red-']):not([class*='bg-violet-']):not([class*='bg-cyan-']):not([role='switch']):not([role='switch'] *):not(.verlune-artwork-trigger):not(.verlune-dock-plain-icon):not(.verlune-logo):not(.verlune-floating-pill):not(.verlune-floating-button):not(.lyssn-vinyl-deck *):not(.lyssn-vu-strip *):not(.verlune-diagnostics-standalone *):hover:not(:disabled) {
   color: #0f172a !important;
 }
 
@@ -3117,21 +3125,211 @@ html[data-theme='studio-waveform'] .verlune-mobile-np-play[data-playing='true'] 
   }
 }
 
+/* Mobile Bottom Navigation — WCAG 2.1 AA/AAA Theme-Native Enabled & Inactive States */
+.verlune-mobile-nav-btn {
+  color: #a8b0bd;
+}
+
+.verlune-mobile-nav-btn-active {
+  color: #ffffff !important;
+  text-shadow: none !important;
+}
+
+.verlune-mobile-nav-indicator {
+  background: #ffffff;
+}
+
+.verlune-mobile-nav-pill-active {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+/* 2. Liquid Glassmorphism Mobile Chrome & Nav */
+html[data-theme='glassmorphism'] .verlune-mobile-topbar {
+  background: linear-gradient(180deg, rgba(16, 22, 36, 0.82) 0%, rgba(10, 14, 24, 0.78) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  backdrop-filter: blur(26px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(180%) !important;
+}
+
+html[data-theme='glassmorphism'] .verlune-mobile-bottom-dock {
+  background: linear-gradient(180deg, rgba(15, 21, 36, 0.84) 0%, rgba(8, 12, 22, 0.92) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  backdrop-filter: blur(28px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(185%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 -14px 36px rgba(0, 6, 16, 0.62) !important;
+}
+
+html[data-theme='glassmorphism'] .verlune-mobile-nav-btn {
+  color: #b6c2d6 !important;
+}
+
+html[data-theme='glassmorphism'] .verlune-mobile-nav-btn-active {
+  color: #dbeafe !important;
+}
+
+html[data-theme='glassmorphism'] .verlune-mobile-nav-indicator {
+  background: linear-gradient(90deg, #93c5fd, #e0f2fe) !important;
+  box-shadow: 0 0 10px rgba(147, 197, 253, 0.65);
+}
+
+html[data-theme='glassmorphism'] .verlune-mobile-nav-pill-active {
+  background: rgba(147, 197, 253, 0.22) !important;
+  border: 1px solid rgba(191, 219, 254, 0.38) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+/* 3. Ambient Dark Mobile Chrome & Nav */
+html[data-theme='ambient-dark'] .verlune-mobile-topbar,
+html[data-theme='ambient-dark'] .verlune-mobile-bottom-dock {
+  background: rgba(11, 13, 17, 0.92) !important;
+  border-color: rgba(44, 226, 206, 0.18) !important;
+}
+
+html[data-theme='ambient-dark'] .verlune-mobile-nav-btn {
+  color: #a8b3c2 !important;
+}
+
+html[data-theme='ambient-dark'] .verlune-mobile-nav-btn-active {
+  color: #2ce2ce !important;
+}
+
+html[data-theme='ambient-dark'] .verlune-mobile-nav-indicator {
+  background: #2ce2ce !important;
+  box-shadow: 0 0 10px rgba(44, 226, 206, 0.65);
+}
+
+html[data-theme='ambient-dark'] .verlune-mobile-nav-pill-active {
+  background: rgba(44, 226, 206, 0.18) !important;
+  border: 1px solid rgba(44, 226, 206, 0.36) !important;
+}
+
+/* 4. Iridescent Frosted Glass Mobile Chrome & Nav */
+html[data-theme='iridescent-glass'] .verlune-mobile-topbar {
+  background: linear-gradient(180deg, rgba(18, 19, 30, 0.80) 0%, rgba(11, 12, 20, 0.78) 100%) !important;
+  border-color: rgba(233, 213, 255, 0.14) !important;
+  backdrop-filter: blur(28px) saturate(175%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(175%) !important;
+}
+
+html[data-theme='iridescent-glass'] .verlune-mobile-bottom-dock {
+  background: linear-gradient(180deg, rgba(18, 19, 30, 0.84) 0%, rgba(10, 11, 18, 0.92) 100%) !important;
+  border-color: rgba(233, 213, 255, 0.16) !important;
+  backdrop-filter: blur(30px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(180%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(233, 213, 255, 0.18),
+    0 -14px 36px rgba(0, 0, 0, 0.62) !important;
+}
+
+html[data-theme='iridescent-glass'] .verlune-mobile-nav-btn {
+  color: #bcc2d4 !important;
+}
+
+html[data-theme='iridescent-glass'] .verlune-mobile-nav-btn-active {
+  color: #e9d5ff !important;
+}
+
+html[data-theme='iridescent-glass'] .verlune-mobile-nav-indicator {
+  background: linear-gradient(90deg, #c4b5fd, #a5f3fc) !important;
+  box-shadow: 0 0 10px rgba(196, 181, 253, 0.6);
+}
+
+html[data-theme='iridescent-glass'] .verlune-mobile-nav-pill-active {
+  background: linear-gradient(135deg, rgba(196, 181, 253, 0.24), rgba(165, 243, 252, 0.18)) !important;
+  border: 1px solid rgba(221, 214, 254, 0.36) !important;
+}
+
+/* 5. Brushed Silver Hi-Fi Mobile Chrome, Nav & Peek Sheet */
 html[data-theme='silver-hifi'] .verlune-mobile-topbar {
-  background-color: rgba(226, 229, 235, 0.9) !important;
-  border-color: rgba(15, 23, 42, 0.12) !important;
+  background-color: rgba(226, 229, 235, 0.92) !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
   color: #111827 !important;
 }
 
 html[data-theme='silver-hifi'] .verlune-mobile-bottom-dock {
-  background-color: rgba(226, 229, 235, 0.94) !important;
-  border-color: rgba(15, 23, 42, 0.14) !important;
+  background-color: rgba(226, 229, 235, 0.96) !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
   box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.12) !important;
 }
 
+html[data-theme='silver-hifi'] .verlune-mobile-nav-btn {
+  color: #334155 !important;
+}
+
+html[data-theme='silver-hifi'] .verlune-mobile-nav-btn-active {
+  color: #1d4ed8 !important;
+}
+
+html[data-theme='silver-hifi'] .verlune-mobile-nav-indicator {
+  background: #1d4ed8 !important;
+}
+
+html[data-theme='silver-hifi'] .verlune-mobile-nav-pill-active {
+  background: #ffffff !important;
+  border: 1px solid rgba(29, 78, 216, 0.34) !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12) !important;
+}
+
 html[data-theme='silver-hifi'] .verlune-mobile-home-hero {
-  background-color: rgba(255, 255, 255, 0.56) !important;
-  border-color: rgba(15, 23, 42, 0.14) !important;
+  background-color: rgba(255, 255, 255, 0.64) !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
   box-shadow: 0 14px 32px -12px rgba(15, 23, 42, 0.18) !important;
 }
+
+html[data-theme='silver-hifi'] .verlune-mobile-peek-sheet {
+  background: linear-gradient(180deg, rgba(244, 246, 250, 0.98) 0%, rgba(228, 232, 238, 0.98) 100%) !important;
+  border-color: rgba(15, 23, 42, 0.18) !important;
+  color: #111827 !important;
+  box-shadow: 0 -18px 48px rgba(15, 23, 42, 0.22) !important;
+}
+
+/* 6. Studio Charcoal Mobile Chrome & Nav (Lifted WCAG AA+ Studio Orange) */
+html[data-theme='studio-waveform'] .verlune-mobile-topbar,
+html[data-theme='studio-waveform'] .verlune-mobile-bottom-dock {
+  background: rgba(18, 18, 22, 0.96) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+html[data-theme='studio-waveform'] .verlune-mobile-nav-btn {
+  color: #b0b5c0 !important;
+}
+
+html[data-theme='studio-waveform'] .verlune-mobile-nav-btn-active {
+  color: #ff7833 !important;
+}
+
+html[data-theme='studio-waveform'] .verlune-mobile-nav-indicator {
+  background: #ff6e26 !important;
+  box-shadow: 0 0 10px rgba(255, 85, 0, 0.55);
+}
+
+html[data-theme='studio-waveform'] .verlune-mobile-nav-pill-active {
+  background: rgba(255, 85, 0, 0.18) !important;
+  border: 1px solid rgba(255, 120, 51, 0.38) !important;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .verlune-mobile-topbar,
+  .verlune-mobile-bottom-dock,
+  .verlune-mobile-peek-sheet {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  html:not([data-theme='silver-hifi']) .verlune-mobile-topbar,
+  html:not([data-theme='silver-hifi']) .verlune-mobile-bottom-dock,
+  html:not([data-theme='silver-hifi']) .verlune-mobile-peek-sheet {
+    background: #0d0e13 !important;
+  }
+
+  html[data-theme='silver-hifi'] .verlune-mobile-topbar,
+  html[data-theme='silver-hifi'] .verlune-mobile-bottom-dock,
+  html[data-theme='silver-hifi'] .verlune-mobile-peek-sheet {
+    background: #eceff4 !important;
+  }
+}
+
 
