@@ -2636,8 +2636,8 @@ export function SpotifyBrowserPanel({
           style={{ '--ambient-colour': DEFAULT_AMBIENT_COLOUR } as React.CSSProperties}
           className="min-w-0 space-y-7 sm:space-y-8 rounded-3xl bg-[radial-gradient(ellipse_at_top,var(--ambient-colour),transparent_58%)] px-1 pb-2 transition-colors duration-500"
         >
-          {/* Sticky Home Filter Bar */}
-          <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] sm:top-0 z-20 -mx-1 px-1 py-1.5">
+          {/* Home Filter Bar */}
+          <div className="pt-1">
             <div role="list" aria-label="Home filters" className="flex items-center gap-2 overflow-x-auto no-scrollbar">
               {(
                 [
@@ -2657,7 +2657,7 @@ export function SpotifyBrowserPanel({
                     role="checkbox"
                     aria-checked={selected}
                     onClick={() => setHomeFilter(chip.id)}
-                    className={`h-8 shrink-0 rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                    className={`h-9 sm:h-8 shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                       selected
                         ? 'bg-white text-[#04140A]'
                         : 'bg-white/[0.08] text-white/90 hover:bg-white/[0.14]'
