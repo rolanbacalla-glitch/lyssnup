@@ -564,11 +564,17 @@ function renderPopupCallbackHtml(
         try {
           if (window.opener && !window.opener.closed) {
             window.opener.postMessage(data, targetOrigin);
-            setTimeout(function () { window.close(); }, 180);
-            return;
           }
         } catch (e) {}
-        setTimeout(function () { window.location.href = '/'; }, 1200);
+        setTimeout(function () {
+          try {
+            if (window.opener && !window.opener.closed) {
+              window.close();
+              return;
+            }
+          } catch (e) {}
+          window.location.href = '/';
+        }, 350);
       })();
     </script>
   </body>
