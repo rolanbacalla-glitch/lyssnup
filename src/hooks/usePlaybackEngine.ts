@@ -106,6 +106,7 @@ export function usePlaybackEngine({
   // If browser autoplay policy blocked first-load audio, unlock immediately on the first user interaction
   useEffect(() => {
     const unlockPendingAutoplay = () => {
+      if (document.querySelector('[data-verlune-splash-open="true"]')) return;
       const pending = pendingAutoplayUnlockRef.current;
       if (!pending) return;
       pendingAutoplayUnlockRef.current = null;
@@ -114,7 +115,10 @@ export function usePlaybackEngine({
       if (snap.wasPlaying) return;
       const active = snap.queue[snap.currentIndex];
       if (!active || active.id !== pending.id) return;
-      managerRef.current?.prepareForUserGesture(active.source);
+      const needsWebAudio = Boolean(
+        !active.isLiveRadio && !active.objectUrl && !active.streamUrl && active.source === 'local'
+      );
+      managerRef.current?.prepareForUserGesture(active.source, needsWebAudio);
       void loadAndPlayIndex(snap.currentIndex, snap.queue, true, 0);
     };
     window.addEventListener('pointerdown', unlockPendingAutoplay, { passive: true });
@@ -284,7 +288,13 @@ export function usePlaybackEngine({
       }
       hasUserInitiatedPlaybackRef.current = true;
       pendingAutoplayUnlockRef.current = null;
-      manager.prepareForUserGesture(currentTrack.source);
+      const needsWebAudio = Boolean(
+        !currentTrack.isLiveRadio &&
+          !currentTrack.objectUrl &&
+          !currentTrack.streamUrl &&
+          currentTrack.source === 'local'
+      );
+      manager.prepareForUserGesture(currentTrack.source, needsWebAudio);
       const startPos = playbackTimeStore.getSnapshot();
       if (!manager.isTrackLoaded(currentTrack)) {
         await loadAndPlayIndex(currentIndex, queue, true, currentTrack.isLiveRadio ? 0 : startPos);
@@ -328,7 +338,8 @@ export function usePlaybackEngine({
         const usesLocalFileMedia = Boolean(
           !currentTrack.isLiveRadio && (currentTrack.objectUrl || currentTrack.streamUrl)
         );
-        const skipMutedLeadIn = currentTrack.isLiveRadio || (usesLocalFileMedia && isMobileOrTabletDevice());
+        const skipMutedLeadIn =
+          currentTrack.isLiveRadio || (!isWidgetOrDrm && isMobileOrTabletDevice());
         if (skipMutedLeadIn) {
           manager.setVolume(
             latestAudioVolRef.current.volume,

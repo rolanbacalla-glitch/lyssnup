@@ -1546,7 +1546,10 @@ export default function App() {
         hasUserInitiatedPlaybackRef.current = true;
         pendingAutoplayUnlockRef.current = null;
         // Unlock Web Audio synchronously within the user click gesture before any await
-        manager.prepareForUserGesture(track.source);
+        const needsWebAudio = Boolean(
+          !track.isLiveRadio && !track.objectUrl && !track.streamUrl && track.source === 'local'
+        );
+        manager.prepareForUserGesture(track.source, needsWebAudio);
       }
 
       const loadId = ++trackLoadIdRef.current;
@@ -1701,15 +1704,25 @@ export default function App() {
         try {
           if (!options?.isInitialRestore) {
             if (!options?.isInitialAutoplay) {
-              manager.prepareForUserGesture(track.source);
+              const needsWebAudio = Boolean(
+                !playableTrack.isLiveRadio &&
+                  !playableTrack.objectUrl &&
+                  !playableTrack.streamUrl &&
+                  playableTrack.source === 'local'
+              );
+              manager.prepareForUserGesture(track.source, needsWebAudio);
             }
             setIsPlaying(true);
             setLeadInPendingSync(true);
             const usesLocalFileMedia = Boolean(
               !playableTrack.isLiveRadio && (playableTrack.objectUrl || playableTrack.streamUrl)
             );
+            const isWidgetOrDrm =
+              track.source === 'spotify' ||
+              track.source === 'mixcloud' ||
+              track.source === 'soundcloud';
             const skipMutedLeadIn =
-              track.isLiveRadio || (usesLocalFileMedia && isMobileOrTabletDevice());
+              track.isLiveRadio || (!isWidgetOrDrm && isMobileOrTabletDevice());
             if (skipMutedLeadIn) {
               // Play live radio and mobile native audio directly at target volume so sound is never trapped muted
               manager.setVolume(
@@ -2057,7 +2070,10 @@ export default function App() {
 
   const handlePlayTrack = useCallback(
     (track: Track, seekStart = 0) => {
-      managerRef.current?.prepareForUserGesture(track.source);
+      const needsWebAudio = Boolean(
+        !track.isLiveRadio && !track.objectUrl && !track.streamUrl && track.source === 'local'
+      );
+      managerRef.current?.prepareForUserGesture(track.source, needsWebAudio);
       const prepared = applyQualityToTrack(
         track,
         track.selectedQualityId ?? settings.preferredStreamingQuality
@@ -3722,11 +3738,18 @@ export default function App() {
       <SplashScreenOverlay
         isOpen={isSplashOpen}
         onContinue={() => {
-          managerRef.current?.prepareForUserGesture();
           setIsSplashOpen(false);
+          const pending = pendingAutoplayUnlockRef.current;
+          if (pending && !hasUserInitiatedPlaybackRef.current) {
+            pendingAutoplayUnlockRef.current = null;
+            const snap = latestSnapshotRef.current;
+            const active = snap.queue[snap.currentIndex];
+            if (active && active.id === pending.id && !snap.wasPlaying) {
+              void loadAndPlayIndex(snap.currentIndex, snap.queue, true, 0);
+            }
+          }
         }}
         onExploreTour={() => {
-          managerRef.current?.prepareForUserGesture();
           setIsSplashOpen(false);
           setIsWalkthroughOpen(true);
         }}

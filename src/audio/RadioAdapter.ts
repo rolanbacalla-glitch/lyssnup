@@ -147,17 +147,12 @@ function decodeBrowserId3Sample(bytes: Uint8Array): { title?: string; artist?: s
   return title || artist ? { title, artist } : null;
 }
 
-const SILENT_UNLOCK_WAV_DATA_URI =
-  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
-
 export class RadioAdapter implements PlaybackAdapter {
   readonly id = 'radio' as const;
   readonly label = 'Live Radio Stream';
 
   private audioEl: HTMLAudioElement | null = null;
   private activeElementSeq = 0;
-  private mobileAudioUnlocked = false;
-  private isPrimingMobileUnlock = false;
   private hlsInstance: HlsType | null = null;
   private audioCtx: AudioContext | null = null;
   private mediaSource: MediaElementAudioSourceNode | null = null;
@@ -526,35 +521,17 @@ export class RadioAdapter implements PlaybackAdapter {
 
   prepareForUserGesture(): void {
     if (isMobileOrTabletDevice()) {
-      // On mobile/tablet, synchronously create & unlock a single persistent HTMLAudioElement
-      // inside the user tap gesture so later async play() calls (after HLS import or fallback)
-      // retain browser media activation and produce immediate audio output.
-      const el = this.audioEl ?? this.ensureAudioElement(false, this.loadSequence);
-      if (!this.mobileAudioUnlocked && !this.userWantsPlaying && el.paused && !el.src) {
-        this.isPrimingMobileUnlock = true;
-        this.lastInternalVolumeWriteAt = performance.now();
-        el.muted = false;
-        el.volume = this.muted ? 0 : this.volume;
-        el.src = SILENT_UNLOCK_WAV_DATA_URI;
-        const p = el.play();
-        if (p && typeof p.then === 'function') {
-          p.then(() => {
-            this.mobileAudioUnlocked = true;
-            if (!this.userWantsPlaying && this.audioEl === el && el.src === SILENT_UNLOCK_WAV_DATA_URI) {
-              el.pause();
-              el.removeAttribute('src');
-            }
-          })
-            .catch(() => {
-              if (!this.userWantsPlaying && this.audioEl === el && el.src === SILENT_UNLOCK_WAV_DATA_URI) {
-                el.removeAttribute('src');
-              }
-            })
-            .finally(() => {
-              this.isPrimingMobileUnlock = false;
-            });
-        } else {
-          this.isPrimingMobileUnlock = false;
+      // On mobile/tablet, never create an AudioContext for live radio and never
+      // overwrite el.src with a silent WAV (which can race with play() and skip
+      // loading the real stream URL). Just warm up hls.js if needed on Android.
+      if (!isAppleTouchDevice()) {
+        const primaryUrl = this.getActiveCandidateUrl();
+        if (
+          this.fallbackStep === 'hls-direct' ||
+          this.fallbackStep === 'hls-proxy' ||
+          (primaryUrl && isHlsStreamUrl(primaryUrl))
+        ) {
+          void preloadHlsModule().catch(() => undefined);
         }
       }
       return;
@@ -652,21 +629,16 @@ export class RadioAdapter implements PlaybackAdapter {
     }
   }
 
-  private teardownActiveElement(preserveMobileElement = false): void {
+  private teardownActiveElement(): void {
     this.clearSilenceWatchdog();
     this.teardownHls();
 
     if (this.audioEl) {
       const prevEl = this.audioEl;
+      this.audioEl = null;
       prevEl.pause();
       prevEl.removeAttribute('src');
-      if (preserveMobileElement && isMobileOrTabletDevice()) {
-        // Keep the gesture-unlocked HTMLAudioElement alive for reuse on mobile phones
-        this.isPrimingMobileUnlock = false;
-      } else {
-        this.audioEl = null;
-        prevEl.load();
-      }
+      prevEl.load();
     }
 
     if (this.mediaSource) {
@@ -685,7 +657,7 @@ export class RadioAdapter implements PlaybackAdapter {
   private syncNativeVolume(el: HTMLAudioElement): void {
     const effective = this.muted ? 0 : this.volume;
     this.lastInternalVolumeWriteAt = performance.now();
-    el.muted = false;
+    el.muted = this.corsRestricted ? this.muted : false;
     el.volume = this.corsRestricted ? effective : 1;
     if (!this.corsRestricted && this.gainNode && this.audioCtx) {
       this.gainNode.gain.cancelScheduledValues(this.audioCtx.currentTime);
@@ -694,16 +666,7 @@ export class RadioAdapter implements PlaybackAdapter {
   }
 
   private ensureAudioElement(useCors: boolean, expectedSeq: number): HTMLAudioElement {
-    const isMobile = isMobileOrTabletDevice();
-    if (isMobile && this.audioEl) {
-      this.teardownActiveElement(true);
-      this.activeElementSeq = expectedSeq;
-      this.corsRestricted = true;
-      this.syncNativeVolume(this.audioEl);
-      return this.audioEl;
-    }
-
-    this.teardownActiveElement(false);
+    this.teardownActiveElement();
     this.activeElementSeq = expectedSeq;
 
     const el = new Audio();
@@ -715,7 +678,7 @@ export class RadioAdapter implements PlaybackAdapter {
     el.preload = 'none';
     this.corsRestricted = true;
     this.lastInternalVolumeWriteAt = performance.now();
-    el.muted = false;
+    el.muted = this.muted;
     // Always start with target user volume directly on the element; only raise to 1.0
     // if/when Web Audio createMediaElementSource actually attaches later.
     el.volume = this.muted ? 0 : this.volume;
@@ -726,7 +689,6 @@ export class RadioAdapter implements PlaybackAdapter {
     }
 
     el.addEventListener('play', () => {
-      if (this.isPrimingMobileUnlock || el.src === SILENT_UNLOCK_WAV_DATA_URI) return;
       if (this.audioEl !== el || this.loadSequence !== this.activeElementSeq) return;
       if (!this.corsRestricted && this.audioCtx?.state === 'suspended') {
         void this.audioCtx.resume().catch(() => undefined);
@@ -736,7 +698,6 @@ export class RadioAdapter implements PlaybackAdapter {
     });
 
     el.addEventListener('pause', () => {
-      if (this.isPrimingMobileUnlock || el.src === SILENT_UNLOCK_WAV_DATA_URI) return;
       if (this.audioEl !== el || this.loadSequence !== this.activeElementSeq) return;
       // Do not flip UI to paused during transparent mobile network soft-reconnects
       if (this.isSoftReconnecting) return;
@@ -744,10 +705,8 @@ export class RadioAdapter implements PlaybackAdapter {
     });
 
     el.addEventListener('playing', () => {
-      if (this.isPrimingMobileUnlock || el.src === SILENT_UNLOCK_WAV_DATA_URI) return;
       if (this.audioEl !== el || this.loadSequence !== this.activeElementSeq) return;
       const playingSeq = this.activeElementSeq;
-      this.mobileAudioUnlocked = true;
       this.hasStartedPlaybackInSeq = true;
       this.stuckCheckCount = 0;
       this.lastObservedAudioTime = el.currentTime;
@@ -776,7 +735,6 @@ export class RadioAdapter implements PlaybackAdapter {
     });
 
     el.addEventListener('volumechange', () => {
-      if (this.isPrimingMobileUnlock || el.src === SILENT_UNLOCK_WAV_DATA_URI) return;
       if (this.audioEl !== el || this.loadSequence !== this.activeElementSeq) return;
       if (performance.now() - this.lastInternalVolumeWriteAt < 450) return;
       if (!this.userWantsPlaying) return;
@@ -793,7 +751,6 @@ export class RadioAdapter implements PlaybackAdapter {
     });
 
     el.addEventListener('error', () => {
-      if (this.isPrimingMobileUnlock || el.src === SILENT_UNLOCK_WAV_DATA_URI) return;
       if (this.audioEl !== el || this.loadSequence !== this.activeElementSeq) {
         return;
       }
@@ -810,7 +767,6 @@ export class RadioAdapter implements PlaybackAdapter {
     // Live radio streams should never "end"; an ended event happens when a server proxy
     // (such as Cloud Run's 300s timeout) or carrier NAT closes the TCP connection cleanly.
     el.addEventListener('ended', () => {
-      if (this.isPrimingMobileUnlock || el.src === SILENT_UNLOCK_WAV_DATA_URI) return;
       if (this.audioEl !== el || this.loadSequence !== this.activeElementSeq || !this.userWantsPlaying) {
         return;
       }
@@ -818,7 +774,6 @@ export class RadioAdapter implements PlaybackAdapter {
     });
 
     el.addEventListener('waiting', () => {
-      if (this.isPrimingMobileUnlock || el.src === SILENT_UNLOCK_WAV_DATA_URI) return;
       if (this.audioEl !== el || this.loadSequence !== this.activeElementSeq || !this.userWantsPlaying) {
         return;
       }
@@ -857,7 +812,6 @@ export class RadioAdapter implements PlaybackAdapter {
     });
 
     el.addEventListener('stalled', () => {
-      if (this.isPrimingMobileUnlock || el.src === SILENT_UNLOCK_WAV_DATA_URI) return;
       if (this.audioEl !== el || this.loadSequence !== this.activeElementSeq) return;
       const stallSeq = this.activeElementSeq;
       if (this.stallTimer !== null) {
@@ -1557,7 +1511,7 @@ export class RadioAdapter implements PlaybackAdapter {
     this.callbacks = null;
     this.candidateUrls = [];
     this.candidateIndex = 0;
-    this.teardownActiveElement(true);
+    this.teardownActiveElement();
   }
 
   async load(track: Track, callbacks: PlaybackCallbacks): Promise<void> {
@@ -1643,7 +1597,9 @@ export class RadioAdapter implements PlaybackAdapter {
     const isMobile = isMobileOrTabletDevice();
 
     // Non-blocking warm-up on desktop only; never delay el.play() behind AudioContext.resume()
-    this.prepareForUserGesture();
+    if (!isMobile) {
+      this.prepareForUserGesture();
+    }
     this.startProgressWatchdog(seq);
 
     // If HLS stream, start/resume natively via Safari native HLS or hls.js
@@ -1688,8 +1644,22 @@ export class RadioAdapter implements PlaybackAdapter {
     if (!activeEl) return;
 
     const targetSrc = this.getTargetSrc(this.fallbackStep, primaryUrl);
-    if (targetSrc && (!activeEl.src || activeEl.paused)) {
-      // Always attach a fresh live radio source when starting from idle/paused
+    let currentSrcMatchesTarget = false;
+    if (targetSrc && activeEl.src) {
+      try {
+        const base =
+          typeof window !== 'undefined' && window.location?.href
+            ? window.location.href
+            : 'https://localhost/';
+        currentSrcMatchesTarget =
+          activeEl.src === targetSrc ||
+          new URL(activeEl.src, base).href === new URL(targetSrc, base).href;
+      } catch {
+        currentSrcMatchesTarget = activeEl.src === targetSrc;
+      }
+    }
+    if (targetSrc && (!currentSrcMatchesTarget || activeEl.paused || activeEl.error)) {
+      // Always attach a fresh live radio source when starting from idle/paused or mismatched src
       activeEl.src = targetSrc;
     }
 
@@ -1735,7 +1705,7 @@ export class RadioAdapter implements PlaybackAdapter {
     const effective = muted ? 0 : this.volume;
     if (this.audioEl) {
       this.lastInternalVolumeWriteAt = performance.now();
-      this.audioEl.muted = false;
+      this.audioEl.muted = this.corsRestricted ? muted : false;
       this.audioEl.volume = this.corsRestricted ? effective : 1;
     }
     if (!this.corsRestricted && this.gainNode && this.audioCtx) {
@@ -1768,7 +1738,7 @@ export class RadioAdapter implements PlaybackAdapter {
 
   dispose(): void {
     this.stop();
-    this.teardownActiveElement(false);
+    this.teardownActiveElement();
     this.unbindNetworkListeners();
     if (this.audioCtx) {
       void this.audioCtx.close().catch(() => undefined);

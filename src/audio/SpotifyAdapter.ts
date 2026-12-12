@@ -5,6 +5,7 @@ import {
   isSpotifyTransientError,
   spotifyService,
 } from '../services/spotifyService';
+import { isMobileOrTabletDevice } from '../hooks/useMobileWakeLock';
 import type { Track } from '../types/media';
 import type { LocalWebAudioAdapter } from './LocalWebAudioAdapter';
 import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
@@ -1364,11 +1365,37 @@ export class SpotifyAdapter implements PlaybackAdapter {
     if (this.sdkConfigured && !this.sdkError) {
       await Promise.race([
         this.ensureSdkInitialized(),
-        new Promise<void>((r) => window.setTimeout(r, 5000)),
+        new Promise<void>((r) => window.setTimeout(r, isMobileOrTabletDevice() ? 3000 : 5000)),
       ]);
       if (this.sdkReady && this.sdkDeviceId) {
         return { deviceId: this.sdkDeviceId, isLocalSdk: true };
       }
+    }
+
+    // 3. On mobile/tablet browsers (where Spotify's Web Playback SDK DRM is officially unsupported)
+    // or when browser SDK initialization failed, automatically look for an active Spotify Connect device
+    // (such as the Spotify app on the user's phone or a home speaker) instead of failing silently.
+    if (this.sdkConfigured && (isMobileOrTabletDevice() || Boolean(this.sdkError))) {
+      try {
+        const devices = await spotifyService.getDevices();
+        const controllable = devices.filter((d) => !d.is_restricted && Boolean(d.id));
+        const fallbackDevice =
+          controllable.find((d) => d.is_active) ||
+          (isMobileOrTabletDevice() ? controllable[0] : undefined);
+        if (fallbackDevice) {
+          this.preferredDeviceId = fallbackDevice.id;
+          this.emitStatus();
+          return { deviceId: fallbackDevice.id, isLocalSdk: false };
+        }
+      } catch {
+        // Ignore device discovery errors and surface actionable error below
+      }
+    }
+
+    if (isMobileOrTabletDevice()) {
+      throw new Error(
+        'Spotify web playback is not supported in mobile phone browsers. Open the Spotify app on your phone (or pick a speaker in Output) and tap Play again.'
+      );
     }
 
     throw new Error(

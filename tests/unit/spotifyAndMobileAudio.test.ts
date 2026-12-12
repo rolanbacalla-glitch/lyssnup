@@ -108,7 +108,7 @@ class MockMobileAudioElement {
   }
 }
 
-describe('Mobile phone audio gesture unlock & persistent element reuse', () => {
+describe('Mobile phone audio playback without silent-WAV hijacking', () => {
   const originalAudio = globalThis.Audio;
   const originalNavigator = globalThis.navigator;
   const originalWindow = globalThis.window;
@@ -128,6 +128,7 @@ describe('Mobile phone audio gesture unlock & persistent element reuse', () => {
     });
 
     const mockWindow = {
+      location: { href: 'https://verlune.example/' },
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
       setTimeout: globalThis.setTimeout.bind(globalThis),
@@ -144,6 +145,29 @@ describe('Mobile phone audio gesture unlock & persistent element reuse', () => {
         removeEventListener: vi.fn(),
       })),
       AudioContext: class {
+        state = 'running';
+        currentTime = 0;
+        destination = {};
+        resume = vi.fn(() => Promise.resolve());
+        close = vi.fn(() => Promise.resolve());
+        createGain = vi.fn(() => ({
+          gain: { value: 1, cancelScheduledValues: vi.fn(), setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
+          connect: vi.fn(),
+        }));
+        createAnalyser = vi.fn(() => ({
+          fftSize: 2048,
+          smoothingTimeConstant: 0.32,
+          minDecibels: -88,
+          maxDecibels: -16,
+          connect: vi.fn(),
+        }));
+        createBiquadFilter = vi.fn(() => ({
+          type: 'peaking',
+          frequency: { value: 1000 },
+          Q: { value: 1 },
+          gain: { value: 0 },
+          connect: vi.fn(),
+        }));
         constructor() {
           audioCtxConstructed += 1;
         }
@@ -174,16 +198,11 @@ describe('Mobile phone audio gesture unlock & persistent element reuse', () => {
     Object.defineProperty(globalThis, 'document', { value: originalDocument, configurable: true });
   });
 
-  it('LocalWebAudioAdapter unlocks native HTMLAudioElement on mobile without creating AudioContext', async () => {
+  it('LocalWebAudioAdapter plays real audio URL natively on mobile without AudioContext or silent data URI', async () => {
     const adapter = new LocalWebAudioAdapter();
-    adapter.prepareForUserGesture();
-
+    // Simulate real App.tsx call sequence: prepareForUserGesture -> load -> prepareForUserGesture -> play
+    adapter.prepareForUserGesture(false);
     expect(audioCtxConstructed).toBe(0);
-    expect(createdAudioElements.length).toBe(1);
-    const unlockedEl = createdAudioElements[0];
-    expect(unlockedEl.attributes.playsinline).toBe('');
-    expect(unlockedEl.muted).toBe(false);
-    expect(unlockedEl.playCalls).toBe(1);
 
     const track: Track = {
       id: 'local-mobile-1',
@@ -208,25 +227,27 @@ describe('Mobile phone audio gesture unlock & persistent element reuse', () => {
       onEnded: vi.fn(),
       onError: vi.fn(),
     });
+    adapter.prepareForUserGesture(false);
     await adapter.play();
 
     expect(audioCtxConstructed).toBe(0);
-    expect(createdAudioElements.length).toBe(1);
-    expect(unlockedEl.src).toBe('https://example.com/audio.mp3');
-    expect(unlockedEl.muted).toBe(false);
-    expect(unlockedEl.volume).toBeGreaterThan(0);
+    const activeEl = adapter.getMediaElement() as unknown as MockMobileAudioElement;
+    expect(activeEl).toBeTruthy();
+    expect(activeEl.attributes.playsinline).toBe('');
+    expect(activeEl.src).toBe('https://example.com/audio.mp3');
+    expect(activeEl.src.startsWith('data:')).toBe(false);
+    expect(activeEl.muted).toBe(false);
+    expect(activeEl.volume).toBeGreaterThan(0);
+    expect(activeEl.paused).toBe(false);
+    expect(activeEl.playCalls).toBe(1);
     adapter.dispose();
   });
 
-  it('RadioAdapter preserves the gesture-unlocked HTMLAudioElement on mobile across load and play', async () => {
+  it('RadioAdapter always attaches the real live stream URL on mobile even when prepareForUserGesture runs right before play()', async () => {
     const adapter = new RadioAdapter();
+    // Simulate real App.tsx call sequence: prepareForUserGesture -> load -> prepareForUserGesture -> play
     adapter.prepareForUserGesture();
-
     expect(audioCtxConstructed).toBe(0);
-    expect(createdAudioElements.length).toBe(1);
-    const unlockedEl = createdAudioElements[0];
-    expect(unlockedEl.attributes.playsinline).toBe('');
-    expect(unlockedEl.playCalls).toBe(1);
 
     const radioTrack: Track = {
       id: 'radio-mobile-1',
@@ -252,14 +273,19 @@ describe('Mobile phone audio gesture unlock & persistent element reuse', () => {
       onEnded: vi.fn(),
       onError: vi.fn(),
     });
+    adapter.prepareForUserGesture();
     await adapter.play();
 
-    // Must reuse the exact same unlocked element instead of discarding it with new Audio()
-    expect(createdAudioElements.length).toBe(1);
-    expect(adapter.getMediaElement()).toBe(unlockedEl);
-    expect(unlockedEl.src).toBe('https://stream.example.com/live.mp3');
-    expect(unlockedEl.muted).toBe(false);
-    expect(unlockedEl.volume).toBeGreaterThan(0);
+    const activeEl = adapter.getMediaElement() as unknown as MockMobileAudioElement;
+    expect(audioCtxConstructed).toBe(0);
+    expect(activeEl).toBeTruthy();
+    expect(activeEl.attributes.playsinline).toBe('');
+    expect(activeEl.src).toBe('https://stream.example.com/live.mp3');
+    expect(activeEl.src.startsWith('data:')).toBe(false);
+    expect(activeEl.muted).toBe(false);
+    expect(activeEl.volume).toBeGreaterThan(0);
+    expect(activeEl.paused).toBe(false);
+    expect(activeEl.playCalls).toBe(1);
     adapter.dispose();
   });
 });

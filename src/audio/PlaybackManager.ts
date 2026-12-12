@@ -97,18 +97,14 @@ export class PlaybackManager {
     return this.spotifyAdapter.startTabAudioCapture();
   }
 
-  prepareForUserGesture(source?: AudioSourceType): void {
+  prepareForUserGesture(source?: AudioSourceType, needsWebAudio = false): void {
     const target = source ? this.getAdapterForSource(source) : this.activeAdapter;
     if (target === this.spotifyAdapter) {
       this.spotifyAdapter.prepareForUserGesture();
-      this.localAdapter.prepareForUserGesture();
     } else if (target === this.radioAdapter) {
       this.radioAdapter.prepareForUserGesture();
     } else {
-      this.localAdapter.prepareForUserGesture();
-      if (!source) {
-        this.radioAdapter.prepareForUserGesture();
-      }
+      this.localAdapter.prepareForUserGesture(needsWebAudio);
     }
   }
 
