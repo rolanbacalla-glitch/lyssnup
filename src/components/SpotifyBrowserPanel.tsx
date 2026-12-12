@@ -27,7 +27,7 @@ import {
   Shuffle,
   User,
 } from 'lucide-react';
-import type { SpotifyAdapterStatus } from '../audio/SpotifyAdapter';
+import { preloadSpotifySdk, type SpotifyAdapterStatus } from '../audio/SpotifyAdapter';
 import {
   SPOTIFY_BROWSE_CATEGORIES,
   spotifyService,
@@ -101,6 +101,7 @@ interface SpotifyBrowserPanelProps {
   onSelectDevice: (deviceId: string | null) => void;
   onPlayCollection: (tracks: Track[], startIndex?: number) => void;
   onPlaySpotifyContext: (context: SpotifyContextRequest) => void;
+  onPreparePlaybackGesture?: () => void;
   onAddToQueue: (track: Track) => void;
   onQueueCollection: (tracks: Track[]) => void;
   isFavoriteTrack?: (track: Track) => boolean;
@@ -124,6 +125,7 @@ export function SpotifyBrowserPanel({
   onSelectDevice,
   onPlayCollection,
   onPlaySpotifyContext,
+  onPreparePlaybackGesture,
   onAddToQueue,
   onQueueCollection,
   isFavoriteTrack,
@@ -449,6 +451,7 @@ export function SpotifyBrowserPanel({
   // Direct Play handlers for cards (Hover Play button!)
   const handleQuickPlayPlaylist = async (pl: SpotifyPlaylistSummary, e?: React.MouseEvent) => {
     e?.stopPropagation();
+    onPreparePlaybackGesture?.();
     setStartingContextId(pl.id);
     setLoadError(null);
     try {
@@ -489,6 +492,7 @@ export function SpotifyBrowserPanel({
 
   const handleQuickPlayAlbum = async (album: SpotifySavedAlbum, e?: React.MouseEvent) => {
     e?.stopPropagation();
+    onPreparePlaybackGesture?.();
     const albumMeta = {
       key: `spotify-album:${album.id}`,
       type: 'album' as const,
@@ -645,7 +649,10 @@ export function SpotifyBrowserPanel({
           type="button"
           whileTap={{ scale: 0.97 }}
           disabled={isLoggingIn}
-          onClick={() => void onLogin(clientIdInput)}
+          onClick={() => {
+            preloadSpotifySdk();
+            void onLogin(clientIdInput);
+          }}
           className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#1DB954] px-6 py-3.5 text-sm font-bold text-[#04140A] hover:bg-[#1ed760] transition-colors disabled:opacity-60 shadow-[0_8px_24px_rgba(29,185,84,0.3)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
           <LogIn className="h-4 w-4" />

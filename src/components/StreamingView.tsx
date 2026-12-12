@@ -27,7 +27,7 @@ import {
   Settings2,
   X,
 } from 'lucide-react';
-import type { SpotifyAdapterStatus } from '../audio/SpotifyAdapter';
+import { preloadSpotifySdk, type SpotifyAdapterStatus } from '../audio/SpotifyAdapter';
 import {
   ExternalAuthExpiredError,
   ExternalOAuthSetupRequiredError,
@@ -1586,6 +1586,7 @@ export const StreamingView = memo(function StreamingView({
                             type="button"
                             disabled={isSpotifyLoggingIn}
                             onClick={() => {
+                              preloadSpotifySdk();
                               const trimmed = clientIdDraft.trim() || undefined;
                               onUpdateProvider('spotify', {
                                 clientId: trimmed,

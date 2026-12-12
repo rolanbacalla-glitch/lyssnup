@@ -3,7 +3,7 @@ import { Analytics } from '@vercel/analytics/react';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import cobaltHorizonCover from './assets/images/album_cobalt_horizon_1795936405558.webp';
 import { PlaybackManager } from './audio/PlaybackManager';
-import type { SpotifyAdapterStatus } from './audio/SpotifyAdapter';
+import { preloadSpotifySdk, type SpotifyAdapterStatus } from './audio/SpotifyAdapter';
 import type { UPnPBridgeMode, UPnPSocketStatus } from './audio/UPnPBridgeAdapter';
 import {
   connectionStatusStore,
@@ -687,6 +687,9 @@ export default function App() {
 
   const applySpotifyConnectedUser = useCallback(
     (user: SpotifyUserProfile | null) => {
+      if (user) {
+        setIsSpotifyRestoring(false);
+      }
       setSpotifyUser(user);
       managerRef.current?.spotifyAdapter.configureSession(Boolean(user));
       const adapterStatus = managerRef.current?.spotifyAdapter.getStatus();
@@ -725,6 +728,7 @@ export default function App() {
 
   const handleSpotifyLogin = useCallback(
     async (clientId?: string): Promise<boolean> => {
+      preloadSpotifySdk();
       setIsSpotifyLoggingIn(true);
       setSpotifyAuthError(null);
       const epochBefore = spotifyService.getAuthEpoch();
@@ -3524,6 +3528,7 @@ export default function App() {
                     onPlayTrack={handlePlayTrack}
                     onPlayAlbum={handlePlayAlbum}
                     onPlaySpotifyContext={handlePlaySpotifyContext}
+                    onPrepareSpotifyGesture={() => managerRef.current?.prepareForUserGesture('spotify')}
                     onAddToQueue={handleAddToQueue}
                     onQueueAlbum={handleQueueAlbum}
                     onLoadPlaylist={handleLoadPlaylist}

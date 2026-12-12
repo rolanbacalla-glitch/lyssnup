@@ -52,6 +52,7 @@ interface SpotifyWebPlayerInstance {
     event: 'player_state_changed',
     cb: (state: SpotifyWebPlayerState | null) => void
   ): void;
+  addListener(event: 'autoplay_failed', cb: () => void): void;
   addListener(
     event:
       | 'initialization_error'
@@ -95,40 +96,75 @@ function loadSpotifySdkScript(): Promise<void> {
   if (window.Spotify?.Player) {
     return Promise.resolve();
   }
+  if (
+    typeof document === 'undefined' ||
+    typeof document.createElement !== 'function' ||
+    !document.head
+  ) {
+    return Promise.reject(new Error('DOM environment required to load Spotify SDK'));
+  }
   if (sdkScriptPromise) {
     return sdkScriptPromise;
   }
 
-  sdkScriptPromise = new Promise<void>((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      'script[src="https://sdk.scdn.co/spotify-player.js"]'
-    );
+  let pendingPromise!: Promise<void>;
+  pendingPromise = new Promise<void>((resolve, reject) => {
+    const existing =
+      typeof document.querySelector === 'function'
+        ? document.querySelector<HTMLScriptElement>(
+            'script[src="https://sdk.scdn.co/spotify-player.js"]'
+          )
+        : null;
 
-    const timeout = window.setTimeout(() => {
+    if (existing) {
+      existing.remove();
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://sdk.scdn.co/spotify-player.js';
+    script.async = true;
+
+    const timeout = globalThis.setTimeout(() => {
+      if (sdkScriptPromise === pendingPromise) {
+        sdkScriptPromise = null;
+      }
+      script.remove();
       reject(new Error('Timed out loading Spotify Web Playback SDK'));
-    }, 8000);
+    }, 10_000);
 
     const prevCallback = window.onSpotifyWebPlaybackSDKReady;
     window.onSpotifyWebPlaybackSDKReady = () => {
-      window.clearTimeout(timeout);
+      globalThis.clearTimeout(timeout);
       prevCallback?.();
       resolve();
     };
 
-    if (!existing) {
-      const script = document.createElement('script');
-      script.src = 'https://sdk.scdn.co/spotify-player.js';
-      script.async = true;
-      script.onerror = () => {
-        window.clearTimeout(timeout);
+    script.onerror = () => {
+      globalThis.clearTimeout(timeout);
+      if (sdkScriptPromise === pendingPromise) {
         sdkScriptPromise = null;
-        reject(new Error('Failed to load Spotify Web Playback SDK script'));
-      };
-      document.head.appendChild(script);
-    }
+      }
+      script.remove();
+      reject(new Error('Failed to load Spotify Web Playback SDK script'));
+    };
+    document.head.appendChild(script);
   });
 
-  return sdkScriptPromise;
+  sdkScriptPromise = pendingPromise;
+  return pendingPromise;
+}
+
+export function preloadSpotifySdk(): void {
+  if (
+    typeof window === 'undefined' ||
+    typeof document === 'undefined' ||
+    typeof document.createElement !== 'function' ||
+    !document.head ||
+    window.Spotify?.Player
+  ) {
+    return;
+  }
+  void loadSpotifySdkScript().catch(() => undefined);
 }
 
 export class SpotifyAdapter implements PlaybackAdapter {
@@ -144,6 +180,8 @@ export class SpotifyAdapter implements PlaybackAdapter {
   private sdkError: string | null = null;
   private preferredDeviceId: string | null = null;
   private initPromise: Promise<void> | null = null;
+  private initPromiseEpoch = 0;
+  private sdkPlayerConnected = false;
   private readyWaiters = new Set<() => void>();
   private forceNextSdkTokenRefresh = false;
   private lastAuthRecoveryAt = 0;
@@ -197,6 +235,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
   constructor(sharedAudio: LocalWebAudioAdapter) {
     this.sharedAudio = sharedAudio;
     this.lastBridgeActive = liveAudioBridge.isBridgeCaptureActive();
+    preloadSpotifySdk();
     this.unsubBridge = liveAudioBridge.subscribe((status) => {
       const changed = status.captureActive !== this.lastBridgeActive;
       this.lastBridgeActive = status.captureActive;
@@ -259,18 +298,25 @@ export class SpotifyAdapter implements PlaybackAdapter {
   }
 
   configureSession(configured: boolean): void {
-    this.sessionEpoch += 1;
-    this.sdkConfigured = configured;
     if (configured) {
+      const wasConfigured = this.sdkConfigured;
+      this.sdkConfigured = true;
+      if (!wasConfigured) {
+        this.sessionEpoch += 1;
+        this.initPromise = null;
+        this.forceNextSdkTokenRefresh = false;
+        this.lastAuthRecoveryAt = 0;
+      }
       this.sdkError = null;
-      this.forceNextSdkTokenRefresh = false;
-      this.lastAuthRecoveryAt = 0;
-      connectionStatusStore.reportSource('spotify', {
-        phase: 'connecting',
-        detail: 'Connecting to Spotify player…',
-      });
-      void this.ensureSdkInitialized();
+      if (!this.sdkReady || !this.sdkDeviceId) {
+        connectionStatusStore.reportSource('spotify', {
+          phase: 'connecting',
+          detail: 'Connecting to Spotify player…',
+        });
+        void this.ensureSdkInitialized();
+      }
     } else {
+      this.sdkConfigured = false;
       this.disconnectSdk();
       connectionStatusStore.reportSource('spotify', {
         phase: 'no-credentials',
@@ -381,6 +427,15 @@ export class SpotifyAdapter implements PlaybackAdapter {
   }
 
   prepareForUserGesture(): void {
+    if (this.sdkConfigured && !this.sdkPlayer && typeof window !== 'undefined' && window.Spotify?.Player) {
+      try {
+        this.createSdkPlayer(this.sessionEpoch);
+      } catch {
+        // Ignore synchronous player instantiation errors; ensureSdkInitialized will surface
+      }
+    } else if (typeof window !== 'undefined' && !window.Spotify?.Player) {
+      preloadSpotifySdk();
+    }
     try {
       void this.sdkPlayer?.activateElement?.();
     } catch {
@@ -522,6 +577,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
           // Ignore disconnect errors during recovery
         }
         this.sdkPlayer = null;
+        this.sdkPlayerConnected = false;
       }
 
       await this.ensureSdkInitialized();
@@ -551,24 +607,361 @@ export class SpotifyAdapter implements PlaybackAdapter {
     return this.authRecoveryPromise;
   }
 
+  private createSdkPlayer(initEpoch: number): SpotifyWebPlayerInstance {
+    if (!window.Spotify?.Player) {
+      throw new Error('Spotify Web Playback SDK is not loaded');
+    }
+    const player = new window.Spotify.Player({
+      name: 'Verlune Spatial Player',
+      getOAuthToken: (cb) => {
+        void this.provideSdkOAuthToken(cb);
+      },
+      volume: this.muted ? 0 : this.volume,
+    });
+
+    player.addListener('ready', ({ device_id }) => {
+      if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
+      this.sdkReady = true;
+      this.sdkDeviceId = device_id;
+      this.knownLocalSdkDeviceIds.add(device_id);
+      if (this.preferredDeviceId && this.knownLocalSdkDeviceIds.has(this.preferredDeviceId)) {
+        this.preferredDeviceId = device_id;
+      }
+      this.sdkError = null;
+      debugLogger.implementation('SpotifyAdapter', 'Spotify Web Playback SDK ready', {
+        hasDeviceId: Boolean(device_id),
+      });
+      connectionStatusStore.reportSource('spotify', {
+        phase: this.isPlaying ? 'connected' : 'idle',
+        label: this.isPlaying ? 'Connected' : 'Ready',
+        detail: 'Spotify Web Playback SDK ready.',
+        outputTarget: 'This Device',
+        isRemoteOutput: false,
+      });
+      this.notifyReadyWaiters();
+      this.emitStatus();
+    });
+
+    player.addListener('not_ready', () => {
+      if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
+      this.sdkReady = false;
+      this.sdkDeviceId = null;
+      debugLogger.warn('integration', 'SpotifyAdapter', 'Spotify Web Playback SDK device went offline');
+      connectionStatusStore.reportSource('spotify', {
+        phase: 'lost-connection',
+        detail: 'Spotify Web Playback connection lost — retrying…',
+        action: { kind: 'retry', label: 'Reconnect' },
+      });
+      this.emitStatus();
+    });
+
+    player.addListener('initialization_error', ({ message }) => {
+      if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
+      this.sdkReady = false;
+      this.sdkError =
+        window.self !== window.top
+          ? `Browser preview iframe restricted Spotify DRM (${message}). Open Verlune in a new tab or select a Spotify Connect device.`
+          : `Spotify SDK initialization failed: ${message}`;
+      debugLogger.error('integration', 'SpotifyAdapter:init', this.sdkError);
+      connectionStatusStore.reportSource('spotify', {
+        phase: isMobileOrTabletDevice() ? 'no-device' : 'error',
+        label: isMobileOrTabletDevice() ? 'Connect speaker' : 'SDK unavailable',
+        detail: isMobileOrTabletDevice()
+          ? 'Mobile browsers require Spotify Connect — open Spotify app on your phone or pick a speaker.'
+          : this.sdkError,
+        action: { kind: 'select-output', label: 'Choose Speaker' },
+      });
+      this.notifyReadyWaiters();
+      this.emitStatus();
+    });
+
+    player.addListener('authentication_error', ({ message }) => {
+      if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
+      this.sdkReady = false;
+      this.sdkDeviceId = null;
+      const canAttemptRecovery =
+        this.sdkConfigured && Date.now() - this.lastAuthRecoveryAt > 25_000;
+      if (canAttemptRecovery) {
+        debugLogger.warn(
+          'integration',
+          'SpotifyAdapter:auth',
+          `Spotify authentication error (${message}); attempting automatic token refresh & reconnect`
+        );
+        connectionStatusStore.reportSource('spotify', {
+          phase: 'retrying',
+          detail: 'Refreshing Spotify session credentials…',
+        });
+        void this.recoverFromSdkAuthError(message);
+        return;
+      }
+      this.handleFatalSdkAuthFailure(message);
+    });
+
+    player.addListener('account_error', ({ message }) => {
+      if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
+      this.sdkReady = false;
+      this.sdkError = `Spotify Premium account required: ${message}`;
+      debugLogger.warn('integration', 'SpotifyAdapter:account', this.sdkError);
+      connectionStatusStore.reportSource('spotify', {
+        phase: this.sdkConfigured ? 'error' : 'no-credentials',
+        label: 'Premium required',
+        detail: this.sdkError,
+        action: { kind: 'sign-in-spotify', label: 'Account settings' },
+      });
+      this.notifyReadyWaiters();
+      this.emitStatus();
+    });
+
+    player.addListener('playback_error', ({ message }) => {
+      if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
+      debugLogger.error('playback', 'SpotifyAdapter:playback', `Spotify playback error: ${message}`, undefined, {
+        trackUri: this.currentTrack?.spotifyUri,
+      });
+      connectionStatusStore.reportSource('spotify', {
+        phase: 'error',
+        detail: `Spotify playback error: ${message}`,
+        action: { kind: 'retry', label: 'Retry' },
+      });
+      if (this.currentTrack?.spotifyUri) {
+        this.callbacks?.onError(`Spotify playback error: ${message}`);
+      }
+    });
+
+    player.addListener('autoplay_failed', () => {
+      if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
+      this.stopTimers();
+      this.isPlaying = false;
+      this.hasConfirmedSdkPlayForTrack = false;
+      const msg = 'Browser blocked Spotify autoplay. Tap Play again to enable audio.';
+      debugLogger.warn('playback', 'SpotifyAdapter:autoplay', msg);
+      connectionStatusStore.reportSource('spotify', {
+        phase: 'audio-blocked',
+        label: 'Tap for sound',
+        detail: msg,
+        action: { kind: 'unlock-audio', label: 'Tap to Play' },
+      });
+      this.callbacks?.onPlayStateChange?.(false);
+      this.callbacks?.onError(msg);
+    });
+
+    player.addListener('player_state_changed', (state) => {
+      if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
+      if (!this.isSpotifyTarget(this.currentTrack)) return;
+
+      const now = performance.now();
+      const estimatedNowMs = this.getEstimatedPositionMs(now);
+
+      if (!state) {
+        // Some browsers emit a null state when single-track playback finishes and clears
+        const durMs = this.lastDurationMs || (this.currentTrack?.duration || 0) * 1000;
+        const reachedMs = Math.max(this.lastPositionMs, this.peakPositionMs, estimatedNowMs);
+        if (
+          this.hasStartedCurrentTrack &&
+          !this.endedEmittedForTrack &&
+          !this.userPaused &&
+          durMs > 3000 &&
+          reachedMs >= Math.max(1500, durMs - 6500)
+        ) {
+          this.handleTrackCompleted(durMs);
+        }
+        return;
+      }
+
+      const activeTrack = state.track_window?.current_track;
+      const activeUri = activeTrack?.uri;
+      const isContextPlayback = Boolean(this.currentTrack?.spotifyContextUri);
+
+      if (!isContextPlayback && activeUri && this.currentTrack?.spotifyUri && activeUri !== this.currentTrack.spotifyUri) {
+        // If Spotify moved the current track to previous_tracks (e.g. Autoplay) or finished near the tail,
+        // treat the queued track as ended even if background-tab throttling delayed tickTimer.
+        const durMs = this.lastDurationMs || (this.currentTrack?.duration || 0) * 1000;
+        const prevUris =
+          state.track_window?.previous_tracks?.map((t) => t?.uri).filter(Boolean) ?? [];
+        const movedToPrevious = prevUris.includes(this.currentTrack.spotifyUri);
+        const reachedMs = Math.max(this.lastPositionMs, this.peakPositionMs, estimatedNowMs);
+        const playedEnoughForPrevious =
+          this.hasConfirmedSdkPlayForTrack ||
+          reachedMs > 1500 ||
+          (this.activePlayWallStartedAt > 0 && now - this.activePlayWallStartedAt > 3500);
+
+        if (
+          this.hasStartedCurrentTrack &&
+          !this.endedEmittedForTrack &&
+          !this.userPaused &&
+          durMs > 3000 &&
+          ((movedToPrevious && playedEnoughForPrevious) ||
+            reachedMs >= Math.max(1500, durMs - 6500))
+        ) {
+          this.handleTrackCompleted(durMs);
+        }
+        return;
+      }
+
+      let contextTrackChanged = false;
+      if (isContextPlayback && activeTrack?.name && activeUri && activeUri !== this.liveContextTrackUri) {
+        contextTrackChanged = Boolean(this.liveContextTrackUri);
+        this.liveContextTrackUri = activeUri;
+        this.endedEmittedForTrack = false;
+        this.peakPositionMs = 0;
+        this.activePlayBasePosMs = 0;
+        this.activePlayWallStartedAt = now;
+        const artistStr =
+          activeTrack.artists?.map((a) => a.name).filter(Boolean).join(', ') ||
+          this.currentTrack?.artist ||
+          'Spotify';
+        const coverStr = activeTrack.album?.images?.[0]?.url || this.currentTrack?.coverUrl || '';
+        const durSec =
+          activeTrack.duration_ms && activeTrack.duration_ms > 0
+            ? Math.max(1, Math.round(activeTrack.duration_ms / 1000))
+            : state.duration > 0
+              ? Math.max(1, Math.round(state.duration / 1000))
+              : this.currentTrack?.duration || 180;
+        const parsedSpotifyId =
+          activeTrack.id ||
+          (activeUri.startsWith('spotify:track:') ? activeUri.split(':')[2] : undefined);
+        this.callbacks?.onMetadataUpdate?.({
+          title: activeTrack.name,
+          artist: artistStr,
+          album: activeTrack.album?.name || this.currentTrack?.spotifyContextTitle || this.currentTrack?.album || 'Spotify',
+          coverUrl: coverStr,
+          duration: durSec,
+          spotifyUri: activeUri,
+          spotifyId: parsedSpotifyId,
+          lrcLyrics: '',
+          audioProfile: undefined,
+        });
+      }
+
+      const prevPos = contextTrackChanged ? 0 : this.lastPositionMs;
+      const prevPeak = contextTrackChanged ? 0 : this.peakPositionMs;
+      const prevPlaying = this.isPlaying;
+      const nextDurationMs = state.duration || activeTrack?.duration_ms || this.lastDurationMs;
+      if (nextDurationMs > 0) {
+        this.lastDurationMs = nextDurationMs;
+        this.callbacks?.onDurationChange(nextDurationMs / 1000);
+      }
+
+      // During transient startup buffering before playback has started on this track,
+      // ignore initial { paused: true, position: 0 } frames.
+      if (
+        state.paused &&
+        state.position === 0 &&
+        prevPos === 0 &&
+        prevPeak === 0 &&
+        !this.hasConfirmedSdkPlayForTrack &&
+        now < this.startupGraceUntil
+      ) {
+        return;
+      }
+
+      if (!state.paused || state.position > 0) {
+        this.hasConfirmedSdkPlayForTrack = true;
+      }
+
+      // Ignore stale position snapshots immediately after a manual seek
+      if (now >= this.ignoreStateSyncUntil || !state.paused) {
+        const stampLagMs =
+          !state.paused && typeof state.timestamp === 'number' && state.timestamp > 0
+            ? Math.max(0, Math.min(450, Date.now() - state.timestamp))
+            : 0;
+        const compensatedPos = state.position + stampLagMs;
+        if (!state.paused || state.position > 0 || prevPeak === 0) {
+          this.lastPositionMs = compensatedPos;
+          this.lastStateTimestamp = now;
+          this.lastSdkStateSyncAt = now;
+          this.callbacks?.onTimeUpdate(compensatedPos / 1000);
+        }
+        if ((!state.paused || state.position > 0) && compensatedPos > this.peakPositionMs) {
+          this.peakPositionMs = compensatedPos;
+        }
+        if (!state.paused) {
+          this.activePlayBasePosMs = compensatedPos;
+          this.activePlayWallStartedAt = now;
+        }
+      }
+
+      this.isPlaying = !state.paused;
+      if (this.isPlaying) {
+        this.clearTailVerifyTimer();
+        this.scheduleEndProbeTimer();
+      }
+
+      const durMs = this.lastDurationMs || (this.currentTrack?.duration || 0) * 1000;
+      const maxObservedPos = Math.max(
+        prevPos,
+        prevPeak,
+        this.hasConfirmedSdkPlayForTrack ? estimatedNowMs : 0
+      );
+      const pausedAtStartReset =
+        state.paused && state.position === 0 && maxObservedPos > 1500;
+      const pausedAtTrackTail =
+        state.paused &&
+        durMs > 4000 &&
+        state.position >= durMs - 3500 &&
+        maxObservedPos > 1500;
+
+      const endedNow =
+        !this.endedEmittedForTrack &&
+        !this.userPaused &&
+        !contextTrackChanged &&
+        (pausedAtStartReset || pausedAtTrackTail);
+
+      if (endedNow) {
+        this.handleTrackCompleted(durMs);
+      } else {
+        if (
+          state.paused &&
+          !this.userPaused &&
+          !contextTrackChanged &&
+          !this.endedEmittedForTrack &&
+          durMs > 4000 &&
+          state.position >= durMs - 7500 &&
+          maxObservedPos > 1500
+        ) {
+          this.scheduleTailVerifyCheck(650);
+        }
+        if (
+          prevPlaying !== this.isPlaying &&
+          (this.hasStartedCurrentTrack || this.isPlaying)
+        ) {
+          this.callbacks?.onPlayStateChange?.(this.isPlaying);
+        }
+      }
+    });
+
+    this.sdkPlayer = player;
+    this.sdkPlayerConnected = false;
+    this.sdkError = null;
+    return player;
+  }
+
   async ensureSdkInitialized(): Promise<void> {
     if (!this.sdkConfigured) return;
     if (this.sdkPlayer && this.sdkReady && this.sdkDeviceId) return;
-    if (this.initPromise) return this.initPromise;
+    if (this.initPromise && this.initPromiseEpoch === this.sessionEpoch) {
+      return this.initPromise;
+    }
 
     const initEpoch = this.sessionEpoch;
-    this.initPromise = (async () => {
+    this.initPromiseEpoch = initEpoch;
+    let promise!: Promise<void>;
+    promise = (async () => {
       try {
-        await loadSpotifySdkScript();
+        if (!window.Spotify?.Player) {
+          await loadSpotifySdkScript();
+        }
         if (!window.Spotify?.Player || !this.sdkConfigured || this.sessionEpoch !== initEpoch) return;
 
-        // If an existing healthy player only went temporarily not_ready, give it a chance
-        // to reconnect cleanly instead of tearing down its EME session & forcing re-registration.
+        // Reuse an existing player cleanly: either one synchronously pre-created inside
+        // prepareForUserGesture() (not yet connected — preserves activateElement()) or one
+        // that temporarily went not_ready.
         if (this.sdkPlayer && !this.sdkError) {
-          const reconnected = await this.sdkPlayer.connect().catch(() => false);
+          const waitMs = this.sdkPlayerConnected ? 3000 : 8000;
+          const connected = await this.sdkPlayer.connect().catch(() => false);
           if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
-          if (reconnected) {
-            await this.waitForSdkSignal(2200);
+          if (connected) {
+            this.sdkPlayerConnected = true;
+            await this.waitForSdkSignal(waitMs);
             if (this.sdkReady && this.sdkDeviceId) {
               return;
             }
@@ -576,334 +969,51 @@ export class SpotifyAdapter implements PlaybackAdapter {
         }
 
         if (this.sdkPlayer) {
-          this.sdkPlayer.disconnect();
+          try {
+            this.sdkPlayer.disconnect();
+          } catch {
+            // Ignore disconnect error
+          }
           this.sdkPlayer = null;
+          this.sdkPlayerConnected = false;
         }
 
-        const player = new window.Spotify.Player({
-          name: 'Verlune Spatial Player',
-          getOAuthToken: (cb) => {
-            void this.provideSdkOAuthToken(cb);
-          },
-          volume: this.muted ? 0 : this.volume,
-        });
-
-        player.addListener('ready', ({ device_id }) => {
-          if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
-          this.sdkReady = true;
-          this.sdkDeviceId = device_id;
-          this.knownLocalSdkDeviceIds.add(device_id);
-          if (this.preferredDeviceId && this.knownLocalSdkDeviceIds.has(this.preferredDeviceId)) {
-            this.preferredDeviceId = device_id;
-          }
-          this.sdkError = null;
-          debugLogger.implementation('SpotifyAdapter', 'Spotify Web Playback SDK ready', {
-            hasDeviceId: Boolean(device_id),
-          });
-          connectionStatusStore.reportSource('spotify', {
-            phase: this.isPlaying ? 'connected' : 'idle',
-            label: this.isPlaying ? 'Connected' : 'Ready',
-            detail: 'Spotify Web Playback SDK ready.',
-            outputTarget: 'This Device',
-            isRemoteOutput: false,
-          });
-          this.notifyReadyWaiters();
-          this.emitStatus();
-        });
-
-        player.addListener('not_ready', () => {
-          if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
-          this.sdkReady = false;
-          this.sdkDeviceId = null;
-          debugLogger.warn('integration', 'SpotifyAdapter', 'Spotify Web Playback SDK device went offline');
-          connectionStatusStore.reportSource('spotify', {
-            phase: 'lost-connection',
-            detail: 'Spotify Web Playback connection lost — retrying…',
-            action: { kind: 'retry', label: 'Reconnect' },
-          });
-          this.emitStatus();
-        });
-
-        player.addListener('initialization_error', ({ message }) => {
-          if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
-          this.sdkReady = false;
-          this.sdkError =
-            window.self !== window.top
-              ? `Browser preview iframe restricted Spotify DRM (${message}). Open Verlune in a new tab or select a Spotify Connect device.`
-              : `Spotify SDK initialization failed: ${message}`;
-          debugLogger.error('integration', 'SpotifyAdapter:init', this.sdkError);
-          connectionStatusStore.reportSource('spotify', {
-            phase: isMobileOrTabletDevice() ? 'no-device' : 'error',
-            label: isMobileOrTabletDevice() ? 'Connect speaker' : 'SDK unavailable',
-            detail: isMobileOrTabletDevice()
-              ? 'Mobile browsers require Spotify Connect — open Spotify app on your phone or pick a speaker.'
-              : this.sdkError,
-            action: { kind: 'select-output', label: 'Choose Speaker' },
-          });
-          this.notifyReadyWaiters();
-          this.emitStatus();
-        });
-
-        player.addListener('authentication_error', ({ message }) => {
-          if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
-          this.sdkReady = false;
-          this.sdkDeviceId = null;
-          const canAttemptRecovery =
-            this.sdkConfigured && Date.now() - this.lastAuthRecoveryAt > 25_000;
-          if (canAttemptRecovery) {
-            debugLogger.warn(
-              'integration',
-              'SpotifyAdapter:auth',
-              `Spotify authentication error (${message}); attempting automatic token refresh & reconnect`
-            );
-            connectionStatusStore.reportSource('spotify', {
-              phase: 'retrying',
-              detail: 'Refreshing Spotify session credentials…',
-            });
-            void this.recoverFromSdkAuthError(message);
-            return;
-          }
-          this.handleFatalSdkAuthFailure(message);
-        });
-
-        player.addListener('account_error', ({ message }) => {
-          if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
-          this.sdkReady = false;
-          this.sdkError = `Spotify Premium account required: ${message}`;
-          debugLogger.warn('integration', 'SpotifyAdapter:account', this.sdkError);
-          connectionStatusStore.reportSource('spotify', {
-            phase: this.sdkConfigured ? 'error' : 'no-credentials',
-            label: 'Premium required',
-            detail: this.sdkError,
-            action: { kind: 'sign-in-spotify', label: 'Account settings' },
-          });
-          this.notifyReadyWaiters();
-          this.emitStatus();
-        });
-
-        player.addListener('playback_error', ({ message }) => {
-          if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
-          debugLogger.error('playback', 'SpotifyAdapter:playback', `Spotify playback error: ${message}`, undefined, {
-            trackUri: this.currentTrack?.spotifyUri,
-          });
-          connectionStatusStore.reportSource('spotify', {
-            phase: 'error',
-            detail: `Spotify playback error: ${message}`,
-            action: { kind: 'retry', label: 'Retry' },
-          });
-          if (this.currentTrack?.spotifyUri) {
-            this.callbacks?.onError(`Spotify playback error: ${message}`);
-          }
-        });
-
-        player.addListener('player_state_changed', (state) => {
-          if (!this.isSpotifyTarget(this.currentTrack)) return;
-
-          const now = performance.now();
-          const estimatedNowMs = this.getEstimatedPositionMs(now);
-
-          if (!state) {
-            // Some browsers emit a null state when single-track playback finishes and clears
-            const durMs = this.lastDurationMs || (this.currentTrack?.duration || 0) * 1000;
-            const reachedMs = Math.max(this.lastPositionMs, this.peakPositionMs, estimatedNowMs);
-            if (
-              this.hasStartedCurrentTrack &&
-              !this.endedEmittedForTrack &&
-              !this.userPaused &&
-              durMs > 3000 &&
-              reachedMs >= Math.max(1500, durMs - 6500)
-            ) {
-              this.handleTrackCompleted(durMs);
-            }
-            return;
-          }
-
-          const activeTrack = state.track_window?.current_track;
-          const activeUri = activeTrack?.uri;
-          const isContextPlayback = Boolean(this.currentTrack?.spotifyContextUri);
-
-          if (!isContextPlayback && activeUri && this.currentTrack?.spotifyUri && activeUri !== this.currentTrack.spotifyUri) {
-            // If Spotify moved the current track to previous_tracks (e.g. Autoplay) or finished near the tail,
-            // treat the queued track as ended even if background-tab throttling delayed tickTimer.
-            const durMs = this.lastDurationMs || (this.currentTrack?.duration || 0) * 1000;
-            const prevUris =
-              state.track_window?.previous_tracks?.map((t) => t?.uri).filter(Boolean) ?? [];
-            const movedToPrevious = prevUris.includes(this.currentTrack.spotifyUri);
-            const reachedMs = Math.max(this.lastPositionMs, this.peakPositionMs, estimatedNowMs);
-            const playedEnoughForPrevious =
-              this.hasConfirmedSdkPlayForTrack ||
-              reachedMs > 1500 ||
-              (this.activePlayWallStartedAt > 0 && now - this.activePlayWallStartedAt > 3500);
-
-            if (
-              this.hasStartedCurrentTrack &&
-              !this.endedEmittedForTrack &&
-              !this.userPaused &&
-              durMs > 3000 &&
-              ((movedToPrevious && playedEnoughForPrevious) ||
-                reachedMs >= Math.max(1500, durMs - 6500))
-            ) {
-              this.handleTrackCompleted(durMs);
-            }
-            return;
-          }
-
-          let contextTrackChanged = false;
-          if (isContextPlayback && activeTrack?.name && activeUri && activeUri !== this.liveContextTrackUri) {
-            contextTrackChanged = Boolean(this.liveContextTrackUri);
-            this.liveContextTrackUri = activeUri;
-            this.endedEmittedForTrack = false;
-            this.peakPositionMs = 0;
-            this.activePlayBasePosMs = 0;
-            this.activePlayWallStartedAt = now;
-            const artistStr =
-              activeTrack.artists?.map((a) => a.name).filter(Boolean).join(', ') ||
-              this.currentTrack?.artist ||
-              'Spotify';
-            const coverStr = activeTrack.album?.images?.[0]?.url || this.currentTrack?.coverUrl || '';
-            const durSec =
-              activeTrack.duration_ms && activeTrack.duration_ms > 0
-                ? Math.max(1, Math.round(activeTrack.duration_ms / 1000))
-                : state.duration > 0
-                  ? Math.max(1, Math.round(state.duration / 1000))
-                  : this.currentTrack?.duration || 180;
-            const parsedSpotifyId =
-              activeTrack.id ||
-              (activeUri.startsWith('spotify:track:') ? activeUri.split(':')[2] : undefined);
-            this.callbacks?.onMetadataUpdate?.({
-              title: activeTrack.name,
-              artist: artistStr,
-              album: activeTrack.album?.name || this.currentTrack?.spotifyContextTitle || this.currentTrack?.album || 'Spotify',
-              coverUrl: coverStr,
-              duration: durSec,
-              spotifyUri: activeUri,
-              spotifyId: parsedSpotifyId,
-              lrcLyrics: '',
-              audioProfile: undefined,
-            });
-          }
-
-          const prevPos = contextTrackChanged ? 0 : this.lastPositionMs;
-          const prevPeak = contextTrackChanged ? 0 : this.peakPositionMs;
-          const prevPlaying = this.isPlaying;
-          const nextDurationMs = state.duration || activeTrack?.duration_ms || this.lastDurationMs;
-          if (nextDurationMs > 0) {
-            this.lastDurationMs = nextDurationMs;
-            this.callbacks?.onDurationChange(nextDurationMs / 1000);
-          }
-
-          // During transient startup buffering before playback has started on this track,
-          // ignore initial { paused: true, position: 0 } frames.
-          if (
-            state.paused &&
-            state.position === 0 &&
-            prevPos === 0 &&
-            prevPeak === 0 &&
-            !this.hasConfirmedSdkPlayForTrack &&
-            now < this.startupGraceUntil
-          ) {
-            return;
-          }
-
-          if (!state.paused || state.position > 0) {
-            this.hasConfirmedSdkPlayForTrack = true;
-          }
-
-          // Ignore stale position snapshots immediately after a manual seek
-          if (now >= this.ignoreStateSyncUntil || !state.paused) {
-            const stampLagMs =
-              !state.paused && typeof state.timestamp === 'number' && state.timestamp > 0
-                ? Math.max(0, Math.min(450, Date.now() - state.timestamp))
-                : 0;
-            const compensatedPos = state.position + stampLagMs;
-            if (!state.paused || state.position > 0 || prevPeak === 0) {
-              this.lastPositionMs = compensatedPos;
-              this.lastStateTimestamp = now;
-              this.lastSdkStateSyncAt = now;
-              this.callbacks?.onTimeUpdate(compensatedPos / 1000);
-            }
-            if ((!state.paused || state.position > 0) && compensatedPos > this.peakPositionMs) {
-              this.peakPositionMs = compensatedPos;
-            }
-            if (!state.paused) {
-              this.activePlayBasePosMs = compensatedPos;
-              this.activePlayWallStartedAt = now;
-            }
-          }
-
-          this.isPlaying = !state.paused;
-          if (this.isPlaying) {
-            this.clearTailVerifyTimer();
-            this.scheduleEndProbeTimer();
-          }
-
-          const durMs = this.lastDurationMs || (this.currentTrack?.duration || 0) * 1000;
-          const maxObservedPos = Math.max(
-            prevPos,
-            prevPeak,
-            this.hasConfirmedSdkPlayForTrack ? estimatedNowMs : 0
-          );
-          const pausedAtStartReset =
-            state.paused && state.position === 0 && maxObservedPos > 1500;
-          const pausedAtTrackTail =
-            state.paused &&
-            durMs > 4000 &&
-            state.position >= durMs - 3500 &&
-            maxObservedPos > 1500;
-
-          const endedNow =
-            !this.endedEmittedForTrack &&
-            !this.userPaused &&
-            !contextTrackChanged &&
-            (pausedAtStartReset || pausedAtTrackTail);
-
-          if (endedNow) {
-            this.handleTrackCompleted(durMs);
-          } else {
-            if (
-              state.paused &&
-              !this.userPaused &&
-              !contextTrackChanged &&
-              !this.endedEmittedForTrack &&
-              durMs > 4000 &&
-              state.position >= durMs - 7500 &&
-              maxObservedPos > 1500
-            ) {
-              this.scheduleTailVerifyCheck(650);
-            }
-            if (
-              prevPlaying !== this.isPlaying &&
-              (this.hasStartedCurrentTrack || this.isPlaying)
-            ) {
-              this.callbacks?.onPlayStateChange?.(this.isPlaying);
-            }
-          }
-        });
-
-        this.sdkPlayer = player;
+        const player = this.createSdkPlayer(initEpoch);
         const connected = await player.connect();
-        if (!connected && !this.sdkError) {
-          this.sdkError = 'Unable to connect Spotify Web Playback SDK';
-          this.emitStatus();
+        if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
+        if (!connected) {
+          this.sdkPlayerConnected = false;
+          if (!this.sdkError) {
+            this.sdkError = 'Unable to connect Spotify Web Playback SDK';
+            this.emitStatus();
+          }
           return;
         }
+        this.sdkPlayerConnected = true;
         // Wait for Spotify's 'ready' event with device_id before resolving so immediate Play calls succeed
-        await this.waitForSdkSignal(4500);
+        await this.waitForSdkSignal(8000);
       } catch (err) {
-        this.sdkError =
-          err instanceof Error ? err.message : 'Unable to initialize Spotify Web Playback SDK';
-        this.emitStatus();
+        if (this.sessionEpoch === initEpoch) {
+          this.sdkError =
+            err instanceof Error ? err.message : 'Unable to initialize Spotify Web Playback SDK';
+          this.emitStatus();
+        }
       } finally {
         this.notifyReadyWaiters();
-        this.initPromise = null;
+        if (this.initPromise === promise) {
+          this.initPromise = null;
+        }
       }
     })();
 
-    return this.initPromise;
+    this.initPromise = promise;
+    return promise;
   }
 
   private disconnectSdk(): void {
     this.sessionEpoch += 1;
+    this.initPromise = null;
+    this.sdkPlayerConnected = false;
     this.stopTimers();
     this.sdkReady = false;
     this.sdkDeviceId = null;
@@ -1590,7 +1700,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
     if (this.sdkConfigured && !this.sdkError) {
       await Promise.race([
         this.ensureSdkInitialized(),
-        new Promise<void>((r) => window.setTimeout(r, isMobileOrTabletDevice() ? 3500 : 5000)),
+        new Promise<void>((r) => window.setTimeout(r, isMobileOrTabletDevice() ? 7000 : 9000)),
       ]);
       if (this.sdkReady && this.sdkDeviceId) {
         return { deviceId: this.sdkDeviceId, isLocalSdk: true, deviceName: 'This Device' };

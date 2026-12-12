@@ -11,6 +11,7 @@ import { LocalWebAudioAdapter } from '../../src/audio/LocalWebAudioAdapter';
 import { RadioAdapter } from '../../src/audio/RadioAdapter';
 import { SpotifyAdapter } from '../../src/audio/SpotifyAdapter';
 import { connectionStatusStore } from '../../src/services/connectionStatusStore';
+import { spotifyService } from '../../src/services/spotifyService';
 import type { Track } from '../../src/types/media';
 
 describe('Spotify OAuth callback CSP & mobile redirect resilience', () => {
@@ -543,3 +544,327 @@ describe('Mobile phone audio playback without silent-WAV hijacking', () => {
     delete (window as unknown as { Spotify?: unknown }).Spotify;
   });
 });
+
+describe('Spotify post-login SDK initialization & playback without reload', () => {
+  const originalNavigator = globalThis.navigator;
+  const originalWindow = globalThis.window;
+  const originalDocument = globalThis.document;
+
+  const makeSpotifyTrack = (id = 'sp-track-1'): Track => ({
+    id,
+    title: 'Post-Login Track',
+    artist: 'Test Artist',
+    album: 'Test Album',
+    duration: 180,
+    coverUrl: '',
+    palette: {
+      primary: '#1DB954',
+      secondary: '#070709',
+      tertiary: '#9CA3AF',
+      glow: 'rgba(29, 185, 84, 0.35)',
+    },
+    source: 'spotify',
+    qualityBadge: 'SPOTIFY',
+    sampleRate: '44.1 kHz',
+    bitDepth: 'Lossy',
+    format: 'OGG',
+    lrcLyrics: '',
+    spotifyUri: `spotify:track:${id}`,
+    spotifyId: id,
+  });
+
+  beforeEach(() => {
+    connectionStatusStore.resetForTesting();
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+      maxTouchPoints: 0,
+      onLine: true,
+    });
+    vi.stubGlobal('window', {
+      self: undefined as unknown,
+      top: undefined as unknown,
+      location: { href: 'https://verlune.example/' },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      setTimeout: (...args: Parameters<typeof globalThis.setTimeout>) => globalThis.setTimeout(...args),
+      clearTimeout: (...args: Parameters<typeof globalThis.clearTimeout>) => globalThis.clearTimeout(...args),
+      setInterval: (...args: Parameters<typeof globalThis.setInterval>) => globalThis.setInterval(...args),
+      clearInterval: (...args: Parameters<typeof globalThis.clearInterval>) => globalThis.clearInterval(...args),
+      localStorage: {
+        getItem: vi.fn(() => null),
+        setItem: vi.fn(),
+      },
+      matchMedia: vi.fn(() => ({
+        matches: false,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    });
+    (window as unknown as { self: unknown; top: unknown }).self = window;
+    (window as unknown as { self: unknown; top: unknown }).top = window;
+    vi.stubGlobal('document', {
+      visibilityState: 'visible',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    Object.defineProperty(globalThis, 'navigator', { value: originalNavigator, configurable: true });
+    Object.defineProperty(globalThis, 'window', { value: originalWindow, configurable: true });
+    Object.defineProperty(globalThis, 'document', { value: originalDocument, configurable: true });
+  });
+
+  it('ignores redundant configureSession(true) calls during login without aborting SDK initialization', async () => {
+    const instances: Array<{ listeners: Map<string, (data?: unknown) => void> }> = [];
+    let resolveConnect!: (ok: boolean) => void;
+    const connectPromise = new Promise<boolean>((resolve) => {
+      resolveConnect = resolve;
+    });
+
+    (window as unknown as { Spotify?: unknown }).Spotify = {
+      Player: class {
+        listeners = new Map<string, (data?: unknown) => void>();
+        connect = vi.fn(() => connectPromise);
+        disconnect = vi.fn();
+        activateElement = vi.fn(async () => undefined);
+        addListener = vi.fn((event: string, cb: (data?: unknown) => void) => {
+          this.listeners.set(event, cb);
+        });
+        constructor() {
+          instances.push(this);
+        }
+      },
+    };
+
+    const sharedAudio = new LocalWebAudioAdapter();
+    const spotifyAdapter = new SpotifyAdapter(sharedAudio);
+
+    spotifyAdapter.configureSession(true);
+    // Redundant call (e.g. provider state sync) must not bump sessionEpoch or reconstruct player
+    spotifyAdapter.configureSession(true);
+
+    await Promise.resolve();
+    expect(instances.length).toBe(1);
+
+    resolveConnect(true);
+    await Promise.resolve();
+    instances[0].listeners.get('ready')?.({ device_id: 'dev_repeat_1' });
+    await spotifyAdapter.ensureSdkInitialized();
+
+    expect(instances.length).toBe(1);
+    expect(spotifyAdapter.getStatus().sdkReady).toBe(true);
+    expect(spotifyAdapter.getStatus().sdkDeviceId).toBe('dev_repeat_1');
+
+    spotifyAdapter.dispose();
+    sharedAudio.dispose();
+  });
+
+  it('recovers cleanly across configureSession(true -> false -> true) without requiring page reload', async () => {
+    const instances: Array<{
+      listeners: Map<string, (data?: unknown) => void>;
+      resolveConnect: (ok: boolean) => void;
+    }> = [];
+
+    (window as unknown as { Spotify?: unknown }).Spotify = {
+      Player: class {
+        listeners = new Map<string, (data?: unknown) => void>();
+        resolveConnect!: (ok: boolean) => void;
+        connect = vi.fn(
+          () =>
+            new Promise<boolean>((resolve) => {
+              this.resolveConnect = resolve;
+            })
+        );
+        disconnect = vi.fn();
+        activateElement = vi.fn(async () => undefined);
+        addListener = vi.fn((event: string, cb: (data?: unknown) => void) => {
+          this.listeners.set(event, cb);
+        });
+        constructor() {
+          instances.push(this);
+        }
+      },
+    };
+
+    const sharedAudio = new LocalWebAudioAdapter();
+    const spotifyAdapter = new SpotifyAdapter(sharedAudio);
+
+    // First login starts connecting
+    spotifyAdapter.configureSession(true);
+    await Promise.resolve();
+    expect(instances.length).toBe(1);
+
+    // Logout mid-connect then immediately log back in
+    spotifyAdapter.configureSession(false);
+    spotifyAdapter.configureSession(true);
+    await Promise.resolve();
+    expect(instances.length).toBe(2);
+
+    // Stale first player resolves & fires 'ready' — must be ignored cleanly
+    instances[0].resolveConnect(true);
+    await Promise.resolve();
+    instances[0].listeners.get('ready')?.({ device_id: 'stale_device' });
+    expect(spotifyAdapter.getStatus().sdkReady).toBe(false);
+
+    // Fresh second player resolves & fires 'ready' — must succeed without reload
+    instances[1].resolveConnect(true);
+    await Promise.resolve();
+    instances[1].listeners.get('ready')?.({ device_id: 'fresh_device' });
+    await spotifyAdapter.ensureSdkInitialized();
+
+    expect(spotifyAdapter.getStatus().sdkReady).toBe(true);
+    expect(spotifyAdapter.getStatus().sdkDeviceId).toBe('fresh_device');
+
+    spotifyAdapter.dispose();
+    sharedAudio.dispose();
+  });
+
+  it('synchronously creates and activates Spotify.Player in prepareForUserGesture and reuses it during init', async () => {
+    let createdCount = 0;
+    let disconnectCount = 0;
+    const activateSpy = vi.fn(async () => undefined);
+    const listeners = new Map<string, (data?: unknown) => void>();
+
+    const sharedAudio = new LocalWebAudioAdapter();
+    const spotifyAdapter = new SpotifyAdapter(sharedAudio);
+
+    // Simulate login completing before global Spotify SDK script finished defining window.Spotify
+    spotifyAdapter.configureSession(true);
+    await Promise.resolve();
+    expect(spotifyAdapter.getStatus().sdkReady).toBe(false);
+
+    // SDK script finishes loading just before user clicks Play
+    (window as unknown as { Spotify?: unknown }).Spotify = {
+      Player: class {
+        connect = vi.fn(async () => {
+          listeners.get('ready')?.({ device_id: 'gesture_dev_1' });
+          return true;
+        });
+        disconnect = vi.fn(() => {
+          disconnectCount += 1;
+        });
+        activateElement = activateSpy;
+        addListener = vi.fn((event: string, cb: (data?: unknown) => void) => {
+          listeners.set(event, cb);
+        });
+        constructor() {
+          createdCount += 1;
+        }
+      },
+    };
+
+    // Must synchronously construct + activateElement inside the click gesture
+    spotifyAdapter.prepareForUserGesture();
+    expect(createdCount).toBe(1);
+    expect(activateSpy).toHaveBeenCalledTimes(1);
+
+    await spotifyAdapter.ensureSdkInitialized();
+    expect(createdCount).toBe(1);
+    expect(disconnectCount).toBe(0);
+    expect(spotifyAdapter.getStatus().sdkReady).toBe(true);
+    expect(spotifyAdapter.getStatus().sdkDeviceId).toBe('gesture_dev_1');
+
+    spotifyAdapter.dispose();
+    sharedAudio.dispose();
+  });
+
+  it('reports audio-blocked state when Spotify SDK emits autoplay_failed', async () => {
+    const listeners = new Map<string, (data?: unknown) => void>();
+    (window as unknown as { Spotify?: unknown }).Spotify = {
+      Player: class {
+        connect = vi.fn(async () => {
+          listeners.get('ready')?.({ device_id: 'autoplay_dev' });
+          return true;
+        });
+        disconnect = vi.fn();
+        activateElement = vi.fn(async () => undefined);
+        addListener = vi.fn((event: string, cb: (data?: unknown) => void) => {
+          listeners.set(event, cb);
+        });
+      },
+    };
+
+    const sharedAudio = new LocalWebAudioAdapter();
+    const spotifyAdapter = new SpotifyAdapter(sharedAudio);
+    spotifyAdapter.configureSession(true);
+    await spotifyAdapter.ensureSdkInitialized();
+
+    const onPlayStateChange = vi.fn();
+    const onError = vi.fn();
+    await spotifyAdapter.load(makeSpotifyTrack(), {
+      onTimeUpdate: vi.fn(),
+      onDurationChange: vi.fn(),
+      onEnded: vi.fn(),
+      onError,
+      onPlayStateChange,
+    });
+
+    listeners.get('autoplay_failed')?.();
+
+    const snap = connectionStatusStore.getSnapshot().sources.spotify;
+    expect(snap.phase).toBe('audio-blocked');
+    expect(snap.action?.kind).toBe('unlock-audio');
+    expect(onPlayStateChange).toHaveBeenCalledWith(false);
+    expect(onError).toHaveBeenCalled();
+
+    spotifyAdapter.dispose();
+    sharedAudio.dispose();
+  });
+
+  it('waits past 5s for cold-start post-login SDK ready before playing without page reload', async () => {
+    vi.useFakeTimers();
+    const listeners = new Map<string, (data?: unknown) => void>();
+
+    (window as unknown as { Spotify?: unknown }).Spotify = {
+      Player: class {
+        connect = vi.fn(async () => {
+          window.setTimeout(() => {
+            listeners.get('ready')?.({ device_id: 'cold_start_dev' });
+          }, 6000);
+          return true;
+        });
+        disconnect = vi.fn();
+        activateElement = vi.fn(async () => undefined);
+        setVolume = vi.fn(async () => undefined);
+        getCurrentState = vi.fn(async () => null);
+        addListener = vi.fn((event: string, cb: (data?: unknown) => void) => {
+          listeners.set(event, cb);
+        });
+      },
+    };
+
+    const playOnDeviceSpy = vi
+      .spyOn(spotifyService, 'playOnDevice')
+      .mockResolvedValue(undefined);
+
+    const sharedAudio = new LocalWebAudioAdapter();
+    const spotifyAdapter = new SpotifyAdapter(sharedAudio);
+
+    spotifyAdapter.configureSession(true);
+    await spotifyAdapter.load(makeSpotifyTrack('cold_track'), {
+      onTimeUpdate: vi.fn(),
+      onDurationChange: vi.fn(),
+      onEnded: vi.fn(),
+      onError: vi.fn(),
+    });
+
+    const playPromise = spotifyAdapter.play();
+    await vi.advanceTimersByTimeAsync(6100);
+    await playPromise;
+
+    expect(playOnDeviceSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        deviceId: 'cold_start_dev',
+        uris: ['spotify:track:cold_track'],
+      })
+    );
+
+    spotifyAdapter.dispose();
+    sharedAudio.dispose();
+  });
+});
+

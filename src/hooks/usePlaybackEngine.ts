@@ -9,6 +9,7 @@ import type { PlaybackManager } from '../audio/PlaybackManager';
 import { IDLE_EMPTY_TRACK_ID, OUTPUT_DEVICES } from '../data/demoLibrary';
 import { isMobileOrTabletDevice } from './useMobileWakeLock';
 import { airPlayController } from '../services/airPlayService';
+import { connectionStatusStore } from '../services/connectionStatusStore';
 import type { GoogleCastManager } from '../services/googleCastService';
 import { playbackTimeStore } from '../services/playbackTimeStore';
 import type { PocketBaseRepository } from '../services/pocketbaseService';
@@ -414,15 +415,24 @@ export function usePlaybackEngine({
         }
         if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
         setLeadInPendingSync(false);
-        setIsPlaying(true);
-        const updatedRecent = pbRef.current?.recordRecentPlayback(
-          currentTrack,
-          playbackTimeStore.getSnapshot(),
-          queue
-        );
-        if (updatedRecent) setRecentItems(updatedRecent);
-        const updatedHist = await pbRef.current?.recordHistory(currentTrack);
-        if (updatedHist) setListeningHistory(updatedHist);
+        const phaseAfterPlay = connectionStatusStore.getSnapshot().activePhase;
+        const isPlaybackBlockedOrFailed =
+          phaseAfterPlay === 'audio-blocked' ||
+          phaseAfterPlay === 'error' ||
+          phaseAfterPlay === 'no-credentials' ||
+          phaseAfterPlay === 'auth-expired' ||
+          phaseAfterPlay === 'no-device';
+        setIsPlaying(!isPlaybackBlockedOrFailed);
+        if (!isPlaybackBlockedOrFailed) {
+          const updatedRecent = pbRef.current?.recordRecentPlayback(
+            currentTrack,
+            playbackTimeStore.getSnapshot(),
+            queue
+          );
+          if (updatedRecent) setRecentItems(updatedRecent);
+          const updatedHist = await pbRef.current?.recordHistory(currentTrack);
+          if (updatedHist) setListeningHistory(updatedHist);
+        }
       } catch (err) {
         if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
         const liveCastMgr = castManagerRef.current;

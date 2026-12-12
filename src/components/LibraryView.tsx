@@ -103,6 +103,7 @@ interface LibraryViewProps {
     type: 'playlist' | 'album' | 'artist';
     startOffsetUri?: string;
   }) => void;
+  onPrepareSpotifyGesture?: () => void;
   onAddToQueue: (track: Track) => void;
   onQueueAlbum: (albumTracks: Track[]) => void;
   onLoadPlaylist: (playlist: SavedPlaylist) => void;
@@ -180,6 +181,7 @@ export const LibraryView = memo(function LibraryView({
   onPlayTrack,
   onPlayAlbum,
   onPlaySpotifyContext,
+  onPrepareSpotifyGesture,
   onAddToQueue,
   onQueueAlbum,
   onLoadPlaylist,
@@ -1119,6 +1121,7 @@ export const LibraryView = memo(function LibraryView({
           onSelectDevice={onSelectSpotifyDevice}
           onPlayCollection={onPlayAlbum}
           onPlaySpotifyContext={onPlaySpotifyContext}
+          onPreparePlaybackGesture={onPrepareSpotifyGesture}
           onAddToQueue={onAddToQueue}
           onQueueCollection={onQueueAlbum}
           isFavoriteTrack={isFavoriteTrack}
