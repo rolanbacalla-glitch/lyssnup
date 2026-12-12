@@ -74,7 +74,7 @@ interface StreamingViewProps {
   isSpotifyLoggingIn: boolean;
   isSpotifyRestoring?: boolean;
   spotifyAuthError: string | null;
-  onSpotifyLogin: (clientId?: string) => Promise<void>;
+  onSpotifyLogin: (clientId?: string) => Promise<boolean | void>;
   onSpotifyLogout: () => Promise<void>;
   onBrowseSpotifyLibrary: () => void;
   onPlayTrack?: (track: Track) => void;
@@ -890,9 +890,10 @@ export const StreamingView = memo(function StreamingView({
                             {spotifyUser.displayName} (
                             {spotifyUser.product === 'premium' || spotifySdkStatus.sdkReady
                               ? 'Premium'
-                              : spotifyUser.product === 'free'
+                              : spotifyUser.product === 'free' ||
+                                  /premium account required/i.test(spotifySdkStatus.sdkError || '')
                                 ? 'Free'
-                                : 'Connected'}
+                                : 'Spotify Connect'}
                             ){spotifySdkStatus.sdkReady ? ' · Web SDK Ready' : ''}
                           </span>
                         </>
@@ -1188,13 +1189,16 @@ export const StreamingView = memo(function StreamingView({
                           Account tier:{' '}
                           {spotifyUser.product === 'premium' || spotifySdkStatus.sdkReady
                             ? 'Premium'
-                            : spotifyUser.product === 'free'
-                              ? 'Free'
-                              : 'Connected'}{' '}
+                            : spotifyUser.product === 'free' ||
+                                /premium account required/i.test(spotifySdkStatus.sdkError || '')
+                              ? 'Free (Premium required for playback)'
+                              : 'Signed in · Spotify Connect'}{' '}
                           ·{' '}
                           {spotifySdkStatus.sdkReady
                             ? 'Web Playback SDK active in browser'
-                            : 'Spotify Connect ready'}
+                            : spotifySdkStatus.sdkError
+                              ? spotifySdkStatus.sdkError
+                              : 'Spotify Connect ready'}
                         </p>
                       </div>
                     ) : (
@@ -1281,11 +1285,14 @@ export const StreamingView = memo(function StreamingView({
                             type="button"
                             disabled={isSpotifyLoggingIn}
                             onClick={() => {
+                              const trimmed = clientIdDraft.trim() || undefined;
                               onUpdateProvider('spotify', {
-                                clientId: clientIdDraft.trim() || undefined,
+                                clientId: trimmed,
                               });
-                              void onSpotifyLogin(clientIdDraft.trim() || undefined).then(() => {
-                                setModalProvider(null);
+                              void onSpotifyLogin(trimmed).then((ok) => {
+                                if (ok !== false) {
+                                  setModalProvider(null);
+                                }
                               });
                             }}
                             className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-5 py-2 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] disabled:opacity-60"

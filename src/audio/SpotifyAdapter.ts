@@ -148,6 +148,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
   private forceNextSdkTokenRefresh = false;
   private lastAuthRecoveryAt = 0;
   private authRecoveryPromise: Promise<boolean> | null = null;
+  private sessionEpoch = 0;
 
   private currentTrack: Track | null = null;
   private callbacks: PlaybackCallbacks | null = null;
@@ -258,6 +259,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
   }
 
   configureSession(configured: boolean): void {
+    this.sessionEpoch += 1;
     this.sdkConfigured = configured;
     if (configured) {
       this.sdkError = null;
@@ -412,6 +414,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
   }
 
   private async provideSdkOAuthToken(cb: (token: string) => void): Promise<void> {
+    const epochAtStart = this.sessionEpoch;
     const force = this.forceNextSdkTokenRefresh;
     this.forceNextSdkTokenRefresh = false;
 
@@ -422,12 +425,16 @@ export class SpotifyAdapter implements PlaybackAdapter {
       if (retryDelays[i] > 0) {
         await new Promise<void>((r) => window.setTimeout(r, retryDelays[i]));
       }
-      if (!this.sdkConfigured) {
+      if (!this.sdkConfigured || this.sessionEpoch !== epochAtStart) {
         cb('');
         return;
       }
       try {
         const token = await spotifyService.getSdkAccessToken(force || i > 0);
+        if (this.sessionEpoch !== epochAtStart || !this.sdkConfigured) {
+          cb('');
+          return;
+        }
         if (token) {
           cb(token);
           return;
@@ -438,6 +445,11 @@ export class SpotifyAdapter implements PlaybackAdapter {
           break;
         }
       }
+    }
+
+    if (this.sessionEpoch !== epochAtStart || !this.sdkConfigured) {
+      cb('');
+      return;
     }
 
     const msg =
@@ -544,15 +556,17 @@ export class SpotifyAdapter implements PlaybackAdapter {
     if (this.sdkPlayer && this.sdkReady && this.sdkDeviceId) return;
     if (this.initPromise) return this.initPromise;
 
+    const initEpoch = this.sessionEpoch;
     this.initPromise = (async () => {
       try {
         await loadSpotifySdkScript();
-        if (!window.Spotify?.Player || !this.sdkConfigured) return;
+        if (!window.Spotify?.Player || !this.sdkConfigured || this.sessionEpoch !== initEpoch) return;
 
         // If an existing healthy player only went temporarily not_ready, give it a chance
         // to reconnect cleanly instead of tearing down its EME session & forcing re-registration.
         if (this.sdkPlayer && !this.sdkError) {
           const reconnected = await this.sdkPlayer.connect().catch(() => false);
+          if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
           if (reconnected) {
             await this.waitForSdkSignal(2200);
             if (this.sdkReady && this.sdkDeviceId) {
@@ -575,6 +589,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
         });
 
         player.addListener('ready', ({ device_id }) => {
+          if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
           this.sdkReady = true;
           this.sdkDeviceId = device_id;
           this.knownLocalSdkDeviceIds.add(device_id);
@@ -597,6 +612,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
         });
 
         player.addListener('not_ready', () => {
+          if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
           this.sdkReady = false;
           this.sdkDeviceId = null;
           debugLogger.warn('integration', 'SpotifyAdapter', 'Spotify Web Playback SDK device went offline');
@@ -609,6 +625,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
         });
 
         player.addListener('initialization_error', ({ message }) => {
+          if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
           this.sdkReady = false;
           this.sdkError =
             window.self !== window.top
@@ -628,6 +645,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
         });
 
         player.addListener('authentication_error', ({ message }) => {
+          if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
           this.sdkReady = false;
           this.sdkDeviceId = null;
           const canAttemptRecovery =
@@ -649,11 +667,12 @@ export class SpotifyAdapter implements PlaybackAdapter {
         });
 
         player.addListener('account_error', ({ message }) => {
+          if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
           this.sdkReady = false;
           this.sdkError = `Spotify Premium account required: ${message}`;
           debugLogger.warn('integration', 'SpotifyAdapter:account', this.sdkError);
           connectionStatusStore.reportSource('spotify', {
-            phase: 'no-credentials',
+            phase: this.sdkConfigured ? 'error' : 'no-credentials',
             label: 'Premium required',
             detail: this.sdkError,
             action: { kind: 'sign-in-spotify', label: 'Account settings' },
@@ -663,6 +682,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
         });
 
         player.addListener('playback_error', ({ message }) => {
+          if (this.sessionEpoch !== initEpoch || !this.sdkConfigured) return;
           debugLogger.error('playback', 'SpotifyAdapter:playback', `Spotify playback error: ${message}`, undefined, {
             trackUri: this.currentTrack?.spotifyUri,
           });
@@ -883,6 +903,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
   }
 
   private disconnectSdk(): void {
+    this.sessionEpoch += 1;
     this.stopTimers();
     this.sdkReady = false;
     this.sdkDeviceId = null;

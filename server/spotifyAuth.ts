@@ -18,8 +18,10 @@ export const SPOTIFY_SCOPES = [
 const COOKIE_NAME = 'lyssnup_spotify_sid';
 const SEAL_COOKIE_NAME = 'lyssnup_spotify_seal';
 const AUTH_STATE_TTL_MS = 10 * 60 * 1000;
+const AUTH_RESULT_TTL_MS = 2 * 60 * 1000;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const CLIENT_ID_RE = /^[a-zA-Z0-9]{16,64}$/;
+const POLL_TOKEN_RE = /^[a-f0-9]{32,96}$/;
 const SPOTIFY_ID_RE = /^[a-zA-Z0-9]{1,64}$/;
 const SPOTIFY_URI_RE = /^spotify:(track|album|playlist|artist|episode|show):[a-zA-Z0-9]{1,64}$/;
 
@@ -33,8 +35,26 @@ interface PendingAuthState {
   clientId: string;
   redirectUri: string;
   openerOrigin: string;
+  pollToken: string;
   createdAt: number;
 }
+
+type CompletedAuthResult =
+  | {
+      status: 'pending';
+      createdAt: number;
+    }
+  | {
+      status: 'success';
+      sessionToken: string;
+      user: SpotifyUserSummary;
+      createdAt: number;
+    }
+  | {
+      status: 'error';
+      error: string;
+      createdAt: number;
+    };
 
 export interface SpotifyUserSummary {
   id: string;
@@ -57,6 +77,7 @@ interface SpotifySession {
 }
 
 const pendingAuthStates = new Map<string, PendingAuthState>();
+const completedAuthResults = new Map<string, CompletedAuthResult>();
 const sessions = new Map<string, SpotifySession>();
 const refreshLocks = new Map<string, Promise<SpotifySession>>();
 
@@ -81,6 +102,12 @@ function pruneExpiredAuthStates(): void {
   for (const [key, value] of pendingAuthStates.entries()) {
     if (now - value.createdAt > AUTH_STATE_TTL_MS) {
       pendingAuthStates.delete(key);
+    }
+  }
+  for (const [key, value] of completedAuthResults.entries()) {
+    const ttl = value.status === 'pending' ? AUTH_STATE_TTL_MS : AUTH_RESULT_TTL_MS;
+    if (now - value.createdAt > ttl) {
+      completedAuthResults.delete(key);
     }
   }
   for (const [sid, session] of sessions.entries()) {
@@ -288,9 +315,15 @@ function extractSessionId(req: Request): string | null {
   return null;
 }
 
-function buildCookieAttrs(req: Request, maxAgeSeconds: number): string {
+function hasMatchingSessionCookie(req: Request, sessionId: string): boolean {
+  const cookies = parseCookies(req.headers.cookie);
+  const rawSid = cookies[COOKIE_NAME];
+  return Boolean(rawSid && safeTokenEquals(rawSid, sessionId));
+}
+
+export function buildCookieAttrs(req: Request, maxAgeSeconds: number): string {
   if (isHttpsRequest(req)) {
-    return `Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; Secure; SameSite=None`;
+    return `Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; Secure; SameSite=None; Partitioned`;
   }
   return `Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; SameSite=Lax`;
 }
@@ -676,18 +709,25 @@ export function createSpotifyRouter(): Router {
     }
 
     const state = crypto.randomBytes(24).toString('hex');
+    const pollToken = crypto.randomBytes(24).toString('hex');
     const codeVerifier = crypto.randomBytes(48).toString('base64url');
     const codeChallenge = crypto
       .createHash('sha256')
       .update(codeVerifier)
       .digest('base64url');
 
+    const now = Date.now();
     pendingAuthStates.set(state, {
       codeVerifier,
       clientId,
       redirectUri,
       openerOrigin,
-      createdAt: Date.now(),
+      pollToken,
+      createdAt: now,
+    });
+    completedAuthResults.set(pollToken, {
+      status: 'pending',
+      createdAt: now,
     });
 
     const params = new URLSearchParams({
@@ -705,6 +745,45 @@ export function createSpotifyRouter(): Router {
     res.status(200).json({
       url: `https://accounts.spotify.com/authorize?${params.toString()}`,
       redirectUri,
+      pollToken,
+    });
+  });
+
+  // One-time OAuth completion handoff for contexts where cross-partition cookies or window.opener are restricted
+  router.get('/auth-status', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    pruneExpiredAuthStates();
+    const pollToken = typeof req.query.pollToken === 'string' ? req.query.pollToken.trim() : '';
+    if (!pollToken || !POLL_TOKEN_RE.test(pollToken)) {
+      res.status(400).json({ error: 'Invalid pollToken' });
+      return;
+    }
+
+    const entry = completedAuthResults.get(pollToken);
+    if (!entry) {
+      res.status(200).json({ status: 'not_found' });
+      return;
+    }
+    if (entry.status === 'pending') {
+      res.status(200).json({ status: 'pending' });
+      return;
+    }
+
+    completedAuthResults.delete(pollToken);
+
+    if (entry.status === 'error') {
+      res.status(200).json({ status: 'error', error: entry.error });
+      return;
+    }
+
+    const session = sessions.get(entry.sessionToken);
+    if (session) {
+      setSessionCookie(res, req, session);
+    }
+    res.status(200).json({
+      status: 'success',
+      sessionToken: entry.sessionToken,
+      user: entry.user,
     });
   });
 
@@ -721,13 +800,25 @@ export function createSpotifyRouter(): Router {
     if (state) pendingAuthStates.delete(state);
     const targetOrigin = pending?.openerOrigin || fallbackOrigin;
 
+    const recordAttemptError = (msg: string) => {
+      if (pending?.pollToken) {
+        completedAuthResults.set(pending.pollToken, {
+          status: 'error',
+          error: msg,
+          createdAt: Date.now(),
+        });
+      }
+    };
+
     if (errParam) {
+      const msg = `Spotify authorization denied: ${errParam}`;
+      recordAttemptError(msg);
       res
         .status(200)
         .type('html')
         .send(
           renderPopupCallbackHtml(
-            { type: 'SPOTIFY_AUTH_ERROR', error: `Spotify authorization denied: ${errParam}` },
+            { type: 'SPOTIFY_AUTH_ERROR', error: msg },
             `Authorization cancelled (${errParam}). You can close this window.`,
             targetOrigin
           )
@@ -736,12 +827,14 @@ export function createSpotifyRouter(): Router {
     }
 
     if (!pending || !code) {
+      const msg = 'Invalid or expired Spotify login state.';
+      recordAttemptError(msg);
       res
         .status(400)
         .type('html')
         .send(
           renderPopupCallbackHtml(
-            { type: 'SPOTIFY_AUTH_ERROR', error: 'Invalid or expired Spotify login state.' },
+            { type: 'SPOTIFY_AUTH_ERROR', error: msg },
             'Login session expired or invalid. Please close this window and try again.',
             targetOrigin
           )
@@ -774,6 +867,7 @@ export function createSpotifyRouter(): Router {
 
       if (!tokenRes.ok || !tokenJson.access_token) {
         const msg = tokenJson.error_description || tokenJson.error || 'Token exchange failed';
+        recordAttemptError(msg);
         res
           .status(400)
           .type('html')
@@ -798,8 +892,9 @@ export function createSpotifyRouter(): Router {
         const errText = await meRes.text().catch(() => '');
         const msg =
           meRes.status === 403
-            ? 'Spotify returned 403. Ensure your Spotify account email is added under User Management in your Spotify Developer Dashboard.'
+            ? 'Spotify returned 403. Ensure your Spotify account email is added under User Management in your Spotify Developer Dashboard and that your account meets Spotify API requirements.'
             : `Failed to fetch Spotify profile (${meRes.status}) ${errText.slice(0, 120)}`;
+        recordAttemptError(msg);
         res
           .status(403)
           .type('html')
@@ -843,6 +938,12 @@ export function createSpotifyRouter(): Router {
         lastRefreshedAt: Date.now(),
       };
       sessions.set(sessionId, session);
+      completedAuthResults.set(pending.pollToken, {
+        status: 'success',
+        sessionToken: sessionId,
+        user,
+        createdAt: Date.now(),
+      });
 
       setSessionCookie(res, req, session);
       res
@@ -861,6 +962,7 @@ export function createSpotifyRouter(): Router {
         );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unexpected Spotify authentication error';
+      recordAttemptError(msg);
       res
         .status(500)
         .type('html')
@@ -890,9 +992,10 @@ export function createSpotifyRouter(): Router {
       return;
     }
     const prevRefreshToken = session.refreshToken;
+    const needsCookiePin = !hasMatchingSessionCookie(req, session.sessionId);
     try {
       await refreshSessionTokenIfNeeded(session);
-      if (session.refreshToken !== prevRefreshToken) {
+      if (needsCookiePin || session.refreshToken !== prevRefreshToken) {
         setSessionCookie(res, req, session);
       }
       res.status(200).json({
@@ -909,6 +1012,9 @@ export function createSpotifyRouter(): Router {
       }
       // Transient token-endpoint failure: preserve session if access token is still alive or recoverable
       if (session.expiresAt > Date.now() || Boolean(session.refreshToken)) {
+        if (needsCookiePin) {
+          setSessionCookie(res, req, session);
+        }
         res.status(200).json({
           connected: true,
           sessionToken: session.sessionId,
@@ -964,11 +1070,23 @@ export function createSpotifyRouter(): Router {
     }
   });
 
-  // Disconnect Spotify session
+  // Disconnect Spotify session (purge bearer, cookie, and sealed session IDs)
   router.post('/logout', (req, res) => {
-    const sid = extractSessionId(req);
-    if (sid) {
-      sessions.delete(sid);
+    const authHeader = req.headers.authorization;
+    const bearer =
+      typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : '';
+    if (bearer) {
+      sessions.delete(bearer);
+    }
+    const cookies = parseCookies(req.headers.cookie);
+    if (cookies[COOKIE_NAME]) {
+      sessions.delete(cookies[COOKIE_NAME]);
+    }
+    const sealed = unsealSessionPayload(cookies[SEAL_COOKIE_NAME]);
+    if (sealed?.sessionId) {
+      sessions.delete(sealed.sessionId);
     }
     clearSessionCookie(res, req);
     res.status(200).json({ ok: true });

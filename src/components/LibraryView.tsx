@@ -89,7 +89,7 @@ interface LibraryViewProps {
   isSpotifyRestoring?: boolean;
   spotifyAuthError: string | null;
   spotifySavedClientId?: string;
-  onSpotifyLogin: (clientId?: string) => Promise<void>;
+  onSpotifyLogin: (clientId?: string) => Promise<boolean | void>;
   onSpotifyLogout: () => Promise<void>;
   onRefreshSpotifyDevices: () => Promise<void>;
   onSelectSpotifyDevice: (deviceId: string | null) => void;

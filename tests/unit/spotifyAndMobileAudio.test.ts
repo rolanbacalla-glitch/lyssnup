@@ -1,10 +1,16 @@
+import http from 'node:http';
+import express, { type Request } from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  buildCookieAttrs,
+  createSpotifyRouter,
   renderPopupCallbackHtml,
   SPOTIFY_CALLBACK_BRIDGE_JS,
 } from '../../server/spotifyAuth';
 import { LocalWebAudioAdapter } from '../../src/audio/LocalWebAudioAdapter';
 import { RadioAdapter } from '../../src/audio/RadioAdapter';
+import { SpotifyAdapter } from '../../src/audio/SpotifyAdapter';
+import { connectionStatusStore } from '../../src/services/connectionStatusStore';
 import type { Track } from '../../src/types/media';
 
 describe('Spotify OAuth callback CSP & mobile redirect resilience', () => {
@@ -46,6 +52,210 @@ describe('Spotify OAuth callback CSP & mobile redirect resilience', () => {
     expect(SPOTIFY_CALLBACK_BRIDGE_JS).toContain("new BroadcastChannel('lyssnup_spotify_oauth')");
     expect(SPOTIFY_CALLBACK_BRIDGE_JS).toContain('window.close()');
     expect(SPOTIFY_CALLBACK_BRIDGE_JS).toContain("window.location.replace('/')");
+  });
+
+  it('builds Partitioned Secure SameSite=None cookies on HTTPS and Lax on local HTTP', () => {
+    const httpsReq = {
+      secure: false,
+      headers: {
+        'x-forwarded-proto': 'https',
+        host: 'verlune.example',
+      },
+    } as unknown as Request;
+    const httpsAttrs = buildCookieAttrs(httpsReq, 3600);
+    expect(httpsAttrs).toContain('HttpOnly');
+    expect(httpsAttrs).toContain('Secure');
+    expect(httpsAttrs).toContain('SameSite=None');
+    expect(httpsAttrs).toContain('Partitioned');
+
+    const localReq = {
+      secure: false,
+      headers: {
+        host: '127.0.0.1:3000',
+      },
+    } as unknown as Request;
+    const localAttrs = buildCookieAttrs(localReq, 3600);
+    expect(localAttrs).toContain('HttpOnly');
+    expect(localAttrs).toContain('SameSite=Lax');
+    expect(localAttrs).not.toContain('Partitioned');
+  });
+
+  it('completes OAuth pollToken handoff on success and 403, pins Partitioned cookie via /me, and purges session on logout', async () => {
+    const app = express();
+    app.use(express.json());
+    app.use('/api/spotify', createSpotifyRouter());
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const addr = server.address();
+    const port = typeof addr === 'object' && addr ? addr.port : 0;
+    const originalFetch = globalThis.fetch;
+
+    const httpRequest = (
+      method: string,
+      path: string,
+      headers: Record<string, string> = {}
+    ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> =>
+      new Promise((resolve, reject) => {
+        const req = http.request(
+          {
+            hostname: '127.0.0.1',
+            port,
+            path,
+            method,
+            headers,
+          },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on('data', (c) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
+            res.on('end', () => {
+              resolve({
+                status: res.statusCode ?? 0,
+                headers: res.headers,
+                body: Buffer.concat(chunks).toString('utf8'),
+              });
+            });
+          }
+        );
+        req.on('error', reject);
+        req.end();
+      });
+
+    try {
+      const testClientId = '0123456789abcdef0123456789abcdef';
+      const authUrlRes = await httpRequest(
+        'GET',
+        `/api/spotify/auth-url?clientId=${testClientId}`,
+        { 'x-forwarded-proto': 'https', host: 'ais-dev.example' }
+      );
+      expect(authUrlRes.status).toBe(200);
+      const authPayload = JSON.parse(authUrlRes.body) as {
+        url: string;
+        redirectUri: string;
+        pollToken: string;
+      };
+      expect(authPayload.pollToken).toMatch(/^[a-f0-9]{48}$/);
+      const authUrl = new URL(authPayload.url);
+      const state = authUrl.searchParams.get('state') || '';
+      expect(state.length).toBeGreaterThan(10);
+
+      // Simulate 2026 /v1/me omitting `product` field
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) => {
+          const urlStr = String(input);
+          if (urlStr === 'https://accounts.spotify.com/api/token') {
+            return new Response(
+              JSON.stringify({
+                access_token: 'tok_access_123',
+                refresh_token: 'tok_refresh_456',
+                expires_in: 3600,
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          if (urlStr === 'https://api.spotify.com/v1/me') {
+            return new Response(
+              JSON.stringify({
+                id: 'user_2026',
+                display_name: 'Rolan Listener',
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          return new Response('{}', { status: 404 });
+        })
+      );
+
+      const cbRes = await httpRequest(
+        'GET',
+        `/api/spotify/callback?code=auth_code_1&state=${encodeURIComponent(state)}`,
+        { 'x-forwarded-proto': 'https', host: 'ais-dev.example' }
+      );
+      expect(cbRes.status).toBe(200);
+      const cbCookies = cbRes.headers['set-cookie'] ?? [];
+      expect(cbCookies.some((c) => c.includes('Partitioned') && c.includes('SameSite=None'))).toBe(true);
+
+      // Single-use pollToken handoff works across partitions and sets Partitioned cookie
+      const statusRes = await httpRequest(
+        'GET',
+        `/api/spotify/auth-status?pollToken=${authPayload.pollToken}`,
+        { 'x-forwarded-proto': 'https', host: 'ais-dev.example' }
+      );
+      expect(statusRes.status).toBe(200);
+      const handoff = JSON.parse(statusRes.body) as {
+        status: string;
+        sessionToken: string;
+        user: { id: string; displayName: string; product: string };
+      };
+      expect(handoff.status).toBe('success');
+      expect(handoff.user.id).toBe('user_2026');
+      expect(handoff.user.product).toBe('unknown');
+      expect(statusRes.headers['set-cookie']?.some((c) => c.includes('Partitioned'))).toBe(true);
+
+      // Repeat claim is denied (single-use)
+      const secondClaim = await httpRequest(
+        'GET',
+        `/api/spotify/auth-status?pollToken=${authPayload.pollToken}`
+      );
+      expect(JSON.parse(secondClaim.body).status).toBe('not_found');
+
+      // Calling /api/spotify/me with Bearer token and no cookies pins the Partitioned cookie
+      const meRes = await httpRequest('GET', '/api/spotify/me', {
+        'x-forwarded-proto': 'https',
+        host: 'ais-dev.example',
+        authorization: `Bearer ${handoff.sessionToken}`,
+      });
+      expect(meRes.status).toBe(200);
+      const meJson = JSON.parse(meRes.body) as { connected: boolean; user: { id: string } };
+      expect(meJson.connected).toBe(true);
+      expect(meJson.user.id).toBe('user_2026');
+      expect(meRes.headers['set-cookie']?.some((c) => c.includes('Partitioned'))).toBe(true);
+
+      // 403 User Management error recorded cleanly via pollToken
+      const errAuthRes = await httpRequest('GET', `/api/spotify/auth-url?clientId=${testClientId}`);
+      const errAuth = JSON.parse(errAuthRes.body) as { url: string; pollToken: string };
+      const errState = new URL(errAuth.url).searchParams.get('state') || '';
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL) => {
+          const urlStr = String(input);
+          if (urlStr === 'https://accounts.spotify.com/api/token') {
+            return new Response(
+              JSON.stringify({ access_token: 't1', refresh_token: 'r1', expires_in: 3600 }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          return new Response('User not registered in developer dashboard', { status: 403 });
+        })
+      );
+      const cb403 = await httpRequest(
+        'GET',
+        `/api/spotify/callback?code=c2&state=${encodeURIComponent(errState)}`
+      );
+      expect(cb403.status).toBe(403);
+      const errHandoffRes = await httpRequest(
+        'GET',
+        `/api/spotify/auth-status?pollToken=${errAuth.pollToken}`
+      );
+      const errHandoff = JSON.parse(errHandoffRes.body) as { status: string; error: string };
+      expect(errHandoff.status).toBe('error');
+      expect(errHandoff.error).toContain('User Management');
+
+      // Logout clears both bearer and cookie session
+      const logoutRes = await httpRequest('POST', '/api/spotify/logout', {
+        'x-requested-with': 'Verlune',
+        authorization: `Bearer ${handoff.sessionToken}`,
+        cookie: `lyssnup_spotify_sid=${handoff.sessionToken}`,
+      });
+      expect(logoutRes.status).toBe(200);
+      const meAfterLogout = await httpRequest('GET', '/api/spotify/me', {
+        cookie: `lyssnup_spotify_sid=${handoff.sessionToken}`,
+      });
+      expect(JSON.parse(meAfterLogout.body)).toEqual({ connected: false, user: null });
+    } finally {
+      vi.stubGlobal('fetch', originalFetch);
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });
 
@@ -289,5 +499,47 @@ describe('Mobile phone audio playback without silent-WAV hijacking', () => {
     expect(activeEl.paused).toBe(false);
     expect(activeEl.playCalls).toBe(1);
     adapter.dispose();
+  });
+
+  it('SpotifyAdapter reports account_error as Premium required error (not no-credentials) while signed in and honors logout', async () => {
+    connectionStatusStore.resetForTesting();
+    const listeners = new Map<string, (data: unknown) => void>();
+
+    (window as unknown as { Spotify?: unknown }).Spotify = {
+      Player: class {
+        connect = vi.fn(async () => true);
+        disconnect = vi.fn();
+        addListener = vi.fn((event: string, cb: (data: unknown) => void) => {
+          listeners.set(event, cb);
+        });
+      },
+    };
+
+    const sharedAudio = new LocalWebAudioAdapter();
+    const spotifyAdapter = new SpotifyAdapter(sharedAudio);
+    spotifyAdapter.configureSession(true);
+
+    // Wait briefly for loadSpotifySdkScript + Player construction
+    await new Promise((r) => setTimeout(r, 30));
+    const accountCb = listeners.get('account_error');
+    expect(accountCb).toBeTypeOf('function');
+    accountCb?.({ message: 'This functionality is restricted to premium users only' });
+
+    const snapAfterAccountErr = connectionStatusStore.getSnapshot().sources.spotify;
+    expect(snapAfterAccountErr.phase).toBe('error');
+    expect(snapAfterAccountErr.label).toBe('Premium required');
+
+    // Logging out resets phase back to no-credentials and blocks late SDK callbacks
+    spotifyAdapter.configureSession(false);
+    const readyCb = listeners.get('ready');
+    readyCb?.({ device_id: 'stale_device_123' });
+
+    const snapAfterLogout = connectionStatusStore.getSnapshot().sources.spotify;
+    expect(snapAfterLogout.phase).toBe('no-credentials');
+    expect(spotifyAdapter.getStatus().sdkReady).toBe(false);
+
+    spotifyAdapter.dispose();
+    sharedAudio.dispose();
+    delete (window as unknown as { Spotify?: unknown }).Spotify;
   });
 });

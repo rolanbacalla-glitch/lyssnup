@@ -208,11 +208,21 @@ export function useCloudSync({
       }
 
       if (resolvedOnline && latestAuthUser) {
+        const spotifyEpochAtStart = spotifyService.getAuthEpoch();
         const restoreTask = (async () => {
           try {
             const activeTokens = await getActiveSpotifySessionTokens();
-            if (!activeTokens) {
+            if (spotifyService.getAuthEpoch() !== spotifyEpochAtStart) {
+              return;
+            }
+            if (!activeTokens && !spotifyService.hasSession()) {
               const savedSpotify = await repo.loadSpotifySession();
+              if (
+                spotifyService.getAuthEpoch() !== spotifyEpochAtStart ||
+                spotifyService.hasSession()
+              ) {
+                return;
+              }
               if (savedSpotify) {
                 if (savedSpotify.clientId) {
                   savePublicSpotifyClientId(savedSpotify.clientId);
@@ -225,15 +235,21 @@ export function useCloudSync({
                   );
                 }
                 const restored = await restoreSpotifySession(savedSpotify);
+                if (spotifyService.getAuthEpoch() !== spotifyEpochAtStart) {
+                  return;
+                }
                 if (restored) {
                   const restoredUser = await spotifyService.checkSession();
-                  if (restoredUser) {
+                  if (
+                    restoredUser &&
+                    spotifyService.getAuthEpoch() === spotifyEpochAtStart
+                  ) {
                     setSpotifyAuthError(null);
                     applySpotifyConnectedUser(restoredUser);
                   }
                 }
               }
-            } else {
+            } else if (activeTokens && spotifyService.getAuthEpoch() === spotifyEpochAtStart) {
               await repo.saveSpotifySession(activeTokens);
             }
           } finally {

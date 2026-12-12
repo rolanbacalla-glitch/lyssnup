@@ -82,6 +82,7 @@ const CLIENT_ID_RE = /^[a-zA-Z0-9]{16,64}$/;
 const SPOTIFY_ID_RE = /^[a-zA-Z0-9]{1,64}$/;
 const SPOTIFY_URI_RE = /^spotify:(track|album|playlist|artist|episode|show):[a-zA-Z0-9]{1,64}$/;
 const PKCE_SESSION_KEY = 'lyssnup_spotify_pkce_pending';
+const SERVER_POLL_SESSION_KEY = 'verlune_spotify_oauth_poll';
 const OAUTH_CHANNEL_NAME = 'lyssnup_spotify_oauth';
 
 const SPOTIFY_DEFAULT_PALETTE: ColorPalette = {
@@ -145,6 +146,8 @@ export interface SpotifySessionTokens {
 // Held strictly in JS memory (never localStorage/sessionStorage)
 let inMemorySessionToken: string | null = null;
 let lastServerTokensUpdatedAt = 0;
+let authEpoch = 0;
+let lastAuthErrorMessage: string | null = null;
 
 interface BrowserSpotifySession {
   clientId: string;
@@ -166,6 +169,7 @@ let lastAuthExpiredNoticeAt = 0;
 
 function notifyAuthExpired(reason: string): void {
   const hadSession = Boolean(browserSession || inMemorySessionToken);
+  authEpoch += 1;
   inMemorySessionToken = null;
   lastServerTokensUpdatedAt = 0;
   browserSession = null;
@@ -374,6 +378,52 @@ function writePendingPkce(pending: PendingBrowserPkce): void {
 function clearPendingPkce(): void {
   try {
     window.sessionStorage.removeItem(PKCE_SESSION_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
+interface PendingServerPoll {
+  pollToken: string;
+  redirectUri: string;
+  createdAt: number;
+}
+
+function writePendingServerPoll(pending: PendingServerPoll): void {
+  try {
+    window.sessionStorage.setItem(SERVER_POLL_SESSION_KEY, JSON.stringify(pending));
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+}
+
+function readPendingServerPoll(): PendingServerPoll | null {
+  try {
+    const raw = window.sessionStorage.getItem(SERVER_POLL_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PendingServerPoll>;
+    if (
+      !parsed ||
+      typeof parsed.pollToken !== 'string' ||
+      typeof parsed.createdAt !== 'number' ||
+      Date.now() - parsed.createdAt > 5 * 60 * 1000
+    ) {
+      window.sessionStorage.removeItem(SERVER_POLL_SESSION_KEY);
+      return null;
+    }
+    return {
+      pollToken: parsed.pollToken,
+      redirectUri: typeof parsed.redirectUri === 'string' ? parsed.redirectUri : '',
+      createdAt: parsed.createdAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function clearPendingServerPoll(): void {
+  try {
+    window.sessionStorage.removeItem(SERVER_POLL_SESSION_KEY);
   } catch {
     // Ignore
   }
@@ -1065,27 +1115,86 @@ class SpotifyService {
     return Boolean(browserSession || inMemorySessionToken);
   }
 
-  async checkSession(): Promise<SpotifyUserProfile | null> {
-    const cfg = await this.getConfig();
+  getAuthEpoch(): number {
+    return authEpoch;
+  }
 
-    // Handle same-tab browser PKCE redirect fallback if URL carries ?code=...&state=...
+  consumeLastAuthError(): string | null {
+    const msg = lastAuthErrorMessage;
+    lastAuthErrorMessage = null;
+    return msg;
+  }
+
+  async checkSession(): Promise<SpotifyUserProfile | null> {
+    const epochAtStart = authEpoch;
+    const cfg = await this.getConfig();
+    if (epochAtStart !== authEpoch) return null;
+
+    // Handle same-tab browser PKCE redirect fallback if URL carries ?code=... or ?error=...
     if (cfg.mode === 'browser-pkce') {
       const params = new URLSearchParams(window.location.search);
       const code = params.get('code');
+      const errParam = params.get('error');
       const state = params.get('state');
-      if (code && state) {
+      if (state && (code || errParam)) {
         const pending = readPendingPkce();
         clearPendingPkce();
         window.history.replaceState({}, document.title, window.location.pathname);
-        if (pending && pending.state === state) {
+        if (errParam) {
+          lastAuthErrorMessage = `Spotify authorization denied: ${errParam}`;
+          return null;
+        }
+        if (code && pending && pending.state === state) {
           try {
-            return await exchangeBrowserPkceCode(code, pending);
-          } catch {
+            const user = await exchangeBrowserPkceCode(code, pending);
+            if (epochAtStart !== authEpoch) {
+              browserSession = null;
+              return null;
+            }
+            return user;
+          } catch (err) {
+            lastAuthErrorMessage = err instanceof Error ? err.message : 'Spotify login failed';
             return null;
           }
         }
       }
       return browserSession?.user ?? null;
+    }
+
+    // Handle same-tab mobile OAuth redirect return via single-use opaque pollToken
+    const pendingPoll = readPendingServerPoll();
+    if (pendingPoll) {
+      clearPendingServerPoll();
+      try {
+        const handoff = await serverApiRequest<{
+          status: 'pending' | 'not_found' | 'success' | 'error';
+          sessionToken?: string;
+          user?: SpotifyUserProfile;
+          error?: string;
+        }>(
+          `/api/spotify/auth-status?pollToken=${encodeURIComponent(pendingPoll.pollToken)}`,
+          {},
+          { skipAuthEvent: true }
+        );
+        if (epochAtStart !== authEpoch) return null;
+        if (handoff.status === 'success' && handoff.user) {
+          lastAuthErrorMessage = null;
+          if (handoff.sessionToken) {
+            inMemorySessionToken = handoff.sessionToken;
+          }
+          void this.syncServerSessionTokens();
+          return {
+            ...handoff.user,
+            avatarUrl: safeImageUrl(handoff.user.avatarUrl) || undefined,
+          };
+        }
+        if (handoff.status === 'error') {
+          lastAuthErrorMessage = handoff.error || 'Spotify authentication failed';
+          return null;
+        }
+      } catch {
+        // Fall through to /api/spotify/me check
+      }
     }
 
     try {
@@ -1095,7 +1204,11 @@ class SpotifyService {
         user: SpotifyUserProfile | null;
         tokensUpdatedAt?: number;
       }>('/api/spotify/me', {}, { skipAuthEvent: true });
+      if (epochAtStart !== authEpoch) {
+        return null;
+      }
       if (res.connected && res.user) {
+        lastAuthErrorMessage = null;
         if (res.sessionToken) {
           inMemorySessionToken = res.sessionToken;
         }
@@ -1265,6 +1378,8 @@ class SpotifyService {
   }
 
   async loginWithPopup(clientId?: string): Promise<SpotifyUserProfile> {
+    const epochAtStart = authEpoch;
+    lastAuthErrorMessage = null;
     const cfg = await this.getConfig();
     if (cfg.mode === 'browser-pkce') {
       return this.loginWithBrowserPkce(clientId);
@@ -1277,9 +1392,11 @@ class SpotifyService {
     const qs = effectiveClientId
       ? `?clientId=${encodeURIComponent(effectiveClientId)}`
       : '';
-    const { url, redirectUri } = await serverApiRequest<{ url: string; redirectUri: string }>(
-      `/api/spotify/auth-url${qs}`
-    );
+    const { url, redirectUri, pollToken } = await serverApiRequest<{
+      url: string;
+      redirectUri: string;
+      pollToken?: string;
+    }>(`/api/spotify/auth-url${qs}`);
 
     let expectedRedirectOrigin = window.location.origin;
     try {
@@ -1296,7 +1413,14 @@ class SpotifyService {
 
     if (!popup) {
       // On mobile PWAs / strict popup blockers, continue via same-tab OAuth redirect.
-      // /api/spotify/callback sets the HttpOnly session cookie and redirects back to '/'.
+      // Store single-use opaque pollToken briefly so checkSession() claims the session or error on return.
+      if (pollToken) {
+        writePendingServerPoll({
+          pollToken,
+          redirectUri,
+          createdAt: Date.now(),
+        });
+      }
       window.location.assign(url);
       return new Promise<SpotifyUserProfile>(() => {
         // Navigation in progress
@@ -1309,12 +1433,25 @@ class SpotifyService {
       const openedAt = Date.now();
       let broadcastChannel: BroadcastChannel | null = null;
 
-      const finishSuccess = (user: SpotifyUserProfile, sessionToken?: string) => {
+      const finishSuccess = (
+        user: SpotifyUserProfile,
+        sessionToken?: string,
+        cookieAlreadyPinned = false
+      ) => {
         if (settled) return;
         settled = true;
         cleanup();
+        clearPendingServerPoll();
+        if (epochAtStart !== authEpoch) {
+          reject(new Error('Spotify sign-in was cancelled.'));
+          return;
+        }
         if (sessionToken) {
           inMemorySessionToken = sessionToken;
+        }
+        // Pin the Partitioned cookie inside the caller frame (crucial in embedded iframe partitions)
+        if (!cookieAlreadyPinned && inMemorySessionToken) {
+          void serverApiRequest('/api/spotify/me', {}, { skipAuthEvent: true }).catch(() => undefined);
         }
         void this.syncServerSessionTokens();
         resolve({
@@ -1327,6 +1464,7 @@ class SpotifyService {
         if (settled) return;
         settled = true;
         cleanup();
+        clearPendingServerPoll();
         reject(new Error(message));
       };
 
@@ -1342,7 +1480,7 @@ class SpotifyService {
       ) => {
         if (!payload || typeof payload.type !== 'string') return;
         if (payload.type === 'SPOTIFY_AUTH_SUCCESS' && payload.user) {
-          finishSuccess(payload.user, payload.sessionToken);
+          finishSuccess(payload.user, payload.sessionToken, false);
         } else if (payload.type === 'SPOTIFY_AUTH_ERROR') {
           finishError(payload.error || 'Spotify authentication failed');
         }
@@ -1352,9 +1490,31 @@ class SpotifyService {
         if (settled || verifyingSession) return;
         verifyingSession = true;
         try {
+          if (pollToken) {
+            const handoff = await serverApiRequest<{
+              status: 'pending' | 'not_found' | 'success' | 'error';
+              sessionToken?: string;
+              user?: SpotifyUserProfile;
+              error?: string;
+            }>(
+              `/api/spotify/auth-status?pollToken=${encodeURIComponent(pollToken)}`,
+              {},
+              { skipAuthEvent: true }
+            ).catch(() => null);
+
+            if (handoff?.status === 'success' && handoff.user) {
+              finishSuccess(handoff.user, handoff.sessionToken, true);
+              return;
+            }
+            if (handoff?.status === 'error') {
+              finishError(handoff.error || 'Spotify authentication failed');
+              return;
+            }
+          }
+
           const restoredUser = await this.checkSession();
           if (restoredUser) {
-            finishSuccess(restoredUser);
+            finishSuccess(restoredUser, undefined, true);
             return;
           }
           if (rejectIfMissing) {
@@ -1374,7 +1534,7 @@ class SpotifyService {
       };
 
       const onWindowReturn = () => {
-        if (settled || Date.now() - openedAt < 1500) return;
+        if (settled || Date.now() - openedAt < 1200) return;
         if (document.visibilityState === 'visible') {
           void verifySessionFallback(false);
         }
@@ -1385,6 +1545,7 @@ class SpotifyService {
         window.removeEventListener('focus', onWindowReturn);
         document.removeEventListener('visibilitychange', onWindowReturn);
         window.clearInterval(closedTimer);
+        window.clearInterval(pollTimer);
         window.clearTimeout(timeoutTimer);
         if (broadcastChannel) {
           try {
@@ -1441,6 +1602,13 @@ class SpotifyService {
         }
       }, 400);
 
+      // Gentle poll fallback in case cross-partition iframes/Custom Tabs block opener postMessage & popup.closed
+      const pollTimer = window.setInterval(() => {
+        if (!settled && Date.now() - openedAt >= 2000) {
+          void verifySessionFallback(false);
+        }
+      }, 1500);
+
       const timeoutTimer = window.setTimeout(() => {
         if (!settled) {
           settled = true;
@@ -1461,12 +1629,15 @@ class SpotifyService {
   }
 
   async logout(): Promise<void> {
+    authEpoch += 1;
     browserSession = null;
+    inMemorySessionToken = null;
     lastServerTokensUpdatedAt = 0;
+    lastAuthErrorMessage = null;
     this.clearFeedCache();
     clearPendingPkce();
+    clearPendingServerPoll();
     if (await this.isBrowserMode()) {
-      inMemorySessionToken = null;
       return;
     }
     try {
@@ -2308,8 +2479,10 @@ export async function restoreSpotifySession(
   tokens: SpotifySessionTokens
 ): Promise<boolean> {
   if (!tokens.accessToken || !tokens.refreshToken) return false;
+  const epochAtStart = authEpoch;
   try {
     const cfg = await spotifyService.getConfig();
+    if (epochAtStart !== authEpoch) return false;
     const resolvedClientId =
       (tokens.clientId || '').trim() || getSavedSpotifyClientId() || getEnvPublicClientId();
     if (resolvedClientId) {
@@ -2336,6 +2509,9 @@ export async function restoreSpotifySession(
         },
         { skipAuthEvent: true }
       );
+      if (epochAtStart !== authEpoch) {
+        return false;
+      }
       if (res.connected && res.sessionToken) {
         inMemorySessionToken = res.sessionToken;
         if (typeof res.tokensUpdatedAt === 'number' && res.tokensUpdatedAt > 0) {

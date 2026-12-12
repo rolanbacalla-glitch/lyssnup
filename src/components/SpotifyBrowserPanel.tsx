@@ -95,7 +95,7 @@ interface SpotifyBrowserPanelProps {
   isRestoringSession?: boolean;
   authError: string | null;
   initialClientId?: string;
-  onLogin: (clientId?: string) => Promise<void>;
+  onLogin: (clientId?: string) => Promise<boolean | void>;
   onLogout: () => Promise<void>;
   onRefreshDevices: () => Promise<void>;
   onSelectDevice: (deviceId: string | null) => void;
@@ -714,8 +714,8 @@ export function SpotifyBrowserPanel({
                 </div>
                 <p className="text-[11px] text-[#9CA3AF]">
                   {config?.mode === 'browser-pkce'
-                    ? 'Static site detected: add this exact root URL (including the trailing /) under Redirect URIs in your Spotify App settings, and list your Spotify email under User Management.'
-                    : 'Add this exact Redirect URI in your Spotify Developer Dashboard, enable Web Playback SDK & Web API, and list your Spotify email under User Management.'}
+                    ? 'Static site detected: add this exact root URL (including the trailing /) under Redirect URIs in your Spotify App settings, list your Spotify email under User Management, and ensure the app owner has active Spotify Premium.'
+                    : 'Add this exact Redirect URI in your Spotify Developer Dashboard, enable Web Playback SDK & Web API, list your Spotify email under User Management, and ensure the app owner has active Spotify Premium.'}
                 </p>
               </div>
             </div>
@@ -787,7 +787,7 @@ export function SpotifyBrowserPanel({
                             : 'font-medium text-[#9CA3AF]'
                       }
                     >
-                      {isPremium ? 'Spotify Premium' : isFree ? 'Spotify Free' : 'Connected'}
+                      {isPremium ? 'Spotify Premium' : isFree ? 'Spotify Free' : 'Spotify Connect'}
                     </span>
                   );
                 })()}

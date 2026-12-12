@@ -123,7 +123,6 @@ import { stationToTrack } from './services/radioBrowserService';
 import { airPlayController } from './services/airPlayService';
 import { debugLogger } from './services/debugLogger';
 import {
-  getActiveSpotifySessionTokens,
   getSavedSpotifyClientId,
   savePublicSpotifyClientId,
   spotifyService,
@@ -686,7 +685,11 @@ export default function App() {
     (user: SpotifyUserProfile | null) => {
       setSpotifyUser(user);
       managerRef.current?.spotifyAdapter.configureSession(Boolean(user));
-      const sdkReadyNow = Boolean(managerRef.current?.spotifyAdapter.getStatus().sdkReady);
+      const adapterStatus = managerRef.current?.spotifyAdapter.getStatus();
+      const sdkReadyNow = Boolean(adapterStatus?.sdkReady);
+      const isFreeSdk = Boolean(
+        !sdkReadyNow && /premium account required/i.test(adapterStatus?.sdkError || '')
+      );
       setStreamingProviders((prev) =>
         prev.map((p) =>
           p.id === 'spotify'
@@ -697,9 +700,9 @@ export default function App() {
                   ? `${user.displayName} (${
                       user.product === 'premium' || sdkReadyNow
                         ? 'Premium'
-                        : user.product === 'free'
+                        : user.product === 'free' || isFreeSdk
                           ? 'Free'
-                          : 'Connected'
+                          : 'Spotify Connect'
                     })`
                   : 'Not Signed In',
               }
@@ -717,9 +720,10 @@ export default function App() {
   );
 
   const handleSpotifyLogin = useCallback(
-    async (clientId?: string) => {
+    async (clientId?: string): Promise<boolean> => {
       setIsSpotifyLoggingIn(true);
       setSpotifyAuthError(null);
+      const epochBefore = spotifyService.getAuthEpoch();
       try {
         const trimmedClientId = clientId?.trim();
         if (trimmedClientId) {
@@ -729,21 +733,19 @@ export default function App() {
           );
         }
         const user = await spotifyService.loginWithPopup(trimmedClientId || undefined);
-        applySpotifyConnectedUser(user);
-        if (pbRef.current?.getAuthenticatedUser()) {
-          void getActiveSpotifySessionTokens().then((tokens) => {
-            if (tokens) {
-              return pbRef.current?.saveSpotifySession(tokens);
-            }
-          });
+        if (spotifyService.getAuthEpoch() !== epochBefore) {
+          return false;
         }
+        applySpotifyConnectedUser(user);
         debugLogger.implementation('SpotifyAuth', `Signed in to Spotify (${user.product})`);
         showToast(`Signed in to Spotify as ${user.displayName}`);
+        return true;
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Spotify login failed';
         debugLogger.error('integration', 'SpotifyAuth', msg, err);
         setSpotifyAuthError(msg);
         showToast(msg);
+        return false;
       } finally {
         setIsSpotifyLoggingIn(false);
       }
@@ -752,10 +754,12 @@ export default function App() {
   );
 
   const handleSpotifyLogout = useCallback(async () => {
-    await spotifyService.logout();
     setSpotifyAuthError(null);
     applySpotifyConnectedUser(null);
-    void pbRef.current?.clearSpotifySession();
+    await Promise.all([
+      spotifyService.logout(),
+      pbRef.current?.clearSpotifySession().catch(() => undefined),
+    ]);
     showToast('Signed out of Spotify');
   }, [applySpotifyConnectedUser, showToast]);
 
@@ -1025,6 +1029,17 @@ export default function App() {
           )
         );
         void handleRefreshSpotifyDevices();
+      } else if (!status.sdkReady && /premium account required/i.test(status.sdkError || '')) {
+        setStreamingProviders((prev) =>
+          prev.map((p) =>
+            p.id === 'spotify' && p.status === 'connected' && !p.accountLabel.includes('(Free)')
+              ? {
+                  ...p,
+                  accountLabel: p.accountLabel.replace(/\s*\([^)]*\)$/, '') + ' (Free)',
+                }
+              : p
+          )
+        );
       }
     });
     manager.upnpAdapter.setDiscoveryListener((servers, status, message) => {
@@ -1046,6 +1061,12 @@ export default function App() {
         if (user) {
           applySpotifyConnectedUser(user);
           setIsSpotifyRestoring(false);
+        } else {
+          const authErr = spotifyService.consumeLastAuthError();
+          if (authErr) {
+            setSpotifyAuthError(authErr);
+            showToast(authErr);
+          }
         }
       })
       .finally(() => {
@@ -1071,7 +1092,7 @@ export default function App() {
 
   useEffect(() => {
     const unsubTokens = spotifyService.subscribeBrowserTokensUpdated((tokens) => {
-      if (pbRef.current?.getAuthenticatedUser()) {
+      if (pbRef.current?.getAuthenticatedUser() && spotifyService.hasSession()) {
         void pbRef.current.saveSpotifySession(tokens);
       }
     });
@@ -2832,7 +2853,7 @@ export default function App() {
     if (
       currentSpotify.phase === 'no-credentials' ||
       currentSpotify.phase === 'auth-expired' ||
-      currentSpotify.phase === 'connecting'
+      (currentSpotify.phase === 'connecting' && /restoring/i.test(currentSpotify.detail))
     ) {
       connectionStatusStore.reportSource('spotify', {
         phase: 'idle',
@@ -2908,11 +2929,13 @@ export default function App() {
       setStreamingProviders((prev) =>
         prev.map((p) => (p.id === id ? { ...p, ...patch } : p))
       );
-      const adapter = managerRef.current?.getAdapterForSource(id);
-      if (adapter && 'configureSession' in adapter) {
-        (adapter as { configureSession: (v: boolean) => void }).configureSession(
-          patch.status === 'connected'
-        );
+      if (patch.status !== undefined) {
+        const adapter = managerRef.current?.getAdapterForSource(id);
+        if (adapter && 'configureSession' in adapter) {
+          (adapter as { configureSession: (v: boolean) => void }).configureSession(
+            patch.status === 'connected'
+          );
+        }
       }
     },
     []
