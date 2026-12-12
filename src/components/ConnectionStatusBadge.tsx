@@ -20,6 +20,9 @@ import {
 
 interface ConnectionStatusBadgeProps {
   variant?: 'mobile-bar' | 'compact' | 'stage';
+  volume?: number;
+  muted?: boolean;
+  onUnmute?: () => void;
   onAction?: (kind: ConnectionActionKind, source?: ManagedSourceBucket) => void;
   className?: string;
 }
@@ -118,6 +121,9 @@ function getActionIcon(kind: ConnectionActionKind) {
 
 export const ConnectionStatusBadge = memo(function ConnectionStatusBadge({
   variant = 'stage',
+  volume,
+  muted,
+  onUnmute,
   onAction,
   className = '',
 }: ConnectionStatusBadgeProps) {
@@ -314,6 +320,31 @@ export const ConnectionStatusBadge = memo(function ConnectionStatusBadge({
                     {snapshot.isRemoteOutput ? ' (Remote)' : ''}
                   </span>
                 </div>
+
+                {typeof volume === 'number' && (
+                  <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/35 px-3 py-2 text-[11px]">
+                    <span className="inline-flex items-center gap-1.5 text-[#9CA3AF]">
+                      <Volume2 className="h-3.5 w-3.5 shrink-0 text-white/75" />
+                      <span>App Volume</span>
+                    </span>
+                    {muted || volume <= 0.01 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onUnmute?.();
+                          setIsOpen(false);
+                        }}
+                        className="rounded-full bg-amber-400/20 border border-amber-400/40 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-400/30"
+                      >
+                        Muted · Tap to Unmute
+                      </button>
+                    ) : (
+                      <span className="font-mono-tabular font-medium text-emerald-300">
+                        {Math.round(volume * 100)}% · Audible
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 {snapshot.action && onAction && ActiveActionIcon && (
                   <button

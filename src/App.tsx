@@ -285,8 +285,11 @@ export default function App() {
   const scrobbledTrackIdRef = useRef<string | null>(null);
   const [isLeadInPending, setIsLeadInPending] = useState<boolean>(false);
   const [duration, setDuration] = useState<number>(restoredTrack.duration);
-  const [volume, setVolume] = useState<number>(initialPlayback?.volume ?? 0.8);
-  const [muted, setMuted] = useState<boolean>(initialPlayback?.muted ?? false);
+  const [volume, setVolume] = useState<number>(() => {
+    const saved = initialPlayback?.volume;
+    return typeof saved === 'number' && Number.isFinite(saved) && saved > 0.05 ? saved : 0.8;
+  });
+  const [muted, setMuted] = useState<boolean>(false);
   const [shuffle, setShuffle] = useState<boolean>(false);
   const [repeat, setRepeat] = useState<'off' | 'all' | 'one'>('off');
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(() => readSavedPlaybackSpeed());
@@ -1677,6 +1680,19 @@ export default function App() {
         (isCasting && !isFallbackRemoteCast) ||
         Boolean(lanCastDev) ||
         airPlayController.getStatus().isActive;
+      if (
+        autoPlay &&
+        !options?.isInitialRestore &&
+        !options?.isInitialAutoplay &&
+        !shouldMuteLocalOutput &&
+        (latestAudioVolRef.current.muted || latestAudioVolRef.current.volume <= 0.01)
+      ) {
+        const audibleVol =
+          latestAudioVolRef.current.volume > 0.05 ? latestAudioVolRef.current.volume : 0.8;
+        latestAudioVolRef.current = { volume: audibleVol, muted: false };
+        setVolume(audibleVol);
+        setMuted(false);
+      }
       manager.setVolume(
         latestAudioVolRef.current.volume,
         shouldMuteLocalOutput ? true : latestAudioVolRef.current.muted
@@ -3129,6 +3145,13 @@ export default function App() {
         <div className="flex min-w-0 flex-1 flex-col">
           <MobileTopBar
             activeTab={activeTab}
+            volume={volume}
+            muted={muted}
+            onUnmute={() => {
+              const audibleVol = volume > 0.05 ? volume : 0.8;
+              applyOutputVolume(audibleVol, false, true);
+              showToast(`Audio unmuted (${Math.round(audibleVol * 100)}%)`);
+            }}
             onSelectTab={(tab) => setActiveTab(tab)}
             onBackFromSettings={() => setActiveTab(prevMobileTabRef.current)}
             onConnectionAction={handleConnectionAction}

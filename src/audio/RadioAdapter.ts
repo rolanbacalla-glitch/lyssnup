@@ -805,6 +805,7 @@ export class RadioAdapter implements PlaybackAdapter {
     });
 
     el.addEventListener('volumechange', () => {
+      if (isMobileOrTabletDevice()) return;
       if (this.audioEl !== el || this.loadSequence !== expectedSeq) return;
       if (performance.now() - this.lastInternalVolumeWriteAt < 450) return;
       if (!this.userWantsPlaying) return;

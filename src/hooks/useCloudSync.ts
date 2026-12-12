@@ -277,13 +277,17 @@ export function useCloudSync({
           queue: sanitizedRemoteQueue,
           currentIndex: sanitizedRemoteIndex,
         };
+        const safeRemoteVol =
+          Number.isFinite(remotePlayback.volume) && remotePlayback.volume > 0.05
+            ? remotePlayback.volume
+            : 0.8;
         latestAudioVolRef.current = {
-          volume: remotePlayback.volume,
-          muted: remotePlayback.muted,
+          volume: safeRemoteVol,
+          muted: false,
         };
         setQueue(sanitizedRemoteQueue);
-        setVolume(remotePlayback.volume);
-        setMuted(remotePlayback.muted);
+        setVolume(safeRemoteVol);
+        setMuted(false);
         if (remotePlayback.countryCode) {
           setCountryCode(remotePlayback.countryCode);
         }

@@ -9,6 +9,7 @@ import {
   Radio,
   Settings,
   SkipForward,
+  VolumeX,
 } from 'lucide-react';
 import { IDLE_EMPTY_TRACK_ID } from '../data/demoLibrary';
 import { usePlaybackTime } from '../services/playbackTimeStore';
@@ -20,6 +21,9 @@ import { VerluneLogo } from './VerluneLogo';
 
 interface MobileTopBarProps {
   activeTab: NavTab;
+  volume?: number;
+  muted?: boolean;
+  onUnmute?: () => void;
   onSelectTab: (tab: NavTab) => void;
   onBackFromSettings: () => void;
   onConnectionAction?: (kind: ConnectionActionKind, source?: ManagedSourceBucket) => void;
@@ -38,12 +42,16 @@ const MOBILE_PAGE_TITLES: Record<NavTab, string> = {
 
 export const MobileTopBar = memo(function MobileTopBar({
   activeTab,
+  volume = 0.8,
+  muted = false,
+  onUnmute,
   onSelectTab,
   onBackFromSettings,
   onConnectionAction,
 }: MobileTopBarProps) {
   const isSettingsOrInstall = activeTab === 'settings' || activeTab === 'install';
   const title = MOBILE_PAGE_TITLES[activeTab] || 'Verlune';
+  const isAppSilent = muted || volume <= 0.01;
 
   return (
     <header
@@ -79,7 +87,24 @@ export const MobileTopBar = memo(function MobileTopBar({
       </div>
 
       <div className="flex items-center gap-1.5 shrink-0">
-        <ConnectionStatusBadge variant="mobile-bar" onAction={onConnectionAction} />
+        {isAppSilent && onUnmute && (
+          <button
+            type="button"
+            onClick={onUnmute}
+            aria-label="App is muted — tap to unmute"
+            className="inline-flex h-8 items-center gap-1 rounded-full border border-amber-400/45 bg-amber-500/20 px-2.5 text-[11px] font-semibold text-amber-200 active:scale-95 transition-transform"
+          >
+            <VolumeX className="h-3.5 w-3.5 shrink-0" />
+            <span>Unmute</span>
+          </button>
+        )}
+        <ConnectionStatusBadge
+          variant="mobile-bar"
+          volume={volume}
+          muted={muted}
+          onUnmute={onUnmute}
+          onAction={onConnectionAction}
+        />
 
         <button
           type="button"

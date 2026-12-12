@@ -288,6 +288,14 @@ export function usePlaybackEngine({
       }
       hasUserInitiatedPlaybackRef.current = true;
       pendingAutoplayUnlockRef.current = null;
+      if (
+        !shouldMuteLocal &&
+        (latestAudioVolRef.current.muted || latestAudioVolRef.current.volume <= 0.01)
+      ) {
+        const audibleVol =
+          latestAudioVolRef.current.volume > 0.05 ? latestAudioVolRef.current.volume : 0.8;
+        applyOutputVolume(audibleVol, false, true);
+      }
       const needsWebAudio = Boolean(
         !currentTrack.isLiveRadio &&
           !currentTrack.objectUrl &&
@@ -439,6 +447,7 @@ export function usePlaybackEngine({
   }, [
     activeOutputIdRef,
     allOutputDevicesRef,
+    applyOutputVolume,
     castManagerRef,
     currentIndex,
     currentTrack,

@@ -395,6 +395,7 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       });
 
       this.audioEl.addEventListener('volumechange', () => {
+        if (isMobileOrTabletDevice()) return;
         if (!this.audioEl) return;
         if (performance.now() - this.lastInternalVolumeWriteAt < 450) return;
         if (!this.isPlaying) return;
