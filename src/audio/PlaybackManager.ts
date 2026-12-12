@@ -6,6 +6,7 @@ import { RadioAdapter } from './RadioAdapter';
 import { MixcloudAdapter } from './MixcloudAdapter';
 import { SoundCloudAdapter } from './SoundCloudAdapter';
 import { SpotifyAdapter } from './SpotifyAdapter';
+import { YouTubeAdapter } from './YouTubeAdapter';
 import {
   AmazonMusicAdapter,
   AppleMusicAdapter,
@@ -20,6 +21,7 @@ export class PlaybackManager {
   readonly spotifyAdapter: SpotifyAdapter;
   readonly mixcloudAdapter: MixcloudAdapter;
   readonly soundcloudAdapter: SoundCloudAdapter;
+  readonly youtubeAdapter: YouTubeAdapter;
   readonly appleMusicAdapter: AppleMusicAdapter;
   readonly deezerAdapter: DeezerAdapter;
   readonly amazonMusicAdapter: AmazonMusicAdapter;
@@ -41,6 +43,7 @@ export class PlaybackManager {
     this.spotifyAdapter = new SpotifyAdapter(this.localAdapter);
     this.mixcloudAdapter = new MixcloudAdapter();
     this.soundcloudAdapter = new SoundCloudAdapter();
+    this.youtubeAdapter = new YouTubeAdapter();
     this.appleMusicAdapter = new AppleMusicAdapter(this.localAdapter);
     this.deezerAdapter = new DeezerAdapter(this.localAdapter);
     this.amazonMusicAdapter = new AmazonMusicAdapter(this.localAdapter);
@@ -54,6 +57,7 @@ export class PlaybackManager {
       spotify: this.spotifyAdapter,
       mixcloud: this.mixcloudAdapter,
       soundcloud: this.soundcloudAdapter,
+      'youtube-music': this.youtubeAdapter,
       'apple-music': this.appleMusicAdapter,
       deezer: this.deezerAdapter,
       'amazon-music': this.amazonMusicAdapter,
@@ -83,12 +87,17 @@ export class PlaybackManager {
     this.onExternalVolumeChange = listener;
   }
 
+  attachYouTubeStageHost(containerEl: HTMLElement | null): void {
+    this.youtubeAdapter.attachStageHost(containerEl);
+  }
+
   isCorsWaveFallback(): boolean {
     return (
       (this.activeAdapter === this.radioAdapter && this.radioAdapter.isCorsRestricted()) ||
       (this.activeAdapter === this.spotifyAdapter && this.spotifyAdapter.isDrmStreamActive()) ||
       this.activeAdapter === this.mixcloudAdapter ||
-      this.activeAdapter === this.soundcloudAdapter
+      this.activeAdapter === this.soundcloudAdapter ||
+      this.activeAdapter === this.youtubeAdapter
     );
   }
 
@@ -128,6 +137,7 @@ export class PlaybackManager {
     this.spotifyAdapter.stop();
     this.mixcloudAdapter.stop();
     this.soundcloudAdapter.stop();
+    this.youtubeAdapter.stop();
   }
 
   async loadTrack(track: Track, callbacks: PlaybackCallbacks): Promise<void> {
@@ -141,6 +151,7 @@ export class PlaybackManager {
       this.localAdapter.stop();
       this.mixcloudAdapter.stop();
       this.soundcloudAdapter.stop();
+      this.youtubeAdapter.stop();
     } else {
       // Completely stop and unload all sources (radio streams, local files, synth voices, UPnP, streaming, widgets)
       this.stopAll();

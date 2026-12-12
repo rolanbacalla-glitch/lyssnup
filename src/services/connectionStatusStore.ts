@@ -32,6 +32,7 @@ export type ManagedSourceBucket =
   | 'local'
   | 'mixcloud'
   | 'soundcloud'
+  | 'youtube-music'
   | 'upnp';
 
 export interface SourceHealthSnapshot {
@@ -75,6 +76,8 @@ export function toManagedSourceBucket(source: AudioSourceType): ManagedSourceBuc
       return 'mixcloud';
     case 'soundcloud':
       return 'soundcloud';
+    case 'youtube-music':
+      return 'youtube-music';
     case 'upnp':
       return 'upnp';
     case 'local':
@@ -94,6 +97,7 @@ const SOURCE_TITLES: Record<ManagedSourceBucket, string> = {
   local: 'Local & Podcasts',
   mixcloud: 'Mixcloud',
   soundcloud: 'SoundCloud',
+  'youtube-music': 'YouTube Music',
   upnp: 'UPnP Network',
 };
 
@@ -187,6 +191,7 @@ class ConnectionStatusStore {
     local: makeInitialSource('local'),
     mixcloud: makeInitialSource('mixcloud'),
     soundcloud: makeInitialSource('soundcloud'),
+    'youtube-music': makeInitialSource('youtube-music'),
     upnp: makeInitialSource('upnp'),
   };
   private snapshot: AppConnectionSnapshot;
@@ -374,6 +379,7 @@ class ConnectionStatusStore {
       local: makeInitialSource('local'),
       mixcloud: makeInitialSource('mixcloud'),
       soundcloud: makeInitialSource('soundcloud'),
+      'youtube-music': makeInitialSource('youtube-music'),
       upnp: makeInitialSource('upnp'),
     };
     this.emit();

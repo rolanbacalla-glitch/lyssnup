@@ -2,13 +2,18 @@ import { describe, expect, it } from 'vitest';
 import {
   normalizeMixcloudUrlSync,
   normalizeSoundCloudUrlSync,
+  parseIsoDurationSeconds,
+  parseYouTubeUrlInput,
   sanitizeHttpsMediaUrl,
+  splitArtistAndTrackTitle,
 } from '../../server/sourcesRoutes';
 import {
   isLikelyMixcloudUrl,
   isLikelySoundCloudUrl,
+  isLikelyYouTubeUrl,
   mixcloudShowToTrack,
   soundCloudItemToTrack,
+  youtubeItemToTrack,
 } from '../../src/services/externalSourcesService';
 import { resolveTrackCollection } from '../../src/utils/playbackCollection';
 
@@ -80,5 +85,74 @@ describe('Mixcloud & SoundCloud — Validation & Normalization', () => {
     expect(scTrack.soundcloudUrl).toBe('https://soundcloud.com/forss/flickermood');
     expect(scTrack.format).toBe('SOUNDCLOUD');
     expect(resolveTrackCollection(scTrack)?.subtitle).toBe('Forss');
+  });
+});
+
+describe('YouTube Music & Official Music Videos — Validation, Parsing & Mapping', () => {
+  it('parses valid YouTube Music, standard watch, short, and playlist URLs while blocking SSRF hosts', () => {
+    expect(isLikelyYouTubeUrl('https://music.youtube.com/watch?v=dQw4w9WgXcQ')).toBe(true);
+    expect(isLikelyYouTubeUrl('https://youtu.be/dQw4w9WgXcQ')).toBe(true);
+    expect(isLikelyYouTubeUrl('https://music.youtube.com/playlist?list=PL1234567890')).toBe(true);
+    expect(isLikelyYouTubeUrl('https://evil.example.com/watch?v=dQw4w9WgXcQ')).toBe(false);
+    expect(isLikelyYouTubeUrl('javascript:alert(1)')).toBe(false);
+
+    expect(parseYouTubeUrlInput('https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVM123')).toEqual({
+      videoId: 'dQw4w9WgXcQ',
+      playlistId: 'RDAMVM123',
+      canonicalUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    });
+    expect(parseYouTubeUrlInput('https://youtu.be/dQw4w9WgXcQ').videoId).toBe('dQw4w9WgXcQ');
+    expect(parseYouTubeUrlInput('https://www.youtube.com/shorts/dQw4w9WgXcQ').videoId).toBe(
+      'dQw4w9WgXcQ'
+    );
+    expect(parseYouTubeUrlInput('dQw4w9WgXcQ').videoId).toBe('dQw4w9WgXcQ');
+
+    expect(() => parseYouTubeUrlInput('http://127.0.0.1/watch?v=dQw4w9WgXcQ')).toThrow();
+    expect(() =>
+      parseYouTubeUrlInput('https://user:pass@youtube.com/watch?v=dQw4w9WgXcQ')
+    ).toThrow();
+    expect(() => parseYouTubeUrlInput('https://youtube.com/channel/UC123')).toThrow();
+  });
+
+  it('parses ISO-8601 YouTube durations and splits Artist - Title strings cleanly', () => {
+    expect(parseIsoDurationSeconds('PT3M42S')).toBe(222);
+    expect(parseIsoDurationSeconds('PT1H2M5S')).toBe(3725);
+    expect(parseIsoDurationSeconds('invalid')).toBe(0);
+
+    expect(
+      splitArtistAndTrackTitle('Daft Punk - Around The World (Official Music Video)', 'DaftPunkVEVO')
+    ).toEqual({
+      artist: 'Daft Punk',
+      title: 'Around The World',
+    });
+
+    expect(splitArtistAndTrackTitle('Midnight Groove', 'Khruangbin - Topic')).toEqual({
+      artist: 'Khruangbin',
+      title: 'Midnight Groove',
+    });
+  });
+
+  it('maps NormalizedYouTubeItem to a YouTube Music Verlune Track with video flags', () => {
+    const ytTrack = youtubeItemToTrack({
+      id: 'youtube:dQw4w9WgXcQ',
+      videoId: 'dQw4w9WgXcQ',
+      playlistId: 'PL123456',
+      title: 'Around The World',
+      artist: 'Daft Punk',
+      channelTitle: 'Daft Punk',
+      channelUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      coverUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+      durationSeconds: 241,
+      isMusicVideo: true,
+    });
+
+    expect(ytTrack.source).toBe('youtube-music');
+    expect(ytTrack.youtubeVideoId).toBe('dQw4w9WgXcQ');
+    expect(ytTrack.youtubePlaylistId).toBe('PL123456');
+    expect(ytTrack.musicVideoSource).toBe('youtube');
+    expect(ytTrack.hasVideo).toBe(true);
+    expect(ytTrack.format).toBe('YOUTUBE');
+    expect(ytTrack.duration).toBe(241);
   });
 });

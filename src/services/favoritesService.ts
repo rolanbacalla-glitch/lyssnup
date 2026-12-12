@@ -76,6 +76,10 @@ export function getFavoriteTrackKey(track: Track): string {
       const scRef = track.soundcloudUrl || track.externalUrl || track.id;
       return `soundcloud:${scRef.trim().toLowerCase()}`;
     }
+    case 'youtube-music': {
+      const ytRef = track.youtubeVideoId || track.externalUrl || track.id;
+      return `youtube:${ytRef.trim()}`;
+    }
     case 'podcast': {
       const podRef = track.streamUrl || track.id;
       return `podcast:${podRef.trim()}`;
@@ -335,6 +339,8 @@ export function getFavoriteSourceLabel(track: Track): string {
       return 'Mixcloud';
     case 'soundcloud':
       return 'SoundCloud';
+    case 'youtube-music':
+      return 'YouTube Music';
     case 'podcast':
       return 'Podcast';
     case 'audiobook':

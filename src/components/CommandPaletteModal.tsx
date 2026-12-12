@@ -315,7 +315,7 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
       { id: 'live-radio', label: 'Go to Live Radio', icon: Radio, keywords: 'radio directory stations countries' },
       { id: 'podcasts', label: 'Go to Podcasts & Audiobooks', icon: Podcast, keywords: 'podcasts audiobooks rss librivox archive audiobookshelf sleep timer speed' },
       { id: 'library', label: 'Go to Library', icon: Library, keywords: 'library albums tracks folders local' },
-      { id: 'streaming', label: 'Go to Sources & Streaming', icon: AudioWaveform, keywords: 'spotify mixcloud soundcloud streaming services connect sources' },
+      { id: 'streaming', label: 'Go to Sources & Streaming', icon: AudioWaveform, keywords: 'spotify mixcloud soundcloud youtube music videos streaming services connect sources' },
       { id: 'upnp', label: 'Go to UPnP Network', icon: Server, keywords: 'upnp dlna nas network servers' },
       { id: 'settings', label: 'Go to Settings', icon: Settings, keywords: 'settings preferences audio theme dac' },
     ];

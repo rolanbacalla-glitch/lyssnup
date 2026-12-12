@@ -7,6 +7,7 @@ export type AudioSourceType =
   | 'spotify'
   | 'mixcloud'
   | 'soundcloud'
+  | 'youtube-music'
   | 'apple-music'
   | 'deezer'
   | 'amazon-music';
@@ -193,6 +194,9 @@ export interface Track {
   audiobookshelfItemId?: string;
   mixcloudKey?: string;
   soundcloudUrl?: string;
+  youtubeVideoId?: string;
+  youtubePlaylistId?: string;
+  musicVideoSource?: 'youtube' | 'itunes' | 'local';
   externalUrl?: string;
 }
 

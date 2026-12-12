@@ -39,6 +39,7 @@ const SOURCE_LABELS: Record<AudioSourceType, string> = {
   spotify: 'SPOTIFY',
   mixcloud: 'MIXCLOUD',
   soundcloud: 'SOUNDCLOUD',
+  'youtube-music': 'YOUTUBE MUSIC',
   'apple-music': 'APPLE MUSIC',
   deezer: 'DEEZER',
   'amazon-music': 'AMAZON HD',

@@ -34,6 +34,38 @@ export interface SoundCloudSourceItem {
   isPlaylist: boolean;
 }
 
+export interface YouTubeSourceItem {
+  id: string;
+  videoId: string;
+  playlistId?: string;
+  title: string;
+  artist: string;
+  channelTitle: string;
+  channelUrl: string;
+  url: string;
+  coverUrl: string;
+  durationSeconds: number;
+  isMusicVideo: boolean;
+  publishedAt?: string;
+}
+
+export interface YouTubeCuratedFeedMeta {
+  id: string;
+  label: string;
+}
+
+export interface MusicVideoLookupResult {
+  found: boolean;
+  title: string;
+  artist: string;
+  youtubeVideoId?: string;
+  videoUrl?: string;
+  coverUrl?: string;
+  externalUrl?: string;
+  sourceLabel: string;
+  durationSeconds?: number;
+}
+
 export const MIXCLOUD_FALLBACK_GENRES: MixcloudGenreOption[] = [
   { slug: 'deep-house', label: 'Deep House' },
   { slug: 'ambient', label: 'Ambient' },
@@ -75,6 +107,39 @@ export function isLikelyMixcloudUrl(raw: string): boolean {
         host === 'www.mixcloud.com' ||
         host === 'm.mixcloud.com') &&
       segs.length >= 2
+    );
+  } catch {
+    return false;
+  }
+}
+
+const YOUTUBE_VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
+
+export function isLikelyYouTubeUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (YOUTUBE_VIDEO_ID_RE.test(trimmed)) return true;
+  if (!/^https?:\/\//i.test(trimmed)) return false;
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host !== 'youtube.com' &&
+      host !== 'www.youtube.com' &&
+      host !== 'm.youtube.com' &&
+      host !== 'music.youtube.com' &&
+      host !== 'youtu.be' &&
+      host !== 'www.youtu.be'
+    ) {
+      return false;
+    }
+    if (host === 'youtu.be' || host === 'www.youtu.be') {
+      return parsed.pathname.split('/').filter(Boolean).length >= 1;
+    }
+    return (
+      Boolean(parsed.searchParams.get('v')) ||
+      Boolean(parsed.searchParams.get('list')) ||
+      /^\/(?:embed|shorts|live|v)\/[a-zA-Z0-9_-]{11}/.test(parsed.pathname)
     );
   } catch {
     return false;
@@ -140,6 +205,42 @@ export function soundCloudItemToTrack(item: SoundCloudSourceItem): Track {
     collectionTitle: item.title,
     collectionSubtitle: item.artist,
     collectionCoverUrl: item.coverUrl,
+    collectionTrackCount: 1,
+  };
+}
+
+export function youtubeItemToTrack(item: YouTubeSourceItem): Track {
+  return {
+    id: item.id,
+    title: item.title,
+    artist: item.artist,
+    album: item.isMusicVideo
+      ? `${item.channelTitle} · Music Video`
+      : item.channelTitle || 'YouTube Music',
+    duration: item.durationSeconds > 0 ? item.durationSeconds : 0,
+    coverUrl: item.coverUrl || `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`,
+    palette: {
+      primary: '#FF0033',
+      secondary: '#FF4E45',
+      tertiary: '#26060D',
+      glow: 'rgba(255, 0, 51, 0.42)',
+    },
+    source: 'youtube-music',
+    qualityBadge: item.isMusicVideo ? 'YOUTUBE · VIDEO' : 'YOUTUBE MUSIC',
+    sampleRate: '48 kHz',
+    bitDepth: 'Opus / AAC',
+    format: 'YOUTUBE',
+    lrcLyrics: '',
+    hasVideo: true,
+    musicVideoSource: 'youtube',
+    youtubeVideoId: item.videoId,
+    youtubePlaylistId: item.playlistId,
+    externalUrl: item.url,
+    collectionKey: item.playlistId ? `youtube:list:${item.playlistId}` : item.id,
+    collectionType: 'playlist',
+    collectionTitle: item.title,
+    collectionSubtitle: item.artist,
+    collectionCoverUrl: item.coverUrl || `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`,
     collectionTrackCount: 1,
   };
 }
@@ -263,6 +364,109 @@ export async function searchSoundCloudCatalog(
     configured: Boolean(body.configured),
     items: Array.isArray(body.items) ? body.items : [],
   };
+}
+
+export async function fetchCuratedYouTube(
+  feedId = 'npr-tiny-desk',
+  signal?: AbortSignal
+): Promise<{
+  feedId: string;
+  feeds: YouTubeCuratedFeedMeta[];
+  items: YouTubeSourceItem[];
+  youtubeApiKeyConfigured: boolean;
+}> {
+  const res = await fetch(
+    `/api/sources/youtube/curated?feed=${encodeURIComponent(feedId)}`,
+    { signal }
+  );
+  const body = (await res.json()) as {
+    feedId?: string;
+    feeds?: YouTubeCuratedFeedMeta[];
+    items?: YouTubeSourceItem[];
+    youtubeApiKeyConfigured?: boolean;
+    error?: string;
+  };
+  if (!res.ok) {
+    throw new Error(body.error || 'Unable to load curated YouTube music videos');
+  }
+  return {
+    feedId: body.feedId || feedId,
+    feeds: Array.isArray(body.feeds) ? body.feeds : [],
+    items: Array.isArray(body.items) ? body.items : [],
+    youtubeApiKeyConfigured: Boolean(body.youtubeApiKeyConfigured),
+  };
+}
+
+export async function resolveYouTubeUrl(
+  url: string,
+  signal?: AbortSignal
+): Promise<{ items: YouTubeSourceItem[]; isPlaylist: boolean }> {
+  const res = await fetch(
+    `/api/sources/youtube/resolve?url=${encodeURIComponent(url)}`,
+    { signal }
+  );
+  const body = (await res.json()) as {
+    items?: YouTubeSourceItem[];
+    isPlaylist?: boolean;
+    error?: string;
+  };
+  if (!res.ok || !Array.isArray(body.items) || body.items.length === 0) {
+    throw new Error(body.error || 'Could not resolve YouTube or YouTube Music URL');
+  }
+  return {
+    items: body.items,
+    isPlaylist: Boolean(body.isPlaylist),
+  };
+}
+
+export async function searchYouTubeMusic(
+  query: string,
+  mode: 'music' | 'video' = 'music',
+  signal?: AbortSignal
+): Promise<{
+  configured: boolean;
+  items: YouTubeSourceItem[];
+  videoItems: MusicVideoLookupResult[];
+}> {
+  const res = await fetch(
+    `/api/sources/youtube/search?q=${encodeURIComponent(query)}&mode=${encodeURIComponent(mode)}`,
+    { signal }
+  );
+  const body = (await res.json()) as {
+    configured?: boolean;
+    items?: YouTubeSourceItem[];
+    videoItems?: MusicVideoLookupResult[];
+    error?: string;
+  };
+  if (!res.ok) {
+    throw new Error(body.error || 'Unable to search YouTube Music');
+  }
+  return {
+    configured: Boolean(body.configured),
+    items: Array.isArray(body.items) ? body.items : [],
+    videoItems: Array.isArray(body.videoItems) ? body.videoItems : [],
+  };
+}
+
+export async function lookupOfficialMusicVideo(
+  artist: string,
+  title: string,
+  signal?: AbortSignal
+): Promise<MusicVideoLookupResult> {
+  const res = await fetch(
+    `/api/sources/music-videos/lookup?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`,
+    { signal }
+  );
+  const body = (await res.json()) as MusicVideoLookupResult;
+  if (!res.ok) {
+    return {
+      found: false,
+      title,
+      artist,
+      sourceLabel: 'Music video lookup unavailable',
+    };
+  }
+  return body;
 }
 
 export type ExternalAuthProvider = 'mixcloud' | 'soundcloud';

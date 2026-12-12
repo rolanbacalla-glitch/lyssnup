@@ -152,6 +152,7 @@ const STREAMING_SOURCES: AudioSourceType[] = [
   'spotify',
   'mixcloud',
   'soundcloud',
+  'youtube-music',
   'apple-music',
   'deezer',
   'amazon-music',
@@ -771,7 +772,9 @@ export const LibraryView = memo(function LibraryView({
         (() => {
           const mixesCount = resolvedFavoriteTracks.filter(
             ({ resolvedTrack }) =>
-              resolvedTrack.source === 'mixcloud' || resolvedTrack.source === 'soundcloud'
+              resolvedTrack.source === 'mixcloud' ||
+              resolvedTrack.source === 'soundcloud' ||
+              resolvedTrack.source === 'youtube-music'
           ).length;
           const spokenCount = resolvedFavoriteTracks.filter(
             ({ resolvedTrack }) =>
@@ -789,7 +792,11 @@ export const LibraryView = memo(function LibraryView({
             if (favoritesSubFilter === 'all') return true;
             if (favoritesSubFilter === 'radio') return false;
             if (favoritesSubFilter === 'mixes') {
-              return resolvedTrack.source === 'mixcloud' || resolvedTrack.source === 'soundcloud';
+              return (
+                resolvedTrack.source === 'mixcloud' ||
+                resolvedTrack.source === 'soundcloud' ||
+                resolvedTrack.source === 'youtube-music'
+              );
             }
             if (favoritesSubFilter === 'spoken') {
               return resolvedTrack.source === 'podcast' || resolvedTrack.source === 'audiobook';
@@ -814,7 +821,7 @@ export const LibraryView = memo(function LibraryView({
               count: resolvedFavoriteTracks.length + filteredFavoriteStations.length,
             },
             { id: 'radio', label: 'Radio', count: filteredFavoriteStations.length },
-            { id: 'mixes', label: 'Mixcloud & SoundCloud', count: mixesCount },
+            { id: 'mixes', label: 'Mixes & YouTube', count: mixesCount },
             { id: 'spoken', label: 'Podcasts & Books', count: spokenCount },
             { id: 'spotify', label: 'Spotify', count: spotifyFavCount },
             { id: 'local-upnp', label: 'Local & UPnP', count: localUpnpFavCount },

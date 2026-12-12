@@ -9,6 +9,7 @@ import {
   Copy,
   Disc3,
   ExternalLink,
+  Film,
   FolderOpen,
   Heart,
   Library,
@@ -32,28 +33,36 @@ import {
   ExternalAuthExpiredError,
   ExternalOAuthSetupRequiredError,
   fetchCuratedSoundCloud,
+  fetchCuratedYouTube,
   fetchExternalAuthStatus,
   fetchMixcloudDiscover,
   fetchMixcloudUserLibrary,
   fetchSoundCloudUserLibrary,
   isLikelyMixcloudUrl,
   isLikelySoundCloudUrl,
+  isLikelyYouTubeUrl,
   MIXCLOUD_FALLBACK_GENRES,
   mixcloudShowToTrack,
   resolveMixcloudUrl,
   resolveSoundCloudUrl,
+  resolveYouTubeUrl,
   searchMixcloudShows,
   searchSoundCloudCatalog,
+  searchYouTubeMusic,
   signInWithExternalProvider,
   signOutExternalProvider,
   soundCloudItemToTrack,
+  youtubeItemToTrack,
   type ExternalAuthProvider,
   type ExternalAuthStatusBundle,
   type MixcloudGenreOption,
   type MixcloudLibrarySection,
   type MixcloudShowItem,
+  type MusicVideoLookupResult,
   type SoundCloudLibrarySection,
   type SoundCloudSourceItem,
+  type YouTubeCuratedFeedMeta,
+  type YouTubeSourceItem,
 } from '../services/externalSourcesService';
 import { liveAudioBridge } from '../services/liveAudioBridge';
 import type { SpotifyConfigInfo } from '../services/spotifyService';
@@ -89,6 +98,7 @@ interface StreamingViewProps {
   onSpotifyLogout: () => Promise<void>;
   onBrowseSpotifyLibrary: () => void;
   onPlayTrack?: (track: Track) => void;
+  onPlayAlbum?: (tracks: Track[], startIndex?: number) => void;
   onAddToQueue?: (track: Track) => void;
   onOpenLiveRadio?: () => void;
   onOpenLocalLibrary?: () => void;
@@ -123,6 +133,7 @@ export const StreamingView = memo(function StreamingView({
   onSpotifyLogout,
   onBrowseSpotifyLibrary,
   onPlayTrack,
+  onPlayAlbum,
   onAddToQueue,
   onOpenLiveRadio,
   onOpenLocalLibrary,
@@ -166,6 +177,22 @@ export const StreamingView = memo(function StreamingView({
   const [copiedExternalUri, setCopiedExternalUri] = useState(false);
   const [mixcloudTab, setMixcloudTab] = useState<'discover' | MixcloudLibrarySection>('discover');
   const [soundCloudTab, setSoundCloudTab] = useState<'curated' | SoundCloudLibrarySection>('curated');
+
+  // YouTube Music & Official Music Videos state
+  const [youtubeFeeds, setYoutubeFeeds] = useState<YouTubeCuratedFeedMeta[]>([
+    { id: 'npr-tiny-desk', label: 'NPR Tiny Desk Sessions' },
+    { id: 'kexp-live', label: 'KEXP Live Studio Sessions' },
+  ]);
+  const [activeYoutubeFeed, setActiveYoutubeFeed] = useState<string>('npr-tiny-desk');
+  const [youtubeTab, setYoutubeTab] = useState<'curated' | 'music' | 'video'>('curated');
+  const [youtubeInput, setYoutubeInput] = useState('');
+  const [youtubeItems, setYoutubeItems] = useState<YouTubeSourceItem[]>([]);
+  const [musicVideoPreviews, setMusicVideoPreviews] = useState<MusicVideoLookupResult[]>([]);
+  const [youtubeLoading, setYoutubeLoading] = useState(true);
+  const [youtubeError, setYoutubeError] = useState<string | null>(null);
+  const [youtubeApiKeyConfigured, setYoutubeApiKeyConfigured] = useState(false);
+  const [youtubeModeLabel, setYoutubeModeLabel] = useState('NPR Tiny Desk Sessions');
+  const [youtubeResolvedPlaylist, setYoutubeResolvedPlaylist] = useState(false);
 
   // Other Streaming Services Guided Setup state
   const [savedSetups, setSavedSetups] = useState<
@@ -227,6 +254,27 @@ export const StreamingView = memo(function StreamingView({
       })
       .catch(() => {
         // Non-fatal; public mode remains active
+      });
+
+    void fetchCuratedYouTube('npr-tiny-desk', controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        if (res.feeds.length > 0) setYoutubeFeeds(res.feeds);
+        setActiveYoutubeFeed(res.feedId);
+        setYoutubeItems(res.items);
+        setYoutubeApiKeyConfigured(res.youtubeApiKeyConfigured);
+        const feedLabel =
+          res.feeds.find((f) => f.id === res.feedId)?.label ?? 'Live Sessions';
+        setYoutubeModeLabel(feedLabel);
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setYoutubeError(
+          err instanceof Error ? err.message : 'Unable to load curated YouTube sessions'
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setYoutubeLoading(false);
       });
 
     return () => controller.abort();
@@ -538,6 +586,139 @@ export const StreamingView = memo(function StreamingView({
     } catch {
       // ignore clipboard errors
     }
+  };
+
+  const handleYoutubeFeedSelect = async (feedId: string) => {
+    setActiveYoutubeFeed(feedId);
+    setYoutubeTab('curated');
+    setYoutubeInput('');
+    setYoutubeResolvedPlaylist(false);
+    setMusicVideoPreviews([]);
+    setYoutubeLoading(true);
+    setYoutubeError(null);
+    try {
+      const res = await fetchCuratedYouTube(feedId);
+      setYoutubeItems(res.items);
+      setYoutubeApiKeyConfigured(res.youtubeApiKeyConfigured);
+      const feedLabel =
+        res.feeds.find((f) => f.id === feedId)?.label ?? 'Live Sessions';
+      setYoutubeModeLabel(feedLabel);
+    } catch (err) {
+      setYoutubeError(
+        err instanceof Error ? err.message : 'Unable to load curated YouTube feed'
+      );
+    } finally {
+      setYoutubeLoading(false);
+    }
+  };
+
+  const handleYoutubeSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = youtubeInput.trim();
+    if (!raw) return;
+    setYoutubeLoading(true);
+    setYoutubeError(null);
+    setYoutubeResolvedPlaylist(false);
+    try {
+      if (isLikelyYouTubeUrl(raw) || /^https?:\/\//i.test(raw)) {
+        const res = await resolveYouTubeUrl(raw);
+        setYoutubeItems(res.items);
+        setMusicVideoPreviews([]);
+        setYoutubeResolvedPlaylist(res.isPlaylist);
+        setYoutubeModeLabel(
+          res.isPlaylist
+            ? `Resolved Playlist (${res.items.length} tracks)`
+            : 'Resolved YouTube Link'
+        );
+        if (res.items.length > 0) {
+          if (res.isPlaylist && onPlayAlbum) {
+            onPlayAlbum(res.items.map(youtubeItemToTrack), 0);
+            onShowToast?.(`Playing YouTube Music playlist (${res.items.length} tracks)`);
+          } else if (onPlayTrack) {
+            onPlayTrack(youtubeItemToTrack(res.items[0]));
+            onShowToast?.(`Playing on YouTube Music: ${res.items[0].title}`);
+          }
+        }
+      } else {
+        const searchMode = youtubeTab === 'video' ? 'video' : 'music';
+        const res = await searchYouTubeMusic(raw, searchMode);
+        setYoutubeApiKeyConfigured(res.configured);
+        if (res.configured) {
+          setYoutubeItems(res.items);
+          setMusicVideoPreviews([]);
+          setYoutubeModeLabel(
+            searchMode === 'video'
+              ? `Music Videos for “${raw}”`
+              : `YouTube Music for “${raw}”`
+          );
+          if (res.items.length === 0) {
+            setYoutubeError(`No embeddable YouTube results found for “${raw}”.`);
+          }
+        } else {
+          setMusicVideoPreviews(res.videoItems);
+          setYoutubeModeLabel(`Official Music Video Previews for “${raw}”`);
+          if (res.videoItems.length === 0) {
+            setYoutubeError(
+              `No music video previews matched “${raw}” — paste any music.youtube.com or youtube.com link for full track/playlist playback.`
+            );
+          }
+        }
+      }
+    } catch (err) {
+      setYoutubeError(
+        err instanceof Error ? err.message : 'Unable to resolve YouTube link or search'
+      );
+    } finally {
+      setYoutubeLoading(false);
+    }
+  };
+
+  const handlePlayMusicVideoPreview = (mv: MusicVideoLookupResult) => {
+    if (!onPlayTrack) return;
+    if (mv.youtubeVideoId) {
+      onPlayTrack(
+        youtubeItemToTrack({
+          id: `youtube:${mv.youtubeVideoId}`,
+          videoId: mv.youtubeVideoId,
+          title: mv.title,
+          artist: mv.artist,
+          channelTitle: mv.sourceLabel,
+          channelUrl: mv.externalUrl || `https://www.youtube.com/watch?v=${mv.youtubeVideoId}`,
+          url: mv.externalUrl || `https://www.youtube.com/watch?v=${mv.youtubeVideoId}`,
+          coverUrl: mv.coverUrl || `https://i.ytimg.com/vi/${mv.youtubeVideoId}/hqdefault.jpg`,
+          durationSeconds: mv.durationSeconds ?? 0,
+          isMusicVideo: true,
+        })
+      );
+      return;
+    }
+    if (!mv.videoUrl) return;
+    onPlayTrack({
+      id: `itunes-mv:${encodeURIComponent(mv.videoUrl)}`,
+      title: mv.title,
+      artist: mv.artist,
+      album: 'Official Music Video Preview',
+      duration: mv.durationSeconds ?? 30,
+      coverUrl: mv.coverUrl || '',
+      palette: {
+        primary: '#FA233B',
+        secondary: '#FF4E6B',
+        tertiary: '#26080E',
+        glow: 'rgba(250, 35, 59, 0.4)',
+      },
+      source: 'apple-music',
+      qualityBadge: 'MUSIC VIDEO · M4V',
+      sampleRate: '48 kHz',
+      bitDepth: 'AAC / H.264',
+      format: 'M4V VIDEO',
+      lrcLyrics: '',
+      streamUrl: mv.videoUrl,
+      videoUrl: mv.videoUrl,
+      hasVideo: true,
+      musicVideoSource: 'itunes',
+      externalUrl: mv.externalUrl,
+    });
+    onShowToast?.(`Playing Music Video preview: ${mv.title} (tap Video icon on stage to watch)`);
   };
 
   const isSoundCloudSearchActive =
@@ -1124,6 +1305,332 @@ export const StreamingView = memo(function StreamingView({
             </div>
           </section>
         </div>
+
+        {/* YouTube Music & Official Music Videos Explorer */}
+        <section
+          aria-label="YouTube Music and Official Music Videos"
+          className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 flex flex-col gap-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/15 shadow-inner"
+                style={{ backgroundColor: 'rgba(255, 0, 51, 0.16)' }}
+              >
+                <StreamingBrandLogo brand="youtube-music" size="lg" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-display text-xl font-bold text-white">
+                    YouTube Music &amp; Videos
+                  </h3>
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-400">
+                    {youtubeApiKeyConfigured
+                      ? 'YouTube API v3 Active'
+                      : 'Instant · URL, Sessions & MV Previews'}
+                  </span>
+                </div>
+                <p className="text-xs text-[#9CA3AF]">
+                  Paste any music.youtube.com, youtube.com, or playlist link for visible ToS-compliant playback, stream Live Sessions, or search Official Music Videos
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {(
+                [
+                  { id: 'curated', label: 'Live Sessions' },
+                  { id: 'music', label: 'YouTube Music' },
+                  { id: 'video', label: 'Music Videos' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setYoutubeTab(tab.id);
+                    if (tab.id === 'curated') {
+                      void handleYoutubeFeedSelect(activeYoutubeFeed);
+                    }
+                  }}
+                  className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                    youtubeTab === tab.id
+                      ? 'bg-[#FF0033] text-white'
+                      : 'bg-white/[0.06] text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <form onSubmit={(e) => void handleYoutubeSubmit(e)} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <div className="relative flex-1 min-w-0">
+              <Link2 className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9CA3AF]" />
+              <input
+                type="text"
+                value={youtubeInput}
+                onChange={(e) => setYoutubeInput(e.target.value)}
+                aria-label="Paste YouTube Music URL or search music videos"
+                placeholder={
+                  youtubeApiKeyConfigured
+                    ? 'Search songs / official music videos, or paste music.youtube.com / playlist URL…'
+                    : 'Paste https://music.youtube.com/watch?v=..., playlist URL, or search Music Video previews…'
+                }
+                className="w-full rounded-xl bg-black/40 border border-white/15 pl-9 pr-3 py-2 text-xs sm:text-sm text-white placeholder-[#9CA3AF] focus:border-[#FF0033] focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={youtubeLoading || !youtubeInput.trim()}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#FF0033] px-4 py-2 text-xs font-semibold text-white hover:bg-[#ff1a47] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            >
+              {youtubeLoading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : isLikelyYouTubeUrl(youtubeInput) || /^https?:\/\//i.test(youtubeInput.trim()) ? (
+                <Play className="h-3.5 w-3.5 fill-current" />
+              ) : (
+                <Film className="h-3.5 w-3.5" />
+              )}
+              <span>
+                {isLikelyYouTubeUrl(youtubeInput) || /^https?:\/\//i.test(youtubeInput.trim())
+                  ? 'Load URL'
+                  : youtubeApiKeyConfigured
+                    ? 'Search YouTube'
+                    : 'Find Video'}
+              </span>
+            </button>
+          </form>
+
+          {/* Live Sessions Feed Selector */}
+          {youtubeTab === 'curated' && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {youtubeFeeds.map((feed) => {
+                const isSelected = activeYoutubeFeed === feed.id && !youtubeInput.trim();
+                return (
+                  <button
+                    key={feed.id}
+                    type="button"
+                    onClick={() => void handleYoutubeFeedSelect(feed.id)}
+                    className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors border whitespace-nowrap ${
+                      isSelected
+                        ? 'bg-white text-[#070709] border-white'
+                        : 'bg-white/[0.05] text-[#D1D5DB] border-white/10 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    {feed.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {!youtubeApiKeyConfigured && (
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-[11px] leading-relaxed text-[#D1D5DB]">
+              <strong className="text-white">Zero-key mode active:</strong> Paste any{' '}
+              <code className="font-mono-tabular text-white/90">music.youtube.com</code>,{' '}
+              <code className="font-mono-tabular text-white/90">youtube.com</code>, or playlist URL for full playback, browse curated Live Sessions, or search Official Music Video previews right away. Playing tracks also auto-discover official music videos via MusicBrainz &amp; iTunes. Add{' '}
+              <code className="font-mono-tabular text-white/90">YOUTUBE_API_KEY</code> on the server to unlock full YouTube Music catalog search.
+            </div>
+          )}
+
+          {youtubeError && (
+            <div className="flex items-start gap-2 rounded-xl bg-rose-500/15 border border-rose-400/30 px-3 py-2 text-xs text-rose-100">
+              <AlertCircle className="h-4 w-4 shrink-0 text-rose-300 mt-0.5" />
+              <span>{youtubeError}</span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-[#9CA3AF]">
+            <span>{youtubeModeLabel}</span>
+            <div className="flex items-center gap-2">
+              {youtubeResolvedPlaylist && youtubeItems.length > 1 && onPlayAlbum && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onPlayAlbum(youtubeItems.map(youtubeItemToTrack), 0);
+                    onShowToast?.(`Queued playlist (${youtubeItems.length} tracks)`);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full bg-[#FF0033]/20 border border-[#FF0033]/40 px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-[#FF0033]/35 transition-colors"
+                >
+                  <Play className="h-3 w-3 fill-current" />
+                  <span>Play All ({youtubeItems.length})</span>
+                </button>
+              )}
+              <span>
+                {musicVideoPreviews.length > 0
+                  ? `${musicVideoPreviews.length} music videos`
+                  : youtubeItems.length > 0
+                    ? `${youtubeItems.length} videos`
+                    : ''}
+              </span>
+            </div>
+          </div>
+
+          <div className="divide-y divide-white/[0.08] max-h-[380px] overflow-y-auto pr-1">
+            {youtubeLoading && youtubeItems.length === 0 && musicVideoPreviews.length === 0 ? (
+              <div className="py-8 flex items-center justify-center gap-2 text-xs text-[#9CA3AF]">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Loading YouTube Music &amp; Videos…</span>
+              </div>
+            ) : musicVideoPreviews.length > 0 ? (
+              musicVideoPreviews.map((mv, idx) => (
+                <div
+                  key={`${mv.videoUrl || mv.title}-${idx}`}
+                  className="group flex items-center justify-between gap-3 py-2.5 first:pt-0.5 last:pb-0.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handlePlayMusicVideoPreview(mv)}
+                    className="flex items-center gap-3 min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-xl"
+                  >
+                    <div className="relative h-11 w-16 shrink-0 overflow-hidden rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center">
+                      {mv.coverUrl ? (
+                        <img
+                          src={mv.coverUrl}
+                          alt=""
+                          loading="lazy"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <Film className="h-4 w-4 text-[#FF4E45]" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs sm:text-sm font-semibold text-white group-hover:text-[#FF4E45] truncate">
+                        {mv.title}
+                      </p>
+                      <p className="text-[11px] text-[#9CA3AF] truncate">
+                        {mv.artist} · {mv.sourceLabel}
+                        {mv.durationSeconds ? ` · ${formatTime(mv.durationSeconds)}` : ''}
+                      </p>
+                    </div>
+                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handlePlayMusicVideoPreview(mv)}
+                      className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#FF0033] transition-colors whitespace-nowrap"
+                    >
+                      <Play className="h-3 w-3 fill-current" />
+                      <span>Watch Preview</span>
+                    </button>
+                    {mv.externalUrl && (
+                      <a
+                        href={mv.externalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Open ${mv.title} externally`}
+                        className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#D1D5DB] hover:bg-white/15 hover:text-white"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              ))
+            ) : youtubeItems.length === 0 ? (
+              <div className="py-6 text-center text-xs text-[#9CA3AF]">
+                Paste any music.youtube.com song, official music video, or playlist URL above to start streaming.
+              </div>
+            ) : (
+              youtubeItems.map((item) => {
+                const track = youtubeItemToTrack(item);
+                const isActive = currentTrackId === track.id;
+                return (
+                  <div
+                    key={item.id}
+                    className="group flex items-center justify-between gap-3 py-2.5 first:pt-0.5 last:pb-0.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onPlayTrack?.(track)}
+                      className="flex items-center gap-3 min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-xl"
+                    >
+                      <div className="relative h-11 w-16 shrink-0 overflow-hidden rounded-xl bg-white/[0.06] border border-white/10 flex items-center justify-center">
+                        {item.coverUrl ? (
+                          <img
+                            src={item.coverUrl}
+                            alt=""
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <StreamingBrandLogo brand="youtube-music" size="md" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`text-xs sm:text-sm font-semibold truncate ${
+                            isActive ? 'text-[#FF4E45]' : 'text-white group-hover:text-[#FF4E45]'
+                          }`}
+                        >
+                          {item.title}
+                        </p>
+                        <p className="text-[11px] text-[#9CA3AF] truncate">
+                          {item.artist}
+                          {item.durationSeconds > 0 ? ` · ${formatTime(item.durationSeconds)}` : ''}
+                          {item.isMusicVideo ? ' · Video' : ''}
+                        </p>
+                      </div>
+                    </button>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onPlayTrack?.(track)}
+                        aria-label={`Play YouTube ${item.title}`}
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                          isActive
+                            ? 'bg-[#FF0033] text-white'
+                            : 'bg-white/10 text-white hover:bg-white/20'
+                        }`}
+                      >
+                        <Play className="h-3 w-3 fill-current" />
+                        <span>{isActive ? 'Playing' : 'Play'}</span>
+                      </button>
+                      {onToggleFavoriteTrack && (() => {
+                        const isFav = isFavoriteTrack?.(track) ?? false;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => onToggleFavoriteTrack(track)}
+                            title={isFav ? 'Remove from favourites' : 'Save to favourites'}
+                            aria-label={
+                              isFav
+                                ? `Remove ${item.title} from favourites`
+                                : `Save ${item.title} to favourites`
+                            }
+                            aria-pressed={isFav}
+                            className={`flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-full border transition-colors ${
+                              isFav
+                                ? 'bg-rose-500/20 border-rose-400/40 text-rose-400'
+                                : 'bg-white/[0.06] border-white/10 text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                            }`}
+                          >
+                            <Heart className={`h-3.5 w-3.5 ${isFav ? 'fill-current' : ''}`} />
+                          </button>
+                        );
+                      })()}
+                      {onAddToQueue && (
+                        <button
+                          type="button"
+                          onClick={() => onAddToQueue(track)}
+                          title="Add to queue"
+                          aria-label={`Add ${item.title} to queue`}
+                          className="flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-full bg-white/[0.06] border border-white/10 text-[#D1D5DB] hover:bg-white/15 hover:text-white"
+                        >
+                          <ListPlus className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </section>
 
         {/* Native Spotify Integration Card */}
         <div className="grid grid-cols-1 max-w-2xl gap-4 sm:gap-6 items-start">

@@ -33,6 +33,7 @@ const SOURCE_ORDER: ManagedSourceBucket[] = [
   'local',
   'mixcloud',
   'soundcloud',
+  'youtube-music',
   'upnp',
 ];
 

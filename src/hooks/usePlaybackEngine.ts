@@ -246,7 +246,8 @@ export function usePlaybackEngine({
     const isWidgetOrDrm =
       currentTrack.source === 'spotify' ||
       currentTrack.source === 'mixcloud' ||
-      currentTrack.source === 'soundcloud';
+      currentTrack.source === 'soundcloud' ||
+      currentTrack.source === 'youtube-music';
     const rawCasting = Boolean(castMgr?.getStatus().isConnected);
     if (rawCasting && isWidgetOrDrm && castMgr) {
       castMgr.disconnectSession(true);
@@ -400,7 +401,8 @@ export function usePlaybackEngine({
         } else if (
           currentTrack.source === 'spotify' ||
           currentTrack.source === 'mixcloud' ||
-          currentTrack.source === 'soundcloud'
+          currentTrack.source === 'soundcloud' ||
+          currentTrack.source === 'youtube-music'
         ) {
           await manager.play();
           setLeadInPendingSync(false);

@@ -51,7 +51,8 @@ export function canPinTrackOffline(track: Pick<Track, 'isLiveRadio' | 'source' |
     track.source === 'radio' ||
     track.source === 'spotify' ||
     track.source === 'mixcloud' ||
-    track.source === 'soundcloud'
+    track.source === 'soundcloud' ||
+    track.source === 'youtube-music'
   ) {
     return false;
   }

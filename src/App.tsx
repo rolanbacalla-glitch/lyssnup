@@ -553,6 +553,7 @@ export default function App() {
   );
   const [isMobileNowPlayingOpen, setIsMobileNowPlayingOpen] = useState<boolean>(false);
   const prevMobileTabRef = useRef<NavTab>('listen-now');
+  const miniYouTubeDockAnchorRef = useRef<HTMLDivElement | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [, setAudioGraphVersion] = useState<number>(0);
 
@@ -1480,6 +1481,7 @@ export default function App() {
       currentTrack.source === 'spotify' ||
       currentTrack.source === 'mixcloud' ||
       currentTrack.source === 'soundcloud' ||
+      currentTrack.source === 'youtube-music' ||
       currentTrack.source === 'apple-music' ||
       currentTrack.source === 'deezer' ||
       currentTrack.source === 'amazon-music' ||
@@ -1613,6 +1615,7 @@ export default function App() {
         track.source !== 'spotify' &&
         track.source !== 'mixcloud' &&
         track.source !== 'soundcloud' &&
+        track.source !== 'youtube-music' &&
         pinnedTrackIdsRef.current.has(track.id);
       const playableTrack = needsOfflineResolution
         ? await resolvePlayableOfflineTrack(track)
@@ -1684,7 +1687,8 @@ export default function App() {
       const isWidgetOrDrmSource =
         track.source === 'spotify' ||
         track.source === 'mixcloud' ||
-        track.source === 'soundcloud';
+        track.source === 'soundcloud' ||
+        track.source === 'youtube-music';
       const wasCasting = Boolean(castManagerRef.current?.getStatus().isConnected);
       if (wasCasting && isWidgetOrDrmSource && castManagerRef.current) {
         castManagerRef.current.disconnectSession(true);
@@ -1694,7 +1698,7 @@ export default function App() {
         showToast(
           track.source === 'spotify'
             ? 'Stopped Google Cast for Spotify DRM — use Spotify Connect or Chrome Cast Tab'
-            : 'Stopped Google Cast — Mixcloud & SoundCloud widgets play in browser or via Chrome Cast Tab'
+            : 'Stopped Google Cast — Mixcloud, SoundCloud & YouTube widgets play in browser or via Chrome Cast Tab'
         );
       }
       const castMgr = castManagerRef.current;
@@ -1781,7 +1785,8 @@ export default function App() {
             const isWidgetOrDrm =
               track.source === 'spotify' ||
               track.source === 'mixcloud' ||
-              track.source === 'soundcloud';
+              track.source === 'soundcloud' ||
+              track.source === 'youtube-music';
             const skipMutedLeadIn =
               track.isLiveRadio || (!isWidgetOrDrm && isMobileOrTabletDevice());
             if (skipMutedLeadIn) {
@@ -1846,7 +1851,8 @@ export default function App() {
             } else if (
               track.source === 'spotify' ||
               track.source === 'mixcloud' ||
-              track.source === 'soundcloud'
+              track.source === 'soundcloud' ||
+              track.source === 'youtube-music'
             ) {
               await manager.play();
               setLeadInPendingSync(false);
@@ -2892,7 +2898,12 @@ export default function App() {
       if (kind === 'open-source') {
         setIsMobileNowPlayingOpen(false);
         if (source === 'radio') setActiveTab('live-radio');
-        else if (source === 'spotify' || source === 'mixcloud' || source === 'soundcloud') {
+        else if (
+          source === 'spotify' ||
+          source === 'mixcloud' ||
+          source === 'soundcloud' ||
+          source === 'youtube-music'
+        ) {
           setActiveTab('streaming');
         } else if (source === 'upnp') setActiveTab('upnp');
         else setActiveTab('library');
@@ -3082,6 +3093,20 @@ export default function App() {
       upnpServers,
     ]
   );
+
+  const shouldShowMiniYouTubeMonitor =
+    currentTrack.source === 'youtube-music' &&
+    (activeTab !== 'listen-now' || isMobileViewport);
+
+  useEffect(() => {
+    if (!shouldShowMiniYouTubeMonitor) return;
+    const manager = managerRef.current;
+    if (!manager) return;
+    manager.attachYouTubeStageHost(miniYouTubeDockAnchorRef.current);
+    return () => {
+      manager.attachYouTubeStageHost(null);
+    };
+  }, [shouldShowMiniYouTubeMonitor, currentTrack.id]);
 
   return (
     <div className="relative min-h-screen flex flex-col bg-[var(--lyssn-bg,#070709)] text-[var(--lyssn-fg,#ffffff)] selection:bg-white/25">
@@ -3332,6 +3357,7 @@ export default function App() {
                       } else if (
                         source === 'mixcloud' ||
                         source === 'soundcloud' ||
+                        source === 'youtube-music' ||
                         source === 'apple-music' ||
                         source === 'deezer' ||
                         source === 'amazon-music'
@@ -3345,6 +3371,9 @@ export default function App() {
                     onOpenKiosk={() => setIsKioskOpen(true)}
                     onOpenCarMode={() => setIsCarModeOpen(true)}
                     onConnectionAction={handleConnectionAction}
+                    onAttachYouTubeStage={(el) => {
+                      managerRef.current?.attachYouTubeStageHost(el);
+                    }}
                   />
                 )
               )}
@@ -3469,6 +3498,7 @@ export default function App() {
                       setActiveTab('library');
                     }}
                     onPlayTrack={handlePlayTrack}
+                    onPlayAlbum={handlePlayAlbum}
                     onAddToQueue={handleAddToQueue}
                     onOpenLiveRadio={() => setActiveTab('live-radio')}
                     onOpenLocalLibrary={() => {
@@ -3733,6 +3763,38 @@ export default function App() {
             onOpenNowPlaying={() => setIsMobileNowPlayingOpen(true)}
           />
         </>
+      )}
+
+      {shouldShowMiniYouTubeMonitor && (
+        <aside
+          aria-label="YouTube Music Mini Video Monitor"
+          className={`fixed bottom-32 sm:bottom-28 z-30 w-[300px] overflow-hidden rounded-2xl border border-white/15 bg-[#0C0D11]/95 shadow-2xl backdrop-blur-xl transition-[right] duration-300 ${
+            isQueueOpen && isQueuePinned && isWideDesktop && !isCurrentSourceRadio
+              ? 'right-4 sm:right-[384px]'
+              : 'right-3 sm:right-6'
+          }`}
+        >
+          <div className="flex h-7 items-center justify-between border-b border-white/10 px-3 text-[11px] font-medium text-white/85">
+            <span className="truncate pr-2">YouTube Music · {currentTrack.title}</span>
+            {!isMobileViewport && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('listen-now');
+                  window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+                }}
+                className="shrink-0 text-[10px] font-semibold text-[#FF4E45] hover:text-white transition-colors"
+              >
+                Stage
+              </button>
+            )}
+          </div>
+          <div
+            ref={miniYouTubeDockAnchorRef}
+            data-testid="youtube-mini-dock-anchor"
+            className="h-[200px] w-[300px] bg-black"
+          />
+        </aside>
       )}
 
       {activeTab !== 'listen-now' && queue.length > 0 && currentTrack.id !== IDLE_EMPTY_TRACK_ID && (

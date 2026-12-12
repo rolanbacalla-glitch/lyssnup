@@ -195,7 +195,8 @@ export function useOfflineLibrary({ showToast }: UseOfflineLibraryOptions) {
       track.source === 'radio' ||
       track.source === 'spotify' ||
       track.source === 'mixcloud' ||
-      track.source === 'soundcloud'
+      track.source === 'soundcloud' ||
+      track.source === 'youtube-music'
     ) {
       return track;
     }

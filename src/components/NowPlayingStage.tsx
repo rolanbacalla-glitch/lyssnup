@@ -25,6 +25,11 @@ import {
   fetchSimilarRadioStations,
   type ContextualArtistInfo,
 } from '../services/contextualInfoService';
+import {
+  lookupOfficialMusicVideo,
+  youtubeItemToTrack,
+  type MusicVideoLookupResult,
+} from '../services/externalSourcesService';
 import { usePlaybackTime } from '../services/playbackTimeStore';
 import {
   stationToTrack,
@@ -141,6 +146,7 @@ interface NowPlayingStageProps {
   onOpenKiosk?: () => void;
   onOpenCarMode?: () => void;
   onConnectionAction?: (kind: ConnectionActionKind, source?: ManagedSourceBucket) => void;
+  onAttachYouTubeStage?: (el: HTMLElement | null) => void;
 }
 
 function formatSourceLabel(source: AudioSourceType): string {
@@ -161,6 +167,8 @@ function formatSourceLabel(source: AudioSourceType): string {
       return 'Deezer';
     case 'amazon-music':
       return 'Amazon Music';
+    case 'youtube-music':
+      return 'YouTube Music';
     default:
       return 'Local Audio';
   }
@@ -794,6 +802,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   onOpenKiosk,
   onOpenCarMode,
   onConnectionAction,
+  onAttachYouTubeStage,
 }: NowPlayingStageProps) {
 
   const [artworkDisplayMode, setArtworkDisplayMode] = useState<ArtworkDisplayMode>(() => {
@@ -821,6 +830,8 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   const [isMobileQualityOpen, setIsMobileQualityOpen] = useState(false);
   const [artistContext, setArtistContext] = useState<ContextualArtistInfo | null>(null);
   const [isLoadingContext, setIsLoadingContext] = useState<boolean>(false);
+  const [lookedUpVideo, setLookedUpVideo] = useState<MusicVideoLookupResult | null>(null);
+  const youtubeStageAnchorRef = useRef<HTMLDivElement | null>(null);
   const heroStageRef = useRef<HTMLElement | null>(null);
   const [canSplitLyricsStage, setCanSplitLyricsStage] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1200 : false
@@ -958,6 +969,65 @@ export const NowPlayingStage = memo(function NowPlayingStage({
 
   const displayTitle = currentTrack.liveTrackTitle || currentTrack.title;
   const displayArtist = currentTrack.liveTrackArtist || currentTrack.artist;
+  const isYouTubeMusicTrack = currentTrack.source === 'youtube-music';
+
+  useEffect(() => {
+    if (!onAttachYouTubeStage) return;
+    if (!isYouTubeMusicTrack) {
+      onAttachYouTubeStage(null);
+      return;
+    }
+    onAttachYouTubeStage(youtubeStageAnchorRef.current);
+    return () => {
+      onAttachYouTubeStage(null);
+    };
+  }, [isYouTubeMusicTrack, onAttachYouTubeStage, currentTrack.id]);
+
+  useEffect(() => {
+    const isEligible =
+      currentTrack.id !== 'verlune-idle-empty' &&
+      currentTrack.id !== 'verlune-idle' &&
+      currentTrack.source !== 'youtube-music' &&
+      !currentTrack.videoUrl &&
+      Boolean(displayTitle?.trim()) &&
+      Boolean(displayArtist?.trim()) &&
+      (!currentTrack.isLiveRadio || Boolean(currentTrack.liveTrackArtist));
+
+    if (!isEligible) {
+      setLookedUpVideo(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void lookupOfficialMusicVideo(displayArtist, displayTitle, controller.signal)
+        .then((result) => {
+          if (!cancelled) {
+            setLookedUpVideo(result.found ? result : null);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setLookedUpVideo(null);
+          }
+        });
+    }, 450);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    currentTrack.id,
+    currentTrack.source,
+    currentTrack.videoUrl,
+    currentTrack.isLiveRadio,
+    currentTrack.liveTrackArtist,
+    displayArtist,
+    displayTitle,
+  ]);
   const qualities = currentTrack.availableQualities ?? [];
   const hasMultipleQualities = qualities.length > 1;
   const station = currentTrack.radioStation;
@@ -988,15 +1058,25 @@ export const NowPlayingStage = memo(function NowPlayingStage({
     visualizerMode !== 'linear-vu-optical';
 
   const isDirectDriveModel = deckModel === 'direct-drive';
-  const deckFrameAspectClass = isDirectDriveModel ? 'aspect-[1689/1325]' : 'aspect-[1.12/1]';
-  const deckFrameRadiusClass = isDirectDriveModel ? 'rounded-[5px]' : 'rounded-[22px]';
+  const deckFrameAspectClass = isYouTubeMusicTrack
+    ? 'aspect-video min-h-[210px] min-w-[260px]'
+    : isDirectDriveModel
+      ? 'aspect-[1689/1325]'
+      : 'aspect-[1.12/1]';
+  const deckFrameRadiusClass = isYouTubeMusicTrack
+    ? 'rounded-2xl'
+    : isDirectDriveModel
+      ? 'rounded-[5px]'
+      : 'rounded-[22px]';
 
   const artworkNode = (sizeClass: string) => (
     <div className={`relative w-full ${sizeClass} select-none space-y-3`}>
-      {/* Shared Frame: Exact Same Shape, Dimensions & Edge Roundness as Selected Deck (Deck 2: 1689/1325 & 5px; Deck 1: 1.12/1 & 22px) */}
+      {/* Shared Frame: Exact Same Shape, Dimensions & Edge Roundness as Selected Deck (or Visible 16:9 Stage for YouTube Music) */}
       <div
         className={`lyssn-vinyl-deck @container/deck relative w-full overflow-hidden border ${deckFrameAspectClass} ${deckFrameRadiusClass} ${
-          !isDirectDriveModel && !isDeckVisualizerActive && isVinylDeckEnabled && deckFinish === 'silver'
+          isYouTubeMusicTrack
+            ? 'border-white/20 bg-black'
+            : !isDirectDriveModel && !isDeckVisualizerActive && isVinylDeckEnabled && deckFinish === 'silver'
             ? 'border-white/80 bg-[#D8DCE3]'
             : isDirectDriveModel && !isDeckVisualizerActive && isVinylDeckEnabled && deckFinish === 'silver'
               ? isLightSurface
@@ -1008,7 +1088,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
         }`}
         style={{
           boxShadow:
-            isDirectDriveModel && !isDeckVisualizerActive && isVinylDeckEnabled && deckFinish === 'silver' && isLightSurface
+            isDirectDriveModel && !isDeckVisualizerActive && isVinylDeckEnabled && deckFinish === 'silver' && isLightSurface && !isYouTubeMusicTrack
               ? isPlaying
                 ? '0 24px 52px -14px rgba(15,23,42,0.44), inset 0 1px 0 0 rgba(255,255,255,0.42), inset 0 -1px 0 0 rgba(15,23,42,0.35)'
                 : '0 20px 44px -14px rgba(15,23,42,0.38), inset 0 1px 0 0 rgba(255,255,255,0.38), inset 0 -1px 0 0 rgba(15,23,42,0.32)'
@@ -1017,6 +1097,13 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                 : '0 26px 64px -14px rgba(0,0,0,0.92), inset 0 1px 0 0 rgba(255,255,255,0.14)',
         }}
       >
+        {isYouTubeMusicTrack ? (
+          <div
+            ref={youtubeStageAnchorRef}
+            data-testid="youtube-stage-anchor"
+            className="absolute inset-0 h-full w-full min-h-[200px] min-w-[260px] bg-black"
+          />
+        ) : (
         <AnimatePresence initial={false} mode="sync">
           {isDeckVisualizerActive ? (
             <motion.div
@@ -1363,64 +1450,74 @@ export const NowPlayingStage = memo(function NowPlayingStage({
             </motion.div>
           )}
         </AnimatePresence>
+        )}
       </div>
 
-      {/* Vinyl Deck & EQ Toggle Pill Buttons Just Underneath Deck/Artwork */}
+      {/* Vinyl Deck & EQ Toggle Pill Buttons (or Visible YouTube Stage Badge) Underneath Deck/Artwork */}
       <div className="flex flex-wrap items-center justify-center gap-2.5 pt-0.5">
-        <motion.button
-          type="button"
-          animate={{ scale: isVinylDeckEnabled ? 1.05 : 1 }}
-          whileHover={{ scale: isVinylDeckEnabled ? 1.07 : 1.03 }}
-          whileTap={{ scale: 0.93 }}
-          transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-          onClick={handleToggleVinylDeck}
-          aria-pressed={isVinylDeckEnabled}
-          title={
-            isVinylDeckEnabled
-              ? 'Vinyl Deck enabled — click to show plain static artwork'
-              : 'Vinyl Deck disabled — click to enable animated turntable deck'
-          }
-          className={`inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-            isVinylDeckEnabled
-              ? 'bg-white text-[#070709] border-white font-semibold shadow-[0_6px_20px_rgba(255,255,255,0.3)]'
-              : 'bg-white/[0.08] border-white/25 text-white hover:bg-white/15'
-          }`}
-        >
-          <Disc3
-            className={`h-3.5 w-3.5 ${
-              isVinylDeckEnabled && isPlaying ? 'animate-spin' : ''
-            }`}
-            style={
-              isVinylDeckEnabled && isPlaying
-                ? { animationDuration: '5s' }
-                : undefined
-            }
-          />
-          <span>Vinyl Deck</span>
-        </motion.button>
+        {isYouTubeMusicTrack ? (
+          <div className="inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-1.5 text-xs font-medium text-white/85 whitespace-nowrap">
+            <Film className="h-3.5 w-3.5 text-[#FF4E45]" />
+            <span>YouTube Music Video Stage · Official Player</span>
+          </div>
+        ) : (
+          <>
+            <motion.button
+              type="button"
+              animate={{ scale: isVinylDeckEnabled ? 1.05 : 1 }}
+              whileHover={{ scale: isVinylDeckEnabled ? 1.07 : 1.03 }}
+              whileTap={{ scale: 0.93 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+              onClick={handleToggleVinylDeck}
+              aria-pressed={isVinylDeckEnabled}
+              title={
+                isVinylDeckEnabled
+                  ? 'Vinyl Deck enabled — click to show plain static artwork'
+                  : 'Vinyl Deck disabled — click to enable animated turntable deck'
+              }
+              className={`inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                isVinylDeckEnabled
+                  ? 'bg-white text-[#070709] border-white font-semibold shadow-[0_6px_20px_rgba(255,255,255,0.3)]'
+                  : 'bg-white/[0.08] border-white/25 text-white hover:bg-white/15'
+              }`}
+            >
+              <Disc3
+                className={`h-3.5 w-3.5 ${
+                  isVinylDeckEnabled && isPlaying ? 'animate-spin' : ''
+                }`}
+                style={
+                  isVinylDeckEnabled && isPlaying
+                    ? { animationDuration: '5s' }
+                    : undefined
+                }
+              />
+              <span>Vinyl Deck</span>
+            </motion.button>
 
-        <motion.button
-          type="button"
-          animate={{ scale: isEqEnabled ? 1.05 : 1 }}
-          whileHover={{ scale: isEqEnabled ? 1.07 : 1.03 }}
-          whileTap={{ scale: 0.93 }}
-          transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-          onClick={handleToggleEq}
-          aria-pressed={isEqEnabled}
-          title={
-            isEqEnabled
-              ? 'Visualiser enabled — click to disable'
-              : 'Visualiser disabled — click to enable'
-          }
-          className={`inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-            isEqEnabled
-              ? 'bg-white text-[#070709] border-white font-semibold shadow-[0_6px_20px_rgba(255,255,255,0.3)]'
-              : 'bg-white/[0.08] border-white/25 text-white hover:bg-white/15'
-          }`}
-        >
-          <AudioLines className="h-3.5 w-3.5" />
-          <span>Visualiser</span>
-        </motion.button>
+            <motion.button
+              type="button"
+              animate={{ scale: isEqEnabled ? 1.05 : 1 }}
+              whileHover={{ scale: isEqEnabled ? 1.07 : 1.03 }}
+              whileTap={{ scale: 0.93 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+              onClick={handleToggleEq}
+              aria-pressed={isEqEnabled}
+              title={
+                isEqEnabled
+                  ? 'Visualiser enabled — click to disable'
+                  : 'Visualiser disabled — click to enable'
+              }
+              className={`inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                isEqEnabled
+                  ? 'bg-white text-[#070709] border-white font-semibold shadow-[0_6px_20px_rgba(255,255,255,0.3)]'
+                  : 'bg-white/[0.08] border-white/25 text-white hover:bg-white/15'
+              }`}
+            >
+              <AudioLines className="h-3.5 w-3.5" />
+              <span>Visualiser</span>
+            </motion.button>
+          </>
+        )}
 
         {/* Mobile Volume Ghost Pill (Invisible at rest — reveals pill tap gesture) */}
         <div className="flex sm:hidden items-center shrink-0">
@@ -1604,7 +1701,14 @@ export const NowPlayingStage = memo(function NowPlayingStage({
     </span>
   );
 
-  const hasVideoCapability = Boolean(currentTrack.videoUrl || currentTrack.hasVideo);
+  const effectiveVideoYoutubeId = !isYouTubeMusicTrack
+    ? lookedUpVideo?.youtubeVideoId
+    : undefined;
+  const effectiveVideoUrl =
+    currentTrack.videoUrl || (!effectiveVideoYoutubeId ? lookedUpVideo?.videoUrl : undefined);
+  const hasVideoCapability =
+    !isYouTubeMusicTrack &&
+    Boolean(effectiveVideoUrl || effectiveVideoYoutubeId || currentTrack.hasVideo);
   const isSideBySideLyricsActive = Boolean(isLyricsOpen && hasSyncedLyrics && canSplitLyricsStage);
 
   const deckColumnSizeClass = isSideBySideLyricsActive
@@ -1769,8 +1873,14 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                         setIsVideoOpen((prev) => !prev);
                         setIsLyricsOpen(false);
                       }}
-                      title={isVideoOpen ? 'Hide track video' : 'Show track video'}
-                      aria-label={isVideoOpen ? 'Hide track video' : 'Show track video'}
+                      title={
+                        isVideoOpen
+                          ? 'Hide music video'
+                          : lookedUpVideo?.found
+                            ? `Watch official music video (${lookedUpVideo.sourceLabel})`
+                            : 'Show track video'
+                      }
+                      aria-label={isVideoOpen ? 'Hide music video' : 'Watch official music video'}
                       aria-pressed={isVideoOpen}
                       className={`inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                         isVideoOpen
@@ -2126,23 +2236,80 @@ export const NowPlayingStage = memo(function NowPlayingStage({
               className="overflow-hidden"
             >
               <div className="tvos-glass relative overflow-hidden rounded-3xl border border-white/15 p-4 sm:p-6">
-                <div className="mb-4 flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs font-medium text-white/80">
-                    <Film className="h-4 w-4 text-white" />
-                    <span>Synchronized Track Video · {displayTitle}</span>
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-white/85 min-w-0">
+                    <Film className="h-4 w-4 shrink-0 text-[#FF4E45]" />
+                    <span className="truncate">
+                      Official Music Video · {displayTitle}
+                    </span>
+                    {lookedUpVideo?.sourceLabel && (
+                      <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-medium text-white/75">
+                        {lookedUpVideo.sourceLabel}
+                      </span>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsVideoOpen(false)}
-                    aria-label="Close video panel"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/10 border border-white/15 text-white/80 hover:bg-white/20 hover:text-white transition-colors"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {effectiveVideoYoutubeId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsVideoOpen(false);
+                          onPlayTrack(
+                            youtubeItemToTrack({
+                              id: `youtube:${effectiveVideoYoutubeId}`,
+                              videoId: effectiveVideoYoutubeId,
+                              title: lookedUpVideo?.title || displayTitle,
+                              artist: lookedUpVideo?.artist || displayArtist,
+                              channelTitle: lookedUpVideo?.artist || displayArtist,
+                              channelUrl: lookedUpVideo?.externalUrl || '',
+                              url: `https://www.youtube.com/watch?v=${effectiveVideoYoutubeId}`,
+                              coverUrl:
+                                lookedUpVideo?.coverUrl ||
+                                currentTrack.coverUrl ||
+                                `https://i.ytimg.com/vi/${effectiveVideoYoutubeId}/hqdefault.jpg`,
+                              durationSeconds: lookedUpVideo?.durationSeconds || 0,
+                              isMusicVideo: true,
+                            })
+                          );
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-[#070709] hover:bg-white/90 transition-colors"
+                      >
+                        <Play className="h-3 w-3 fill-current" />
+                        <span>Play on Main Deck</span>
+                      </button>
+                    )}
+                    {lookedUpVideo?.externalUrl && (
+                      <a
+                        href={lookedUpVideo.externalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1.5 text-[11px] font-medium text-white/80 hover:bg-white/15 hover:text-white transition-colors"
+                      >
+                        <span>Open</span>
+                        <ArrowUpRight className="h-3 w-3" />
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setIsVideoOpen(false)}
+                      aria-label="Close video panel"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/10 border border-white/15 text-white/80 hover:bg-white/20 hover:text-white transition-colors"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
-                {currentTrack.videoUrl ? (
+                {effectiveVideoYoutubeId ? (
+                  <iframe
+                    src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(effectiveVideoYoutubeId)}?rel=0&modestbranding=1&playsinline=1`}
+                    title={`${displayTitle} — Official Music Video`}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    className="aspect-video w-full min-h-[200px] rounded-2xl border-0 bg-black"
+                  />
+                ) : effectiveVideoUrl ? (
                   <video
-                    src={currentTrack.videoUrl}
+                    src={effectiveVideoUrl}
                     controls
                     playsInline
                     className="aspect-video w-full rounded-2xl bg-black object-cover"
