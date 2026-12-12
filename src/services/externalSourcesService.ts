@@ -245,7 +245,11 @@ export async function searchSoundCloudCatalog(
 ): Promise<{ configured: boolean; items: SoundCloudSourceItem[] }> {
   const res = await fetch(
     `/api/sources/soundcloud/search?q=${encodeURIComponent(query)}`,
-    { signal }
+    {
+      signal,
+      credentials: 'include',
+      headers: buildExternalSessionHeaders('soundcloud'),
+    }
   );
   const body = (await res.json()) as {
     configured?: boolean;
@@ -260,3 +264,361 @@ export async function searchSoundCloudCatalog(
     items: Array.isArray(body.items) ? body.items : [],
   };
 }
+
+export type ExternalAuthProvider = 'mixcloud' | 'soundcloud';
+
+export type MixcloudLibrarySection =
+  | 'feed'
+  | 'favorites'
+  | 'listen-later'
+  | 'cloudcasts';
+
+export type SoundCloudLibrarySection = 'likes' | 'playlists' | 'tracks';
+
+export interface ExternalAuthUser {
+  id: string;
+  username: string;
+  displayName: string;
+  profileUrl: string;
+  avatarUrl: string;
+}
+
+export interface ExternalProviderAuthState {
+  configured: boolean;
+  redirectUri: string;
+  developerPortalUrl: string;
+  connected: boolean;
+  user: ExternalAuthUser | null;
+}
+
+export interface ExternalAuthStatusBundle {
+  mixcloud: ExternalProviderAuthState;
+  soundcloud: ExternalProviderAuthState;
+}
+
+// Held strictly in JS memory (never localStorage/sessionStorage)
+const inMemoryExternalSessionTokens: Record<ExternalAuthProvider, string | null> = {
+  mixcloud: null,
+  soundcloud: null,
+};
+
+function buildExternalSessionHeaders(provider: ExternalAuthProvider): Record<string, string> {
+  const token = inMemoryExternalSessionTokens[provider];
+  if (!token) return {};
+  return provider === 'mixcloud'
+    ? { 'X-Mixcloud-Session': token }
+    : { 'X-SoundCloud-Session': token };
+}
+
+export class ExternalOAuthSetupRequiredError extends Error {
+  readonly provider: ExternalAuthProvider;
+  readonly redirectUri: string;
+
+  constructor(provider: ExternalAuthProvider, message: string, redirectUri: string) {
+    super(message);
+    this.name = 'ExternalOAuthSetupRequiredError';
+    this.provider = provider;
+    this.redirectUri = redirectUri;
+  }
+}
+
+export class ExternalAuthExpiredError extends Error {
+  readonly provider: ExternalAuthProvider;
+
+  constructor(provider: ExternalAuthProvider, message: string) {
+    super(message);
+    this.name = 'ExternalAuthExpiredError';
+    this.provider = provider;
+  }
+}
+
+export async function fetchExternalAuthStatus(
+  signal?: AbortSignal
+): Promise<ExternalAuthStatusBundle> {
+  const res = await fetch('/api/sources/auth/status', {
+    signal,
+    credentials: 'include',
+    headers: {
+      ...buildExternalSessionHeaders('mixcloud'),
+      ...buildExternalSessionHeaders('soundcloud'),
+    },
+  });
+  const body = (await res.json()) as {
+    mixcloud?: ExternalProviderAuthState & { sessionToken?: string | null };
+    soundcloud?: ExternalProviderAuthState & { sessionToken?: string | null };
+    error?: string;
+  };
+  if (!res.ok || !body.mixcloud || !body.soundcloud) {
+    throw new Error(body.error || 'Unable to load account connection status');
+  }
+  if (body.mixcloud.connected && body.mixcloud.sessionToken) {
+    inMemoryExternalSessionTokens.mixcloud = body.mixcloud.sessionToken;
+  } else if (!body.mixcloud.connected) {
+    inMemoryExternalSessionTokens.mixcloud = null;
+  }
+  if (body.soundcloud.connected && body.soundcloud.sessionToken) {
+    inMemoryExternalSessionTokens.soundcloud = body.soundcloud.sessionToken;
+  } else if (!body.soundcloud.connected) {
+    inMemoryExternalSessionTokens.soundcloud = null;
+  }
+
+  return {
+    mixcloud: {
+      configured: body.mixcloud.configured,
+      redirectUri: body.mixcloud.redirectUri,
+      developerPortalUrl: body.mixcloud.developerPortalUrl,
+      connected: body.mixcloud.connected,
+      user: body.mixcloud.user,
+    },
+    soundcloud: {
+      configured: body.soundcloud.configured,
+      redirectUri: body.soundcloud.redirectUri,
+      developerPortalUrl: body.soundcloud.developerPortalUrl,
+      connected: body.soundcloud.connected,
+      user: body.soundcloud.user,
+    },
+  };
+}
+
+export async function signInWithExternalProvider(
+  provider: ExternalAuthProvider
+): Promise<ExternalAuthUser> {
+  const urlRes = await fetch(`/api/sources/auth/${provider}/url`, {
+    credentials: 'include',
+  });
+  const urlData = (await urlRes.json()) as {
+    url?: string;
+    pollToken?: string;
+    redirectUri?: string;
+    notConfigured?: boolean;
+    error?: string;
+  };
+
+  if (!urlRes.ok || !urlData.url) {
+    if (urlData.notConfigured) {
+      throw new ExternalOAuthSetupRequiredError(
+        provider,
+        urlData.error || `${provider} OAuth is not configured on the server yet.`,
+        urlData.redirectUri || `${window.location.origin}/api/sources/auth/${provider}/callback`
+      );
+    }
+    throw new Error(urlData.error || `Unable to start ${provider} sign-in.`);
+  }
+
+  const popup = window.open(
+    urlData.url,
+    `verlune_${provider}_oauth`,
+    'width=600,height=720,menubar=no,toolbar=no,status=no'
+  );
+  if (!popup) {
+    throw new Error(
+      'Pop-up window was blocked. Please allow pop-ups for this site and click Sign In again.'
+    );
+  }
+
+  const pollToken = urlData.pollToken || '';
+
+  return new Promise<ExternalAuthUser>((resolve, reject) => {
+    let settled = false;
+    let pollTimer: number | null = null;
+    let closeCheckTimer: number | null = null;
+    let timeoutTimer: number | null = null;
+    let bc: BroadcastChannel | null = null;
+
+    const cleanup = () => {
+      window.removeEventListener('message', onMessage);
+      if (pollTimer !== null) window.clearInterval(pollTimer);
+      if (closeCheckTimer !== null) window.clearInterval(closeCheckTimer);
+      if (timeoutTimer !== null) window.clearTimeout(timeoutTimer);
+      if (bc) {
+        try {
+          bc.close();
+        } catch {
+          // ignore
+        }
+        bc = null;
+      }
+    };
+
+    const finishSuccess = (user: ExternalAuthUser, sessionToken?: string | null) => {
+      if (settled) return;
+      settled = true;
+      if (sessionToken) {
+        inMemoryExternalSessionTokens[provider] = sessionToken;
+      }
+      cleanup();
+      resolve(user);
+    };
+
+    const finishError = (msg: string) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error(msg));
+    };
+
+    const handlePayload = (data: unknown) => {
+      if (!data || typeof data !== 'object') return;
+      const payload = data as {
+        type?: string;
+        provider?: string;
+        sessionToken?: string;
+        user?: ExternalAuthUser;
+        error?: string;
+      };
+      if (payload.provider !== provider) return;
+      if (payload.type === 'VERLUNE_EXTERNAL_OAUTH_SUCCESS' && payload.user) {
+        finishSuccess(payload.user, payload.sessionToken ?? null);
+      } else if (payload.type === 'VERLUNE_EXTERNAL_OAUTH_ERROR') {
+        finishError(payload.error || 'Authentication failed.');
+      }
+    };
+
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.source && popup && event.source !== popup) return;
+      handlePayload(event.data);
+    };
+
+    window.addEventListener('message', onMessage);
+
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        bc = new BroadcastChannel('verlune_external_oauth');
+        bc.onmessage = (event) => handlePayload(event.data);
+      } catch {
+        // ignore unsupported BroadcastChannel
+      }
+    }
+
+    const checkStatusOnce = async () => {
+      if (settled || !pollToken) return false;
+      try {
+        const statusRes = await fetch(
+          `/api/sources/auth/${provider}/auth-status?pollToken=${encodeURIComponent(pollToken)}`,
+          { credentials: 'include' }
+        );
+        if (!statusRes.ok) return false;
+        const body = (await statusRes.json()) as {
+          status?: string;
+          sessionToken?: string;
+          user?: ExternalAuthUser;
+          error?: string;
+        };
+        if (body.status === 'success' && body.user) {
+          finishSuccess(body.user, body.sessionToken ?? null);
+          return true;
+        }
+        if (body.status === 'error') {
+          finishError(body.error || 'Authentication failed.');
+          return true;
+        }
+      } catch {
+        // transient polling error
+      }
+      return false;
+    };
+
+    pollTimer = window.setInterval(() => {
+      void checkStatusOnce();
+    }, 1000);
+
+    closeCheckTimer = window.setInterval(() => {
+      if (settled) return;
+      let isClosed = false;
+      try {
+        isClosed = popup.closed;
+      } catch {
+        isClosed = false;
+      }
+      if (isClosed) {
+        void checkStatusOnce().then((resolved) => {
+          if (resolved || settled) return;
+          void fetchExternalAuthStatus()
+            .then((bundle) => {
+              const state = bundle[provider];
+              if (state.connected && state.user) {
+                finishSuccess(state.user);
+              } else {
+                finishError('Sign-in popup was closed before completing authorization.');
+              }
+            })
+            .catch(() => {
+              finishError('Sign-in popup was closed before completing authorization.');
+            });
+        });
+      }
+    }, 400);
+
+    timeoutTimer = window.setTimeout(() => {
+      finishError('Sign-in timed out. Please try again.');
+    }, 180_000);
+  });
+}
+
+export async function signOutExternalProvider(provider: ExternalAuthProvider): Promise<void> {
+  const headers = buildExternalSessionHeaders(provider);
+  inMemoryExternalSessionTokens[provider] = null;
+  const res = await fetch(`/api/sources/auth/${provider}/logout`, {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error || `Unable to sign out of ${provider}`);
+  }
+}
+
+export async function fetchMixcloudUserLibrary(
+  section: MixcloudLibrarySection,
+  signal?: AbortSignal
+): Promise<MixcloudShowItem[]> {
+  const res = await fetch(
+    `/api/sources/auth/mixcloud/library?section=${encodeURIComponent(section)}`,
+    {
+      signal,
+      credentials: 'include',
+      headers: buildExternalSessionHeaders('mixcloud'),
+    }
+  );
+  const body = (await res.json()) as { shows?: MixcloudShowItem[]; error?: string };
+  if (res.status === 401) {
+    inMemoryExternalSessionTokens.mixcloud = null;
+    throw new ExternalAuthExpiredError(
+      'mixcloud',
+      body.error || 'Mixcloud session expired. Please sign in again.'
+    );
+  }
+  if (!res.ok) {
+    throw new Error(body.error || 'Unable to load Mixcloud account library');
+  }
+  return Array.isArray(body.shows) ? body.shows : [];
+}
+
+export async function fetchSoundCloudUserLibrary(
+  section: SoundCloudLibrarySection,
+  signal?: AbortSignal
+): Promise<SoundCloudSourceItem[]> {
+  const res = await fetch(
+    `/api/sources/auth/soundcloud/library?section=${encodeURIComponent(section)}`,
+    {
+      signal,
+      credentials: 'include',
+      headers: buildExternalSessionHeaders('soundcloud'),
+    }
+  );
+  const body = (await res.json()) as { items?: SoundCloudSourceItem[]; error?: string };
+  if (res.status === 401) {
+    inMemoryExternalSessionTokens.soundcloud = null;
+    throw new ExternalAuthExpiredError(
+      'soundcloud',
+      body.error || 'SoundCloud session expired. Please sign in again.'
+    );
+  }
+  if (!res.ok) {
+    throw new Error(body.error || 'Unable to load SoundCloud account library');
+  }
+  return Array.isArray(body.items) ? body.items : [];
+}
+

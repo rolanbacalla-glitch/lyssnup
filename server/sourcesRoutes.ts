@@ -1,5 +1,6 @@
 import express from 'express';
 import { assertSafeExternalStreamUrl } from './networkSafety.ts';
+import { getValidSoundCloudUserAccessToken } from './externalAuth.ts';
 
 export interface NormalizedMixcloudShow {
   id: string;
@@ -216,7 +217,7 @@ function pickBestMixcloudPicture(pictures: Record<string, unknown> | undefined):
   return '';
 }
 
-function normalizeMixcloudCloudcast(raw: unknown): NormalizedMixcloudShow | null {
+export function normalizeMixcloudCloudcast(raw: unknown): NormalizedMixcloudShow | null {
   if (!raw || typeof raw !== 'object') return null;
   const item = raw as Record<string, unknown>;
   const key = typeof item.key === 'string' ? item.key.trim() : '';
@@ -294,7 +295,7 @@ function cleanOEmbedTitle(rawTitle: unknown, authorName: string): string {
   return title;
 }
 
-function upgradeSoundCloudArtwork(rawUrl: string): string {
+export function upgradeSoundCloudArtwork(rawUrl: string): string {
   const safe = sanitizeHttpsMediaUrl(rawUrl);
   if (!safe) return '';
   // SoundCloud thumbnails frequently use -t500x500 or -large; leave valid URLs intact
@@ -591,9 +592,10 @@ export function createSourcesRouter(): express.Router {
     }
   });
 
-  // Optional Official SoundCloud API Search (active only when server env vars are configured)
+  // Official SoundCloud API Search (active via signed-in user OAuth session or server client credentials)
   router.get('/sources/soundcloud/search', async (req, res) => {
-    if (!hasOfficialSoundCloudCreds()) {
+    const userToken = await getValidSoundCloudUserAccessToken(req);
+    if (!userToken && !hasOfficialSoundCloudCreds()) {
       res.status(200).json({
         configured: false,
         items: [],
@@ -609,7 +611,7 @@ export function createSourcesRouter(): express.Router {
     }
 
     try {
-      const token = await getOfficialSoundCloudToken();
+      const token = userToken || (await getOfficialSoundCloudToken());
       const apiUrl = `https://api.soundcloud.com/tracks?q=${encodeURIComponent(query)}&access=playable&limit=18`;
       const upstream = await fetchJsonWithTimeout(apiUrl, {
         headers: {

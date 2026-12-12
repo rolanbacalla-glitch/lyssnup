@@ -20,6 +20,7 @@ import { createArtworkEnrichmentRouter } from './server/artworkEnrichment.ts';
 import { createCastRouter } from './server/castRoutes.ts';
 import { createSpokenWordRouter } from './server/spokenWordRoutes.ts';
 import { createSourcesRouter } from './server/sourcesRoutes.ts';
+import { createExternalAuthRouter } from './server/externalAuth.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -289,6 +290,7 @@ async function createAppServer() {
   app.use('/api', createArtworkEnrichmentRouter());
   app.use('/api', createCastRouter({ requireLanOrLoopback }));
   app.use('/api', createSpokenWordRouter());
+  app.use('/api/sources/auth', createExternalAuthRouter());
   app.use('/api', createSourcesRouter());
   app.use('/api/network-volume', requireLanOrLoopback, createNetworkVolumeRouter());
   registerRadioMetadataRoutes(app, assertSafeExternalStreamUrl);

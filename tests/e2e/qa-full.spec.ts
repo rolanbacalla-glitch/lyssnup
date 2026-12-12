@@ -882,4 +882,165 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
 
     expect(pageErrors).toEqual([]);
   });
+
+  test('Mixcloud & SoundCloud Sign In buttons open setup instructions or signed-in library tabs', async ({
+    page,
+    request,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    // 1. Verify backend auth config & status endpoints
+    const configRes = await request.get('/api/sources/auth/config');
+    expect(configRes.ok()).toBe(true);
+    const cfg = (await configRes.json()) as {
+      mixcloud: { redirectUri: string };
+      soundcloud: { redirectUri: string };
+    };
+    expect(cfg.mixcloud.redirectUri).toContain('/api/sources/auth/mixcloud/callback');
+    expect(cfg.soundcloud.redirectUri).toContain('/api/sources/auth/soundcloud/callback');
+
+    const statusRes = await request.get('/api/sources/auth/status');
+    expect(statusRes.ok()).toBe(true);
+
+    // 2. Navigate to Streaming view and inspect Sign In buttons & setup dialogs
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/?skipSplash=1', { waitUntil: 'domcontentloaded' });
+    await dismissSplashIfVisible(page);
+
+    await page.getByRole('button', { name: /^Streaming$/i }).first().click();
+    const mcSection = page.getByRole('region', { name: /Mixcloud DJ Mixes/i });
+    const scSection = page.getByRole('region', { name: /SoundCloud URL Resolver/i });
+
+    const mcSignIn = mcSection.getByRole('button', { name: /^Sign In$/i });
+    const scSignIn = scSection.getByRole('button', { name: /^Sign In$/i });
+    await expect(mcSignIn).toBeVisible();
+    await expect(scSignIn).toBeVisible();
+
+    // Clicking Sign In opens the OAuth setup guide when server client secrets are unset
+    await mcSignIn.click();
+    const setupDialog = page.getByRole('dialog', { name: /Mixcloud Account Sign-In/i });
+    if (await setupDialog.isVisible().catch(() => false)) {
+      await expect(setupDialog).toContainText('MIXCLOUD_CLIENT_ID');
+      await expect(setupDialog).toContainText('/api/sources/auth/mixcloud/callback');
+      await setupDialog.getByRole('button', { name: /^Close$/i }).click();
+      await expect(setupDialog).toBeHidden();
+    }
+
+    await scSignIn.click();
+    const scSetupDialog = page.getByRole('dialog', { name: /SoundCloud Account Sign-In/i });
+    if (await scSetupDialog.isVisible().catch(() => false)) {
+      await expect(scSetupDialog).toContainText('SOUNDCLOUD_CLIENT_ID');
+      await expect(scSetupDialog).toContainText('/api/sources/auth/soundcloud/callback');
+      await scSetupDialog.getByRole('button', { name: /^Close$/i }).click();
+      await expect(scSetupDialog).toBeHidden();
+    }
+
+    // 3. Simulate authenticated session status via route intercept & verify personal library tabs & Sign Out UI
+    await page.route('**/api/sources/auth/status', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          mixcloud: {
+            configured: true,
+            redirectUri: cfg.mixcloud.redirectUri,
+            developerPortalUrl: 'https://www.mixcloud.com/developers/',
+            connected: true,
+            user: {
+              id: 'mixcloud:testdj',
+              username: 'testdj',
+              displayName: 'Test DJ',
+              profileUrl: 'https://www.mixcloud.com/testdj/',
+              avatarUrl: '',
+            },
+          },
+          soundcloud: {
+            configured: true,
+            redirectUri: cfg.soundcloud.redirectUri,
+            developerPortalUrl: 'https://soundcloud.com/you/apps',
+            connected: true,
+            user: {
+              id: 'soundcloud:99',
+              username: 'scproducer',
+              displayName: 'SC Producer',
+              profileUrl: 'https://soundcloud.com/scproducer',
+              avatarUrl: '',
+            },
+          },
+        }),
+      });
+    });
+
+    await page.route('**/api/sources/auth/mixcloud/library*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          section: 'favorites',
+          shows: [
+            {
+              id: 'mixcloud:/testdj/late-night-tape/',
+              key: '/testdj/late-night-tape/',
+              url: 'https://www.mixcloud.com/testdj/late-night-tape/',
+              name: 'Late Night Tape',
+              artist: 'Test DJ',
+              artistUsername: 'testdj',
+              artistUrl: 'https://www.mixcloud.com/testdj/',
+              coverUrl: '',
+              durationSeconds: 3200,
+              playCount: 42,
+              listenerCount: 10,
+              tags: ['Ambient'],
+              createdTime: '2026-01-01T00:00:00Z',
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.route('**/api/sources/auth/soundcloud/library*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          section: 'likes',
+          items: [
+            {
+              id: 'soundcloud:12345',
+              title: 'Dawn Horizon',
+              artist: 'SC Producer',
+              authorUrl: 'https://soundcloud.com/scproducer',
+              permalinkUrl: 'https://soundcloud.com/scproducer/dawn-horizon',
+              coverUrl: '',
+              description: '',
+              durationSeconds: 210,
+              genre: 'Electronic',
+              isPlaylist: false,
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await dismissSplashIfVisible(page);
+    await page.getByRole('button', { name: /^Streaming$/i }).first().click();
+
+    await expect(mcSection.getByText(/Signed in as Test DJ \(@testdj\)/i)).toBeVisible();
+    await expect(mcSection.getByRole('button', { name: /^My Favorites$/i })).toBeVisible();
+    await expect(mcSection.getByRole('button', { name: /^My Feed$/i })).toBeVisible();
+    await expect(mcSection.getByRole('button', { name: /^Sign Out$/i })).toBeVisible();
+    await mcSection.getByRole('button', { name: /^My Favorites$/i }).click();
+    await expect(mcSection.getByText('Late Night Tape')).toBeVisible();
+
+    await expect(scSection.getByText(/Signed in as SC Producer \(@scproducer\)/i)).toBeVisible();
+    await expect(scSection.getByRole('button', { name: /^Liked Tracks$/i })).toBeVisible();
+    await expect(scSection.getByRole('button', { name: /^My Playlists$/i })).toBeVisible();
+    await expect(scSection.getByRole('button', { name: /^Sign Out$/i })).toBeVisible();
+    await scSection.getByRole('button', { name: /^Liked Tracks$/i }).click();
+    await expect(scSection.getByText('Dawn Horizon')).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+  });
 });

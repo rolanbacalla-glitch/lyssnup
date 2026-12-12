@@ -29,8 +29,13 @@ import {
 } from 'lucide-react';
 import type { SpotifyAdapterStatus } from '../audio/SpotifyAdapter';
 import {
+  ExternalAuthExpiredError,
+  ExternalOAuthSetupRequiredError,
   fetchCuratedSoundCloud,
+  fetchExternalAuthStatus,
   fetchMixcloudDiscover,
+  fetchMixcloudUserLibrary,
+  fetchSoundCloudUserLibrary,
   isLikelyMixcloudUrl,
   isLikelySoundCloudUrl,
   MIXCLOUD_FALLBACK_GENRES,
@@ -39,9 +44,15 @@ import {
   resolveSoundCloudUrl,
   searchMixcloudShows,
   searchSoundCloudCatalog,
+  signInWithExternalProvider,
+  signOutExternalProvider,
   soundCloudItemToTrack,
+  type ExternalAuthProvider,
+  type ExternalAuthStatusBundle,
   type MixcloudGenreOption,
+  type MixcloudLibrarySection,
   type MixcloudShowItem,
+  type SoundCloudLibrarySection,
   type SoundCloudSourceItem,
 } from '../services/externalSourcesService';
 import { liveAudioBridge } from '../services/liveAudioBridge';
@@ -147,6 +158,15 @@ export const StreamingView = memo(function StreamingView({
   const [soundCloudError, setSoundCloudError] = useState<string | null>(null);
   const [soundCloudSearchEnabled, setSoundCloudSearchEnabled] = useState(false);
 
+  // Mixcloud & SoundCloud OAuth session & personal library tabs
+  const [externalAuth, setExternalAuth] = useState<ExternalAuthStatusBundle | null>(null);
+  const [signingInExternal, setSigningInExternal] = useState<ExternalAuthProvider | null>(null);
+  const [signingOutExternal, setSigningOutExternal] = useState<ExternalAuthProvider | null>(null);
+  const [externalSetupModal, setExternalSetupModal] = useState<ExternalAuthProvider | null>(null);
+  const [copiedExternalUri, setCopiedExternalUri] = useState(false);
+  const [mixcloudTab, setMixcloudTab] = useState<'discover' | MixcloudLibrarySection>('discover');
+  const [soundCloudTab, setSoundCloudTab] = useState<'curated' | SoundCloudLibrarySection>('curated');
+
   // Other Streaming Services Guided Setup state
   const [savedSetups, setSavedSetups] = useState<
     Partial<Record<OtherStreamingServiceId, SavedServiceSetup>>
@@ -199,6 +219,16 @@ export const StreamingView = memo(function StreamingView({
         if (!controller.signal.aborted) setSoundCloudLoading(false);
       });
 
+    void fetchExternalAuthStatus(controller.signal)
+      .then((bundle) => {
+        if (!controller.signal.aborted) {
+          setExternalAuth(bundle);
+        }
+      })
+      .catch(() => {
+        // Non-fatal; public mode remains active
+      });
+
     return () => controller.abort();
   }, []);
 
@@ -209,7 +239,7 @@ export const StreamingView = memo(function StreamingView({
   }, [showOtherStreamingServices]);
 
   useEffect(() => {
-    if (!modalProvider && !setupServiceId) return;
+    if (!modalProvider && !setupServiceId && !externalSetupModal) return;
     const prevHtmlOverflow = document.documentElement.style.overflow;
     const prevBodyOverflow = document.body.style.overflow;
     document.documentElement.style.overflow = 'hidden';
@@ -219,6 +249,7 @@ export const StreamingView = memo(function StreamingView({
       if (e.key === 'Escape') {
         setModalProvider(null);
         setSetupServiceId(null);
+        setExternalSetupModal(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -227,7 +258,7 @@ export const StreamingView = memo(function StreamingView({
       document.body.style.overflow = prevBodyOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [modalProvider, setupServiceId]);
+  }, [modalProvider, setupServiceId, externalSetupModal]);
 
   const redirectUri =
     spotifyConfig?.redirectUri || `${window.location.origin}/`;
@@ -323,6 +354,8 @@ export const StreamingView = memo(function StreamingView({
     e.preventDefault();
     const raw = soundCloudInput.trim();
     if (!raw) return;
+    const canSearchCatalog =
+      soundCloudSearchEnabled || Boolean(externalAuth?.soundcloud.connected);
     setSoundCloudResolving(true);
     setSoundCloudError(null);
     try {
@@ -337,7 +370,7 @@ export const StreamingView = memo(function StreamingView({
           onPlayTrack(soundCloudItemToTrack(resolved));
           onShowToast?.(`Loaded SoundCloud: ${resolved.title}`);
         }
-      } else if (soundCloudSearchEnabled) {
+      } else if (canSearchCatalog) {
         const res = await searchSoundCloudCatalog(raw);
         if (res.items.length > 0) {
           setSoundCloudItems(res.items);
@@ -346,7 +379,7 @@ export const StreamingView = memo(function StreamingView({
         }
       } else {
         setSoundCloudError(
-          'Paste a full https://soundcloud.com/artist/track or /sets/ link to resolve and play.'
+          'Sign in to SoundCloud for catalog search, or paste any https://soundcloud.com/artist/track link.'
         );
       }
     } catch (err) {
@@ -355,6 +388,160 @@ export const StreamingView = memo(function StreamingView({
       setSoundCloudResolving(false);
     }
   };
+
+  const handleMixcloudTabChange = async (tab: 'discover' | MixcloudLibrarySection) => {
+    setMixcloudTab(tab);
+    setMixcloudLoading(true);
+    setMixcloudError(null);
+    try {
+      if (tab === 'discover') {
+        const res = await fetchMixcloudDiscover(activeMixcloudGenre, 8);
+        setMixcloudShows(res.shows);
+        const label =
+          mixcloudGenres.find((g) => g.slug === activeMixcloudGenre)?.label ?? 'Deep House';
+        setMixcloudModeLabel(`Popular · ${label}`);
+      } else {
+        const shows = await fetchMixcloudUserLibrary(tab);
+        setMixcloudShows(shows);
+        const labels: Record<MixcloudLibrarySection, string> = {
+          feed: 'My Feed',
+          favorites: 'My Favorites',
+          'listen-later': 'Listen Later',
+          cloudcasts: 'My Mixes',
+        };
+        setMixcloudModeLabel(labels[tab]);
+      }
+    } catch (err) {
+      if (err instanceof ExternalAuthExpiredError) {
+        setExternalAuth((prev) =>
+          prev
+            ? { ...prev, mixcloud: { ...prev.mixcloud, connected: false, user: null } }
+            : prev
+        );
+        setMixcloudTab('discover');
+      }
+      setMixcloudError(err instanceof Error ? err.message : 'Unable to load Mixcloud library');
+    } finally {
+      setMixcloudLoading(false);
+    }
+  };
+
+  const handleSoundCloudTabChange = async (tab: 'curated' | SoundCloudLibrarySection) => {
+    setSoundCloudTab(tab);
+    setSoundCloudLoading(true);
+    setSoundCloudError(null);
+    try {
+      if (tab === 'curated') {
+        const res = await fetchCuratedSoundCloud();
+        setSoundCloudItems(res.items);
+      } else {
+        const items = await fetchSoundCloudUserLibrary(tab);
+        setSoundCloudItems(items);
+      }
+    } catch (err) {
+      if (err instanceof ExternalAuthExpiredError) {
+        setExternalAuth((prev) =>
+          prev
+            ? { ...prev, soundcloud: { ...prev.soundcloud, connected: false, user: null } }
+            : prev
+        );
+        setSoundCloudTab('curated');
+      }
+      setSoundCloudError(err instanceof Error ? err.message : 'Unable to load SoundCloud library');
+    } finally {
+      setSoundCloudLoading(false);
+    }
+  };
+
+  const handleExternalSignIn = async (provider: ExternalAuthProvider) => {
+    const label = provider === 'mixcloud' ? 'Mixcloud' : 'SoundCloud';
+    if (externalAuth && !externalAuth[provider].configured) {
+      setCopiedExternalUri(false);
+      setExternalSetupModal(provider);
+      return;
+    }
+
+    setSigningInExternal(provider);
+    if (provider === 'mixcloud') setMixcloudError(null);
+    else setSoundCloudError(null);
+
+    try {
+      const user = await signInWithExternalProvider(provider);
+      const refreshed = await fetchExternalAuthStatus().catch(() => null);
+      if (refreshed) {
+        setExternalAuth(refreshed);
+      } else {
+        setExternalAuth((prev) =>
+          prev
+            ? {
+                ...prev,
+                [provider]: { ...prev[provider], connected: true, user },
+              }
+            : prev
+        );
+      }
+      onShowToast?.(`Signed in to ${label} as ${user.displayName}`);
+      if (provider === 'mixcloud') {
+        await handleMixcloudTabChange('favorites');
+      } else {
+        await handleSoundCloudTabChange('likes');
+      }
+    } catch (err) {
+      if (err instanceof ExternalOAuthSetupRequiredError) {
+        setCopiedExternalUri(false);
+        setExternalSetupModal(provider);
+      } else {
+        const msg = err instanceof Error ? err.message : `${label} sign-in failed`;
+        if (provider === 'mixcloud') setMixcloudError(msg);
+        else setSoundCloudError(msg);
+      }
+    } finally {
+      setSigningInExternal(null);
+    }
+  };
+
+  const handleExternalSignOut = async (provider: ExternalAuthProvider) => {
+    const label = provider === 'mixcloud' ? 'Mixcloud' : 'SoundCloud';
+    setSigningOutExternal(provider);
+    try {
+      await signOutExternalProvider(provider);
+      setExternalAuth((prev) =>
+        prev
+          ? {
+              ...prev,
+              [provider]: { ...prev[provider], connected: false, user: null },
+            }
+          : prev
+      );
+      onShowToast?.(`Signed out of ${label}`);
+      if (provider === 'mixcloud' && mixcloudTab !== 'discover') {
+        await handleMixcloudTabChange('discover');
+      }
+      if (provider === 'soundcloud' && soundCloudTab !== 'curated') {
+        await handleSoundCloudTabChange('curated');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : `Unable to sign out of ${label}`;
+      if (provider === 'mixcloud') setMixcloudError(msg);
+      else setSoundCloudError(msg);
+    } finally {
+      setSigningOutExternal(null);
+    }
+  };
+
+  const handleCopyExternalUri = async (uri: string) => {
+    try {
+      await navigator.clipboard.writeText(uri);
+      setCopiedExternalUri(true);
+      onShowToast?.('Callback URL copied to clipboard');
+      window.setTimeout(() => setCopiedExternalUri(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const isSoundCloudSearchActive =
+    soundCloudSearchEnabled || Boolean(externalAuth?.soundcloud.connected);
 
   const activeProviders = providers.filter((provider) => provider.id === 'spotify');
   const activeSetupSpec = setupServiceId
@@ -471,18 +658,74 @@ export const StreamingView = memo(function StreamingView({
                   <div className="flex items-center gap-2">
                     <h3 className="font-display text-xl font-bold text-white">Mixcloud</h3>
                     <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-400">
-                      Instant · Zero Key
+                      {externalAuth?.mixcloud.connected ? 'Signed In' : 'Instant · Zero Key'}
                     </span>
                   </div>
                   <p className="text-xs text-[#9CA3AF] truncate">
-                    Search DJ mixes, radio archives, or paste any mixcloud.com show URL
+                    {externalAuth?.mixcloud.connected && externalAuth.mixcloud.user
+                      ? `Signed in as ${externalAuth.mixcloud.user.displayName} (@${externalAuth.mixcloud.user.username})`
+                      : 'Search DJ mixes, sign in for favorites & feed, or paste mixcloud.com URL'}
                   </p>
                 </div>
               </div>
-              <span className="font-mono-tabular text-[11px] text-[#9CA3AF]">
-                {mixcloudModeLabel}
-              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                {externalAuth?.mixcloud.connected ? (
+                  <button
+                    type="button"
+                    disabled={signingOutExternal === 'mixcloud'}
+                    onClick={() => void handleExternalSignOut('mixcloud')}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-50 transition-colors whitespace-nowrap"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>{signingOutExternal === 'mixcloud' ? 'Signing out…' : 'Sign Out'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={signingInExternal === 'mixcloud'}
+                    onClick={() => void handleExternalSignIn('mixcloud')}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#5000FF] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#611aff] disabled:opacity-60 transition-colors whitespace-nowrap"
+                  >
+                    {signingInExternal === 'mixcloud' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <LogIn className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {signingInExternal === 'mixcloud' ? 'Signing in…' : 'Sign In'}
+                    </span>
+                  </button>
+                )}
+              </div>
             </div>
+
+            {/* Mixcloud Account / Discover Tabs when signed in */}
+            {externalAuth?.mixcloud.connected && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-white/10">
+                {(
+                  [
+                    { id: 'discover', label: 'Discover' },
+                    { id: 'favorites', label: 'My Favorites' },
+                    { id: 'feed', label: 'My Feed' },
+                    { id: 'listen-later', label: 'Listen Later' },
+                    { id: 'cloudcasts', label: 'My Mixes' },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => void handleMixcloudTabChange(t.id)}
+                    className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      mixcloudTab === t.id
+                        ? 'bg-[#27C5FF] text-[#050816]'
+                        : 'bg-white/[0.06] text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <form onSubmit={(e) => void handleMixcloudSubmit(e)} className="flex items-center gap-2">
               <div className="relative flex-1 min-w-0">
@@ -511,25 +754,27 @@ export const StreamingView = memo(function StreamingView({
             </form>
 
             {/* Curated Genre Pills */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-              {mixcloudGenres.map((genre) => {
-                const isSelected = activeMixcloudGenre === genre.slug && !mixcloudQuery.trim();
-                return (
-                  <button
-                    key={genre.slug}
-                    type="button"
-                    onClick={() => void handleMixcloudGenreSelect(genre)}
-                    className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors border whitespace-nowrap shrink-0 ${
-                      isSelected
-                        ? 'bg-white text-[#070709] border-white'
-                        : 'bg-white/[0.05] text-[#D1D5DB] border-white/10 hover:text-white hover:bg-white/10'
-                    }`}
-                  >
-                    {genre.label}
-                  </button>
-                );
-              })}
-            </div>
+            {mixcloudTab === 'discover' && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {mixcloudGenres.map((genre) => {
+                  const isSelected = activeMixcloudGenre === genre.slug && !mixcloudQuery.trim();
+                  return (
+                    <button
+                      key={genre.slug}
+                      type="button"
+                      onClick={() => void handleMixcloudGenreSelect(genre)}
+                      className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors border whitespace-nowrap shrink-0 ${
+                        isSelected
+                          ? 'bg-white text-[#070709] border-white'
+                          : 'bg-white/[0.05] text-[#D1D5DB] border-white/10 hover:text-white hover:bg-white/10'
+                      }`}
+                    >
+                      {genre.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {mixcloudError && (
               <div className="flex items-start gap-2 rounded-xl bg-rose-500/15 border border-rose-400/30 px-3 py-2 text-xs text-rose-100">
@@ -537,6 +782,13 @@ export const StreamingView = memo(function StreamingView({
                 <span>{mixcloudError}</span>
               </div>
             )}
+
+            <div className="flex items-center justify-between text-[11px] font-medium text-[#9CA3AF]">
+              <span>{mixcloudModeLabel}</span>
+              <span>
+                {mixcloudShows.length > 0 ? `${mixcloudShows.length} shows` : ''}
+              </span>
+            </div>
 
             <div className="divide-y divide-white/[0.08] max-h-[360px] overflow-y-auto pr-1">
               {mixcloudLoading && mixcloudShows.length === 0 ? (
@@ -663,26 +915,75 @@ export const StreamingView = memo(function StreamingView({
                   <div className="flex items-center gap-2">
                     <h3 className="font-display text-xl font-bold text-white">SoundCloud</h3>
                     <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-emerald-400">
-                      Instant · URL &amp; Picks
+                      {externalAuth?.soundcloud.connected ? 'Signed In' : 'Instant · URL & Picks'}
                     </span>
                   </div>
                   <p className="text-xs text-[#9CA3AF] truncate">
-                    {soundCloudSearchEnabled
-                      ? 'Search SoundCloud catalog or paste any track / set URL'
-                      : 'Paste any soundcloud.com track or set URL, or stream curated picks'}
+                    {externalAuth?.soundcloud.connected && externalAuth.soundcloud.user
+                      ? `Signed in as ${externalAuth.soundcloud.user.displayName} (@${externalAuth.soundcloud.user.username})`
+                      : isSoundCloudSearchActive
+                        ? 'Search SoundCloud catalog or paste any track / set URL'
+                        : 'Paste any soundcloud.com link, stream picks, or sign in for likes'}
                   </p>
                 </div>
               </div>
-              <a
-                href="https://soundcloud.com/discover"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#D1D5DB] hover:text-white whitespace-nowrap shrink-0"
-              >
-                <span>Open SoundCloud</span>
-                <ExternalLink className="h-3 w-3" />
-              </a>
+              <div className="flex items-center gap-2 shrink-0">
+                {externalAuth?.soundcloud.connected ? (
+                  <button
+                    type="button"
+                    disabled={signingOutExternal === 'soundcloud'}
+                    onClick={() => void handleExternalSignOut('soundcloud')}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-50 transition-colors whitespace-nowrap"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>{signingOutExternal === 'soundcloud' ? 'Signing out…' : 'Sign Out'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={signingInExternal === 'soundcloud'}
+                    onClick={() => void handleExternalSignIn('soundcloud')}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#FF5500] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#ff6a1f] disabled:opacity-60 transition-colors whitespace-nowrap"
+                  >
+                    {signingInExternal === 'soundcloud' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <LogIn className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {signingInExternal === 'soundcloud' ? 'Signing in…' : 'Sign In'}
+                    </span>
+                  </button>
+                )}
+              </div>
             </div>
+
+            {/* SoundCloud Account / Curated Tabs when signed in */}
+            {externalAuth?.soundcloud.connected && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-white/10">
+                {(
+                  [
+                    { id: 'curated', label: 'Curated & URL' },
+                    { id: 'likes', label: 'Liked Tracks' },
+                    { id: 'playlists', label: 'My Playlists' },
+                    { id: 'tracks', label: 'My Tracks' },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => void handleSoundCloudTabChange(t.id)}
+                    className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      soundCloudTab === t.id
+                        ? 'bg-[#FF5500] text-white'
+                        : 'bg-white/[0.06] text-[#D1D5DB] hover:bg-white/15 hover:text-white'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <form onSubmit={(e) => void handleSoundCloudSubmit(e)} className="flex items-center gap-2">
               <div className="relative flex-1 min-w-0">
@@ -693,7 +994,7 @@ export const StreamingView = memo(function StreamingView({
                   onChange={(e) => setSoundCloudInput(e.target.value)}
                   aria-label="Paste SoundCloud track or set URL"
                   placeholder={
-                    soundCloudSearchEnabled
+                    isSoundCloudSearchActive
                       ? 'Search tracks or paste https://soundcloud.com/...'
                       : 'Paste https://soundcloud.com/artist/track or /sets/...'
                   }
@@ -710,7 +1011,7 @@ export const StreamingView = memo(function StreamingView({
                 ) : (
                   <Play className="h-3.5 w-3.5 fill-current" />
                 )}
-                <span>{soundCloudSearchEnabled && !/^https?:\/\//i.test(soundCloudInput.trim()) ? 'Search' : 'Load URL'}</span>
+                <span>{isSoundCloudSearchActive && !/^https?:\/\//i.test(soundCloudInput.trim()) ? 'Search' : 'Load URL'}</span>
               </button>
             </form>
 
@@ -1307,6 +1608,144 @@ export const StreamingView = memo(function StreamingView({
                     </div>
                   </div>
                 ) : null}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Mixcloud & SoundCloud OAuth Setup Dialog (shown when server OAuth client credentials are not yet configured) */}
+      {externalSetupModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="external-oauth-setup-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setExternalSetupModal(null);
+            }}
+            className="fixed inset-0 z-[100] overflow-y-auto overscroll-contain touch-pan-y bg-[#070709]/92 backdrop-blur-2xl"
+          >
+            <div
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setExternalSetupModal(null);
+              }}
+              className="mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-start sm:justify-center px-5 sm:px-8 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))]"
+            >
+              <div className="space-y-5">
+                {(() => {
+                  const isMixcloud = externalSetupModal === 'mixcloud';
+                  const title = isMixcloud ? 'Mixcloud' : 'SoundCloud';
+                  const info = externalAuth?.[externalSetupModal];
+                  const callbackUri =
+                    info?.redirectUri ||
+                    `${window.location.origin}/api/sources/auth/${externalSetupModal}/callback`;
+                  const portalUrl =
+                    info?.developerPortalUrl ||
+                    (isMixcloud
+                      ? 'https://www.mixcloud.com/developers/'
+                      : 'https://soundcloud.com/you/apps');
+                  const idEnv = isMixcloud ? 'MIXCLOUD_CLIENT_ID' : 'SOUNDCLOUD_CLIENT_ID';
+                  const secretEnv = isMixcloud
+                    ? 'MIXCLOUD_CLIENT_SECRET'
+                    : 'SOUNDCLOUD_CLIENT_SECRET';
+
+                  return (
+                    <>
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="flex items-center gap-3">
+                          <div
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15"
+                            style={{
+                              backgroundColor: isMixcloud
+                                ? 'rgba(80, 0, 255, 0.22)'
+                                : 'rgba(255, 85, 0, 0.2)',
+                            }}
+                          >
+                            <StreamingBrandLogo brand={externalSetupModal} size="md" />
+                          </div>
+                          <div>
+                            <h2
+                              id="external-oauth-setup-title"
+                              className="font-display text-xl font-bold text-white"
+                            >
+                              {title} Account Sign-In
+                            </h2>
+                            <p className="mt-0.5 text-xs text-[#9CA3AF]">
+                              {isMixcloud
+                                ? 'Unlock My Feed, Favorites, Listen Later & Uploads'
+                                : 'Unlock Liked Tracks, Playlists, Uploads & Catalog Search'}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setExternalSetupModal(null)}
+                          aria-label="Close modal"
+                          className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/20"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      <div className="rounded-2xl border border-white/12 bg-white/[0.04] p-4 space-y-3 text-xs text-[#D1D5DB] leading-relaxed">
+                        <p>
+                          To enable 1-click OAuth sign-in with your personal {title} account, add your
+                          developer app callback URL below and configure{' '}
+                          <code className="font-mono-tabular text-white">{idEnv}</code> and{' '}
+                          <code className="font-mono-tabular text-white">{secretEnv}</code> in{' '}
+                          <strong className="text-white">Settings &gt; Secrets</strong>.
+                        </p>
+                        <p className="text-[#9CA3AF]">
+                          Public streaming, genre discovery, search (Mixcloud), and pasting direct URLs remain active immediately without signing in.
+                        </p>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <span className="block text-xs font-medium text-[#9CA3AF]">
+                          OAuth Redirect URI for {title} Developer App
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <code className="flex-1 truncate rounded-xl bg-black/45 border border-white/15 px-3 py-2 font-mono-tabular text-[11px] text-emerald-300">
+                            {callbackUri}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyExternalUri(callbackUri)}
+                            className="inline-flex items-center gap-1 rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-xs text-white hover:bg-white/20 shrink-0"
+                          >
+                            {copiedExternalUri ? (
+                              <Check className="h-3.5 w-3.5 text-emerald-400" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                            <span>{copiedExternalUri ? 'Copied' : 'Copy'}</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/10">
+                        <button
+                          type="button"
+                          onClick={() => setExternalSetupModal(null)}
+                          className="rounded-full bg-white/10 border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/20"
+                        >
+                          Close
+                        </button>
+                        <a
+                          href={portalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90"
+                        >
+                          <span>Open {title} Developers</span>
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             </div>
           </div>,
