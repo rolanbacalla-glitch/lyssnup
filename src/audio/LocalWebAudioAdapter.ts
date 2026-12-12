@@ -217,9 +217,6 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
   }
 
   prepareForUserGesture(): void {
-    if (isMobileOrTabletDevice() && (this.currentTrack?.objectUrl || this.currentTrack?.streamUrl)) {
-      return;
-    }
     try {
       const { ctx } = this.ensureAudioGraph();
       if (ctx.state === 'suspended') {
@@ -227,6 +224,9 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       }
     } catch {
       // Ignore if audio context creation is deferred
+    }
+    if (this.audioEl && this.audioEl.paused && (this.currentTrack?.objectUrl || this.currentTrack?.streamUrl)) {
+      void this.audioEl.play().catch(() => undefined);
     }
   }
 
@@ -614,7 +614,20 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       const el = this.ensureAudioElement(true);
       this.syncNativeVolume(el);
       this.isPlaying = true;
-      await el.play();
+      try {
+        await el.play();
+      } catch (playErr) {
+        const resumeOnTouch = () => {
+          window.removeEventListener('touchend', resumeOnTouch);
+          window.removeEventListener('click', resumeOnTouch);
+          if (this.audioEl && this.isPlaying) {
+            void this.audioEl.play().catch(() => undefined);
+          }
+        };
+        window.addEventListener('touchend', resumeOnTouch, { once: true });
+        window.addEventListener('click', resumeOnTouch, { once: true });
+        throw playErr;
+      }
       if (this.loadSequence !== seq) {
         el.pause();
       }

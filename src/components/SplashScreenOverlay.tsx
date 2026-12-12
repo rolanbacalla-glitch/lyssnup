@@ -97,7 +97,7 @@ export const SplashScreenOverlay = memo(function SplashScreenOverlay({
           className="fixed inset-0 z-[90] flex flex-col overflow-y-auto overscroll-contain text-white"
           style={{
             background:
-              'radial-gradient(125% 95% at 50% 0%, #0E1442 0%, #05071E 54%, #020310 100%)',
+              'radial-gradient(125% 95% at 50% 0%, #1c1c20 0%, #111114 54%, #08080a 100%)',
           }}
         >
           <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-5 pt-6 pb-4 sm:px-8 sm:py-10 lg:px-12">
@@ -105,10 +105,10 @@ export const SplashScreenOverlay = memo(function SplashScreenOverlay({
             <div className="grid grid-cols-1 items-center gap-7 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
               {/* Splash SVG Focal Centerpiece */}
               <div className="lg:order-2">
-                <div className="relative aspect-[3/2] w-full overflow-hidden rounded-3xl border border-white/15 bg-[#05071E] shadow-[0_28px_72px_-18px_rgba(0,0,0,0.88)]">
+                <div className="relative aspect-[3/2] w-full overflow-hidden rounded-3xl border border-white/15 bg-[#111114] shadow-[0_28px_72px_-18px_rgba(0,0,0,0.88)]">
                   <div
                     aria-hidden="true"
-                    className="absolute inset-0 flex items-center justify-center bg-[#05071E]"
+                    className="absolute inset-0 flex items-center justify-center bg-[#111114]"
                   >
                     <Disc3 className="h-10 w-10 text-white/20" />
                   </div>
@@ -159,7 +159,7 @@ export const SplashScreenOverlay = memo(function SplashScreenOverlay({
                     ref={continueBtnRef}
                     type="button"
                     onClick={onContinue}
-                    className="inline-flex min-h-[48px] items-center justify-center gap-2.5 rounded-full bg-white px-7 py-3 text-sm font-semibold text-[#070709] shadow-[0_14px_34px_-10px_rgba(255,255,255,0.45)] hover:bg-white/92 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#05071E]"
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2.5 rounded-full bg-white px-7 py-3 text-sm font-semibold text-[#070709] shadow-[0_14px_34px_-10px_rgba(255,255,255,0.45)] hover:bg-white/92 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#111114]"
                   >
                     <span>Continue</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -204,7 +204,7 @@ export const SplashScreenOverlay = memo(function SplashScreenOverlay({
           </div>
 
           {/* Mobile Sticky Thumb-Zone CTA Bar */}
-          <div className="sm:hidden sticky bottom-0 left-0 right-0 z-20 px-5 pt-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] bg-gradient-to-t from-[#020310] via-[#05071E]/95 to-transparent">
+          <div className="sm:hidden sticky bottom-0 left-0 right-0 z-20 px-5 pt-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] bg-gradient-to-t from-[#08080a] via-[#111114]/95 to-transparent">
             <div className="space-y-1.5">
               <button
                 type="button"

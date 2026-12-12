@@ -8,8 +8,8 @@
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone"],
   "orientation": "any",
-  "background_color": "#05071E",
-  "theme_color": "#05071E",
+  "background_color": "#111114",
+  "theme_color": "#111114",
   "categories": ["music", "multimedia", "entertainment"],
   "icons": [
     {
