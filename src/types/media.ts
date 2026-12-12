@@ -430,6 +430,8 @@ export interface SpotifySavedAlbum {
   uri: string;
   name: string;
   artist: string;
+  artistId?: string;
+  albumType?: 'album' | 'single' | 'compilation' | 'appears_on';
   coverUrl: string;
   releaseDate?: string;
   totalTracks: number;
@@ -442,8 +444,11 @@ export interface SpotifyPlaylistSummary {
   name: string;
   description: string;
   ownerName: string;
+  ownerId?: string;
   coverUrl: string;
   totalTracks: number;
+  isPublic?: boolean;
+  collaborative?: boolean;
 }
 
 export interface SpotifyArtistSummary {
@@ -455,6 +460,30 @@ export interface SpotifyArtistSummary {
   followers?: number;
 }
 
+export interface SpotifyShowSummary {
+  id: string;
+  uri: string;
+  name: string;
+  publisher: string;
+  description: string;
+  coverUrl: string;
+  totalEpisodes: number;
+}
+
+export interface SpotifyEpisodeSummary {
+  id: string;
+  uri: string;
+  name: string;
+  description: string;
+  showId?: string;
+  showName: string;
+  coverUrl: string;
+  releaseDate?: string;
+  durationSec: number;
+  isExplicit?: boolean;
+  track: Track;
+}
+
 export interface SpotifyBrowseCategory {
   id: string;
   name: string;
@@ -462,5 +491,3 @@ export interface SpotifyBrowseCategory {
   accentColor: string;
   query: string;
 }
-
-

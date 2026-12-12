@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import {
   AlertCircle,
+  Bookmark,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -16,32 +17,45 @@ import {
   Info,
   Library,
   ListMusic,
+  ListPlus,
   LogIn,
   LogOut,
+  Mic2,
   MonitorSpeaker,
   Music2,
   Play,
   Plus,
+  Radio,
   RefreshCw,
   Search,
   Shuffle,
+  Trash2,
   User,
+  UserCheck,
+  UserPlus,
+  Users,
+  X,
 } from 'lucide-react';
 import { preloadSpotifySdk, type SpotifyAdapterStatus } from '../audio/SpotifyAdapter';
 import {
+  isSpotifyInsufficientScopeError,
   SPOTIFY_BROWSE_CATEGORIES,
   spotifyService,
   type SpotifyArtistDetails,
   type SpotifyCategoryContent,
   type SpotifyConfigInfo,
+  type SpotifySearchItemType,
   type SpotifySearchResults,
+  type SpotifyShowDetails,
 } from '../services/spotifyService';
 import type {
   SpotifyArtistSummary,
   SpotifyBrowseCategory,
   SpotifyDevice,
+  SpotifyEpisodeSummary,
   SpotifyPlaylistSummary,
   SpotifySavedAlbum,
+  SpotifyShowSummary,
   SpotifyUserProfile,
   Track,
 } from '../types/media';
@@ -50,10 +64,24 @@ import { formatTime } from '../utils/lrcParser';
 import { StreamingBrandLogo } from './StreamingBrandLogo';
 
 type SpotifyTopSection = 'home' | 'browse' | 'library' | 'search';
-type SpotifyLibrarySubTab = 'playlists' | 'saved-tracks' | 'saved-albums' | 'recently-played';
-type SearchFilterType = 'all' | 'tracks' | 'artists' | 'albums' | 'playlists';
-type HomeFilterTab = 'all' | 'playlists' | 'albums' | 'artists' | 'top-tracks';
+type SpotifyLibrarySubTab =
+  | 'playlists'
+  | 'saved-tracks'
+  | 'saved-albums'
+  | 'followed-artists'
+  | 'podcasts'
+  | 'recently-played';
+type SearchFilterType =
+  | 'all'
+  | 'tracks'
+  | 'artists'
+  | 'albums'
+  | 'playlists'
+  | 'shows'
+  | 'episodes';
+type HomeFilterTab = 'all' | 'playlists' | 'albums' | 'artists' | 'top-tracks' | 'recent';
 type TopTimeRange = 'short_term' | 'medium_term' | 'long_term';
+type ArtistDiscographyGroup = 'all' | 'album' | 'single' | 'compilation' | 'appears_on';
 
 const DEFAULT_AMBIENT_COLOUR = 'rgba(29, 185, 84, 0.16)';
 const AMBIENT_PALETTE = [
@@ -73,6 +101,7 @@ type SpotifyRoute =
   | { kind: 'album'; album: SpotifySavedAlbum }
   | { kind: 'playlist'; playlist: SpotifyPlaylistSummary }
   | { kind: 'artist'; artistId: string; nameHint?: string; preview?: SpotifyArtistSummary }
+  | { kind: 'show'; showId: string; preview?: SpotifyShowSummary }
   | { kind: 'category'; category: SpotifyBrowseCategory };
 
 interface SpotifyContextRequest {
@@ -106,6 +135,19 @@ interface SpotifyBrowserPanelProps {
   onQueueCollection: (tracks: Track[]) => void;
   isFavoriteTrack?: (track: Track) => boolean;
   onToggleFavoriteTrack?: (track: Track) => void;
+}
+
+function mergeByKey<T>(existing: T[], incoming: T[], getKey: (item: T) => string): T[] {
+  const seen = new Set(existing.map(getKey));
+  const merged = [...existing];
+  for (const item of incoming) {
+    const key = getKey(item);
+    if (!seen.has(key)) {
+      seen.add(key);
+      merged.push(item);
+    }
+  }
+  return merged;
 }
 
 export function SpotifyBrowserPanel({
@@ -146,19 +188,24 @@ export function SpotifyBrowserPanel({
   const route = navStack[navIndex] ?? { kind: 'home' };
 
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [needsScopeReauth, setNeedsScopeReauth] = useState(false);
   const [startingContextId, setStartingContextId] = useState<string | null>(null);
 
-  // Home Hub Data
+  // Home & Browse Data
   const [homeLoaded, setHomeLoaded] = useState(false);
   const [topTracksRange, setTopTracksRange] = useState<TopTimeRange>('medium_term');
   const [topTracks, setTopTracks] = useState<Track[]>([]);
   const [topArtists, setTopArtists] = useState<SpotifyArtistSummary[]>([]);
   const [newReleases, setNewReleases] = useState<SpotifySavedAlbum[]>([]);
+  const [newReleasesHasMore, setNewReleasesHasMore] = useState(false);
 
   // Browse Categories
   const [categories, setCategories] = useState<SpotifyBrowseCategory[]>(SPOTIFY_BROWSE_CATEGORIES);
   const [categoryContent, setCategoryContent] = useState<SpotifyCategoryContent | null>(null);
+  const [categoryOffset, setCategoryOffset] = useState(0);
 
   // Library Data
   const [savedTracks, setSavedTracks] = useState<Track[]>([]);
@@ -171,14 +218,43 @@ export function SpotifyBrowserPanel({
   const [playlists, setPlaylists] = useState<SpotifyPlaylistSummary[]>([]);
   const [playlistsHasMore, setPlaylistsHasMore] = useState(false);
 
+  const [followedArtists, setFollowedArtists] = useState<SpotifyArtistSummary[]>([]);
+  const [followedArtistsAfter, setFollowedArtistsAfter] = useState<string | null>(null);
+  const [followedArtistsHasMore, setFollowedArtistsHasMore] = useState(false);
+
+  const [savedShows, setSavedShows] = useState<SpotifyShowSummary[]>([]);
+  const [savedShowsHasMore, setSavedShowsHasMore] = useState(false);
+  const [savedEpisodes, setSavedEpisodes] = useState<SpotifyEpisodeSummary[]>([]);
+  const [savedEpisodesHasMore, setSavedEpisodesHasMore] = useState(false);
+
   const [recentTracks, setRecentTracks] = useState<Track[]>([]);
 
   // Detail Views Data
   const [activeAlbumDetail, setActiveAlbumDetail] = useState<SpotifySavedAlbum | null>(null);
+  const [activeAlbumSaved, setActiveAlbumSaved] = useState(false);
+
   const [activePlaylistTracks, setActivePlaylistTracks] = useState<Track[]>([]);
   const [activePlaylistTotal, setActivePlaylistTotal] = useState(0);
+  const [activePlaylistHasMore, setActivePlaylistHasMore] = useState(false);
   const [activePlaylistRestricted, setActivePlaylistRestricted] = useState(false);
+
   const [activeArtistDetail, setActiveArtistDetail] = useState<SpotifyArtistDetails | null>(null);
+  const [artistDiscographyGroup, setArtistDiscographyGroup] = useState<ArtistDiscographyGroup>('all');
+
+  const [activeShowDetail, setActiveShowDetail] = useState<SpotifyShowDetails | null>(null);
+
+  // Spotify Library Saved-State Cache (Tracks)
+  const [savedTrackIdsMap, setSavedTrackIdsMap] = useState<Record<string, boolean>>({});
+  const checkedTrackIdsRef = useRef<Set<string>>(new Set());
+
+  // Playlist Creation & Picker Modal
+  const [showCreatePlaylistForm, setShowCreatePlaylistForm] = useState(false);
+  const [newPlaylistName, setNewPlaylistName] = useState('');
+  const [newPlaylistDesc, setNewPlaylistDesc] = useState('');
+  const [newPlaylistPublic, setNewPlaylistPublic] = useState(false);
+  const [isCreatingPlaylist, setIsCreatingPlaylist] = useState(false);
+  const [playlistPickerTrack, setPlaylistPickerTrack] = useState<Track | null>(null);
+  const [addingToPlaylistId, setAddingToPlaylistId] = useState<string | null>(null);
 
   // Search State
   const [searchQuery, setSearchQuery] = useState('');
@@ -187,12 +263,50 @@ export function SpotifyBrowserPanel({
   const [showDevSettings, setShowDevSettings] = useState(false);
   const homeContainerRef = useRef<HTMLDivElement | null>(null);
   const [searchResults, setSearchResults] = useState<SpotifySearchResults | null>(null);
+  const [searchOffsets, setSearchOffsets] = useState<Record<SearchFilterType, number>>({
+    all: 0,
+    tracks: 0,
+    artists: 0,
+    albums: 0,
+    playlists: 0,
+    shows: 0,
+    episodes: 0,
+  });
   const [isSearching, setIsSearching] = useState(false);
 
   const detailLoadSeqRef = useRef(0);
 
   const redirectUri = config?.redirectUri || `${window.location.origin}/`;
   const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
+
+  const showTempNotice = useCallback((msg: string) => {
+    setStatusNotice(msg);
+    window.setTimeout(() => {
+      setStatusNotice((prev) => (prev === msg ? null : prev));
+    }, 3600);
+  }, []);
+
+  const syncTrackSavedStates = useCallback(async (tracks: Track[]) => {
+    const uncheckedIds = Array.from(
+      new Set(
+        tracks
+          .filter((t) => !t.isSpokenWord && t.spotifyId && !checkedTrackIdsRef.current.has(t.spotifyId))
+          .map((t) => t.spotifyId!)
+      )
+    ).slice(0, 40);
+
+    if (uncheckedIds.length === 0) return;
+    uncheckedIds.forEach((id) => checkedTrackIdsRef.current.add(id));
+
+    try {
+      const res = await spotifyService.checkSavedStates('tracks', uncheckedIds);
+      if (Object.keys(res.map).length > 0) {
+        setSavedTrackIdsMap((prev) => ({ ...prev, ...res.map }));
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, []);
 
   const navigateTo = useCallback(
     (next: SpotifyRoute) => {
@@ -228,19 +342,42 @@ export function SpotifyBrowserPanel({
     }
   };
 
+  const handleReconnectForScopes = async () => {
+    setNeedsScopeReauth(false);
+    setLoadError(null);
+    await onLogout();
+    await onLogin(clientIdInput);
+  };
+
   const loadHomeData = useCallback(
     async (range: TopTimeRange = 'medium_term') => {
       if (!user) return;
       setIsLoading(true);
       setLoadError(null);
       try {
-        const [plRes, albumRes, tracksRes, artistsRes, releasesRes, catsRes] = await Promise.all([
+        const [
+          plRes,
+          albumRes,
+          tracksRes,
+          artistsRes,
+          releasesRes,
+          catsRes,
+          recentRes,
+          followedRes,
+        ] = await Promise.all([
           spotifyService.getPlaylists(0, 24).catch(() => ({ playlists: [], hasMore: false, total: 0 })),
-          spotifyService.getSavedAlbums(0, 12).catch(() => ({ albums: [], hasMore: false, total: 0 })),
-          spotifyService.getTopTracks(10, range),
-          spotifyService.getTopArtists(10, range),
-          spotifyService.getNewReleases(10),
+          spotifyService.getSavedAlbums(0, 24).catch(() => ({ albums: [], hasMore: false, total: 0 })),
+          spotifyService.getTopTracks(25, range),
+          spotifyService.getTopArtists(20, range),
+          spotifyService.getNewReleases(20, 0),
           spotifyService.getBrowseCategories(),
+          spotifyService.getRecentlyPlayed(30).catch(() => []),
+          spotifyService.getFollowedArtists('', 24).catch(() => ({
+            artists: [],
+            nextAfter: null,
+            hasMore: false,
+            total: 0,
+          })),
         ]);
 
         if (plRes.playlists.length > 0) setPlaylists(plRes.playlists);
@@ -249,16 +386,24 @@ export function SpotifyBrowserPanel({
         setSavedAlbumsHasMore(albumRes.hasMore);
         setTopTracks(tracksRes);
         setTopArtists(artistsRes);
-        setNewReleases(releasesRes);
+        setNewReleases(releasesRes.albums);
+        setNewReleasesHasMore(releasesRes.hasMore);
         setCategories(catsRes);
+        setRecentTracks(recentRes);
+        if (followedRes.artists.length > 0) {
+          setFollowedArtists(followedRes.artists);
+          setFollowedArtistsAfter(followedRes.nextAfter);
+          setFollowedArtistsHasMore(followedRes.hasMore);
+        }
         setHomeLoaded(true);
+        void syncTrackSavedStates([...tracksRes, ...recentRes]);
       } catch (err) {
         setLoadError(err instanceof Error ? err.message : 'Unable to load Spotify home');
       } finally {
         setIsLoading(false);
       }
     },
-    [user]
+    [user, syncTrackSavedStates]
   );
 
   const loadLibrarySection = useCallback(
@@ -272,17 +417,42 @@ export function SpotifyBrowserPanel({
           setPlaylists(res.playlists);
           setPlaylistsHasMore(res.hasMore);
         } else if (subTab === 'saved-tracks') {
-          const res = await spotifyService.getSavedTracks(0, 30);
+          const res = await spotifyService.getSavedTracks(0, 40);
           setSavedTracks(res.tracks);
           setSavedTracksHasMore(res.hasMore);
           setSavedTracksTotal(res.total);
+          setSavedTrackIdsMap((prev) => {
+            const next = { ...prev };
+            res.tracks.forEach((t) => {
+              if (t.spotifyId) {
+                next[t.spotifyId] = true;
+                checkedTrackIdsRef.current.add(t.spotifyId);
+              }
+            });
+            return next;
+          });
         } else if (subTab === 'saved-albums') {
           const res = await spotifyService.getSavedAlbums(0, 24);
           setSavedAlbums(res.albums);
           setSavedAlbumsHasMore(res.hasMore);
+        } else if (subTab === 'followed-artists') {
+          const res = await spotifyService.getFollowedArtists('', 24);
+          setFollowedArtists(res.artists);
+          setFollowedArtistsAfter(res.nextAfter);
+          setFollowedArtistsHasMore(res.hasMore);
+        } else if (subTab === 'podcasts') {
+          const [showsRes, episodesRes] = await Promise.all([
+            spotifyService.getSavedShows(0, 24),
+            spotifyService.getSavedEpisodes(0, 24),
+          ]);
+          setSavedShows(showsRes.shows);
+          setSavedShowsHasMore(showsRes.hasMore);
+          setSavedEpisodes(episodesRes.episodes);
+          setSavedEpisodesHasMore(episodesRes.hasMore);
         } else if (subTab === 'recently-played') {
-          const tracks = await spotifyService.getRecentlyPlayed(30);
+          const tracks = await spotifyService.getRecentlyPlayed(50);
           setRecentTracks(tracks);
+          void syncTrackSavedStates(tracks);
         }
       } catch (err) {
         setLoadError(err instanceof Error ? err.message : 'Unable to load Spotify library');
@@ -290,13 +460,15 @@ export function SpotifyBrowserPanel({
         setIsLoading(false);
       }
     },
-    [user]
+    [user, syncTrackSavedStates]
   );
 
   // Sync data when route changes (supports Back / Forward navigation smoothly)
   useEffect(() => {
     if (!user) {
       setHomeLoaded(false);
+      checkedTrackIdsRef.current.clear();
+      setSavedTrackIdsMap({});
       return;
     }
 
@@ -307,23 +479,45 @@ export function SpotifyBrowserPanel({
         void loadHomeData(topTracksRange);
       }
     } else if (route.kind === 'browse') {
-      if (categories.length === 0) {
+      if (categories.length <= 12) {
         void spotifyService.getBrowseCategories().then((cats) => {
           if (detailLoadSeqRef.current === seq) setCategories(cats);
+        });
+      }
+      if (newReleases.length === 0) {
+        void spotifyService.getNewReleases(20, 0).then((res) => {
+          if (detailLoadSeqRef.current === seq) {
+            setNewReleases(res.albums);
+            setNewReleasesHasMore(res.hasMore);
+          }
         });
       }
     } else if (route.kind === 'library') {
       void loadLibrarySection(route.subTab);
     } else if (route.kind === 'album') {
+      setActiveAlbumSaved(false);
+      void spotifyService
+        .checkSavedStates('albums', [route.album.id])
+        .then((res) => {
+          if (detailLoadSeqRef.current === seq) {
+            setActiveAlbumSaved(Boolean(res.map[route.album.id]));
+          }
+        })
+        .catch(() => undefined);
+
       if (route.album.tracks.length > 0) {
         setActiveAlbumDetail(route.album);
+        void syncTrackSavedStates(route.album.tracks);
       } else {
         setActiveAlbumDetail(route.album);
         setIsLoading(true);
         void spotifyService
           .getAlbumTracks(route.album.id)
           .then((full) => {
-            if (detailLoadSeqRef.current === seq) setActiveAlbumDetail(full);
+            if (detailLoadSeqRef.current === seq) {
+              setActiveAlbumDetail(full);
+              void syncTrackSavedStates(full.tracks);
+            }
           })
           .catch((err) => {
             if (detailLoadSeqRef.current === seq) {
@@ -337,6 +531,7 @@ export function SpotifyBrowserPanel({
     } else if (route.kind === 'playlist') {
       setActivePlaylistTracks([]);
       setActivePlaylistTotal(route.playlist.totalTracks);
+      setActivePlaylistHasMore(false);
       setActivePlaylistRestricted(false);
       setIsLoading(true);
       void spotifyService
@@ -345,7 +540,9 @@ export function SpotifyBrowserPanel({
           if (detailLoadSeqRef.current !== seq) return;
           setActivePlaylistTracks(res.tracks);
           setActivePlaylistTotal(res.total || route.playlist.totalTracks);
+          setActivePlaylistHasMore(res.hasMore);
           setActivePlaylistRestricted(Boolean(res.restricted));
+          void syncTrackSavedStates(res.tracks);
         })
         .catch((err) => {
           if (detailLoadSeqRef.current !== seq) return;
@@ -355,9 +552,18 @@ export function SpotifyBrowserPanel({
           if (detailLoadSeqRef.current === seq) setIsLoading(false);
         });
     } else if (route.kind === 'artist') {
+      setArtistDiscographyGroup('all');
       setActiveArtistDetail(
         route.preview
-          ? { artist: route.preview, topTracks: [], albums: [] }
+          ? {
+              artist: route.preview,
+              topTracks: [],
+              albums: [],
+              albumsHasMore: false,
+              albumsTotal: 0,
+              playlists: [],
+              isFollowing: false,
+            }
           : {
               artist: {
                 id: route.artistId,
@@ -368,6 +574,10 @@ export function SpotifyBrowserPanel({
               },
               topTracks: [],
               albums: [],
+              albumsHasMore: false,
+              albumsTotal: 0,
+              playlists: [],
+              isFollowing: false,
             }
       );
       setIsLoading(true);
@@ -376,10 +586,10 @@ export function SpotifyBrowserPanel({
         .then((details) => {
           if (detailLoadSeqRef.current === seq) {
             setActiveArtistDetail({
+              ...details,
               artist: details.artist.coverUrl || !route.preview ? details.artist : route.preview,
-              topTracks: details.topTracks,
-              albums: details.albums,
             });
+            void syncTrackSavedStates(details.topTracks);
           }
         })
         .catch((err) => {
@@ -390,13 +600,49 @@ export function SpotifyBrowserPanel({
         .finally(() => {
           if (detailLoadSeqRef.current === seq) setIsLoading(false);
         });
-    } else if (route.kind === 'category') {
-      setCategoryContent(null);
+    } else if (route.kind === 'show') {
+      setActiveShowDetail(
+        route.preview
+          ? {
+              show: route.preview,
+              episodes: [],
+              hasMore: false,
+              total: route.preview.totalEpisodes,
+              isSaved: false,
+            }
+          : null
+      );
       setIsLoading(true);
       void spotifyService
-        .getCategoryBrowseContent(route.category)
+        .getShowDetails(route.showId, 0, 20)
+        .then((details) => {
+          if (detailLoadSeqRef.current === seq) {
+            setActiveShowDetail({
+              ...details,
+              show: details.show.coverUrl || !route.preview ? details.show : route.preview,
+            });
+          }
+        })
+        .catch((err) => {
+          if (detailLoadSeqRef.current === seq) {
+            setLoadError(err instanceof Error ? err.message : 'Failed to load podcast show');
+          }
+        })
+        .finally(() => {
+          if (detailLoadSeqRef.current === seq) setIsLoading(false);
+        });
+    } else if (route.kind === 'category') {
+      setCategoryContent(null);
+      setCategoryOffset(0);
+      setIsLoading(true);
+      void spotifyService
+        .getCategoryBrowseContent(route.category, 0)
         .then((content) => {
-          if (detailLoadSeqRef.current === seq) setCategoryContent(content);
+          if (detailLoadSeqRef.current === seq) {
+            setCategoryContent(content);
+            setCategoryOffset(10);
+            void syncTrackSavedStates(content.tracks);
+          }
         })
         .catch((err) => {
           if (detailLoadSeqRef.current === seq) {
@@ -415,17 +661,20 @@ export function SpotifyBrowserPanel({
     loadHomeData,
     loadLibrarySection,
     categories.length,
+    newReleases.length,
+    syncTrackSavedStates,
   ]);
 
   const handleChangeTopRange = async (range: TopTimeRange) => {
     setTopTracksRange(range);
     try {
       const [tracksRes, artistsRes] = await Promise.all([
-        spotifyService.getTopTracks(10, range),
-        spotifyService.getTopArtists(10, range),
+        spotifyService.getTopTracks(25, range),
+        spotifyService.getTopArtists(20, range),
       ]);
       setTopTracks(tracksRes);
       setTopArtists(artistsRes);
+      void syncTrackSavedStates(tracksRes);
     } catch {
       // Ignore partial error
     }
@@ -435,6 +684,24 @@ export function SpotifyBrowserPanel({
     navigateTo({ kind: 'album', album });
   };
 
+  const handleOpenAlbumById = (
+    albumId: string,
+    albumName: string,
+    artistName: string,
+    coverUrl = ''
+  ) => {
+    if (!albumId) return;
+    handleOpenAlbum({
+      id: albumId,
+      uri: `spotify:album:${albumId}`,
+      name: albumName,
+      artist: artistName,
+      coverUrl,
+      totalTracks: 0,
+      tracks: [],
+    });
+  };
+
   const handleOpenPlaylist = (playlist: SpotifyPlaylistSummary) => {
     navigateTo({ kind: 'playlist', playlist });
   };
@@ -442,6 +709,10 @@ export function SpotifyBrowserPanel({
   const handleOpenArtist = (artistId: string, nameHint?: string, preview?: SpotifyArtistSummary) => {
     if (!artistId) return;
     navigateTo({ kind: 'artist', artistId, nameHint, preview });
+  };
+
+  const handleOpenShow = (show: SpotifyShowSummary) => {
+    navigateTo({ kind: 'show', showId: show.id, preview: show });
   };
 
   const handleOpenCategory = (category: SpotifyBrowseCategory) => {
@@ -539,42 +810,425 @@ export function SpotifyBrowserPanel({
     }
   };
 
-  const handleLoadMoreTracks = async () => {
-    setIsLoading(true);
+  const handleQuickPlayShow = async (show: SpotifyShowSummary, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    onPreparePlaybackGesture?.();
+    setStartingContextId(show.id);
+    setLoadError(null);
     try {
-      const res = await spotifyService.getSavedTracks(savedTracks.length, 30);
-      setSavedTracks((prev) => [...prev, ...res.tracks]);
+      const details = await spotifyService.getShowDetails(show.id, 0, 20);
+      const tracks = details.episodes.map((ep) => ep.track);
+      if (tracks.length > 0) {
+        onPlayCollection(
+          attachCollectionToTracks(tracks, {
+            key: `spotify:show:${show.id}`,
+            type: 'podcast',
+            title: show.name,
+            subtitle: show.publisher,
+            coverUrl: show.coverUrl,
+            trackCount: show.totalEpisodes || tracks.length,
+          }),
+          0
+        );
+      } else {
+        setLoadError(`No playable episodes found for ${show.name}.`);
+      }
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Unable to play podcast show');
+    } finally {
+      setStartingContextId(null);
+    }
+  };
+
+  // Pagination & Write Handlers
+  const handleLoadMoreTracks = async () => {
+    setIsLoadingMore(true);
+    try {
+      const res = await spotifyService.getSavedTracks(savedTracks.length, 40);
+      setSavedTracks((prev) => mergeByKey(prev, res.tracks, (t) => t.id));
       setSavedTracksHasMore(res.hasMore);
+      setSavedTrackIdsMap((prev) => {
+        const next = { ...prev };
+        res.tracks.forEach((t) => {
+          if (t.spotifyId) next[t.spotifyId] = true;
+        });
+        return next;
+      });
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Failed to load more tracks');
     } finally {
-      setIsLoading(false);
+      setIsLoadingMore(false);
     }
   };
 
   const handleLoadMoreAlbums = async () => {
-    setIsLoading(true);
+    setIsLoadingMore(true);
     try {
       const res = await spotifyService.getSavedAlbums(savedAlbums.length, 24);
-      setSavedAlbums((prev) => [...prev, ...res.albums]);
+      setSavedAlbums((prev) => mergeByKey(prev, res.albums, (a) => a.id));
       setSavedAlbumsHasMore(res.hasMore);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Failed to load more albums');
     } finally {
-      setIsLoading(false);
+      setIsLoadingMore(false);
     }
   };
 
   const handleLoadMorePlaylists = async () => {
-    setIsLoading(true);
+    setIsLoadingMore(true);
     try {
       const res = await spotifyService.getPlaylists(playlists.length, 30);
-      setPlaylists((prev) => [...prev, ...res.playlists]);
+      setPlaylists((prev) => mergeByKey(prev, res.playlists, (p) => p.id));
       setPlaylistsHasMore(res.hasMore);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Failed to load more playlists');
     } finally {
-      setIsLoading(false);
+      setIsLoadingMore(false);
+    }
+  };
+
+  const handleLoadMoreFollowedArtists = async () => {
+    if (!followedArtistsAfter) return;
+    setIsLoadingMore(true);
+    try {
+      const res = await spotifyService.getFollowedArtists(followedArtistsAfter, 24);
+      setFollowedArtists((prev) => mergeByKey(prev, res.artists, (a) => a.id));
+      setFollowedArtistsAfter(res.nextAfter);
+      setFollowedArtistsHasMore(res.hasMore);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Failed to load more followed artists');
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
+
+  const handleLoadMoreShows = async () => {
+    setIsLoadingMore(true);
+    try {
+      const res = await spotifyService.getSavedShows(savedShows.length, 24);
+      setSavedShows((prev) => mergeByKey(prev, res.shows, (s) => s.id));
+      setSavedShowsHasMore(res.hasMore);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Failed to load more podcasts');
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
+
+  const handleLoadMoreEpisodes = async () => {
+    setIsLoadingMore(true);
+    try {
+      const res = await spotifyService.getSavedEpisodes(savedEpisodes.length, 24);
+      setSavedEpisodes((prev) => mergeByKey(prev, res.episodes, (e) => e.id));
+      setSavedEpisodesHasMore(res.hasMore);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Failed to load more episodes');
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
+
+  const handleLoadMoreNewReleases = async () => {
+    setIsLoadingMore(true);
+    try {
+      const res = await spotifyService.getNewReleases(20, newReleases.length);
+      setNewReleases((prev) => mergeByKey(prev, res.albums, (a) => a.id));
+      setNewReleasesHasMore(res.hasMore);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Failed to load more new releases');
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
+
+  const handleLoadMorePlaylistTracks = async (playlistId: string) => {
+    setIsLoadingMore(true);
+    try {
+      const res = await spotifyService.getPlaylistTracks(playlistId, activePlaylistTracks.length, 50);
+      setActivePlaylistTracks((prev) => mergeByKey(prev, res.tracks, (t) => `${t.id}-${t.spotifyUri || ''}`));
+      setActivePlaylistHasMore(res.hasMore);
+      if (res.total > 0) setActivePlaylistTotal(res.total);
+      void syncTrackSavedStates(res.tracks);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Failed to load more playlist tracks');
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
+
+  const handleLoadMoreCategory = async (category: SpotifyBrowseCategory) => {
+    setIsLoadingMore(true);
+    try {
+      const next = await spotifyService.getCategoryBrowseContent(category, categoryOffset);
+      setCategoryContent((prev) => {
+        if (!prev) return next;
+        return {
+          playlists: mergeByKey(prev.playlists, next.playlists, (p) => p.id),
+          albums: mergeByKey(prev.albums, next.albums, (a) => a.id),
+          tracks: mergeByKey(prev.tracks, next.tracks, (t) => t.id),
+          hasMore: next.hasMore,
+        };
+      });
+      setCategoryOffset((prev) => prev + 10);
+      void syncTrackSavedStates(next.tracks);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Failed to load more category items');
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
+
+  const handleLoadMoreShowEpisodes = async (showId: string) => {
+    if (!activeShowDetail) return;
+    setIsLoadingMore(true);
+    try {
+      const res = await spotifyService.getShowDetails(
+        showId,
+        activeShowDetail.episodes.length,
+        20
+      );
+      setActiveShowDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              episodes: mergeByKey(prev.episodes, res.episodes, (e) => e.id),
+              hasMore: res.hasMore,
+            }
+          : prev
+      );
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Failed to load more episodes');
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
+
+  const handleChangeArtistDiscographyGroup = async (
+    artistId: string,
+    group: ArtistDiscographyGroup
+  ) => {
+    setArtistDiscographyGroup(group);
+    setIsLoadingMore(true);
+    try {
+      const includeGroups = group === 'all' ? 'album,single,compilation,appears_on' : group;
+      const res = await spotifyService.getArtistAlbums(artistId, includeGroups, 0, 20);
+      setActiveArtistDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              albums: res.albums,
+              albumsHasMore: res.hasMore,
+              albumsTotal: res.total,
+            }
+          : prev
+      );
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Failed to filter artist releases');
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
+
+  const handleLoadMoreArtistAlbums = async (artistId: string) => {
+    if (!activeArtistDetail) return;
+    setIsLoadingMore(true);
+    try {
+      const includeGroups =
+        artistDiscographyGroup === 'all'
+          ? 'album,single,compilation,appears_on'
+          : artistDiscographyGroup;
+      const res = await spotifyService.getArtistAlbums(
+        artistId,
+        includeGroups,
+        activeArtistDetail.albums.length,
+        20
+      );
+      setActiveArtistDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              albums: mergeByKey(prev.albums, res.albums, (a) => a.id),
+              albumsHasMore: res.hasMore,
+            }
+          : prev
+      );
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Failed to load more releases');
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
+
+  // Spotify Library Write Actions
+  const handleToggleSpotifyTrackSaved = async (track: Track) => {
+    const id = track.spotifyId;
+    if (!id || track.isSpokenWord) return;
+    const currentlySaved = Boolean(savedTrackIdsMap[id]);
+    const nextSaved = !currentlySaved;
+
+    setSavedTrackIdsMap((prev) => ({ ...prev, [id]: nextSaved }));
+    try {
+      await spotifyService.setTracksSaved([id], nextSaved);
+      showTempNotice(
+        nextSaved
+          ? `Saved "${track.title}" to Spotify Liked Songs`
+          : `Removed "${track.title}" from Spotify Liked Songs`
+      );
+      if (!nextSaved) {
+        setSavedTracks((prev) => prev.filter((t) => t.spotifyId !== id));
+      }
+    } catch (err) {
+      setSavedTrackIdsMap((prev) => ({ ...prev, [id]: currentlySaved }));
+      if (isSpotifyInsufficientScopeError(err)) {
+        setNeedsScopeReauth(true);
+      }
+      setLoadError(err instanceof Error ? err.message : 'Failed to update Spotify Liked Songs');
+    }
+  };
+
+  const handleToggleSpotifyAlbumSaved = async (album: SpotifySavedAlbum) => {
+    const nextSaved = !activeAlbumSaved;
+    setActiveAlbumSaved(nextSaved);
+    try {
+      await spotifyService.setAlbumsSaved([album.id], nextSaved);
+      showTempNotice(
+        nextSaved
+          ? `Saved "${album.name}" to your Spotify Library`
+          : `Removed "${album.name}" from your Spotify Library`
+      );
+      if (nextSaved) {
+        setSavedAlbums((prev) => mergeByKey([album], prev, (a) => a.id));
+      } else {
+        setSavedAlbums((prev) => prev.filter((a) => a.id !== album.id));
+      }
+    } catch (err) {
+      setActiveAlbumSaved(!nextSaved);
+      if (isSpotifyInsufficientScopeError(err)) {
+        setNeedsScopeReauth(true);
+      }
+      setLoadError(err instanceof Error ? err.message : 'Failed to update Spotify album library');
+    }
+  };
+
+  const handleToggleFollowArtist = async (artist: SpotifyArtistSummary) => {
+    if (!activeArtistDetail) return;
+    const nextFollow = !activeArtistDetail.isFollowing;
+    setActiveArtistDetail((prev) => (prev ? { ...prev, isFollowing: nextFollow } : prev));
+    try {
+      await spotifyService.setArtistsFollowed([artist.id], nextFollow);
+      showTempNotice(
+        nextFollow ? `Following ${artist.name} on Spotify` : `Unfollowed ${artist.name}`
+      );
+      if (nextFollow) {
+        setFollowedArtists((prev) => mergeByKey([artist], prev, (a) => a.id));
+      } else {
+        setFollowedArtists((prev) => prev.filter((a) => a.id !== artist.id));
+      }
+    } catch (err) {
+      setActiveArtistDetail((prev) => (prev ? { ...prev, isFollowing: !nextFollow } : prev));
+      if (isSpotifyInsufficientScopeError(err)) {
+        setNeedsScopeReauth(true);
+      }
+      setLoadError(err instanceof Error ? err.message : 'Failed to update artist follow state');
+    }
+  };
+
+  const handleToggleSaveShow = async (show: SpotifyShowSummary) => {
+    if (!activeShowDetail) return;
+    const nextSaved = !activeShowDetail.isSaved;
+    setActiveShowDetail((prev) => (prev ? { ...prev, isSaved: nextSaved } : prev));
+    try {
+      await spotifyService.setShowsSaved([show.id], nextSaved);
+      showTempNotice(
+        nextSaved
+          ? `Saved "${show.name}" to Spotify Podcasts`
+          : `Removed "${show.name}" from Spotify Podcasts`
+      );
+      if (nextSaved) {
+        setSavedShows((prev) => mergeByKey([show], prev, (s) => s.id));
+      } else {
+        setSavedShows((prev) => prev.filter((s) => s.id !== show.id));
+      }
+    } catch (err) {
+      setActiveShowDetail((prev) => (prev ? { ...prev, isSaved: !nextSaved } : prev));
+      if (isSpotifyInsufficientScopeError(err)) {
+        setNeedsScopeReauth(true);
+      }
+      setLoadError(err instanceof Error ? err.message : 'Failed to update saved podcasts');
+    }
+  };
+
+  const handleCreatePlaylist = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = newPlaylistName.trim();
+    if (!name) return;
+    setIsCreatingPlaylist(true);
+    setLoadError(null);
+    try {
+      const created = await spotifyService.createPlaylist({
+        name,
+        description: newPlaylistDesc.trim(),
+        isPublic: newPlaylistPublic,
+      });
+      setPlaylists((prev) => [created, ...prev]);
+      setNewPlaylistName('');
+      setNewPlaylistDesc('');
+      setShowCreatePlaylistForm(false);
+      showTempNotice(`Created Spotify playlist "${created.name}"`);
+      if (playlistPickerTrack?.spotifyUri) {
+        await spotifyService.addTracksToPlaylist(created.id, [playlistPickerTrack.spotifyUri]);
+        showTempNotice(`Created "${created.name}" and added "${playlistPickerTrack.title}"`);
+        setPlaylistPickerTrack(null);
+      }
+    } catch (err) {
+      if (isSpotifyInsufficientScopeError(err)) {
+        setNeedsScopeReauth(true);
+      }
+      setLoadError(err instanceof Error ? err.message : 'Failed to create Spotify playlist');
+    } finally {
+      setIsCreatingPlaylist(false);
+    }
+  };
+
+  const handleAddTrackToSpotifyPlaylist = async (playlist: SpotifyPlaylistSummary, track: Track) => {
+    if (!track.spotifyUri) return;
+    setAddingToPlaylistId(playlist.id);
+    try {
+      await spotifyService.addTracksToPlaylist(playlist.id, [track.spotifyUri]);
+      setPlaylistPickerTrack(null);
+      showTempNotice(`Added "${track.title}" to "${playlist.name}"`);
+      setPlaylists((prev) =>
+        prev.map((p) =>
+          p.id === playlist.id ? { ...p, totalTracks: p.totalTracks + 1 } : p
+        )
+      );
+    } catch (err) {
+      if (isSpotifyInsufficientScopeError(err)) {
+        setNeedsScopeReauth(true);
+      }
+      setLoadError(err instanceof Error ? err.message : 'Failed to add track to playlist');
+    } finally {
+      setAddingToPlaylistId(null);
+    }
+  };
+
+  const handleRemoveTrackFromSpotifyPlaylist = async (
+    playlist: SpotifyPlaylistSummary,
+    track: Track
+  ) => {
+    if (!track.spotifyUri) return;
+    try {
+      await spotifyService.removeTracksFromPlaylist(playlist.id, [track.spotifyUri]);
+      setActivePlaylistTracks((prev) =>
+        prev.filter((t) => t.spotifyUri !== track.spotifyUri)
+      );
+      setActivePlaylistTotal((prev) => Math.max(0, prev - 1));
+      showTempNotice(`Removed "${track.title}" from "${playlist.name}"`);
+    } catch (err) {
+      if (isSpotifyInsufficientScopeError(err)) {
+        setNeedsScopeReauth(true);
+      }
+      setLoadError(err instanceof Error ? err.message : 'Failed to remove track from playlist');
     }
   };
 
@@ -591,12 +1245,79 @@ export function SpotifyBrowserPanel({
     setIsSearching(true);
     setLoadError(null);
     try {
-      const results = await spotifyService.searchCatalog(q);
+      const results = await spotifyService.searchCatalog(q, 0, [
+        'track',
+        'album',
+        'playlist',
+        'artist',
+        'show',
+        'episode',
+      ]);
       setSearchResults(results);
+      setSearchOffsets({
+        all: 10,
+        tracks: 10,
+        artists: 10,
+        albums: 10,
+        playlists: 10,
+        shows: 10,
+        episodes: 10,
+      });
+      void syncTrackSavedStates(results.tracks);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Spotify search failed');
     } finally {
       setIsSearching(false);
+    }
+  };
+
+  const handleLoadMoreSearch = async (filter: SearchFilterType) => {
+    const q = searchQuery.trim();
+    if (!q || !searchResults) return;
+    const nextOffset = searchOffsets[filter] ?? 10;
+    const typeMap: Record<SearchFilterType, SpotifySearchItemType[]> = {
+      all: ['track', 'album', 'playlist', 'artist', 'show', 'episode'],
+      tracks: ['track'],
+      artists: ['artist'],
+      albums: ['album'],
+      playlists: ['playlist'],
+      shows: ['show'],
+      episodes: ['episode'],
+    };
+
+    setIsLoadingMore(true);
+    try {
+      const next = await spotifyService.searchCatalog(q, nextOffset, typeMap[filter]);
+      setSearchResults((prev) => {
+        if (!prev) return next;
+        return {
+          tracks: mergeByKey(prev.tracks, next.tracks, (t) => t.id),
+          albums: mergeByKey(prev.albums, next.albums, (a) => a.id),
+          playlists: mergeByKey(prev.playlists, next.playlists, (p) => p.id),
+          artists: mergeByKey(prev.artists, next.artists, (a) => a.id),
+          shows: mergeByKey(prev.shows, next.shows, (s) => s.id),
+          episodes: mergeByKey(prev.episodes, next.episodes, (e) => e.id),
+          hasMore: {
+            tracks: filter === 'all' || filter === 'tracks' ? next.hasMore.tracks : prev.hasMore.tracks,
+            albums: filter === 'all' || filter === 'albums' ? next.hasMore.albums : prev.hasMore.albums,
+            playlists:
+              filter === 'all' || filter === 'playlists' ? next.hasMore.playlists : prev.hasMore.playlists,
+            artists: filter === 'all' || filter === 'artists' ? next.hasMore.artists : prev.hasMore.artists,
+            shows: filter === 'all' || filter === 'shows' ? next.hasMore.shows : prev.hasMore.shows,
+            episodes:
+              filter === 'all' || filter === 'episodes' ? next.hasMore.episodes : prev.hasMore.episodes,
+          },
+        };
+      });
+      setSearchOffsets((prev) => ({
+        ...prev,
+        [filter]: nextOffset + 10,
+      }));
+      void syncTrackSavedStates(next.tracks);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Failed to load more results');
+    } finally {
+      setIsLoadingMore(false);
     }
   };
 
@@ -608,6 +1329,12 @@ export function SpotifyBrowserPanel({
       setIsRefreshingDevices(false);
     }
   };
+
+  const editablePlaylists = useMemo(() => {
+    if (!user) return playlists;
+    const owned = playlists.filter((p) => p.ownerId === user.id || p.collaborative);
+    return owned.length > 0 ? owned : playlists;
+  }, [playlists, user]);
 
   if (!user && isRestoringSession) {
     return (
@@ -891,9 +1618,34 @@ export function SpotifyBrowserPanel({
         )}
       </section>
 
-      {/* Spotify Desktop App Navigation Chrome: Primary Tabs + Search */}
+      {/* Spotify Desktop App Navigation Chrome: History Controls + Primary Tabs + Search */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
+          {/* History Back / Forward */}
+          <div className="flex items-center gap-1 rounded-full bg-white/[0.04] border border-white/10 p-1">
+            <button
+              type="button"
+              onClick={() => navIndex > 0 && setNavIndex((i) => Math.max(0, i - 1))}
+              disabled={navIndex <= 0}
+              aria-label="Go back"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-white/85 hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                navIndex < navStack.length - 1 &&
+                setNavIndex((i) => Math.min(navStack.length - 1, i + 1))
+              }
+              disabled={navIndex >= navStack.length - 1}
+              aria-label="Go forward"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-white/85 hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+
           {/* Primary Sections */}
           <nav
             aria-label="Spotify Navigation"
@@ -951,7 +1703,7 @@ export function SpotifyBrowserPanel({
                   setSearchResults(null);
                 }
               }}
-              placeholder="What do you want to play?"
+              placeholder="Songs, artists, albums, podcasts..."
               className="w-full rounded-full bg-white/[0.06] border border-white/15 pl-10 pr-4 py-2 text-xs sm:text-sm text-white placeholder-[#9CA3AF] focus:border-[#1DB954]/60 focus:outline-none"
             />
           </div>
@@ -967,12 +1719,14 @@ export function SpotifyBrowserPanel({
 
       {/* Your Library Sub-Filters */}
       {route.kind === 'library' && (
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           {(
             [
               { id: 'playlists', label: 'Playlists', icon: ListMusic },
               { id: 'saved-tracks', label: 'Liked Songs', icon: Heart },
               { id: 'saved-albums', label: 'Saved Albums', icon: Disc3 },
+              { id: 'followed-artists', label: 'Followed Artists', icon: Users },
+              { id: 'podcasts', label: 'Podcasts & Shows', icon: Mic2 },
               { id: 'recently-played', label: 'Recently Played', icon: History },
             ] as {
               id: SpotifyLibrarySubTab;
@@ -987,7 +1741,7 @@ export function SpotifyBrowserPanel({
                 key={sub.id}
                 type="button"
                 onClick={() => navigateTo({ kind: 'library', subTab: sub.id })}
-                className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors border ${
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg px-3 py-2 text-xs font-medium transition-colors border ${
                   active
                     ? 'bg-white text-[#070709] border-white font-semibold'
                     : 'bg-white/[0.05] text-[#D1D5DB] border-white/10 hover:bg-white/10 hover:text-white'
@@ -1001,6 +1755,42 @@ export function SpotifyBrowserPanel({
         </div>
       )}
 
+      {needsScopeReauth && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl bg-amber-500/15 border border-amber-400/35 px-4 py-3 text-xs text-amber-100">
+          <div className="flex items-start gap-2.5">
+            <Info className="h-4 w-4 shrink-0 text-amber-300 mt-0.5" />
+            <span>
+              Your current Spotify login session only includes read-only permissions. Reconnect once to grant library &amp; playlist editing access.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleReconnectForScopes()}
+            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#1DB954] px-4 py-1.5 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] whitespace-nowrap shrink-0"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Reconnect Spotify</span>
+          </button>
+        </div>
+      )}
+
+      {statusNotice && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#1DB954]/15 border border-[#1DB954]/35 px-4 py-2.5 text-xs text-emerald-100">
+          <div className="flex items-center gap-2">
+            <Check className="h-4 w-4 shrink-0 text-[#4ade80]" />
+            <span>{statusNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStatusNotice(null)}
+            aria-label="Dismiss notification"
+            className="text-emerald-200/70 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {loadError && (
         <div className="flex items-start gap-2.5 rounded-2xl bg-rose-500/15 border border-rose-400/35 px-4 py-3 text-xs text-rose-100">
           <AlertCircle className="h-4 w-4 shrink-0 text-rose-300 mt-0.5" />
@@ -1011,6 +1801,7 @@ export function SpotifyBrowserPanel({
       {/* ===================== DETAIL ROUTE: ALBUM ===================== */}
       {route.kind === 'album' && (() => {
         const album = activeAlbumDetail ?? route.album;
+        const resolvedArtistId = album.artistId || album.tracks[0]?.spotifyArtistId;
         return (
           <section className="tvos-glass rounded-3xl p-6 space-y-6 border border-white/15">
             <div className="flex flex-col sm:flex-row items-center sm:items-end gap-6">
@@ -1033,12 +1824,10 @@ export function SpotifyBrowserPanel({
                   {album.name}
                 </h3>
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 text-sm text-[#D1D5DB]">
-                  {album.tracks[0]?.spotifyArtistId ? (
+                  {resolvedArtistId ? (
                     <button
                       type="button"
-                      onClick={() =>
-                        handleOpenArtist(album.tracks[0].spotifyArtistId!, album.artist)
-                      }
+                      onClick={() => handleOpenArtist(resolvedArtistId, album.artist)}
                       className="font-semibold text-[#1DB954] hover:underline"
                     >
                       {album.artist}
@@ -1048,9 +1837,10 @@ export function SpotifyBrowserPanel({
                   )}
                 </div>
                 <p className="text-xs font-mono-tabular text-[#9CA3AF]">
-                  Album{album.releaseDate ? ` · ${album.releaseDate.slice(0, 4)}` : ''} · {album.tracks.length || album.totalTracks} songs
+                  {album.albumType === 'single' ? 'Single / EP' : 'Album'}
+                  {album.releaseDate ? ` · ${album.releaseDate.slice(0, 4)}` : ''} · {album.tracks.length || album.totalTracks} songs
                 </p>
-                <div className="pt-3 grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-center sm:justify-start gap-2.5 w-full sm:w-auto">
+                <div className="pt-3 flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
                   <button
                     type="button"
                     onClick={() =>
@@ -1102,6 +1892,22 @@ export function SpotifyBrowserPanel({
                       <span>Shuffle</span>
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleSpotifyAlbumSaved(album)}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-medium border transition-colors ${
+                      activeAlbumSaved
+                        ? 'bg-[#1DB954]/20 border-[#1DB954]/45 text-[#4ade80]'
+                        : 'bg-white/[0.08] border-white/15 text-white hover:bg-white/15'
+                    }`}
+                  >
+                    {activeAlbumSaved ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Bookmark className="h-3.5 w-3.5" />
+                    )}
+                    <span>{activeAlbumSaved ? 'Saved in Library' : 'Save Album'}</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -1112,6 +1918,9 @@ export function SpotifyBrowserPanel({
               <SpotifyTrackList
                 tracks={album.tracks}
                 currentTrackId={currentTrackId}
+                savedTrackIdsMap={savedTrackIdsMap}
+                onToggleSpotifySaved={(t) => void handleToggleSpotifyTrackSaved(t)}
+                onOpenPlaylistPicker={(t) => setPlaylistPickerTrack(t)}
                 isFavoriteTrack={isFavoriteTrack}
                 onToggleFavoriteTrack={onToggleFavoriteTrack}
                 onPlayTrack={(idx) =>
@@ -1129,6 +1938,9 @@ export function SpotifyBrowserPanel({
                 }
                 onAddToQueue={onAddToQueue}
                 onOpenArtist={(artistId, name) => handleOpenArtist(artistId, name)}
+                onOpenAlbum={(albumId, name, artist, cover) =>
+                  handleOpenAlbumById(albumId, name, artist, cover)
+                }
               />
             )}
           </section>
@@ -1138,11 +1950,12 @@ export function SpotifyBrowserPanel({
       {/* ===================== DETAIL ROUTE: PLAYLIST ===================== */}
       {route.kind === 'playlist' && (() => {
         const pl = route.playlist;
+        const canEditPlaylist = Boolean(pl.ownerId === user.id || pl.collaborative);
         const trackCountLabel =
-          activePlaylistTracks.length > 0
-            ? `${activePlaylistTracks.length} tracks loaded`
-            : activePlaylistTotal > 0
-              ? `${activePlaylistTotal} tracks`
+          activePlaylistTotal > 0
+            ? `${activePlaylistTracks.length} of ${activePlaylistTotal.toLocaleString()} tracks loaded`
+            : activePlaylistTracks.length > 0
+              ? `${activePlaylistTracks.length} tracks loaded`
               : 'Spotify Playlist';
 
         return (
@@ -1227,30 +2040,55 @@ export function SpotifyBrowserPanel({
               </div>
             </div>
 
-            {isLoading ? (
+            {isLoading && activePlaylistTracks.length === 0 ? (
               <p className="text-sm text-[#9CA3AF] py-8 text-center">Loading playlist tracks...</p>
             ) : activePlaylistTracks.length > 0 ? (
-              <SpotifyTrackList
-                tracks={activePlaylistTracks}
-                currentTrackId={currentTrackId}
-                isFavoriteTrack={isFavoriteTrack}
-                onToggleFavoriteTrack={onToggleFavoriteTrack}
-                onPlayTrack={(idx) =>
-                  onPlayCollection(
-                    attachCollectionToTracks(activePlaylistTracks, {
-                      key: `spotify:playlist:${pl.id}`,
-                      type: 'playlist',
-                      title: pl.name,
-                      subtitle: pl.ownerName ? `By ${pl.ownerName}` : 'Spotify Playlist',
-                      coverUrl: pl.coverUrl,
-                      trackCount: activePlaylistTotal || pl.totalTracks || activePlaylistTracks.length,
-                    }),
-                    idx
-                  )
-                }
-                onAddToQueue={onAddToQueue}
-                onOpenArtist={(artistId, name) => handleOpenArtist(artistId, name)}
-              />
+              <div className="space-y-4">
+                <SpotifyTrackList
+                  tracks={activePlaylistTracks}
+                  currentTrackId={currentTrackId}
+                  savedTrackIdsMap={savedTrackIdsMap}
+                  onToggleSpotifySaved={(t) => void handleToggleSpotifyTrackSaved(t)}
+                  onOpenPlaylistPicker={(t) => setPlaylistPickerTrack(t)}
+                  onRemoveFromPlaylist={
+                    canEditPlaylist
+                      ? (t) => void handleRemoveTrackFromSpotifyPlaylist(pl, t)
+                      : undefined
+                  }
+                  isFavoriteTrack={isFavoriteTrack}
+                  onToggleFavoriteTrack={onToggleFavoriteTrack}
+                  onPlayTrack={(idx) =>
+                    onPlayCollection(
+                      attachCollectionToTracks(activePlaylistTracks, {
+                        key: `spotify:playlist:${pl.id}`,
+                        type: 'playlist',
+                        title: pl.name,
+                        subtitle: pl.ownerName ? `By ${pl.ownerName}` : 'Spotify Playlist',
+                        coverUrl: pl.coverUrl,
+                        trackCount: activePlaylistTotal || pl.totalTracks || activePlaylistTracks.length,
+                      }),
+                      idx
+                    )
+                  }
+                  onAddToQueue={onAddToQueue}
+                  onOpenArtist={(artistId, name) => handleOpenArtist(artistId, name)}
+                  onOpenAlbum={(albumId, name, artist, cover) =>
+                    handleOpenAlbumById(albumId, name, artist, cover)
+                  }
+                />
+                {activePlaylistHasMore && (
+                  <div className="flex justify-center pt-1">
+                    <button
+                      type="button"
+                      disabled={isLoadingMore}
+                      onClick={() => void handleLoadMorePlaylistTracks(pl.id)}
+                      className="rounded-full bg-white/[0.08] border border-white/15 px-5 py-2.5 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-50"
+                    >
+                      {isLoadingMore ? 'Loading more tracks...' : 'Load More Playlist Tracks'}
+                    </button>
+                  </div>
+                )}
+              </div>
             ) : (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl bg-white/[0.04] border border-white/10 px-5 py-4">
                 <div className="flex items-start gap-3">
@@ -1263,7 +2101,7 @@ export function SpotifyBrowserPanel({
                     </p>
                     <p className="text-[#9CA3AF] leading-relaxed">
                       {activePlaylistRestricted
-                        ? "Spotify's 2026 Development Mode restricts reading tracklists on playlists owned by other users. Press Stream Playlist on Spotify above to play the full playlist — Verlune will automatically display the live playing track title, cover art, progress bar, and Next/Previous track controls."
+                        ? "Spotify's Development Mode restricts reading tracklists on playlists owned by other users. Press Stream Playlist on Spotify above to play the full playlist — Verlune will automatically display the live playing track title, cover art, progress bar, and Next/Previous track controls."
                         : 'Press Play above to stream this playlist directly through your active Spotify playback device.'}
                     </p>
                   </div>
@@ -1295,6 +2133,8 @@ export function SpotifyBrowserPanel({
         const artist = activeArtistDetail?.artist;
         const tracks = activeArtistDetail?.topTracks || [];
         const discography = activeArtistDetail?.albums || [];
+        const artistPlaylists = activeArtistDetail?.playlists || [];
+        const isFollowing = Boolean(activeArtistDetail?.isFollowing);
 
         return (
           <section className="space-y-6">
@@ -1364,6 +2204,24 @@ export function SpotifyBrowserPanel({
                     <Play className="h-4 w-4 fill-current" />
                     <span>Play Popular</span>
                   </button>
+                  {artist && (
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleFollowArtist(artist)}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-medium border transition-colors ${
+                        isFollowing
+                          ? 'bg-[#1DB954]/20 border-[#1DB954]/45 text-[#4ade80]'
+                          : 'bg-white/[0.08] border-white/15 text-white hover:bg-white/15'
+                      }`}
+                    >
+                      {isFollowing ? (
+                        <UserCheck className="h-3.5 w-3.5" />
+                      ) : (
+                        <UserPlus className="h-3.5 w-3.5" />
+                      )}
+                      <span>{isFollowing ? 'Following' : 'Follow'}</span>
+                    </button>
+                  )}
                   {tracks.length > 0 && (
                     <button
                       type="button"
@@ -1390,8 +2248,11 @@ export function SpotifyBrowserPanel({
                     <SpotifyTrackList
                       tracks={tracks}
                       currentTrackId={currentTrackId}
-                isFavoriteTrack={isFavoriteTrack}
-                onToggleFavoriteTrack={onToggleFavoriteTrack}
+                      savedTrackIdsMap={savedTrackIdsMap}
+                      onToggleSpotifySaved={(t) => void handleToggleSpotifyTrackSaved(t)}
+                      onOpenPlaylistPicker={(t) => setPlaylistPickerTrack(t)}
+                      isFavoriteTrack={isFavoriteTrack}
+                      onToggleFavoriteTrack={onToggleFavoriteTrack}
                       onPlayTrack={(idx) =>
                         onPlayCollection(
                           attachCollectionToTracks(tracks, {
@@ -1407,27 +2268,228 @@ export function SpotifyBrowserPanel({
                       }
                       onAddToQueue={onAddToQueue}
                       onOpenArtist={(artistId, name) => handleOpenArtist(artistId, name)}
+                      onOpenAlbum={(albumId, name, artistName, cover) =>
+                        handleOpenAlbumById(albumId, name, artistName, cover)
+                      }
                     />
                   </div>
                 )}
 
-                {discography.length > 0 && (
-                  <div className="space-y-4">
+                <div className="space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <h4 className="font-display text-lg font-bold text-white">Discography</h4>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
-                      {discography.map((alb) => (
-                        <AlbumCard
-                          key={alb.id}
-                          album={alb}
-                          isStarting={startingContextId === alb.id}
-                          onOpen={() => handleOpenAlbum(alb)}
-                          onPlay={(e) => void handleQuickPlayAlbum(alb, e)}
-                        />
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                      {(
+                        [
+                          { id: 'all', label: 'All Releases' },
+                          { id: 'album', label: 'Albums' },
+                          { id: 'single', label: 'Singles & EPs' },
+                          { id: 'compilation', label: 'Compilations' },
+                          { id: 'appears_on', label: 'Appears On' },
+                        ] as { id: ArtistDiscographyGroup; label: string }[]
+                      ).map((grp) => (
+                        <button
+                          key={grp.id}
+                          type="button"
+                          onClick={() =>
+                            void handleChangeArtistDiscographyGroup(
+                              artist?.id || route.artistId,
+                              grp.id
+                            )
+                          }
+                          className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium border transition-colors ${
+                            artistDiscographyGroup === grp.id
+                              ? 'bg-white text-[#070709] border-white font-semibold'
+                              : 'bg-white/[0.05] text-[#D1D5DB] border-white/10 hover:bg-white/10'
+                          }`}
+                        >
+                          {grp.label}
+                        </button>
                       ))}
                     </div>
                   </div>
+
+                  {discography.length === 0 ? (
+                    <div className="tvos-glass rounded-3xl p-8 text-center text-sm text-[#9CA3AF]">
+                      {isLoadingMore
+                        ? 'Loading releases...'
+                        : 'No releases found in this category for this artist.'}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
+                        {discography.map((alb) => (
+                          <AlbumCard
+                            key={alb.id}
+                            album={alb}
+                            isStarting={startingContextId === alb.id}
+                            onOpen={() => handleOpenAlbum(alb)}
+                            onPlay={(e) => void handleQuickPlayAlbum(alb, e)}
+                          />
+                        ))}
+                      </div>
+                      {activeArtistDetail?.albumsHasMore && (
+                        <div className="flex justify-center pt-1">
+                          <button
+                            type="button"
+                            disabled={isLoadingMore}
+                            onClick={() =>
+                              void handleLoadMoreArtistAlbums(artist?.id || route.artistId)
+                            }
+                            className="rounded-full bg-white/[0.08] border border-white/15 px-5 py-2.5 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-50"
+                          >
+                            {isLoadingMore ? 'Loading more releases...' : 'Load More Releases'}
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {artistPlaylists.length > 0 && (
+                  <SpotifyShelfCarousel
+                    eyebrow="Featuring & Radio"
+                    title={`Playlists with ${artist?.name || route.nameHint || 'this artist'}`}
+                  >
+                    {artistPlaylists.map((pl) => (
+                      <PlaylistCard
+                        key={pl.id}
+                        playlist={pl}
+                        variant="carousel"
+                        isStarting={startingContextId === pl.id}
+                        onOpen={() => handleOpenPlaylist(pl)}
+                        onPlay={(e) => void handleQuickPlayPlaylist(pl, e)}
+                      />
+                    ))}
+                  </SpotifyShelfCarousel>
                 )}
               </>
+            )}
+          </section>
+        );
+      })()}
+
+      {/* ===================== DETAIL ROUTE: SHOW / PODCAST ===================== */}
+      {route.kind === 'show' && (() => {
+        const show = activeShowDetail?.show ?? route.preview;
+        const episodes = activeShowDetail?.episodes || [];
+        const isSaved = Boolean(activeShowDetail?.isSaved);
+
+        return (
+          <section className="tvos-glass rounded-3xl p-6 space-y-6 border border-white/15">
+            <div className="flex flex-col sm:flex-row items-center sm:items-end gap-6">
+              <div className="h-44 w-44 shrink-0 overflow-hidden rounded-2xl border border-white/15 bg-black/40">
+                {show?.coverUrl ? (
+                  <img
+                    src={show.coverUrl}
+                    alt={show.name}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center">
+                    <Mic2 className="h-12 w-12 text-white/30" />
+                  </div>
+                )}
+              </div>
+              <div className="flex-1 min-w-0 space-y-2 text-center sm:text-left">
+                <p className="text-xs font-medium text-[#4ade80]">Podcast &amp; Show</p>
+                <h3 className="font-display text-2xl sm:text-3xl font-bold text-white line-clamp-2">
+                  {show?.name || 'Spotify Podcast'}
+                </h3>
+                <p className="text-xs text-[#D1D5DB] font-medium">
+                  {show?.publisher || 'Spotify'}{show?.totalEpisodes ? ` · ${show.totalEpisodes.toLocaleString()} episodes` : ''}
+                </p>
+                {show?.description && (
+                  <p className="text-xs text-[#9CA3AF] line-clamp-2 max-w-2xl">
+                    {show.description}
+                  </p>
+                )}
+                <div className="pt-2 flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
+                  {episodes.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onPlayCollection(
+                          attachCollectionToTracks(
+                            episodes.map((e) => e.track),
+                            {
+                              key: `spotify:show:${show?.id || route.showId}`,
+                              type: 'podcast',
+                              title: show?.name || 'Podcast',
+                              subtitle: show?.publisher || 'Spotify Podcast',
+                              coverUrl: show?.coverUrl,
+                              trackCount: activeShowDetail?.total || episodes.length,
+                            }
+                          ),
+                          0
+                        )
+                      }
+                      className="inline-flex items-center gap-2 rounded-full bg-[#1DB954] px-5 py-2.5 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760]"
+                    >
+                      <Play className="h-4 w-4 fill-current" />
+                      <span>Play Latest Episode</span>
+                    </button>
+                  )}
+                  {show && (
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleSaveShow(show)}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-medium border transition-colors ${
+                        isSaved
+                          ? 'bg-[#1DB954]/20 border-[#1DB954]/45 text-[#4ade80]'
+                          : 'bg-white/[0.08] border-white/15 text-white hover:bg-white/15'
+                      }`}
+                    >
+                      {isSaved ? <Check className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
+                      <span>{isSaved ? 'Saved Show' : 'Follow Show'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {isLoading && episodes.length === 0 ? (
+              <p className="text-sm text-[#9CA3AF] py-8 text-center">Loading podcast episodes...</p>
+            ) : episodes.length === 0 ? (
+              <p className="text-sm text-[#9CA3AF] py-8 text-center">No episodes returned for this show.</p>
+            ) : (
+              <div className="space-y-4">
+                <h4 className="font-display text-lg font-bold text-white">All Episodes</h4>
+                <EpisodeList
+                  episodes={episodes}
+                  currentTrackId={currentTrackId}
+                  onPlayEpisode={(idx) =>
+                    onPlayCollection(
+                      attachCollectionToTracks(
+                        episodes.map((e) => e.track),
+                        {
+                          key: `spotify:show:${show?.id || route.showId}`,
+                          type: 'podcast',
+                          title: show?.name || 'Podcast',
+                          subtitle: show?.publisher || 'Spotify Podcast',
+                          coverUrl: show?.coverUrl,
+                          trackCount: activeShowDetail?.total || episodes.length,
+                        }
+                      ),
+                      idx
+                    )
+                  }
+                  onAddToQueue={onAddToQueue}
+                />
+                {activeShowDetail?.hasMore && (
+                  <div className="flex justify-center pt-1">
+                    <button
+                      type="button"
+                      disabled={isLoadingMore}
+                      onClick={() => void handleLoadMoreShowEpisodes(show?.id || route.showId)}
+                      className="rounded-full bg-white/[0.08] border border-white/15 px-5 py-2.5 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-50"
+                    >
+                      {isLoadingMore ? 'Loading more episodes...' : 'Load More Episodes'}
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
           </section>
         );
@@ -1523,8 +2585,11 @@ export function SpotifyBrowserPanel({
                   <SpotifyTrackList
                     tracks={categoryContent.tracks}
                     currentTrackId={currentTrackId}
-                isFavoriteTrack={isFavoriteTrack}
-                onToggleFavoriteTrack={onToggleFavoriteTrack}
+                    savedTrackIdsMap={savedTrackIdsMap}
+                    onToggleSpotifySaved={(t) => void handleToggleSpotifyTrackSaved(t)}
+                    onOpenPlaylistPicker={(t) => setPlaylistPickerTrack(t)}
+                    isFavoriteTrack={isFavoriteTrack}
+                    onToggleFavoriteTrack={onToggleFavoriteTrack}
                     onPlayTrack={(idx) =>
                       onPlayCollection(
                         attachCollectionToTracks(categoryContent.tracks, {
@@ -1540,7 +2605,23 @@ export function SpotifyBrowserPanel({
                     }
                     onAddToQueue={onAddToQueue}
                     onOpenArtist={(artistId, name) => handleOpenArtist(artistId, name)}
+                    onOpenAlbum={(albumId, name, artistName, cover) =>
+                      handleOpenAlbumById(albumId, name, artistName, cover)
+                    }
                   />
+                </div>
+              )}
+
+              {categoryContent.hasMore && (
+                <div className="flex justify-center pt-1">
+                  <button
+                    type="button"
+                    disabled={isLoadingMore}
+                    onClick={() => void handleLoadMoreCategory(route.category)}
+                    className="rounded-full bg-white/[0.08] border border-white/15 px-5 py-2.5 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-50"
+                  >
+                    {isLoadingMore ? 'Loading more...' : `Load More ${route.category.name}`}
+                  </button>
                 </div>
               )}
             </>
@@ -1561,6 +2642,7 @@ export function SpotifyBrowserPanel({
               {(
                 [
                   { id: 'all', label: 'All' },
+                  { id: 'recent', label: 'Recently Played' },
                   { id: 'playlists', label: 'Playlists' },
                   { id: 'albums', label: 'Albums' },
                   { id: 'artists', label: 'Artists' },
@@ -1688,6 +2770,43 @@ export function SpotifyBrowserPanel({
             </div>
           ) : (
             <>
+              {/* Recently Played Shelf */}
+              {(homeFilter === 'all' || homeFilter === 'recent') && recentTracks.length > 0 && (
+                <SpotifyShelfCarousel
+                  eyebrow="History"
+                  title="Recently Played"
+                  onShowAll={() => navigateTo({ kind: 'library', subTab: 'recently-played' })}
+                >
+                  {recentTracks.slice(0, homeFilter === 'recent' ? 30 : 14).map((trk, idx) => (
+                    <RecentTrackCard
+                      key={`rec-${trk.id}-${idx}`}
+                      track={trk}
+                      isActive={trk.id === currentTrackId}
+                      onPlay={() =>
+                        onPlayCollection(
+                          attachCollectionToTracks(recentTracks, {
+                            key: 'spotify:recently-played',
+                            type: 'playlist',
+                            title: 'Recently Played on Spotify',
+                            subtitle: 'Listening History',
+                            coverUrl: recentTracks[0]?.coverUrl,
+                            trackCount: recentTracks.length,
+                          }),
+                          idx
+                        )
+                      }
+                      onOpenAlbum={() =>
+                        trk.spotifyAlbumId &&
+                        handleOpenAlbumById(trk.spotifyAlbumId, trk.album, trk.artist, trk.coverUrl)
+                      }
+                      onOpenArtist={() =>
+                        trk.spotifyArtistId && handleOpenArtist(trk.spotifyArtistId, trk.artist)
+                      }
+                    />
+                  ))}
+                </SpotifyShelfCarousel>
+              )}
+
               {/* Your Top Artists */}
               {(homeFilter === 'all' || homeFilter === 'artists') && topArtists.length > 0 && (
                 <SpotifyShelfCarousel
@@ -1729,6 +2848,24 @@ export function SpotifyBrowserPanel({
                 </SpotifyShelfCarousel>
               )}
 
+              {/* Followed Artists */}
+              {(homeFilter === 'all' || homeFilter === 'artists') && followedArtists.length > 0 && (
+                <SpotifyShelfCarousel
+                  eyebrow="Subscribed"
+                  title="Artists You Follow"
+                  onShowAll={() => navigateTo({ kind: 'library', subTab: 'followed-artists' })}
+                >
+                  {followedArtists.slice(0, 14).map((artist) => (
+                    <ArtistCard
+                      key={`fol-${artist.id}`}
+                      artist={artist}
+                      variant="carousel"
+                      onOpen={() => handleOpenArtist(artist.id, artist.name, artist)}
+                    />
+                  ))}
+                </SpotifyShelfCarousel>
+              )}
+
               {/* Your Top Tracks */}
               {(homeFilter === 'all' || homeFilter === 'top-tracks') && topTracks.length > 0 && (
                 <section className="tvos-glass rounded-3xl p-5 sm:p-6 space-y-4">
@@ -1757,17 +2894,20 @@ export function SpotifyBrowserPanel({
                           0
                         )
                       }
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-4 py-2 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-4 py-2 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white shrink-0"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" />
                       <span>Play Mix</span>
                     </button>
                   </div>
                   <SpotifyTrackList
-                    tracks={topTracks.slice(0, homeFilter === 'top-tracks' ? 16 : 8)}
+                    tracks={topTracks.slice(0, homeFilter === 'top-tracks' ? 25 : 10)}
                     currentTrackId={currentTrackId}
-                isFavoriteTrack={isFavoriteTrack}
-                onToggleFavoriteTrack={onToggleFavoriteTrack}
+                    savedTrackIdsMap={savedTrackIdsMap}
+                    onToggleSpotifySaved={(t) => void handleToggleSpotifyTrackSaved(t)}
+                    onOpenPlaylistPicker={(t) => setPlaylistPickerTrack(t)}
+                    isFavoriteTrack={isFavoriteTrack}
+                    onToggleFavoriteTrack={onToggleFavoriteTrack}
                     onPlayTrack={(idx) =>
                       onPlayCollection(
                         attachCollectionToTracks(topTracks, {
@@ -1783,8 +2923,31 @@ export function SpotifyBrowserPanel({
                     }
                     onAddToQueue={onAddToQueue}
                     onOpenArtist={(artistId, name) => handleOpenArtist(artistId, name)}
+                    onOpenAlbum={(albumId, name, artistName, cover) =>
+                      handleOpenAlbumById(albumId, name, artistName, cover)
+                    }
                   />
                 </section>
+              )}
+
+              {/* Saved Albums Shelf */}
+              {(homeFilter === 'all' || homeFilter === 'albums') && savedAlbums.length > 0 && (
+                <SpotifyShelfCarousel
+                  eyebrow="Your Library"
+                  title="Your Saved Albums"
+                  onShowAll={() => navigateTo({ kind: 'library', subTab: 'saved-albums' })}
+                >
+                  {savedAlbums.slice(0, 14).map((alb) => (
+                    <AlbumCard
+                      key={`saved-alb-${alb.id}`}
+                      album={alb}
+                      variant="carousel"
+                      isStarting={startingContextId === alb.id}
+                      onOpen={() => handleOpenAlbum(alb)}
+                      onPlay={(e) => void handleQuickPlayAlbum(alb, e)}
+                    />
+                  ))}
+                </SpotifyShelfCarousel>
               )}
 
               {/* New Releases */}
@@ -1794,7 +2957,7 @@ export function SpotifyBrowserPanel({
                   title="New Releases"
                   onShowAll={() => navigateTo({ kind: 'browse' })}
                 >
-                  {newReleases.slice(0, 12).map((alb) => (
+                  {newReleases.slice(0, 20).map((alb) => (
                     <AlbumCard
                       key={alb.id}
                       album={alb}
@@ -1814,7 +2977,7 @@ export function SpotifyBrowserPanel({
                   title="Your Playlists"
                   onShowAll={() => navigateTo({ kind: 'library', subTab: 'playlists' })}
                 >
-                  {playlists.slice(0, 12).map((pl) => (
+                  {playlists.slice(0, 16).map((pl) => (
                     <PlaylistCard
                       key={pl.id}
                       playlist={pl}
@@ -1918,16 +3081,54 @@ export function SpotifyBrowserPanel({
         </div>
       )}
 
-      {/* ===================== TOP VIEW: BROWSE GENRES & MOODS ===================== */}
+      {/* ===================== TOP VIEW: BROWSE GENRES, NEW RELEASES & CHARTS ===================== */}
       {route.kind === 'browse' && (
-        <section className="space-y-4">
-          <div>
-            <h3 className="font-display text-xl font-bold text-white">Browse Genres &amp; Moods</h3>
-            <p className="text-xs text-[#9CA3AF]">
-              Explore curated playlists, albums, and mixes across Spotify genres
-            </p>
+        <section className="space-y-8">
+          {newReleases.length > 0 && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-medium uppercase tracking-wider text-[#9CA3AF]">
+                    Fresh Drops
+                  </p>
+                  <h3 className="font-display text-xl font-bold text-white">New Album &amp; Single Releases</h3>
+                </div>
+                {newReleasesHasMore && (
+                  <button
+                    type="button"
+                    disabled={isLoadingMore}
+                    onClick={() => void handleLoadMoreNewReleases()}
+                    className="rounded-full bg-white/[0.08] border border-white/15 px-4 py-1.5 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-50"
+                  >
+                    {isLoadingMore ? 'Loading...' : 'Load More'}
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
+                {newReleases.map((alb) => (
+                  <AlbumCard
+                    key={`br-${alb.id}`}
+                    album={alb}
+                    isStarting={startingContextId === alb.id}
+                    onOpen={() => handleOpenAlbum(alb)}
+                    onPlay={(e) => void handleQuickPlayAlbum(alb, e)}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-4">
+            <div>
+              <h3 className="font-display text-xl font-bold text-white">
+                Browse All Genres, Charts &amp; Moods
+              </h3>
+              <p className="text-xs text-[#9CA3AF]">
+                Explore playlists, albums, decades, and trending tracks across {categories.length} Spotify hubs
+              </p>
+            </div>
+            <CategoryGrid categories={categories} onSelect={handleOpenCategory} />
           </div>
-          <CategoryGrid categories={categories} onSelect={handleOpenCategory} />
         </section>
       )}
 
@@ -1974,6 +3175,9 @@ export function SpotifyBrowserPanel({
               <SpotifyTrackList
                 tracks={savedTracks}
                 currentTrackId={currentTrackId}
+                savedTrackIdsMap={savedTrackIdsMap}
+                onToggleSpotifySaved={(t) => void handleToggleSpotifyTrackSaved(t)}
+                onOpenPlaylistPicker={(t) => setPlaylistPickerTrack(t)}
                 isFavoriteTrack={isFavoriteTrack}
                 onToggleFavoriteTrack={onToggleFavoriteTrack}
                 onPlayTrack={(idx) =>
@@ -1991,16 +3195,19 @@ export function SpotifyBrowserPanel({
                 }
                 onAddToQueue={onAddToQueue}
                 onOpenArtist={(artistId, name) => handleOpenArtist(artistId, name)}
+                onOpenAlbum={(albumId, name, artistName, cover) =>
+                  handleOpenAlbumById(albumId, name, artistName, cover)
+                }
               />
               {savedTracksHasMore && (
                 <div className="pt-2 flex justify-center">
                   <button
                     type="button"
-                    disabled={isLoading}
+                    disabled={isLoadingMore}
                     onClick={() => void handleLoadMoreTracks()}
                     className="rounded-full bg-white/[0.08] border border-white/15 px-5 py-2 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-50"
                   >
-                    {isLoading ? 'Loading...' : 'Load More Liked Songs'}
+                    {isLoadingMore ? 'Loading...' : 'Load More Liked Songs'}
                   </button>
                 </div>
               )}
@@ -2036,11 +3243,11 @@ export function SpotifyBrowserPanel({
                 <div className="flex justify-center">
                   <button
                     type="button"
-                    disabled={isLoading}
+                    disabled={isLoadingMore}
                     onClick={() => void handleLoadMoreAlbums()}
-                    className="rounded-full bg-white/[0.08] border border-white/15 px-5 py-2 text-xs font-medium text-white hover:bg-white/15"
+                    className="rounded-full bg-white/[0.08] border border-white/15 px-5 py-2 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-50"
                   >
-                    {isLoading ? 'Loading...' : 'Load More Albums'}
+                    {isLoadingMore ? 'Loading...' : 'Load More Albums'}
                   </button>
                 </div>
               )}
@@ -2051,6 +3258,70 @@ export function SpotifyBrowserPanel({
 
       {route.kind === 'library' && route.subTab === 'playlists' && (
         <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-lg font-bold text-white">Your Spotify Playlists</h3>
+              <p className="text-xs text-[#9CA3AF]">
+                Create playlists or open any playlist to browse and manage tracks
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCreatePlaylistForm((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-4 py-2 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{showCreatePlaylistForm ? 'Cancel' : 'New Playlist'}</span>
+            </button>
+          </div>
+
+          {showCreatePlaylistForm && (
+            <form
+              onSubmit={(e) => void handleCreatePlaylist(e)}
+              className="tvos-glass rounded-3xl p-5 border border-[#1DB954]/30 space-y-3"
+            >
+              <h4 className="font-display text-sm font-bold text-white">Create Spotify Playlist</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  required
+                  maxLength={100}
+                  value={newPlaylistName}
+                  onChange={(e) => setNewPlaylistName(e.target.value)}
+                  placeholder="Playlist name"
+                  className="rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder-[#9CA3AF] focus:border-[#1DB954]/60 focus:outline-none"
+                />
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={newPlaylistDesc}
+                  onChange={(e) => setNewPlaylistDesc(e.target.value)}
+                  placeholder="Description (optional)"
+                  className="rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder-[#9CA3AF] focus:border-[#1DB954]/60 focus:outline-none"
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="inline-flex items-center gap-2 text-xs text-[#D1D5DB] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newPlaylistPublic}
+                    onChange={(e) => setNewPlaylistPublic(e.target.checked)}
+                    className="rounded border-white/25 bg-black/40 text-[#1DB954] focus:ring-[#1DB954]"
+                  />
+                  <span>Make playlist public</span>
+                </label>
+                <button
+                  type="submit"
+                  disabled={isCreatingPlaylist || !newPlaylistName.trim()}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 disabled:opacity-50"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  <span>{isCreatingPlaylist ? 'Creating...' : 'Create Playlist'}</span>
+                </button>
+              </div>
+            </form>
+          )}
+
           {isLoading && playlists.length === 0 ? (
             <div className="tvos-glass rounded-3xl p-10 text-center text-sm text-[#9CA3AF]">
               Loading your Playlists...
@@ -2076,12 +3347,149 @@ export function SpotifyBrowserPanel({
                 <div className="flex justify-center">
                   <button
                     type="button"
-                    disabled={isLoading}
+                    disabled={isLoadingMore}
                     onClick={() => void handleLoadMorePlaylists()}
-                    className="rounded-full bg-white/[0.08] border border-white/15 px-5 py-2 text-xs font-medium text-white hover:bg-white/15"
+                    className="rounded-full bg-white/[0.08] border border-white/15 px-5 py-2 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-50"
                   >
-                    {isLoading ? 'Loading...' : 'Load More Playlists'}
+                    {isLoadingMore ? 'Loading...' : 'Load More Playlists'}
                   </button>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      {route.kind === 'library' && route.subTab === 'followed-artists' && (
+        <section className="space-y-4">
+          {isLoading && followedArtists.length === 0 ? (
+            <div className="tvos-glass rounded-3xl p-10 text-center text-sm text-[#9CA3AF]">
+              Loading your Followed Artists...
+            </div>
+          ) : followedArtists.length === 0 ? (
+            <div className="tvos-glass rounded-3xl p-10 text-center space-y-2 text-sm text-[#9CA3AF]">
+              <p>No followed artists loaded yet.</p>
+              <p className="text-xs">
+                Follow artists from any Artist page or ensure your session has follow permissions.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
+                {followedArtists.map((artist) => (
+                  <ArtistCard
+                    key={artist.id}
+                    artist={artist}
+                    onOpen={() => handleOpenArtist(artist.id, artist.name, artist)}
+                  />
+                ))}
+              </div>
+              {followedArtistsHasMore && (
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    disabled={isLoadingMore}
+                    onClick={() => void handleLoadMoreFollowedArtists()}
+                    className="rounded-full bg-white/[0.08] border border-white/15 px-5 py-2 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-50"
+                  >
+                    {isLoadingMore ? 'Loading...' : 'Load More Artists'}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      {route.kind === 'library' && route.subTab === 'podcasts' && (
+        <section className="space-y-7">
+          {isLoading && savedShows.length === 0 && savedEpisodes.length === 0 ? (
+            <div className="tvos-glass rounded-3xl p-10 text-center text-sm text-[#9CA3AF]">
+              Loading your Podcasts &amp; Saved Episodes...
+            </div>
+          ) : savedShows.length === 0 && savedEpisodes.length === 0 ? (
+            <div className="tvos-glass rounded-3xl p-10 text-center space-y-2 text-sm text-[#9CA3AF]">
+              <p>No saved podcasts or episodes found in your Spotify library.</p>
+              <p className="text-xs">Search for any show above to follow it or stream episodes here.</p>
+            </div>
+          ) : (
+            <>
+              {savedShows.length > 0 && (
+                <div className="space-y-4">
+                  <h3 className="font-display text-lg font-bold text-white">Your Shows</h3>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
+                    {savedShows.map((show) => (
+                      <ShowCard
+                        key={show.id}
+                        show={show}
+                        isStarting={startingContextId === show.id}
+                        onOpen={() => handleOpenShow(show)}
+                        onPlay={(e) => void handleQuickPlayShow(show, e)}
+                      />
+                    ))}
+                  </div>
+                  {savedShowsHasMore && (
+                    <div className="flex justify-center">
+                      <button
+                        type="button"
+                        disabled={isLoadingMore}
+                        onClick={() => void handleLoadMoreShows()}
+                        className="rounded-full bg-white/[0.08] border border-white/15 px-5 py-2 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-50"
+                      >
+                        {isLoadingMore ? 'Loading...' : 'Load More Shows'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {savedEpisodes.length > 0 && (
+                <div className="tvos-glass rounded-3xl p-5 sm:p-6 space-y-4">
+                  <h3 className="font-display text-lg font-bold text-white">Saved Episodes</h3>
+                  <EpisodeList
+                    episodes={savedEpisodes}
+                    currentTrackId={currentTrackId}
+                    onPlayEpisode={(idx) =>
+                      onPlayCollection(
+                        attachCollectionToTracks(
+                          savedEpisodes.map((ep) => ep.track),
+                          {
+                            key: 'spotify:saved-episodes',
+                            type: 'podcast',
+                            title: 'Your Spotify Episodes',
+                            subtitle: 'Saved Episodes',
+                            coverUrl: savedEpisodes[0]?.coverUrl,
+                            trackCount: savedEpisodes.length,
+                          }
+                        ),
+                        idx
+                      )
+                    }
+                    onOpenShow={(showId, showName, coverUrl) =>
+                      handleOpenShow({
+                        id: showId,
+                        uri: `spotify:show:${showId}`,
+                        name: showName,
+                        publisher: 'Spotify Podcast',
+                        description: '',
+                        coverUrl,
+                        totalEpisodes: 0,
+                      })
+                    }
+                    onAddToQueue={onAddToQueue}
+                  />
+                  {savedEpisodesHasMore && (
+                    <div className="flex justify-center pt-1">
+                      <button
+                        type="button"
+                        disabled={isLoadingMore}
+                        onClick={() => void handleLoadMoreEpisodes()}
+                        className="rounded-full bg-white/[0.08] border border-white/15 px-5 py-2 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-50"
+                      >
+                        {isLoadingMore ? 'Loading...' : 'Load More Episodes'}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </>
@@ -2091,7 +3499,19 @@ export function SpotifyBrowserPanel({
 
       {route.kind === 'library' && route.subTab === 'recently-played' && (
         <section className="tvos-glass rounded-3xl p-5 sm:p-6 space-y-4">
-          <h3 className="font-display text-lg font-bold text-white">Recently Played on Spotify</h3>
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="font-display text-lg font-bold text-white">Recently Played on Spotify</h3>
+            {recentTracks.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onPlayCollection(recentTracks, 0)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-4 py-2 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760]"
+              >
+                <Play className="h-3.5 w-3.5 fill-current" />
+                <span>Play History</span>
+              </button>
+            )}
+          </div>
           {isLoading && recentTracks.length === 0 ? (
             <p className="text-sm text-[#9CA3AF] py-8 text-center">Loading listening history...</p>
           ) : recentTracks.length === 0 ? (
@@ -2100,11 +3520,17 @@ export function SpotifyBrowserPanel({
             <SpotifyTrackList
               tracks={recentTracks}
               currentTrackId={currentTrackId}
-                isFavoriteTrack={isFavoriteTrack}
-                onToggleFavoriteTrack={onToggleFavoriteTrack}
+              savedTrackIdsMap={savedTrackIdsMap}
+              onToggleSpotifySaved={(t) => void handleToggleSpotifyTrackSaved(t)}
+              onOpenPlaylistPicker={(t) => setPlaylistPickerTrack(t)}
+              isFavoriteTrack={isFavoriteTrack}
+              onToggleFavoriteTrack={onToggleFavoriteTrack}
               onPlayTrack={(idx) => onPlayCollection(recentTracks, idx)}
               onAddToQueue={onAddToQueue}
               onOpenArtist={(artistId, name) => handleOpenArtist(artistId, name)}
+              onOpenAlbum={(albumId, name, artistName, cover) =>
+                handleOpenAlbumById(albumId, name, artistName, cover)
+              }
             />
           )}
         </section>
@@ -2118,7 +3544,7 @@ export function SpotifyBrowserPanel({
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-xl font-bold text-white">Browse All</h3>
                 <span className="text-xs text-[#9CA3AF]">
-                  Or search songs, artists, albums, and playlists above
+                  Or search songs, artists, albums, playlists &amp; podcasts above
                 </span>
               </div>
               <CategoryGrid categories={categories} onSelect={handleOpenCategory} />
@@ -2134,6 +3560,8 @@ export function SpotifyBrowserPanel({
                     { id: 'artists', label: `Artists (${searchResults.artists.length})` },
                     { id: 'albums', label: `Albums (${searchResults.albums.length})` },
                     { id: 'playlists', label: `Playlists (${searchResults.playlists.length})` },
+                    { id: 'shows', label: `Podcasts (${searchResults.shows.length})` },
+                    { id: 'episodes', label: `Episodes (${searchResults.episodes.length})` },
                   ] as { id: SearchFilterType; label: string }[]
                 ).map((pill) => (
                   <button
@@ -2244,18 +3672,35 @@ export function SpotifyBrowserPanel({
                       );
                     })()}
 
-                    {/* Songs List */}
+                    {/* Songs List (full page instead of truncated 5) */}
                     {searchResults.tracks.length > 0 && (
                       <div className="lg:col-span-7 tvos-glass rounded-3xl p-5 space-y-3 border border-white/15">
-                        <h4 className="font-display text-base font-bold text-white">Songs</h4>
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="font-display text-base font-bold text-white">Songs</h4>
+                          {searchResults.hasMore.tracks && (
+                            <button
+                              type="button"
+                              onClick={() => setSearchFilter('tracks')}
+                              className="text-xs font-medium text-[#9CA3AF] hover:text-white"
+                            >
+                              Show all songs
+                            </button>
+                          )}
+                        </div>
                         <SpotifyTrackList
-                          tracks={searchResults.tracks.slice(0, 5)}
+                          tracks={searchResults.tracks.slice(0, 10)}
                           currentTrackId={currentTrackId}
-                isFavoriteTrack={isFavoriteTrack}
-                onToggleFavoriteTrack={onToggleFavoriteTrack}
+                          savedTrackIdsMap={savedTrackIdsMap}
+                          onToggleSpotifySaved={(t) => void handleToggleSpotifyTrackSaved(t)}
+                          onOpenPlaylistPicker={(t) => setPlaylistPickerTrack(t)}
+                          isFavoriteTrack={isFavoriteTrack}
+                          onToggleFavoriteTrack={onToggleFavoriteTrack}
                           onPlayTrack={(idx) => onPlayCollection(searchResults.tracks, idx)}
                           onAddToQueue={onAddToQueue}
                           onOpenArtist={(artistId, name) => handleOpenArtist(artistId, name)}
+                          onOpenAlbum={(albumId, name, artistName, cover) =>
+                            handleOpenAlbumById(albumId, name, artistName, cover)
+                          }
                         />
                       </div>
                     )}
@@ -2268,11 +3713,17 @@ export function SpotifyBrowserPanel({
                   <SpotifyTrackList
                     tracks={searchResults.tracks}
                     currentTrackId={currentTrackId}
-                isFavoriteTrack={isFavoriteTrack}
-                onToggleFavoriteTrack={onToggleFavoriteTrack}
+                    savedTrackIdsMap={savedTrackIdsMap}
+                    onToggleSpotifySaved={(t) => void handleToggleSpotifyTrackSaved(t)}
+                    onOpenPlaylistPicker={(t) => setPlaylistPickerTrack(t)}
+                    isFavoriteTrack={isFavoriteTrack}
+                    onToggleFavoriteTrack={onToggleFavoriteTrack}
                     onPlayTrack={(idx) => onPlayCollection(searchResults.tracks, idx)}
                     onAddToQueue={onAddToQueue}
                     onOpenArtist={(artistId, name) => handleOpenArtist(artistId, name)}
+                    onOpenAlbum={(albumId, name, artistName, cover) =>
+                      handleOpenAlbumById(albumId, name, artistName, cover)
+                    }
                   />
                 </div>
               )}
@@ -2329,10 +3780,89 @@ export function SpotifyBrowserPanel({
                   </div>
                 )}
 
+              {(searchFilter === 'all' || searchFilter === 'shows') &&
+                searchResults.shows.length > 0 && (
+                  <div className="space-y-4">
+                    <h4 className="font-display text-lg font-bold text-white">Podcasts &amp; Shows</h4>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
+                      {searchResults.shows.map((show) => (
+                        <ShowCard
+                          key={show.id}
+                          show={show}
+                          isStarting={startingContextId === show.id}
+                          onOpen={() => handleOpenShow(show)}
+                          onPlay={(e) => void handleQuickPlayShow(show, e)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+              {(searchFilter === 'all' || searchFilter === 'episodes') &&
+                searchResults.episodes.length > 0 && (
+                  <div className="tvos-glass rounded-3xl p-5 sm:p-6 space-y-4">
+                    <h4 className="font-display text-lg font-bold text-white">Episodes</h4>
+                    <EpisodeList
+                      episodes={searchResults.episodes}
+                      currentTrackId={currentTrackId}
+                      onPlayEpisode={(idx) =>
+                        onPlayCollection(
+                          attachCollectionToTracks(
+                            searchResults.episodes.map((ep) => ep.track),
+                            {
+                              key: `spotify:search-episodes:${searchQuery}`,
+                              type: 'podcast',
+                              title: `Episodes matching "${searchQuery}"`,
+                              subtitle: 'Spotify Search',
+                              coverUrl: searchResults.episodes[0]?.coverUrl,
+                              trackCount: searchResults.episodes.length,
+                            }
+                          ),
+                          idx
+                        )
+                      }
+                      onOpenShow={(showId, showName, coverUrl) =>
+                        handleOpenShow({
+                          id: showId,
+                          uri: `spotify:show:${showId}`,
+                          name: showName,
+                          publisher: 'Spotify Podcast',
+                          description: '',
+                          coverUrl,
+                          totalEpisodes: 0,
+                        })
+                      }
+                      onAddToQueue={onAddToQueue}
+                    />
+                  </div>
+                )}
+
+              {(() => {
+                const canLoadMore =
+                  searchFilter === 'all'
+                    ? Object.values(searchResults.hasMore).some(Boolean)
+                    : searchResults.hasMore[searchFilter];
+                if (!canLoadMore) return null;
+                return (
+                  <div className="flex justify-center pt-2">
+                    <button
+                      type="button"
+                      disabled={isLoadingMore}
+                      onClick={() => void handleLoadMoreSearch(searchFilter)}
+                      className="rounded-full bg-white/[0.08] border border-white/15 px-6 py-2.5 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-50"
+                    >
+                      {isLoadingMore ? 'Loading more results...' : 'Load More Search Results'}
+                    </button>
+                  </div>
+                );
+              })()}
+
               {searchResults.tracks.length === 0 &&
                 searchResults.artists.length === 0 &&
                 searchResults.albums.length === 0 &&
-                searchResults.playlists.length === 0 && (
+                searchResults.playlists.length === 0 &&
+                searchResults.shows.length === 0 &&
+                searchResults.episodes.length === 0 && (
                   <div className="tvos-glass rounded-3xl p-10 text-center text-sm text-[#9CA3AF]">
                     No Spotify results matched &ldquo;{searchQuery}&rdquo;.
                   </div>
@@ -2340,6 +3870,97 @@ export function SpotifyBrowserPanel({
             </>
           )}
         </section>
+      )}
+
+      {/* ===================== PLAYLIST PICKER MODAL ===================== */}
+      {playlistPickerTrack && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Add to Spotify Playlist"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          onClick={() => setPlaylistPickerTrack(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md tvos-glass rounded-3xl border border-white/15 p-5 sm:p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="font-display text-base font-bold text-white">Add to Spotify Playlist</h3>
+                <p className="text-xs text-[#9CA3AF] truncate">
+                  {playlistPickerTrack.title} · {playlistPickerTrack.artist}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPlaylistPickerTrack(null)}
+                aria-label="Close playlist picker"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="max-h-64 overflow-y-auto divide-y divide-white/[0.06] rounded-2xl bg-black/30 border border-white/10">
+              {editablePlaylists.length === 0 ? (
+                <p className="p-4 text-xs text-[#9CA3AF] text-center">
+                  No editable playlists loaded yet. Create a new one below.
+                </p>
+              ) : (
+                editablePlaylists.map((pl) => (
+                  <button
+                    key={pl.id}
+                    type="button"
+                    disabled={addingToPlaylistId === pl.id}
+                    onClick={() => void handleAddTrackToSpotifyPlaylist(pl, playlistPickerTrack)}
+                    className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left hover:bg-white/[0.06] transition-colors disabled:opacity-50"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="h-9 w-9 shrink-0 rounded-lg overflow-hidden bg-black/40 border border-white/10">
+                        {pl.coverUrl ? (
+                          <img
+                            src={pl.coverUrl}
+                            alt={pl.name}
+                            referrerPolicy="no-referrer"
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center">
+                            <ListMusic className="h-4 w-4 text-white/40" />
+                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-white truncate">{pl.name}</p>
+                        <p className="text-[11px] text-[#9CA3AF]">{pl.totalTracks} tracks</p>
+                      </div>
+                    </div>
+                    <Plus className="h-4 w-4 text-[#1DB954] shrink-0" />
+                  </button>
+                ))
+              )}
+            </div>
+
+            <form onSubmit={(e) => void handleCreatePlaylist(e)} className="flex items-center gap-2 pt-1">
+              <input
+                type="text"
+                maxLength={100}
+                value={newPlaylistName}
+                onChange={(e) => setNewPlaylistName(e.target.value)}
+                placeholder="New playlist name..."
+                className="flex-1 rounded-full bg-black/45 border border-white/15 px-3.5 py-2 text-xs text-white placeholder-[#9CA3AF] focus:border-[#1DB954]/60 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={isCreatingPlaylist || !newPlaylistName.trim()}
+                className="rounded-full bg-[#1DB954] px-4 py-2 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] disabled:opacity-50 shrink-0"
+              >
+                {isCreatingPlaylist ? 'Creating...' : 'Create & Add'}
+              </button>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -2509,6 +4130,62 @@ function SpotifyShelfCarousel({
   );
 }
 
+function RecentTrackCard({
+  track,
+  isActive,
+  onPlay,
+  onOpenAlbum,
+  onOpenArtist,
+}: {
+  track: Track;
+  isActive: boolean;
+  onPlay: () => void;
+  onOpenAlbum: () => void;
+  onOpenArtist: () => void;
+}) {
+  return (
+    <div
+      className={`group w-[176px] sm:w-[186px] shrink-0 snap-start rounded-2xl border p-3 flex flex-col gap-3 text-left transition-colors ${
+        isActive
+          ? 'border-[#1DB954]/50 bg-[#1DB954]/12'
+          : 'border-white/[0.06] bg-white/[0.03] hover:border-white/15 hover:bg-white/[0.08]'
+      }`}
+    >
+      <div className="relative aspect-square w-full overflow-hidden rounded-xl border border-white/10 bg-black/40">
+        <LazyShelfImage
+          src={track.coverUrl}
+          alt={track.title}
+          fallback={<Music2 className="h-10 w-10 text-white/30" />}
+        />
+        <button
+          type="button"
+          onClick={onPlay}
+          aria-label={`Play ${track.title}`}
+          className="absolute bottom-2.5 right-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-[#1DB954] text-[#04140A] shadow-[0_8px_20px_rgba(0,0,0,0.45)] opacity-95 sm:opacity-0 sm:translate-y-1 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:group-focus-within:opacity-100 focus-visible:opacity-100 transition-all hover:scale-105 hover:bg-[#1ed760]"
+        >
+          <Play className="h-4 w-4 fill-current ml-0.5" />
+        </button>
+      </div>
+      <div className="min-w-0 space-y-1">
+        <button
+          type="button"
+          onClick={track.spotifyAlbumId ? onOpenAlbum : onPlay}
+          className="block w-full text-left font-display text-sm font-bold text-white truncate hover:underline"
+        >
+          {track.title}
+        </button>
+        <button
+          type="button"
+          onClick={track.spotifyArtistId ? onOpenArtist : onPlay}
+          className="block w-full text-left text-xs text-[#9CA3AF] truncate hover:text-white"
+        >
+          {track.artist}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function PlaylistCard({
   playlist,
   isStarting,
@@ -2563,7 +4240,7 @@ function PlaylistCard({
           {playlist.name}
         </p>
         <p className="text-xs text-[#9CA3AF] line-clamp-2">
-          Playlist • {playlist.ownerName}
+          Playlist · {playlist.ownerName}
           {playlist.totalTracks > 0 ? ` · ${playlist.totalTracks} tracks` : ''}
         </p>
       </div>
@@ -2624,7 +4301,65 @@ function AlbumCard({
         <p className="font-display text-sm font-bold text-white line-clamp-1">
           {album.name}
         </p>
-        <p className="text-xs text-[#9CA3AF] line-clamp-2">Album • {album.artist}</p>
+        <p className="text-xs text-[#9CA3AF] line-clamp-2">
+          {album.albumType === 'single'
+            ? 'Single'
+            : album.albumType === 'compilation'
+              ? 'Compilation'
+              : 'Album'}{' '}
+          · {album.artist}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function ShowCard({
+  show,
+  isStarting,
+  onOpen,
+  onPlay,
+}: {
+  show: SpotifyShowSummary;
+  isStarting: boolean;
+  onOpen: () => void;
+  onPlay: (e: React.MouseEvent) => void;
+}) {
+  return (
+    <div
+      onClick={onOpen}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpen();
+        }
+      }}
+      className="tvos-glass group rounded-3xl p-4 flex flex-col gap-3.5 text-left hover:border-white/25 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+    >
+      <div className="relative aspect-square w-full overflow-hidden rounded-xl border border-white/10 bg-black/40">
+        <LazyShelfImage
+          src={show.coverUrl}
+          alt={show.name}
+          fallback={<Radio className="h-10 w-10 text-white/30" />}
+        />
+        <button
+          type="button"
+          onClick={onPlay}
+          aria-label={`Play latest episode of ${show.name}`}
+          className="absolute bottom-2.5 right-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-[#1DB954] text-[#04140A] shadow-[0_8px_20px_rgba(0,0,0,0.45)] opacity-95 sm:opacity-0 sm:translate-y-1 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:group-focus-within:opacity-100 focus-visible:opacity-100 transition-all hover:scale-105 hover:bg-[#1ed760]"
+        >
+          {isStarting ? (
+            <RefreshCw className="h-4 w-4 animate-spin" />
+          ) : (
+            <Play className="h-4 w-4 fill-current ml-0.5" />
+          )}
+        </button>
+      </div>
+      <div className="min-w-0 space-y-1">
+        <p className="font-display text-sm font-bold text-white line-clamp-1">{show.name}</p>
+        <p className="text-xs text-[#9CA3AF] line-clamp-2">Podcast · {show.publisher}</p>
       </div>
     </div>
   );
@@ -2664,12 +4399,115 @@ function ArtistCard({
   );
 }
 
+function EpisodeList({
+  episodes,
+  currentTrackId,
+  onPlayEpisode,
+  onAddToQueue,
+  onOpenShow,
+}: {
+  episodes: SpotifyEpisodeSummary[];
+  currentTrackId: string;
+  onPlayEpisode: (index: number) => void;
+  onAddToQueue: (track: Track) => void;
+  onOpenShow?: (showId: string, showName: string, coverUrl: string) => void;
+}) {
+  return (
+    <div className="divide-y divide-white/[0.06] rounded-2xl bg-black/25 border border-white/10 overflow-hidden">
+      {episodes.map((ep, idx) => {
+        const isActive = ep.track.id === currentTrackId;
+        return (
+          <div
+            key={`${ep.id}-${idx}`}
+            className={`flex items-center gap-3 px-3.5 py-3 transition-colors ${
+              isActive ? 'bg-[#1DB954]/15' : 'hover:bg-white/[0.05]'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => onPlayEpisode(idx)}
+              className="verlune-artwork-trigger group relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-black/40"
+            >
+              {ep.coverUrl ? (
+                <img
+                  src={ep.coverUrl}
+                  alt={ep.name}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center">
+                  <Mic2 className="h-4 w-4 text-white/30" />
+                </div>
+              )}
+              <div
+                className={`absolute inset-0 flex items-center justify-center bg-black/55 transition-opacity ${
+                  isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                }`}
+              >
+                <Play className="h-4 w-4 fill-white text-white" />
+              </div>
+            </button>
+
+            <div className="min-w-0 flex-1 text-left space-y-0.5">
+              <button
+                type="button"
+                onClick={() => onPlayEpisode(idx)}
+                className="block w-full text-left font-display text-sm font-semibold text-white truncate hover:underline"
+              >
+                {ep.name}
+              </button>
+              <div className="flex items-center gap-1.5 text-xs text-[#9CA3AF] truncate">
+                {ep.showId && onOpenShow ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenShow(ep.showId!, ep.showName, ep.coverUrl)}
+                    className="hover:text-white hover:underline truncate"
+                  >
+                    {ep.showName}
+                  </button>
+                ) : (
+                  <span className="truncate">{ep.showName}</span>
+                )}
+                {ep.releaseDate && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="shrink-0">{ep.releaseDate}</span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <span className="hidden sm:inline font-mono-tabular text-xs text-[#9CA3AF] shrink-0">
+              {formatTime(ep.durationSec)}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => onAddToQueue(ep.track)}
+              aria-label={`Add episode ${ep.name} to queue`}
+              className="verlune-dock-plain-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 interface SpotifyTrackListProps {
   tracks: Track[];
   currentTrackId: string;
+  savedTrackIdsMap?: Record<string, boolean>;
+  onToggleSpotifySaved?: (track: Track) => void;
+  onOpenPlaylistPicker?: (track: Track) => void;
+  onRemoveFromPlaylist?: (track: Track) => void;
   onPlayTrack: (index: number) => void;
   onAddToQueue: (track: Track) => void;
   onOpenArtist?: (artistId: string, name: string) => void;
+  onOpenAlbum?: (albumId: string, name: string, artist: string, coverUrl: string) => void;
   isFavoriteTrack?: (track: Track) => boolean;
   onToggleFavoriteTrack?: (track: Track) => void;
 }
@@ -2677,9 +4515,14 @@ interface SpotifyTrackListProps {
 function SpotifyTrackList({
   tracks,
   currentTrackId,
+  savedTrackIdsMap = {},
+  onToggleSpotifySaved,
+  onOpenPlaylistPicker,
+  onRemoveFromPlaylist,
   onPlayTrack,
   onAddToQueue,
   onOpenArtist,
+  onOpenAlbum,
   isFavoriteTrack,
   onToggleFavoriteTrack,
 }: SpotifyTrackListProps) {
@@ -2688,6 +4531,8 @@ function SpotifyTrackList({
       {tracks.map((track, idx) => {
         const isActive = track.id === currentTrackId;
         const isFav = isFavoriteTrack?.(track) ?? false;
+        const isSpotifySaved = Boolean(track.spotifyId && savedTrackIdsMap[track.spotifyId]);
+
         return (
           <div
             key={`${track.id}-${idx}`}
@@ -2742,13 +4587,63 @@ function SpotifyTrackList({
                   <span className="truncate">{track.artist}</span>
                 )}
                 <span aria-hidden="true">·</span>
-                <span className="truncate">{track.album}</span>
+                {track.spotifyAlbumId && onOpenAlbum ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenAlbum(
+                        track.spotifyAlbumId!,
+                        track.album,
+                        track.artist,
+                        track.coverUrl
+                      )
+                    }
+                    className="hover:text-white hover:underline truncate"
+                  >
+                    {track.album}
+                  </button>
+                ) : (
+                  <span className="truncate">{track.album}</span>
+                )}
               </div>
             </div>
 
             <span className="hidden sm:inline font-mono-tabular text-xs text-[#9CA3AF] shrink-0">
               {formatTime(track.duration)}
             </span>
+
+            {onToggleSpotifySaved && track.spotifyId && !track.isSpokenWord && (
+              <button
+                type="button"
+                onClick={() => onToggleSpotifySaved(track)}
+                aria-label={
+                  isSpotifySaved
+                    ? `Remove ${track.title} from Spotify Liked Songs`
+                    : `Save ${track.title} to Spotify Liked Songs`
+                }
+                aria-pressed={isSpotifySaved}
+                title={isSpotifySaved ? 'Saved in Spotify Liked Songs' : 'Save to Spotify Liked Songs'}
+                className={`verlune-dock-plain-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors ${
+                  isSpotifySaved
+                    ? 'text-[#1DB954] hover:text-[#4ade80]'
+                    : 'text-[#9CA3AF] hover:text-white'
+                }`}
+              >
+                <Bookmark className={`h-4 w-4 ${isSpotifySaved ? 'fill-current' : ''}`} />
+              </button>
+            )}
+
+            {onOpenPlaylistPicker && track.spotifyUri && (
+              <button
+                type="button"
+                onClick={() => onOpenPlaylistPicker(track)}
+                aria-label={`Add ${track.title} to Spotify playlist`}
+                title="Add to Spotify playlist"
+                className="verlune-dock-plain-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
+              >
+                <ListPlus className="h-4 w-4" />
+              </button>
+            )}
 
             {onToggleFavoriteTrack && (
               <button
@@ -2761,7 +4656,7 @@ function SpotifyTrackList({
                 }
                 aria-pressed={isFav}
                 title={isFav ? 'Saved in Verlune Favourites' : 'Save to Verlune Favourites'}
-                className={`verlune-dock-plain-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors ${
+                className={`verlune-dock-plain-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors ${
                   isFav
                     ? 'text-rose-400 hover:text-rose-300'
                     : 'text-[#9CA3AF] hover:text-white'
@@ -2771,11 +4666,24 @@ function SpotifyTrackList({
               </button>
             )}
 
+            {onRemoveFromPlaylist && track.spotifyUri && (
+              <button
+                type="button"
+                onClick={() => onRemoveFromPlaylist(track)}
+                aria-label={`Remove ${track.title} from playlist`}
+                title="Remove from playlist"
+                className="verlune-dock-plain-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-rose-300 transition-colors"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => onAddToQueue(track)}
               aria-label={`Add ${track.title} to queue`}
-              className="verlune-dock-plain-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
+              title="Add to queue"
+              className="verlune-dock-plain-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
             >
               <Plus className="h-4 w-4" />
             </button>

@@ -4,8 +4,10 @@ import type {
   SpotifyArtistSummary,
   SpotifyBrowseCategory,
   SpotifyDevice,
+  SpotifyEpisodeSummary,
   SpotifyPlaylistSummary,
   SpotifySavedAlbum,
+  SpotifyShowSummary,
   SpotifyUserProfile,
   Track,
 } from '../types/media';
@@ -18,8 +20,13 @@ export const SPOTIFY_SCOPES = [
   'user-modify-playback-state',
   'user-read-currently-playing',
   'user-library-read',
+  'user-library-modify',
+  'user-follow-read',
+  'user-follow-modify',
   'playlist-read-private',
   'playlist-read-collaborative',
+  'playlist-modify-public',
+  'playlist-modify-private',
   'user-read-recently-played',
   'user-top-read',
 ];
@@ -44,38 +51,100 @@ export interface SpotifyPlaybackSnapshot {
   currentTrack?: Track;
 }
 
+export type SpotifySearchItemType =
+  | 'track'
+  | 'album'
+  | 'playlist'
+  | 'artist'
+  | 'show'
+  | 'episode';
+
 export interface SpotifySearchResults {
   tracks: Track[];
   albums: SpotifySavedAlbum[];
   playlists: SpotifyPlaylistSummary[];
   artists: SpotifyArtistSummary[];
+  shows: SpotifyShowSummary[];
+  episodes: SpotifyEpisodeSummary[];
+  hasMore: {
+    tracks: boolean;
+    albums: boolean;
+    playlists: boolean;
+    artists: boolean;
+    shows: boolean;
+    episodes: boolean;
+  };
 }
 
 export interface SpotifyArtistDetails {
   artist: SpotifyArtistSummary;
   topTracks: Track[];
   albums: SpotifySavedAlbum[];
+  albumsHasMore: boolean;
+  albumsTotal: number;
+  playlists: SpotifyPlaylistSummary[];
+  isFollowing: boolean;
 }
 
 export interface SpotifyCategoryContent {
   playlists: SpotifyPlaylistSummary[];
   albums: SpotifySavedAlbum[];
   tracks: Track[];
+  hasMore: boolean;
 }
 
+export interface SpotifyShowDetails {
+  show: SpotifyShowSummary;
+  episodes: SpotifyEpisodeSummary[];
+  hasMore: boolean;
+  total: number;
+  isSaved: boolean;
+}
+
+const BROWSE_ACCENT_POOL = [
+  '#148A08',
+  '#BC5900',
+  '#DC148C',
+  '#E91429',
+  '#006450',
+  '#8D67AB',
+  '#477D95',
+  '#1E3264',
+  '#503750',
+  '#BA5D07',
+  '#E13300',
+  '#7D4B32',
+  '#0D73EC',
+  '#27856A',
+  '#A56752',
+  '#8C1932',
+];
+
 export const SPOTIFY_BROWSE_CATEGORIES: SpotifyBrowseCategory[] = [
+  { id: 'charts', name: 'Charts & Trending', accentColor: '#0D73EC', query: 'top hits global chart' },
   { id: 'pop', name: 'Pop', accentColor: '#148A08', query: 'pop hits' },
   { id: 'hiphop', name: 'Hip-Hop', accentColor: '#BC5900', query: 'hip hop rap' },
   { id: 'rnb', name: 'R&B & Soul', accentColor: '#DC148C', query: 'r&b soul' },
   { id: 'indie', name: 'Indie', accentColor: '#E91429', query: 'indie alternative' },
   { id: 'electronic', name: 'Dance / Electronic', accentColor: '#006450', query: 'electronic house dance' },
   { id: 'rock', name: 'Rock', accentColor: '#8D67AB', query: 'rock classic alternative' },
-  { id: 'chill', name: 'Chill', accentColor: '#477D95', query: 'chill lo-fi ambient' },
+  { id: 'chill', name: 'Chill & Lo-Fi', accentColor: '#477D95', query: 'chill lo-fi ambient' },
   { id: 'jazz', name: 'Jazz', accentColor: '#1E3264', query: 'jazz contemporary' },
   { id: 'focus', name: 'Focus', accentColor: '#503750', query: 'focus instrumental piano' },
+  { id: 'workout', name: 'Workout', accentColor: '#E1118C', query: 'workout gym energy' },
+  { id: 'party', name: 'Party', accentColor: '#8C1932', query: 'party club dance hits' },
+  { id: 'sleep', name: 'Sleep & Ambient', accentColor: '#1E3264', query: 'sleep ambient rain' },
   { id: 'acoustic', name: 'Acoustic', accentColor: '#BA5D07', query: 'acoustic singer songwriter' },
   { id: 'latin', name: 'Latin', accentColor: '#E13300', query: 'latin reggaeton' },
   { id: 'classical', name: 'Classical', accentColor: '#7D4B32', query: 'classical orchestral' },
+  { id: 'kpop', name: 'K-Pop', accentColor: '#E61E32', query: 'k-pop hits' },
+  { id: 'country', name: 'Country', accentColor: '#D84000', query: 'country hits americana' },
+  { id: 'metal', name: 'Metal', accentColor: '#4B4B55', query: 'heavy metal hard rock' },
+  { id: 'afro', name: 'Afrobeats', accentColor: '#27856A', query: 'afrobeats amapiano' },
+  { id: '90s', name: '90s Nostalgia', accentColor: '#503750', query: '90s classics hits' },
+  { id: '80s', name: '80s Classics', accentColor: '#A56752', query: '80s synth pop classics' },
+  { id: '2000s', name: '2000s Throwbacks', accentColor: '#477D95', query: '2000s throwback hits' },
+  { id: 'soul', name: 'Funk & Soul', accentColor: '#BA5D07', query: 'funk soul motown' },
 ];
 
 const CLIENT_ID_RE = /^[a-zA-Z0-9]{16,64}$/;
@@ -96,16 +165,23 @@ export class SpotifyApiError extends Error {
   readonly status: number;
   readonly isAuthError: boolean;
   readonly isTransient: boolean;
+  readonly insufficientScope: boolean;
 
   constructor(
     message: string,
-    options: { status: number; isAuthError: boolean; isTransient: boolean }
+    options: {
+      status: number;
+      isAuthError: boolean;
+      isTransient: boolean;
+      insufficientScope?: boolean;
+    }
   ) {
     super(message);
     this.name = 'SpotifyApiError';
     this.status = options.status;
     this.isAuthError = options.isAuthError;
     this.isTransient = options.isTransient;
+    this.insufficientScope = Boolean(options.insufficientScope);
   }
 }
 
@@ -115,6 +191,18 @@ export function isSpotifyAuthError(err: unknown): boolean {
   }
   if (err instanceof Error) {
     return /not signed in to spotify|spotify sign-in required|session expired|token refresh failed|invalid_grant|revoked/i.test(
+      err.message
+    );
+  }
+  return false;
+}
+
+export function isSpotifyInsufficientScopeError(err: unknown): boolean {
+  if (err instanceof SpotifyApiError && err.insufficientScope) {
+    return true;
+  }
+  if (err instanceof Error) {
+    return /insufficient.*scope|additional spotify permissions|playlist write permission|sign out and sign back in/i.test(
       err.message
     );
   }
@@ -241,6 +329,8 @@ interface RawSpotifyAlbum {
   id?: string;
   uri?: string;
   name?: string;
+  album_type?: string;
+  album_group?: string;
   release_date?: string;
   total_tracks?: number;
   images?: RawSpotifyImage[];
@@ -248,6 +338,29 @@ interface RawSpotifyAlbum {
   tracks?: {
     items?: RawSpotifyTrack[];
   };
+}
+
+interface RawSpotifyShow {
+  id?: string;
+  uri?: string;
+  name?: string;
+  publisher?: string;
+  description?: string;
+  images?: RawSpotifyImage[];
+  total_episodes?: number;
+}
+
+interface RawSpotifyEpisode {
+  id?: string;
+  uri?: string;
+  type?: string;
+  name?: string;
+  description?: string;
+  duration_ms?: number;
+  release_date?: string;
+  explicit?: boolean;
+  images?: RawSpotifyImage[];
+  show?: RawSpotifyShow;
 }
 
 interface RawSpotifyTrack {
@@ -261,6 +374,10 @@ interface RawSpotifyTrack {
   explicit?: boolean;
   artists?: RawSpotifyArtist[];
   album?: RawSpotifyAlbum;
+  show?: RawSpotifyShow;
+  images?: RawSpotifyImage[];
+  description?: string;
+  release_date?: string;
 }
 
 interface RawSpotifyPlaylist {
@@ -268,6 +385,8 @@ interface RawSpotifyPlaylist {
   uri?: string;
   name?: string;
   description?: string;
+  public?: boolean;
+  collaborative?: boolean;
   owner?: { display_name?: string; id?: string };
   images?: RawSpotifyImage[];
   tracks?: { total?: number };
@@ -521,11 +640,88 @@ export function handleBrowserOAuthCallbackIfPresent(): boolean {
   return true;
 }
 
+function mapSpotifyShow(raw: RawSpotifyShow | null | undefined): SpotifyShowSummary | null {
+  if (!raw || !raw.id || !raw.name) return null;
+  return {
+    id: raw.id,
+    uri: raw.uri || `spotify:show:${raw.id}`,
+    name: raw.name,
+    publisher: raw.publisher || 'Spotify Podcast',
+    description: raw.description || '',
+    coverUrl: pickBestImage(raw.images),
+    totalEpisodes: raw.total_episodes ?? 0,
+  };
+}
+
+function mapSpotifyEpisode(
+  raw: RawSpotifyEpisode | null | undefined,
+  showFallback?: { id?: string; name?: string; publisher?: string; coverUrl?: string }
+): SpotifyEpisodeSummary | null {
+  if (!raw || !raw.uri || !raw.name) return null;
+  const id = raw.id || raw.uri.split(':').pop() || raw.uri;
+  const showId = raw.show?.id || showFallback?.id;
+  const showName = raw.show?.name || showFallback?.name || raw.show?.publisher || showFallback?.publisher || 'Spotify Podcast';
+  const coverUrl =
+    pickBestImage(raw.images) ||
+    pickBestImage(raw.show?.images) ||
+    showFallback?.coverUrl ||
+    '';
+  const durationSec = Math.max(1, Math.round((raw.duration_ms ?? 0) / 1000));
+  const bestOption = PROVIDER_QUALITY_OPTIONS.spotify[0];
+
+  const track: Track = {
+    id: `spotify-ep-${id}`,
+    title: raw.name,
+    artist: showName,
+    album: showName,
+    duration: durationSec,
+    coverUrl,
+    coverResolution: coverUrl ? '640×640' : undefined,
+    coverSource: 'Spotify Podcast',
+    palette: SPOTIFY_DEFAULT_PALETTE,
+    source: 'spotify',
+    qualityBadge: bestOption.badge,
+    sampleRate: bestOption.sampleRate,
+    bitDepth: bestOption.bitDepth,
+    format: bestOption.format,
+    bitrateKbps: bestOption.bitrateKbps,
+    selectedQualityId: 'best',
+    availableQualities: PROVIDER_QUALITY_OPTIONS.spotify,
+    lrcLyrics: '',
+    spotifyUri: raw.uri,
+    spotifyId: id,
+    spotifyAlbumId: showId,
+    isExplicit: Boolean(raw.explicit),
+    isSpokenWord: true,
+    podcastShowTitle: showName,
+    episodeDescription: raw.description || '',
+    publishedAt: raw.release_date,
+  };
+
+  return {
+    id,
+    uri: raw.uri,
+    name: raw.name,
+    description: raw.description || '',
+    showId,
+    showName,
+    coverUrl,
+    releaseDate: raw.release_date,
+    durationSec,
+    isExplicit: Boolean(raw.explicit),
+    track,
+  };
+}
+
 function mapSpotifyTrack(
   raw: RawSpotifyTrack,
   albumFallback?: { name?: string; coverUrl?: string; id?: string; artist?: string }
 ): Track | null {
   if (!raw || !raw.uri || !raw.name) return null;
+  if (raw.type === 'episode') {
+    const ep = mapSpotifyEpisode(raw as unknown as RawSpotifyEpisode);
+    return ep?.track ?? null;
+  }
   if (raw.type && raw.type !== 'track') return null;
 
   const artists =
@@ -586,9 +782,19 @@ function mapSpotifyPlaylist(raw: RawSpotifyPlaylist | null | undefined): Spotify
     name: raw.name,
     description: raw.description || '',
     ownerName: raw.owner?.display_name || raw.owner?.id || 'Spotify',
+    ownerId: raw.owner?.id,
     coverUrl: pickBestImage(raw.images),
     totalTracks: raw.items?.total ?? raw.tracks?.total ?? 0,
+    isPublic: typeof raw.public === 'boolean' ? raw.public : undefined,
+    collaborative: typeof raw.collaborative === 'boolean' ? raw.collaborative : undefined,
   };
+}
+
+function normalizeAlbumType(raw?: string): SpotifySavedAlbum['albumType'] {
+  if (raw === 'album' || raw === 'single' || raw === 'compilation' || raw === 'appears_on') {
+    return raw;
+  }
+  return undefined;
 }
 
 function mapSpotifyAlbum(raw: RawSpotifyAlbum): SpotifySavedAlbum | null {
@@ -612,6 +818,8 @@ function mapSpotifyAlbum(raw: RawSpotifyAlbum): SpotifySavedAlbum | null {
     uri: raw.uri || `spotify:album:${raw.id}`,
     name: raw.name,
     artist,
+    artistId: raw.artists?.[0]?.id,
+    albumType: normalizeAlbumType(raw.album_group || raw.album_type),
     coverUrl,
     releaseDate: raw.release_date,
     totalTracks: raw.total_tracks ?? nestedTracks.length,
@@ -654,6 +862,7 @@ async function serverApiRequest<T>(
   const data = (await res.json().catch(() => ({}))) as T & {
     error?: string | { message?: string };
     authExpired?: boolean;
+    insufficientScope?: boolean;
   };
 
   if (!res.ok) {
@@ -663,6 +872,9 @@ async function serverApiRequest<T>(
         : data.error?.message || `Spotify API error (${res.status})`;
     const isAuthError = res.status === 401;
     const isTransient = res.status === 429 || res.status >= 500;
+    const insufficientScope =
+      Boolean(data.insufficientScope) ||
+      (res.status === 403 && /scope|permission|insufficient/i.test(errMsg));
     if (isAuthError && !options.skipAuthEvent) {
       notifyAuthExpired(
         errMsg || 'Spotify session expired or credentials were rejected. Please sign in again.'
@@ -672,6 +884,7 @@ async function serverApiRequest<T>(
       status: res.status,
       isAuthError,
       isTransient,
+      insufficientScope,
     });
   }
 
@@ -869,11 +1082,19 @@ async function directSpotifyJson<T>(endpointPath: string, init: RequestInit = {}
       typeof data.error === 'string'
         ? data.error
         : data.error?.message || `Spotify Web API error (${res.status})`;
-    throw new SpotifyApiError(errMsg, {
-      status: res.status,
-      isAuthError: res.status === 401,
-      isTransient: res.status === 429 || res.status >= 500,
-    });
+    const insufficientScope =
+      res.status === 403 && /scope|permission|insufficient/i.test(errMsg);
+    throw new SpotifyApiError(
+      insufficientScope
+        ? 'Additional Spotify permissions are needed. Sign out and sign back in once to enable Spotify library sync.'
+        : errMsg,
+      {
+        status: res.status,
+        isAuthError: res.status === 401,
+        isTransient: res.status === 429 || res.status >= 500,
+        insufficientScope,
+      }
+    );
   }
   return data;
 }
@@ -1905,10 +2126,10 @@ class SpotifyService {
   }
 
   async getTopTracks(
-    limit = 10,
+    limit = 20,
     timeRange: 'short_term' | 'medium_term' | 'long_term' = 'medium_term'
   ): Promise<Track[]> {
-    const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
+    const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
     return this.fetchWithSwr(`top-tracks:${safeLimit}:${timeRange}`, async () => {
       try {
         const data = (await this.isBrowserMode())
@@ -1928,10 +2149,10 @@ class SpotifyService {
   }
 
   async getTopArtists(
-    limit = 10,
+    limit = 20,
     timeRange: 'short_term' | 'medium_term' | 'long_term' = 'medium_term'
   ): Promise<SpotifyArtistSummary[]> {
-    const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
+    const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
     return this.fetchWithSwr(`top-artists:${safeLimit}:${timeRange}`, async () => {
       try {
         const data = (await this.isBrowserMode())
@@ -1950,14 +2171,205 @@ class SpotifyService {
     });
   }
 
-  async getNewReleases(limit = 10): Promise<SpotifySavedAlbum[]> {
-    const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
-    type AlbumResp = { albums?: { items?: RawSpotifyAlbum[] } };
-    return this.fetchWithSwr(`new-releases:${safeLimit}`, async () => {
+  async getFollowedArtists(
+    after = '',
+    limit = 24
+  ): Promise<{ artists: SpotifyArtistSummary[]; nextAfter: string | null; hasMore: boolean; total: number }> {
+    const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+    const safeAfter = after && SPOTIFY_ID_RE.test(after) ? after : '';
+    return this.fetchWithSwr(`followed-artists:${safeAfter}:${safeLimit}`, async () => {
+      try {
+        type FollowResp = {
+          artists?: {
+            items?: RawSpotifyArtist[];
+            next?: string | null;
+            cursors?: { after?: string | null };
+            total?: number;
+          };
+        };
+        const data = (await this.isBrowserMode())
+          ? await directSpotifyJson<FollowResp>(
+              `/me/following?type=artist&limit=${safeLimit}${safeAfter ? `&after=${encodeURIComponent(safeAfter)}` : ''}`
+            )
+          : await serverApiRequest<FollowResp>(
+              `/api/spotify/library?section=followed-artists&limit=${safeLimit}${safeAfter ? `&after=${encodeURIComponent(safeAfter)}` : ''}`
+            );
+        const artists = (data.artists?.items || [])
+          .map((a) => mapSpotifyArtist(a))
+          .filter((a): a is SpotifyArtistSummary => Boolean(a));
+        const nextAfter = data.artists?.cursors?.after || null;
+        return {
+          artists,
+          nextAfter,
+          hasMore: Boolean(data.artists?.next && nextAfter),
+          total: data.artists?.total ?? artists.length,
+        };
+      } catch {
+        return { artists: [], nextAfter: null, hasMore: false, total: 0 };
+      }
+    });
+  }
+
+  async getSavedShows(
+    offset = 0,
+    limit = 24
+  ): Promise<{ shows: SpotifyShowSummary[]; hasMore: boolean; total: number }> {
+    const safeOffset = Math.max(0, Math.floor(offset));
+    const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+    return this.fetchWithSwr(`saved-shows:${safeOffset}:${safeLimit}`, async () => {
+      try {
+        type ShowResp = {
+          items?: Array<{ show?: RawSpotifyShow }>;
+          next?: string | null;
+          total?: number;
+        };
+        const data = (await this.isBrowserMode())
+          ? await directSpotifyJson<ShowResp>(`/me/shows?limit=${safeLimit}&offset=${safeOffset}`)
+          : await serverApiRequest<ShowResp>(
+              `/api/spotify/library?section=saved-shows&offset=${safeOffset}&limit=${safeLimit}`
+            );
+        const shows = (data.items || [])
+          .map((entry) => mapSpotifyShow(entry.show))
+          .filter((s): s is SpotifyShowSummary => Boolean(s));
+        return {
+          shows,
+          hasMore: Boolean(data.next),
+          total: data.total ?? shows.length,
+        };
+      } catch {
+        return { shows: [], hasMore: false, total: 0 };
+      }
+    });
+  }
+
+  async getSavedEpisodes(
+    offset = 0,
+    limit = 24
+  ): Promise<{ episodes: SpotifyEpisodeSummary[]; hasMore: boolean; total: number }> {
+    const safeOffset = Math.max(0, Math.floor(offset));
+    const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+    return this.fetchWithSwr(`saved-episodes:${safeOffset}:${safeLimit}`, async () => {
+      try {
+        type EpResp = {
+          items?: Array<{ episode?: RawSpotifyEpisode }>;
+          next?: string | null;
+          total?: number;
+        };
+        const data = (await this.isBrowserMode())
+          ? await directSpotifyJson<EpResp>(`/me/episodes?limit=${safeLimit}&offset=${safeOffset}`)
+          : await serverApiRequest<EpResp>(
+              `/api/spotify/library?section=saved-episodes&offset=${safeOffset}&limit=${safeLimit}`
+            );
+        const episodes = (data.items || [])
+          .map((entry) => mapSpotifyEpisode(entry.episode))
+          .filter((e): e is SpotifyEpisodeSummary => Boolean(e));
+        return {
+          episodes,
+          hasMore: Boolean(data.next),
+          total: data.total ?? episodes.length,
+        };
+      } catch {
+        return { episodes: [], hasMore: false, total: 0 };
+      }
+    });
+  }
+
+  async getShowDetails(
+    showId: string,
+    offset = 0,
+    limit = 20
+  ): Promise<SpotifyShowDetails> {
+    if (!SPOTIFY_ID_RE.test(showId)) {
+      throw new Error('Invalid Spotify show ID');
+    }
+    const safeOffset = Math.max(0, Math.floor(offset));
+    const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+
+    type ShowDetailResp = {
+      show?: RawSpotifyShow | null;
+      episodes?: { items?: RawSpotifyEpisode[]; next?: string | null; total?: number };
+      isSaved?: boolean;
+    };
+
+    let rawData: ShowDetailResp;
+    if (await this.isBrowserMode()) {
+      const [showRes, epResInitial, savedRes] = await Promise.all([
+        safeOffset === 0
+          ? directSpotifyFetch(`/shows/${encodeURIComponent(showId)}`)
+          : Promise.resolve(null),
+        directSpotifyFetch(
+          `/shows/${encodeURIComponent(showId)}/episodes?limit=${safeLimit}&offset=${safeOffset}`
+        ),
+        safeOffset === 0
+          ? directSpotifyFetch(`/me/shows/contains?ids=${encodeURIComponent(showId)}`).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+      let epRes = epResInitial;
+      if (epRes.status === 400 && safeLimit > 10) {
+        epRes = await directSpotifyFetch(
+          `/shows/${encodeURIComponent(showId)}/episodes?limit=10&offset=${safeOffset}`
+        );
+      }
+      const showJson = showRes && showRes.ok ? ((await showRes.json().catch(() => null)) as RawSpotifyShow | null) : null;
+      const epJson = epRes.ok
+        ? ((await epRes.json().catch(() => ({}))) as { items?: RawSpotifyEpisode[]; next?: string | null; total?: number })
+        : { items: [], next: null, total: 0 };
+      let isSaved = false;
+      if (savedRes && savedRes.ok) {
+        const flags = (await savedRes.json().catch(() => [])) as unknown;
+        if (Array.isArray(flags)) isSaved = Boolean(flags[0]);
+      }
+      rawData = { show: showJson, episodes: epJson, isSaved };
+    } else {
+      rawData = await serverApiRequest<ShowDetailResp>(
+        `/api/spotify/shows/${encodeURIComponent(showId)}?offset=${safeOffset}&limit=${safeLimit}`
+      );
+    }
+
+    const mappedShow: SpotifyShowSummary = (rawData.show ? mapSpotifyShow(rawData.show) : null) || {
+      id: showId,
+      uri: `spotify:show:${showId}`,
+      name: 'Spotify Podcast',
+      publisher: 'Spotify',
+      description: '',
+      coverUrl: '',
+      totalEpisodes: rawData.episodes?.total ?? 0,
+    };
+
+    const episodes = (rawData.episodes?.items || [])
+      .map((ep) =>
+        mapSpotifyEpisode(ep, {
+          id: mappedShow.id,
+          name: mappedShow.name,
+          publisher: mappedShow.publisher,
+          coverUrl: mappedShow.coverUrl,
+        })
+      )
+      .filter((ep): ep is SpotifyEpisodeSummary => Boolean(ep));
+
+    return {
+      show: mappedShow,
+      episodes,
+      hasMore: Boolean(rawData.episodes?.next),
+      total: rawData.episodes?.total ?? episodes.length,
+      isSaved: Boolean(rawData.isSaved),
+    };
+  }
+
+  async getNewReleases(
+    limit = 20,
+    offset = 0
+  ): Promise<{ albums: SpotifySavedAlbum[]; hasMore: boolean }> {
+    const safeLimit = Math.max(1, Math.min(30, Math.floor(limit)));
+    const safeOffset = Math.max(0, Math.floor(offset));
+    type AlbumResp = { albums?: { items?: RawSpotifyAlbum[]; next?: string | null } };
+    return this.fetchWithSwr(`new-releases:${safeLimit}:${safeOffset}`, async () => {
       try {
         let data: AlbumResp;
         if (await this.isBrowserMode()) {
-          const res = await directSpotifyFetch(`/browse/new-releases?limit=${safeLimit}`);
+          const res = await directSpotifyFetch(
+            `/browse/new-releases?limit=${safeLimit}&offset=${safeOffset}`
+          );
           if (res.ok) {
             data = (await res.json().catch(() => ({}))) as AlbumResp;
           } else {
@@ -1967,20 +2379,25 @@ class SpotifyService {
                 q: `tag:new year:${year}`,
                 type: 'album',
                 limit: '10',
+                offset: String(safeOffset),
               }).toString()}`
             );
           }
         } else {
           data = await serverApiRequest<AlbumResp>(
-            `/api/spotify/browse/new-releases?limit=${safeLimit}`
+            `/api/spotify/browse/new-releases?limit=${safeLimit}&offset=${safeOffset}`
           );
         }
 
-        return (data.albums?.items || [])
+        const albums = (data.albums?.items || [])
           .map((a) => mapSpotifyAlbum(a))
           .filter((a): a is SpotifySavedAlbum => Boolean(a));
+        return {
+          albums,
+          hasMore: Boolean(data.albums?.next),
+        };
       } catch {
-        return [];
+        return { albums: [], hasMore: false };
       }
     });
   }
@@ -1989,51 +2406,99 @@ class SpotifyService {
     type CatResp = {
       categories?: { items?: Array<{ id?: string; name?: string; icons?: RawSpotifyImage[] }> };
     };
-    try {
-      const data = (await this.isBrowserMode())
-        ? await directSpotifyFetch('/browse/categories?limit=16').then(async (res) =>
-            res.ok ? ((await res.json().catch(() => ({}))) as CatResp) : { categories: { items: [] } }
-          )
-        : await serverApiRequest<CatResp>('/api/spotify/browse/categories?limit=16');
+    return this.fetchWithSwr('browse-categories:all', async () => {
+      try {
+        const data = (await this.isBrowserMode())
+          ? await directSpotifyFetch('/browse/categories?limit=50').then(async (res) =>
+              res.ok ? ((await res.json().catch(() => ({}))) as CatResp) : { categories: { items: [] } }
+            )
+          : await serverApiRequest<CatResp>('/api/spotify/browse/categories?limit=50');
 
-      const iconByName = new Map<string, string>();
-      for (const item of data.categories?.items || []) {
-        if (item.name && item.icons?.[0]?.url) {
-          iconByName.set(item.name.toLowerCase(), safeImageUrl(item.icons[0].url));
+        const apiItems = data.categories?.items || [];
+        const iconByName = new Map<string, string>();
+        const iconById = new Map<string, string>();
+        for (const item of apiItems) {
+          const url = safeImageUrl(item.icons?.[0]?.url);
+          if (item.name && url) {
+            iconByName.set(item.name.toLowerCase(), url);
+          }
+          if (item.id && url) {
+            iconById.set(item.id.toLowerCase(), url);
+          }
         }
-      }
 
-      return SPOTIFY_BROWSE_CATEGORIES.map((cat) => ({
-        ...cat,
-        iconUrl: iconByName.get(cat.name.toLowerCase()) || undefined,
-      }));
-    } catch {
-      return SPOTIFY_BROWSE_CATEGORIES;
-    }
+        const merged: SpotifyBrowseCategory[] = SPOTIFY_BROWSE_CATEGORIES.map((cat) => ({
+          ...cat,
+          iconUrl:
+            iconById.get(cat.id.toLowerCase()) ||
+            iconByName.get(cat.name.toLowerCase()) ||
+            undefined,
+        }));
+
+        const existingKeys = new Set(
+          merged.flatMap((c) => [c.id.toLowerCase(), c.name.toLowerCase()])
+        );
+
+        let colorIdx = 0;
+        for (const item of apiItems) {
+          if (!item.id || !item.name) continue;
+          const idKey = item.id.toLowerCase();
+          const nameKey = item.name.toLowerCase();
+          if (existingKeys.has(idKey) || existingKeys.has(nameKey)) continue;
+          existingKeys.add(idKey);
+          existingKeys.add(nameKey);
+          merged.push({
+            id: item.id,
+            name: item.name,
+            iconUrl: safeImageUrl(item.icons?.[0]?.url) || undefined,
+            accentColor: BROWSE_ACCENT_POOL[colorIdx % BROWSE_ACCENT_POOL.length],
+            query: item.name.toLowerCase(),
+          });
+          colorIdx += 1;
+        }
+
+        return merged;
+      } catch {
+        return SPOTIFY_BROWSE_CATEGORIES;
+      }
+    });
   }
 
-  async getCategoryBrowseContent(category: SpotifyBrowseCategory): Promise<SpotifyCategoryContent> {
+  async getCategoryBrowseContent(
+    category: SpotifyBrowseCategory,
+    offset = 0
+  ): Promise<SpotifyCategoryContent> {
+    const safeOffset = Math.max(0, Math.floor(offset));
     type CatContentResp = {
-      playlists?: { items?: (RawSpotifyPlaylist | null)[] };
-      albums?: { items?: RawSpotifyAlbum[] };
-      tracks?: { items?: RawSpotifyTrack[] };
+      playlists?: { items?: (RawSpotifyPlaylist | null)[]; next?: string | null };
+      albums?: { items?: RawSpotifyAlbum[]; next?: string | null };
+      tracks?: { items?: RawSpotifyTrack[]; next?: string | null };
+      hasMore?: boolean;
     };
 
     let data: CatContentResp = {};
     if (await this.isBrowserMode()) {
       const [catRes, searchRes] = await Promise.all([
-        directSpotifyFetch(`/browse/categories/${encodeURIComponent(category.id)}/playlists?limit=10`),
+        safeOffset === 0
+          ? directSpotifyFetch(
+              `/browse/categories/${encodeURIComponent(category.id)}/playlists?limit=20&offset=${safeOffset}`
+            )
+          : Promise.resolve(null),
         directSpotifyFetch(
           `/search?${new URLSearchParams({
             q: category.query,
             type: 'track,album,playlist',
             limit: '10',
+            offset: String(safeOffset),
           }).toString()}`
         ),
       ]);
-      const catJson = catRes.ok
-        ? ((await catRes.json().catch(() => ({}))) as { playlists?: { items?: (RawSpotifyPlaylist | null)[] } })
-        : {};
+      const catJson =
+        catRes && catRes.ok
+          ? ((await catRes.json().catch(() => ({}))) as {
+              playlists?: { items?: (RawSpotifyPlaylist | null)[]; next?: string | null };
+            })
+          : {};
       const searchJson = searchRes.ok
         ? ((await searchRes.json().catch(() => ({}))) as CatContentResp)
         : {};
@@ -2045,10 +2510,13 @@ class SpotifyService {
             : searchJson.playlists,
         albums: searchJson.albums,
         tracks: searchJson.tracks,
+        hasMore: Boolean(
+          searchJson.tracks?.next || searchJson.albums?.next || searchJson.playlists?.next
+        ),
       };
     } else {
       data = await serverApiRequest<CatContentResp>(
-        `/api/spotify/browse/categories/${encodeURIComponent(category.id)}/playlists?q=${encodeURIComponent(category.query)}`
+        `/api/spotify/browse/categories/${encodeURIComponent(category.id)}/playlists?q=${encodeURIComponent(category.query)}&offset=${safeOffset}`
       );
     }
 
@@ -2062,6 +2530,9 @@ class SpotifyService {
       tracks: (data.tracks?.items || [])
         .map((t) => mapSpotifyTrack(t))
         .filter((t): t is Track => Boolean(t)),
+      hasMore: Boolean(
+        data.hasMore || data.tracks?.next || data.albums?.next || data.playlists?.next
+      ),
     };
   }
 
@@ -2074,33 +2545,58 @@ class SpotifyService {
       artist?: RawSpotifyArtist | null;
       tracks?: RawSpotifyTrack[];
       albums?: RawSpotifyAlbum[];
+      albumsHasMore?: boolean;
+      albumsTotal?: number;
+      playlists?: (RawSpotifyPlaylist | null)[];
+      isFollowing?: boolean;
     };
 
     let rawData: ArtistResp;
     if (await this.isBrowserMode()) {
-      const [artistRes, albumsRes, topTracksRes] = await Promise.all([
+      const [artistRes, albumsResInitial, topTracksRes, followRes] = await Promise.all([
         directSpotifyFetch(`/artists/${encodeURIComponent(artistId)}`),
         directSpotifyFetch(
-          `/artists/${encodeURIComponent(artistId)}/albums?include_groups=album,single&limit=10`
+          `/artists/${encodeURIComponent(artistId)}/albums?include_groups=album,single,compilation,appears_on&limit=20`
         ),
         directSpotifyFetch(`/artists/${encodeURIComponent(artistId)}/top-tracks`),
+        directSpotifyFetch(`/me/following/contains?type=artist&ids=${encodeURIComponent(artistId)}`).catch(() => null),
       ]);
+      let albumsRes = albumsResInitial;
+      if (albumsRes.status === 400) {
+        albumsRes = await directSpotifyFetch(
+          `/artists/${encodeURIComponent(artistId)}/albums?include_groups=album,single,compilation,appears_on&limit=10`
+        );
+      }
+
       const artistJson = artistRes.ok
         ? ((await artistRes.json().catch(() => null)) as RawSpotifyArtist | null)
         : null;
       const albumsJson = albumsRes.ok
-        ? ((await albumsRes.json().catch(() => ({}))) as { items?: RawSpotifyAlbum[] })
-        : { items: [] };
+        ? ((await albumsRes.json().catch(() => ({}))) as {
+            items?: RawSpotifyAlbum[];
+            next?: string | null;
+            total?: number;
+          })
+        : { items: [], next: null, total: 0 };
       let tracksList = topTracksRes.ok
         ? (((await topTracksRes.json().catch(() => ({}))) as { tracks?: RawSpotifyTrack[] }).tracks || [])
         : [];
+      let isFollowing = false;
+      if (followRes && followRes.ok) {
+        const flags = (await followRes.json().catch(() => [])) as unknown;
+        if (Array.isArray(flags)) isFollowing = Boolean(flags[0]);
+      }
 
       const resolvedName = artistJson?.name || nameHint;
-      if (tracksList.length === 0 && resolvedName) {
+      let artistPlaylists: (RawSpotifyPlaylist | null)[] = [];
+      if (resolvedName) {
+        const needTracksOrAlbums = tracksList.length === 0 || !albumsJson.items?.length;
         const searchRes = await directSpotifyFetch(
           `/search?${new URLSearchParams({
-            q: `artist:"${resolvedName}"`,
-            type: 'track,album',
+            q: needTracksOrAlbums
+              ? `artist:"${resolvedName}"`
+              : `"This Is ${resolvedName}" OR "${resolvedName}"`,
+            type: needTracksOrAlbums ? 'track,album,playlist' : 'playlist',
             limit: '10',
           }).toString()}`
         );
@@ -2108,11 +2604,15 @@ class SpotifyService {
           const searchJson = (await searchRes.json().catch(() => ({}))) as {
             tracks?: { items?: RawSpotifyTrack[] };
             albums?: { items?: RawSpotifyAlbum[] };
+            playlists?: { items?: (RawSpotifyPlaylist | null)[] };
           };
-          tracksList = searchJson.tracks?.items || [];
+          if (tracksList.length === 0) {
+            tracksList = searchJson.tracks?.items || [];
+          }
           if ((!albumsJson.items || albumsJson.items.length === 0) && searchJson.albums?.items) {
             albumsJson.items = searchJson.albums.items;
           }
+          artistPlaylists = searchJson.playlists?.items || [];
         }
       }
 
@@ -2120,6 +2620,10 @@ class SpotifyService {
         artist: artistJson,
         tracks: tracksList,
         albums: albumsJson.items || [],
+        albumsHasMore: Boolean(albumsJson.next),
+        albumsTotal: albumsJson.total ?? (albumsJson.items?.length || 0),
+        playlists: artistPlaylists,
+        isFollowing,
       };
     } else {
       const qs = nameHint ? `?name=${encodeURIComponent(nameHint.slice(0, 100))}` : '';
@@ -2145,31 +2649,94 @@ class SpotifyService {
       .map((a) => mapSpotifyAlbum(a))
       .filter((a): a is SpotifySavedAlbum => Boolean(a));
 
-    return { artist: mappedArtist, topTracks, albums };
+    const playlists = (rawData.playlists || [])
+      .map((pl) => mapSpotifyPlaylist(pl))
+      .filter((pl): pl is SpotifyPlaylistSummary => Boolean(pl));
+
+    return {
+      artist: mappedArtist,
+      topTracks,
+      albums,
+      albumsHasMore: Boolean(rawData.albumsHasMore),
+      albumsTotal: rawData.albumsTotal ?? albums.length,
+      playlists,
+      isFollowing: Boolean(rawData.isFollowing),
+    };
   }
 
-  async searchCatalog(query: string, offset = 0): Promise<SpotifySearchResults> {
+  async getArtistAlbums(
+    artistId: string,
+    includeGroups: string = 'album,single,compilation,appears_on',
+    offset = 0,
+    limit = 20
+  ): Promise<{ albums: SpotifySavedAlbum[]; hasMore: boolean; total: number }> {
+    if (!SPOTIFY_ID_RE.test(artistId)) {
+      throw new Error('Invalid Spotify artist ID');
+    }
+    const safeOffset = Math.max(0, Math.floor(offset));
+    const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+    type ArtistAlbumsResp = { items?: RawSpotifyAlbum[]; next?: string | null; total?: number };
+
+    let data: ArtistAlbumsResp;
+    if (await this.isBrowserMode()) {
+      let res = await directSpotifyFetch(
+        `/artists/${encodeURIComponent(artistId)}/albums?include_groups=${encodeURIComponent(includeGroups)}&limit=${safeLimit}&offset=${safeOffset}`
+      );
+      if (res.status === 400 && safeLimit > 10) {
+        res = await directSpotifyFetch(
+          `/artists/${encodeURIComponent(artistId)}/albums?include_groups=${encodeURIComponent(includeGroups)}&limit=10&offset=${safeOffset}`
+        );
+      }
+      data = res.ok
+        ? ((await res.json().catch(() => ({}))) as ArtistAlbumsResp)
+        : { items: [], next: null, total: 0 };
+    } else {
+      data = await serverApiRequest<ArtistAlbumsResp>(
+        `/api/spotify/artists/${encodeURIComponent(artistId)}/albums?includeGroups=${encodeURIComponent(includeGroups)}&offset=${safeOffset}&limit=${safeLimit}`
+      );
+    }
+
+    const albums = (data.items || [])
+      .map((a) => mapSpotifyAlbum(a))
+      .filter((a): a is SpotifySavedAlbum => Boolean(a));
+
+    return {
+      albums,
+      hasMore: Boolean(data.next),
+      total: data.total ?? albums.length,
+    };
+  }
+
+  async searchCatalog(
+    query: string,
+    offset = 0,
+    types: SpotifySearchItemType[] = ['track', 'album', 'playlist', 'artist', 'show', 'episode']
+  ): Promise<SpotifySearchResults> {
     const trimmed = query.trim().slice(0, 120);
     const safeOffset = Math.max(0, Math.floor(offset));
+    const typesParam =
+      types.length > 0 ? types.join(',') : 'track,album,playlist,artist,show,episode';
 
     type SearchResp = {
-      tracks?: { items?: RawSpotifyTrack[] };
-      albums?: { items?: RawSpotifyAlbum[] };
-      playlists?: { items?: (RawSpotifyPlaylist | null)[] };
-      artists?: { items?: (RawSpotifyArtist | null)[] };
+      tracks?: { items?: RawSpotifyTrack[]; next?: string | null };
+      albums?: { items?: RawSpotifyAlbum[]; next?: string | null };
+      playlists?: { items?: (RawSpotifyPlaylist | null)[]; next?: string | null };
+      artists?: { items?: (RawSpotifyArtist | null)[]; next?: string | null };
+      shows?: { items?: (RawSpotifyShow | null)[]; next?: string | null };
+      episodes?: { items?: (RawSpotifyEpisode | null)[]; next?: string | null };
     };
 
     const data = (await this.isBrowserMode())
       ? await directSpotifyJson<SearchResp>(
           `/search?${new URLSearchParams({
             q: trimmed,
-            type: 'track,album,playlist,artist',
+            type: typesParam,
             limit: '10',
             offset: String(safeOffset),
           }).toString()}`
         )
       : await serverApiRequest<SearchResp>(
-          `/api/spotify/search?q=${encodeURIComponent(trimmed)}&type=track,album,playlist,artist&offset=${safeOffset}`
+          `/api/spotify/search?q=${encodeURIComponent(trimmed)}&type=${encodeURIComponent(typesParam)}&offset=${safeOffset}`
         );
 
     const tracks = (data.tracks?.items || [])
@@ -2188,7 +2755,293 @@ class SpotifyService {
       .map((ar) => (ar ? mapSpotifyArtist(ar) : null))
       .filter((ar): ar is SpotifyArtistSummary => Boolean(ar));
 
-    return { tracks, albums, playlists, artists };
+    const shows = (data.shows?.items || [])
+      .map((sh) => mapSpotifyShow(sh))
+      .filter((sh): sh is SpotifyShowSummary => Boolean(sh));
+
+    const episodes = (data.episodes?.items || [])
+      .map((ep) => mapSpotifyEpisode(ep))
+      .filter((ep): ep is SpotifyEpisodeSummary => Boolean(ep));
+
+    return {
+      tracks,
+      albums,
+      playlists,
+      artists,
+      shows,
+      episodes,
+      hasMore: {
+        tracks: Boolean(data.tracks?.next),
+        albums: Boolean(data.albums?.next),
+        playlists: Boolean(data.playlists?.next),
+        artists: Boolean(data.artists?.next),
+        shows: Boolean(data.shows?.next),
+        episodes: Boolean(data.episodes?.next),
+      },
+    };
+  }
+
+  async checkSavedStates(
+    type: 'tracks' | 'albums' | 'artists' | 'shows',
+    ids: string[]
+  ): Promise<{ map: Record<string, boolean>; insufficientScope?: boolean }> {
+    const cleanIds = Array.from(
+      new Set(ids.filter((id) => typeof id === 'string' && SPOTIFY_ID_RE.test(id)))
+    ).slice(0, 40);
+    if (cleanIds.length === 0) return { map: {} };
+
+    if (await this.isBrowserMode()) {
+      const joined = cleanIds.map((id) => encodeURIComponent(id)).join(',');
+      const endpoint =
+        type === 'tracks'
+          ? `/me/tracks/contains?ids=${joined}`
+          : type === 'albums'
+            ? `/me/albums/contains?ids=${joined}`
+            : type === 'artists'
+              ? `/me/following/contains?type=artist&ids=${joined}`
+              : `/me/shows/contains?ids=${joined}`;
+      const res = await directSpotifyFetch(endpoint);
+      if (!res.ok) {
+        return { map: {}, insufficientScope: res.status === 403 };
+      }
+      const flags = (await res.json().catch(() => [])) as unknown;
+      const map: Record<string, boolean> = {};
+      if (Array.isArray(flags)) {
+        cleanIds.forEach((id, idx) => {
+          map[id] = Boolean(flags[idx]);
+        });
+      }
+      return { map };
+    }
+
+    const joined = cleanIds.map((id) => encodeURIComponent(id)).join(',');
+    return serverApiRequest<{ map: Record<string, boolean>; insufficientScope?: boolean }>(
+      `/api/spotify/library/contains?type=${type}&ids=${joined}`
+    );
+  }
+
+  async setTracksSaved(trackIds: string[], save: boolean): Promise<void> {
+    const cleanIds = trackIds.filter((id) => SPOTIFY_ID_RE.test(id)).slice(0, 40);
+    if (cleanIds.length === 0) return;
+    if (await this.isBrowserMode()) {
+      const joined = cleanIds.map((id) => encodeURIComponent(id)).join(',');
+      await directSpotifyJson(`/me/tracks?ids=${joined}`, {
+        method: save ? 'PUT' : 'DELETE',
+      });
+    } else {
+      await serverApiRequest('/api/spotify/library/tracks', {
+        method: save ? 'PUT' : 'DELETE',
+        body: JSON.stringify({ ids: cleanIds }),
+      });
+    }
+    this.clearFeedCache();
+  }
+
+  async setAlbumsSaved(albumIds: string[], save: boolean): Promise<void> {
+    const cleanIds = albumIds.filter((id) => SPOTIFY_ID_RE.test(id)).slice(0, 40);
+    if (cleanIds.length === 0) return;
+    if (await this.isBrowserMode()) {
+      const joined = cleanIds.map((id) => encodeURIComponent(id)).join(',');
+      await directSpotifyJson(`/me/albums?ids=${joined}`, {
+        method: save ? 'PUT' : 'DELETE',
+      });
+    } else {
+      await serverApiRequest('/api/spotify/library/albums', {
+        method: save ? 'PUT' : 'DELETE',
+        body: JSON.stringify({ ids: cleanIds }),
+      });
+    }
+    this.clearFeedCache();
+  }
+
+  async setArtistsFollowed(artistIds: string[], follow: boolean): Promise<void> {
+    const cleanIds = artistIds.filter((id) => SPOTIFY_ID_RE.test(id)).slice(0, 40);
+    if (cleanIds.length === 0) return;
+    if (await this.isBrowserMode()) {
+      const joined = cleanIds.map((id) => encodeURIComponent(id)).join(',');
+      await directSpotifyJson(`/me/following?type=artist&ids=${joined}`, {
+        method: follow ? 'PUT' : 'DELETE',
+      });
+    } else {
+      await serverApiRequest('/api/spotify/library/following', {
+        method: follow ? 'PUT' : 'DELETE',
+        body: JSON.stringify({ ids: cleanIds }),
+      });
+    }
+    this.clearFeedCache();
+  }
+
+  async setShowsSaved(showIds: string[], save: boolean): Promise<void> {
+    const cleanIds = showIds.filter((id) => SPOTIFY_ID_RE.test(id)).slice(0, 40);
+    if (cleanIds.length === 0) return;
+    if (await this.isBrowserMode()) {
+      const joined = cleanIds.map((id) => encodeURIComponent(id)).join(',');
+      await directSpotifyJson(`/me/shows?ids=${joined}`, {
+        method: save ? 'PUT' : 'DELETE',
+      });
+    } else {
+      await serverApiRequest('/api/spotify/library/shows', {
+        method: save ? 'PUT' : 'DELETE',
+        body: JSON.stringify({ ids: cleanIds }),
+      });
+    }
+    this.clearFeedCache();
+  }
+
+  async createPlaylist(params: {
+    name: string;
+    description?: string;
+    isPublic?: boolean;
+  }): Promise<SpotifyPlaylistSummary> {
+    const name = params.name.trim().slice(0, 100);
+    if (!name) throw new Error('Playlist name is required');
+    const description = (params.description || '').trim().slice(0, 300);
+    const isPublic = Boolean(params.isPublic);
+
+    let raw: RawSpotifyPlaylist;
+    if (await this.isBrowserMode()) {
+      const session = await refreshBrowserSessionIfNeeded();
+      const res = await directSpotifyFetch(
+        `/users/${encodeURIComponent(session.user.id)}/playlists`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, description, public: isPublic }),
+        }
+      );
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => ({}))) as {
+          error?: { message?: string } | string;
+        };
+        const msg =
+          typeof errJson.error === 'string'
+            ? errJson.error
+            : errJson.error?.message || `Failed to create playlist (${res.status})`;
+        const insufficientScope =
+          res.status === 403 && /scope|permission|insufficient/i.test(msg || 'scope');
+        throw new SpotifyApiError(
+          insufficientScope
+            ? 'Playlist write permission required. Sign out and sign back in once to create Spotify playlists.'
+            : msg,
+          { status: res.status, isAuthError: res.status === 401, isTransient: false, insufficientScope }
+        );
+      }
+      raw = (await res.json()) as RawSpotifyPlaylist;
+    } else {
+      raw = await serverApiRequest<RawSpotifyPlaylist>('/api/spotify/playlists', {
+        method: 'POST',
+        body: JSON.stringify({ name, description, isPublic }),
+      });
+    }
+
+    this.clearFeedCache();
+    const mapped = mapSpotifyPlaylist(raw);
+    if (!mapped) {
+      throw new Error('Could not parse created playlist');
+    }
+    return mapped;
+  }
+
+  async addTracksToPlaylist(playlistId: string, uris: string[]): Promise<void> {
+    if (!SPOTIFY_ID_RE.test(playlistId)) throw new Error('Invalid Spotify playlist ID');
+    const cleanUris = uris.filter((u) => SPOTIFY_URI_RE.test(u)).slice(0, 50);
+    if (cleanUris.length === 0) return;
+
+    if (await this.isBrowserMode()) {
+      let res = await directSpotifyFetch(
+        `/playlists/${encodeURIComponent(playlistId)}/items`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uris: cleanUris }),
+        }
+      );
+      if (res.status === 404 || res.status === 403) {
+        const legacyRes = await directSpotifyFetch(
+          `/playlists/${encodeURIComponent(playlistId)}/tracks`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ uris: cleanUris }),
+          }
+        );
+        if (legacyRes.ok || res.status === 404) res = legacyRes;
+      }
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => ({}))) as {
+          error?: { message?: string } | string;
+        };
+        const msg =
+          typeof errJson.error === 'string'
+            ? errJson.error
+            : errJson.error?.message || `Failed to add items to playlist (${res.status})`;
+        const insufficientScope =
+          res.status === 403 && /scope|permission|insufficient/i.test(msg || '');
+        throw new SpotifyApiError(msg, {
+          status: res.status,
+          isAuthError: res.status === 401,
+          isTransient: false,
+          insufficientScope,
+        });
+      }
+    } else {
+      await serverApiRequest(`/api/spotify/playlists/${encodeURIComponent(playlistId)}/tracks`, {
+        method: 'POST',
+        body: JSON.stringify({ uris: cleanUris }),
+      });
+    }
+    this.clearFeedCache();
+  }
+
+  async removeTracksFromPlaylist(playlistId: string, uris: string[]): Promise<void> {
+    if (!SPOTIFY_ID_RE.test(playlistId)) throw new Error('Invalid Spotify playlist ID');
+    const cleanUris = uris.filter((u) => SPOTIFY_URI_RE.test(u)).slice(0, 50);
+    if (cleanUris.length === 0) return;
+
+    if (await this.isBrowserMode()) {
+      let res = await directSpotifyFetch(
+        `/playlists/${encodeURIComponent(playlistId)}/items`,
+        {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: cleanUris.map((uri) => ({ uri })) }),
+        }
+      );
+      if (res.status === 404 || res.status === 400 || res.status === 403) {
+        const legacyRes = await directSpotifyFetch(
+          `/playlists/${encodeURIComponent(playlistId)}/tracks`,
+          {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ tracks: cleanUris.map((uri) => ({ uri })) }),
+          }
+        );
+        if (legacyRes.ok || res.status === 404) res = legacyRes;
+      }
+      if (!res.ok) {
+        const errJson = (await res.json().catch(() => ({}))) as {
+          error?: { message?: string } | string;
+        };
+        const msg =
+          typeof errJson.error === 'string'
+            ? errJson.error
+            : errJson.error?.message || `Failed to remove items from playlist (${res.status})`;
+        const insufficientScope =
+          res.status === 403 && /scope|permission|insufficient/i.test(msg || '');
+        throw new SpotifyApiError(msg, {
+          status: res.status,
+          isAuthError: res.status === 401,
+          isTransient: false,
+          insufficientScope,
+        });
+      }
+    } else {
+      await serverApiRequest(`/api/spotify/playlists/${encodeURIComponent(playlistId)}/tracks`, {
+        method: 'DELETE',
+        body: JSON.stringify({ uris: cleanUris }),
+      });
+    }
+    this.clearFeedCache();
   }
 
   async getDevices(): Promise<SpotifyDevice[]> {

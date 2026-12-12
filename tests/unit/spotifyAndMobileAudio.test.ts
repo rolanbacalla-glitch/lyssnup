@@ -6,6 +6,7 @@ import {
   createSpotifyRouter,
   renderPopupCallbackHtml,
   SPOTIFY_CALLBACK_BRIDGE_JS,
+  SPOTIFY_SCOPES,
 } from '../../server/spotifyAuth';
 import { LocalWebAudioAdapter } from '../../src/audio/LocalWebAudioAdapter';
 import { RadioAdapter } from '../../src/audio/RadioAdapter';
@@ -867,4 +868,368 @@ describe('Spotify post-login SDK initialization & playback without reload', () =
     sharedAudio.dispose();
   });
 });
+
+describe('Spotify expanded browsing, discography, shows & two-way library sync routes', () => {
+  it('requests follow, library-modify, and playlist-modify scopes', () => {
+    const scopeList = SPOTIFY_SCOPES.split(/\s+/);
+    expect(scopeList).toContain('user-library-modify');
+    expect(scopeList).toContain('user-follow-read');
+    expect(scopeList).toContain('user-follow-modify');
+    expect(scopeList).toContain('playlist-modify-public');
+    expect(scopeList).toContain('playlist-modify-private');
+  });
+
+  it('proxies expanded search, followed-artists cursor, artist discography fallback, shows, library sync, and playlist edits securely', async () => {
+    const app = express();
+    app.use(express.json());
+    app.use('/api/spotify', createSpotifyRouter());
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const addr = server.address();
+    const port = typeof addr === 'object' && addr ? addr.port : 0;
+    const originalFetch = globalThis.fetch;
+
+    const httpRequest = (
+      method: string,
+      path: string,
+      headers: Record<string, string> = {},
+      body?: unknown
+    ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> =>
+      new Promise((resolve, reject) => {
+        const serialized = body !== undefined ? JSON.stringify(body) : undefined;
+        const reqHeaders: Record<string, string> = { ...headers };
+        if (serialized !== undefined) {
+          reqHeaders['content-type'] = 'application/json';
+          reqHeaders['content-length'] = String(Buffer.byteLength(serialized));
+        }
+        const req = http.request(
+          {
+            hostname: '127.0.0.1',
+            port,
+            path,
+            method,
+            headers: reqHeaders,
+          },
+          (res) => {
+            const chunks: Buffer[] = [];
+            res.on('data', (c) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
+            res.on('end', () => {
+              resolve({
+                status: res.statusCode ?? 0,
+                headers: res.headers,
+                body: Buffer.concat(chunks).toString('utf8'),
+              });
+            });
+          }
+        );
+        req.on('error', reject);
+        if (serialized !== undefined) req.write(serialized);
+        req.end();
+      });
+
+    try {
+      const upstreamUrls: Array<{ method: string; url: string; body?: string }> = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const urlStr = String(input);
+          const method = (init?.method || 'GET').toUpperCase();
+          upstreamUrls.push({
+            method,
+            url: urlStr,
+            body: typeof init?.body === 'string' ? init.body : undefined,
+          });
+
+          if (urlStr === 'https://accounts.spotify.com/api/token') {
+            return new Response(
+              JSON.stringify({
+                access_token: 'tok_sync_1',
+                refresh_token: 'ref_sync_1',
+                expires_in: 3600,
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          if (urlStr === 'https://api.spotify.com/v1/me') {
+            return new Response(
+              JSON.stringify({ id: 'sync_user_1', display_name: 'Sync Listener' }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          if (urlStr.startsWith('https://api.spotify.com/v1/search?')) {
+            return new Response(
+              JSON.stringify({
+                tracks: { items: [], next: null },
+                shows: { items: [{ id: 'show1', name: 'Verlune Cast' }], next: null },
+                episodes: { items: [{ id: 'ep1', name: 'Episode 1' }], next: null },
+                playlists: { items: [{ id: 'plArt1', name: 'This Is Artist' }], next: null },
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          if (urlStr.startsWith('https://api.spotify.com/v1/me/following?type=artist')) {
+            if (method === 'PUT') {
+              return new Response(null, { status: 204 });
+            }
+            return new Response(
+              JSON.stringify({
+                artists: {
+                  items: [{ id: 'art2', name: 'Followed Artist' }],
+                  cursors: { after: 'art2' },
+                },
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          if (urlStr === 'https://api.spotify.com/v1/artists/artABC123') {
+            return new Response(
+              JSON.stringify({ id: 'artABC123', name: 'Test Artist' }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          if (urlStr.startsWith('https://api.spotify.com/v1/artists/artABC123/albums?')) {
+            if (urlStr.includes('limit=20')) {
+              return new Response(JSON.stringify({ error: { message: 'Invalid limit' } }), {
+                status: 400,
+              });
+            }
+            return new Response(
+              JSON.stringify({
+                items: [{ id: 'albSingle1', name: 'Single Release', album_type: 'single' }],
+                next: 'https://api.spotify.com/v1/artists/artABC123/albums?offset=10',
+                total: 14,
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          if (urlStr === 'https://api.spotify.com/v1/artists/artABC123/top-tracks') {
+            return new Response(JSON.stringify({ tracks: [{ id: 'tr1', name: 'Hit' }] }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          }
+          if (urlStr.startsWith('https://api.spotify.com/v1/me/following/contains?')) {
+            return new Response(JSON.stringify([true]), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          }
+          if (urlStr === 'https://api.spotify.com/v1/shows/showXYZ9') {
+            return new Response(
+              JSON.stringify({ id: 'showXYZ9', name: 'Hi-Fi Talk', publisher: 'Verlune' }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          if (urlStr.startsWith('https://api.spotify.com/v1/shows/showXYZ9/episodes?')) {
+            if (urlStr.includes('limit=20')) {
+              return new Response(JSON.stringify({ error: { message: 'Invalid limit' } }), {
+                status: 400,
+              });
+            }
+            return new Response(
+              JSON.stringify({
+                items: [{ id: 'ep1', name: 'Ep 1', duration_ms: 120000 }],
+                next: null,
+                total: 1,
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          if (urlStr.startsWith('https://api.spotify.com/v1/me/shows/contains?')) {
+            return new Response(JSON.stringify([true]), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          }
+          if (urlStr.startsWith('https://api.spotify.com/v1/me/tracks/contains?')) {
+            return new Response(JSON.stringify([true, false]), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          }
+          if (urlStr.startsWith('https://api.spotify.com/v1/me/tracks?')) {
+            if (method === 'PUT') {
+              return new Response(
+                JSON.stringify({ error: { status: 403, message: 'Insufficient client scope' } }),
+                { status: 403, headers: { 'Content-Type': 'application/json' } }
+              );
+            }
+            return new Response(null, { status: 204 });
+          }
+          if (urlStr === 'https://api.spotify.com/v1/users/sync_user_1/playlists') {
+            return new Response(
+              JSON.stringify({ id: 'newPl1', name: 'Late Night Crate', public: false }),
+              { status: 201, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          if (urlStr === 'https://api.spotify.com/v1/playlists/newPl1/items') {
+            return new Response(JSON.stringify({ snapshot_id: 'snap_1' }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          }
+          return new Response('{}', { status: 404 });
+        })
+      );
+
+      // Sign in via PKCE handoff to obtain bearer sessionToken
+      const testClientId = '0123456789abcdef0123456789abcdef';
+      const authUrlRes = await httpRequest('GET', `/api/spotify/auth-url?clientId=${testClientId}`);
+      const authPayload = JSON.parse(authUrlRes.body) as { url: string; pollToken: string };
+      const state = new URL(authPayload.url).searchParams.get('state') || '';
+      await httpRequest('GET', `/api/spotify/callback?code=c1&state=${encodeURIComponent(state)}`);
+      const handoffRes = await httpRequest(
+        'GET',
+        `/api/spotify/auth-status?pollToken=${authPayload.pollToken}`
+      );
+      const { sessionToken } = JSON.parse(handoffRes.body) as { sessionToken: string };
+      const authHeaders = {
+        authorization: `Bearer ${sessionToken}`,
+        'x-requested-with': 'Verlune',
+      };
+
+      // 1. Search with podcasts + episodes + offset
+      const searchRes = await httpRequest(
+        'GET',
+        '/api/spotify/search?q=ambient&type=track,show,episode&offset=10',
+        authHeaders
+      );
+      expect(searchRes.status).toBe(200);
+      expect(
+        upstreamUrls.some(
+          (u) =>
+            u.url.includes('/v1/search?') &&
+            u.url.includes('type=track%2Cshow%2Cepisode') &&
+            u.url.includes('offset=10')
+        )
+      ).toBe(true);
+
+      // 2. Followed artists cursor pagination
+      const followedRes = await httpRequest(
+        'GET',
+        '/api/spotify/library?section=followed-artists&after=art1&limit=20',
+        authHeaders
+      );
+      expect(followedRes.status).toBe(200);
+      expect(
+        upstreamUrls.some((u) =>
+          u.url.includes('/v1/me/following?type=artist&limit=20&after=art1')
+        )
+      ).toBe(true);
+
+      // 3. Artist details + 400 -> limit=10 fallback + following status
+      const artistRes = await httpRequest('GET', '/api/spotify/artists/artABC123', authHeaders);
+      expect(artistRes.status).toBe(200);
+      const artistJson = JSON.parse(artistRes.body) as {
+        isFollowing: boolean;
+        albumsHasMore: boolean;
+        albumsTotal: number;
+        albums: Array<{ id: string }>;
+        playlists: Array<{ id: string }>;
+      };
+      expect(artistJson.isFollowing).toBe(true);
+      expect(artistJson.albumsHasMore).toBe(true);
+      expect(artistJson.albumsTotal).toBe(14);
+      expect(artistJson.albums[0]?.id).toBe('albSingle1');
+      expect(artistJson.playlists[0]?.id).toBe('plArt1');
+
+      // 4. Filtered artist discography pagination
+      const discogRes = await httpRequest(
+        'GET',
+        '/api/spotify/artists/artABC123/albums?includeGroups=single&offset=10&limit=20',
+        authHeaders
+      );
+      expect(discogRes.status).toBe(200);
+      expect(
+        upstreamUrls.some((u) =>
+          u.url.includes('/v1/artists/artABC123/albums?include_groups=single&limit=10&offset=10')
+        )
+      ).toBe(true);
+
+      // 5. Show detail + 400 -> limit=10 fallback + saved check
+      const showRes = await httpRequest('GET', '/api/spotify/shows/showXYZ9', authHeaders);
+      expect(showRes.status).toBe(200);
+      const showJson = JSON.parse(showRes.body) as {
+        show: { id: string };
+        episodes: { items: Array<{ id: string }> };
+        isSaved: boolean;
+      };
+      expect(showJson.show.id).toBe('showXYZ9');
+      expect(showJson.episodes.items[0]?.id).toBe('ep1');
+      expect(showJson.isSaved).toBe(true);
+
+      // 6. Library contains + insufficientScope 403 detection + valid DELETE + CSRF enforcement
+      const containsRes = await httpRequest(
+        'GET',
+        '/api/spotify/library/contains?type=tracks&ids=t1,t2',
+        authHeaders
+      );
+      expect(containsRes.status).toBe(200);
+      expect(JSON.parse(containsRes.body)).toEqual({ map: { t1: true, t2: false } });
+
+      const noCsrfRes = await httpRequest(
+        'PUT',
+        '/api/spotify/library/tracks',
+        { authorization: `Bearer ${sessionToken}` },
+        { ids: ['t1'] }
+      );
+      expect(noCsrfRes.status).toBe(403);
+
+      const insufficientRes = await httpRequest(
+        'PUT',
+        '/api/spotify/library/tracks',
+        authHeaders,
+        { ids: ['t1'] }
+      );
+      expect(insufficientRes.status).toBe(403);
+      expect(JSON.parse(insufficientRes.body).insufficientScope).toBe(true);
+
+      const removeTrackRes = await httpRequest(
+        'DELETE',
+        '/api/spotify/library/tracks',
+        authHeaders,
+        { ids: ['t1'] }
+      );
+      expect(removeTrackRes.status).toBe(200);
+
+      // 7. Create playlist + add/remove tracks with URI validation
+      const createPlRes = await httpRequest(
+        'POST',
+        '/api/spotify/playlists',
+        authHeaders,
+        { name: 'Late Night Crate', isPublic: false }
+      );
+      expect(createPlRes.status).toBe(201);
+      expect(JSON.parse(createPlRes.body).id).toBe('newPl1');
+
+      const badUriRes = await httpRequest(
+        'POST',
+        '/api/spotify/playlists/newPl1/tracks',
+        authHeaders,
+        { uris: ['https://evil.example/track'] }
+      );
+      expect(badUriRes.status).toBe(400);
+
+      const addPlTrackRes = await httpRequest(
+        'POST',
+        '/api/spotify/playlists/newPl1/tracks',
+        authHeaders,
+        { uris: ['spotify:track:abc123'] }
+      );
+      expect(addPlTrackRes.status).toBe(200);
+
+      const removePlTrackRes = await httpRequest(
+        'DELETE',
+        '/api/spotify/playlists/newPl1/tracks',
+        authHeaders,
+        { uris: ['spotify:track:abc123'] }
+      );
+      expect(removePlTrackRes.status).toBe(200);
+    } finally {
+      vi.stubGlobal('fetch', originalFetch);
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+});
+
 
