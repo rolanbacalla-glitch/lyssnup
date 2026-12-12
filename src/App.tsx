@@ -22,7 +22,10 @@ import { MobilePortraitLock } from './components/MobilePortraitLock';
 import { NowPlayingStage } from './components/NowPlayingStage';
 import { MobileNowPlayingView } from './components/MobileNowPlayingView';
 import { SidebarNav } from './components/SidebarNav';
-import { SplashScreenOverlay } from './components/SplashScreenOverlay';
+import {
+  readSplashHiddenPreference,
+  SplashScreenOverlay,
+} from './components/SplashScreenOverlay';
 import { SpokenWordControlBar } from './components/SpokenWordControlBar';
 
 const CarModeView = lazyWithRetry(() =>
@@ -279,6 +282,7 @@ export default function App() {
     if (params.get('view') === 'install') return false;
     if (params.get('skipSplash') === '1') return false;
     if (parsePresetFromUrl(window.location.search)) return false;
+    if (readSplashHiddenPreference()) return false;
     return true;
   });
   const scrobbledTrackIdRef = useRef<string | null>(null);

@@ -1,13 +1,61 @@
-import { memo, useEffect, useRef } from 'react';
+import { memo, useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ArrowRight, Compass, Disc3 } from 'lucide-react';
-import { VERLUNE_SPLASH_SVG_SRC } from './VerluneLogo';
+import { ArrowRight, Check, Compass } from 'lucide-react';
+import { DirectDriveVinylDeck } from './DirectDriveVinylDeck';
+import { VerluneLogo } from './VerluneLogo';
+import verluneSplashAlbumCover from '../assets/images/verlune_splash_album_1797105493171.jpg';
+import type { Track } from '../types/media';
+
+export const SPLASH_HIDE_STORAGE_KEY = 'verlune_hide_splash_v1';
+
+export function readSplashHiddenPreference(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(SPLASH_HIDE_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function writeSplashHiddenPreference(hidden: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (hidden) {
+      window.localStorage.setItem(SPLASH_HIDE_STORAGE_KEY, 'true');
+    } else {
+      window.localStorage.removeItem(SPLASH_HIDE_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors in restricted contexts
+  }
+}
 
 export interface SplashScreenOverlayProps {
   isOpen: boolean;
   onContinue: () => void;
   onExploreTour?: () => void;
 }
+
+const SPLASH_SAMPLE_TRACK: Track = {
+  id: 'splash-demo-track',
+  title: 'Harmonic Prism',
+  artist: 'Verlune Studio Pressing',
+  album: 'Harmonic Prism (Picture Disc Edition)',
+  duration: 210,
+  coverUrl: verluneSplashAlbumCover,
+  palette: {
+    primary: '#d97706',
+    secondary: '#0f172a',
+    tertiary: '#2563eb',
+    glow: 'rgba(217, 119, 6, 0.42)',
+  },
+  source: 'local',
+  qualityBadge: 'HI-RES FLAC',
+  sampleRate: '96 kHz',
+  bitDepth: '24-bit',
+  format: 'FLAC',
+  lrcLyrics: '',
+};
 
 const CAPABILITY_PILLARS: {
   index: string;
@@ -49,6 +97,22 @@ export const SplashScreenOverlay = memo(function SplashScreenOverlay({
   const continueBtnRef = useRef<HTMLButtonElement | null>(null);
   const onContinueRef = useRef(onContinue);
   onContinueRef.current = onContinue;
+  const desktopCheckboxId = useId();
+  const mobileCheckboxId = useId();
+  const [dontShowAgain, setDontShowAgain] = useState<boolean>(() =>
+    readSplashHiddenPreference()
+  );
+
+  useEffect(() => {
+    if (isOpen) {
+      setDontShowAgain(readSplashHiddenPreference());
+    }
+  }, [isOpen]);
+
+  const handleToggleDontShowAgain = (checked: boolean) => {
+    setDontShowAgain(checked);
+    writeSplashHiddenPreference(checked);
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -77,6 +141,34 @@ export const SplashScreenOverlay = memo(function SplashScreenOverlay({
     };
   }, [isOpen]);
 
+  const renderDontShowCheckbox = (id: string, compact = false) => (
+    <label
+      htmlFor={id}
+      className={`group inline-flex cursor-pointer select-none items-center gap-2.5 text-xs text-[#CBD5E1] hover:text-white transition-colors ${
+        compact ? 'min-h-[36px] justify-center' : 'min-h-[36px]'
+      }`}
+    >
+      <span className="relative flex h-[18px] w-[18px] shrink-0 items-center justify-center">
+        <input
+          id={id}
+          type="checkbox"
+          checked={dontShowAgain}
+          onChange={(e) => handleToggleDontShowAgain(e.target.checked)}
+          className="peer sr-only"
+        />
+        <span
+          aria-hidden="true"
+          className="flex h-[18px] w-[18px] items-center justify-center rounded-[5px] border border-white/30 bg-white/[0.06] transition-all peer-checked:border-white peer-checked:bg-white peer-focus-visible:ring-2 peer-focus-visible:ring-white peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[#111114] group-hover:border-white/55"
+        >
+          {dontShowAgain && (
+            <Check className="h-3.5 w-3.5 stroke-[3] text-[#070709]" />
+          )}
+        </span>
+      </span>
+      <span>Do not display this message again</span>
+    </label>
+  );
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -103,24 +195,23 @@ export const SplashScreenOverlay = memo(function SplashScreenOverlay({
           <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-5 pt-6 pb-4 sm:px-8 sm:py-10 lg:px-12">
             {/* Editorial Two-Column Hero Split */}
             <div className="grid grid-cols-1 items-center gap-7 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
-              {/* Splash SVG Focal Centerpiece */}
-              <div className="lg:order-2">
-                <div className="relative aspect-[3/2] w-full overflow-hidden rounded-3xl border border-white/15 bg-[#111114] shadow-[0_28px_72px_-18px_rgba(0,0,0,0.88)]">
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 flex items-center justify-center bg-[#111114]"
-                  >
-                    <Disc3 className="h-10 w-10 text-white/20" />
-                  </div>
-                  <img
-                    src={VERLUNE_SPLASH_SVG_SRC}
-                    alt="Verlune splash artwork with calibrated vinyl platter rings"
-                    width={1200}
-                    height={800}
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    className="relative z-10 h-full w-full object-cover select-none"
+              {/* Deck 2 Focal Centerpiece & Verlune Name Brand Underneath */}
+              <div className="lg:order-2 flex flex-col items-center space-y-3.5">
+                <div
+                  data-verlune-splash-deck="direct-drive"
+                  className="lyssn-vinyl-deck @container/deck relative w-full max-w-[520px] aspect-[1689/1325] overflow-hidden rounded-[6px] border border-white/15 bg-[#16171A] shadow-[0_28px_72px_-18px_rgba(0,0,0,0.88)]"
+                >
+                  <DirectDriveVinylDeck
+                    track={SPLASH_SAMPLE_TRACK}
+                    isPlaying={true}
+                    duration={210}
+                    deckFinish="black"
+                    tonearmMovementEnabled={true}
                   />
+                </div>
+                {/* Verlune Name Brand Underneath */}
+                <div className="flex items-center justify-center pt-0.5">
+                  <VerluneLogo variant="wordmark" className="h-8 sm:h-9" />
                 </div>
               </div>
 
@@ -177,9 +268,12 @@ export const SplashScreenOverlay = memo(function SplashScreenOverlay({
                   )}
                 </div>
 
-                <p className="hidden sm:block text-xs text-[#9CA3AF]">
-                  Unlocks Web Audio studio routing and enters your listening room immediately.
-                </p>
+                <div className="hidden sm:flex flex-col items-start gap-2">
+                  <p className="text-xs text-[#9CA3AF]">
+                    Unlocks Web Audio studio routing and enters your listening room immediately.
+                  </p>
+                  {renderDontShowCheckbox(desktopCheckboxId)}
+                </div>
               </div>
             </div>
 
@@ -225,6 +319,10 @@ export const SplashScreenOverlay = memo(function SplashScreenOverlay({
                   <span>Explore Interactive Feature Tour</span>
                 </button>
               )}
+
+              <div className="flex justify-center pt-0.5">
+                {renderDontShowCheckbox(mobileCheckboxId, true)}
+              </div>
             </div>
           </div>
         </motion.div>

@@ -715,13 +715,29 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
     await expect(splashDialog.getByText(/01\./i)).toBeVisible();
     await expect(splashDialog.getByText(/04\./i)).toBeVisible();
 
-    const splashImg = splashDialog.locator('img[src="/splash-screen.svg"]');
-    await expect(splashImg).toBeVisible();
-    const imgLoaded = await splashImg.evaluate(
+    const splashDeck = splashDialog.locator('[data-verlune-splash-deck="direct-drive"]');
+    await expect(splashDeck).toBeVisible();
+    const deckBox = await splashDeck.boundingBox();
+    expect(deckBox).toBeTruthy();
+    // Exact 1689/1325 (~1.2747) Direct-Drive plinth aspect ratio prevents top/bottom clipping
+    const ratio = deckBox!.width / deckBox!.height;
+    expect(Math.abs(ratio - 1689 / 1325)).toBeLessThan(0.03);
+
+    const plinthImg = splashDeck.locator('img[src="/assets/deck2/plinth-base.webp"]');
+    await expect(plinthImg).toBeVisible();
+    const imgLoaded = await plinthImg.evaluate(
       (img) =>
         (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0
     );
     expect(imgLoaded).toBe(true);
+
+    const wordmarkImg = splashDialog.locator('.verlune-logo img');
+    await expect(wordmarkImg).toBeVisible();
+    const wordmarkLoaded = await wordmarkImg.evaluate(
+      (img) =>
+        (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0
+    );
+    expect(wordmarkLoaded).toBe(true);
 
     const continueBtn = splashDialog.getByRole('button', { name: /^Continue$/i }).first();
     await expect(continueBtn).toBeVisible();
@@ -745,7 +761,7 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
     await palette.getByRole('button', { name: /Open Welcome Splash Screen/i }).click();
     await expect(splashDialog).toBeVisible();
 
-    // 3. Mobile 390x844 thumb-zone Continue CTA + zero horizontal overflow
+    // 3. Mobile 390x844 thumb-zone Continue CTA + "Do not display this message again" tick box + zero horizontal overflow
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(150);
     const mobileContinue = splashDialog.getByRole('button', { name: /^Continue$/i }).last();
@@ -759,7 +775,17 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
     );
     expect(mobileSplashOverflow).toBe(false);
 
+    const mobileCheckbox = splashDialog
+      .getByRole('checkbox', { name: /Do not display this message again/i })
+      .last();
+    await mobileCheckbox.check({ force: true });
+    expect(await mobileCheckbox.isChecked()).toBe(true);
+
     await mobileContinue.click();
+    await expect(splashDialog).toBeHidden();
+
+    // Reloading respects "Do not display this message again"
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(splashDialog).toBeHidden();
     expect(pageErrors).toEqual([]);
   });
