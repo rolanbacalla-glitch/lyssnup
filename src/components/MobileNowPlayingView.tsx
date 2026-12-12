@@ -69,6 +69,8 @@ import { DirectDriveVinylDeck } from './DirectDriveVinylDeck';
 import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
 import { SyncedLyricsPanel } from './SyncedLyricsPanel';
 import { TrackProgressScrubber } from './TrackProgressScrubber';
+import type { ConnectionActionKind, ManagedSourceBucket } from '../services/connectionStatusStore';
+import { ConnectionStatusBadge } from './ConnectionStatusBadge';
 import { VinylPictureDiscArtwork } from './VinylPictureDiscArtwork';
 import { VolumeKnobPopover } from './VolumeKnobPopover';
 
@@ -179,6 +181,7 @@ interface MobileNowPlayingViewProps {
     maxResolution?: string;
   }) => void;
   onRemoveCustomOutput?: (id: string) => void;
+  onConnectionAction?: (kind: ConnectionActionKind, source?: ManagedSourceBucket) => void;
 }
 
 export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
@@ -237,6 +240,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
   onRefreshSpotifyDevices,
   onAddCustomOutput,
   onRemoveCustomOutput,
+  onConnectionAction,
 }) => {
   const [showOutputMenu, setShowOutputMenu] = useState(false);
   const [drawerTab, setDrawerTab] = useState<MobileDrawerTab>(null);
@@ -504,23 +508,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
 
         <div className="flex flex-col items-center gap-1 py-1">
           <div aria-hidden="true" className="verlune-mobile-np-handle h-1 w-10 rounded-full" />
-          <span className="font-mono-tabular text-[10px] font-medium tracking-wider uppercase text-white/60">
-            {isWalkFocusMode
-              ? 'Walk Focus'
-              : isRadioStation
-                ? isPlaying
-                  ? 'On Air'
-                  : 'Live Radio'
-                : track.source === 'audiobook'
-                  ? 'Audiobook'
-                  : track.source === 'podcast'
-                    ? 'Podcast'
-                    : track.source === 'mixcloud'
-                      ? 'Mixcloud'
-                      : track.source === 'soundcloud'
-                        ? 'SoundCloud'
-                        : 'Now Playing'}
-          </span>
+          <ConnectionStatusBadge variant="compact" onAction={onConnectionAction} />
         </div>
 
         <div className="flex items-center gap-1">

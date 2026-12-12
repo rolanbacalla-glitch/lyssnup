@@ -14,12 +14,15 @@ import { IDLE_EMPTY_TRACK_ID } from '../data/demoLibrary';
 import { usePlaybackTime } from '../services/playbackTimeStore';
 import type { ColorPalette, NavTab, Track } from '../types/media';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
+import { ConnectionStatusBadge } from './ConnectionStatusBadge';
+import type { ConnectionActionKind, ManagedSourceBucket } from '../services/connectionStatusStore';
 import { VerluneLogo } from './VerluneLogo';
 
 interface MobileTopBarProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   onBackFromSettings: () => void;
+  onConnectionAction?: (kind: ConnectionActionKind, source?: ManagedSourceBucket) => void;
 }
 
 const MOBILE_PAGE_TITLES: Record<NavTab, string> = {
@@ -37,13 +40,14 @@ export const MobileTopBar = memo(function MobileTopBar({
   activeTab,
   onSelectTab,
   onBackFromSettings,
+  onConnectionAction,
 }: MobileTopBarProps) {
   const isSettingsOrInstall = activeTab === 'settings' || activeTab === 'install';
   const title = MOBILE_PAGE_TITLES[activeTab] || 'Verlune';
 
   return (
     <header
-      className="verlune-mobile-topbar sm:hidden sticky top-0 z-40 flex items-center justify-between gap-3 border-b border-white/10 bg-[#070709]/95 px-4 backdrop-blur-2xl"
+      className="verlune-mobile-topbar sm:hidden sticky top-0 z-40 flex items-center justify-between gap-2 border-b border-white/10 bg-[#070709]/95 px-4 backdrop-blur-2xl"
       style={{
         paddingTop: 'env(safe-area-inset-top, 0px)',
         minHeight: 'calc(52px + env(safe-area-inset-top, 0px))',
@@ -74,19 +78,23 @@ export const MobileTopBar = memo(function MobileTopBar({
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={() => (activeTab === 'settings' ? onBackFromSettings() : onSelectTab('settings'))}
-        aria-label={activeTab === 'settings' ? 'Close Settings' : 'Open Settings'}
-        aria-pressed={activeTab === 'settings'}
-        className={`-mr-1.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors active:scale-95 ${
-          activeTab === 'settings'
-            ? 'bg-white text-[#070709]'
-            : 'text-white/85 hover:text-white'
-        }`}
-      >
-        <Settings className="h-5 w-5 stroke-[1.85]" />
-      </button>
+      <div className="flex items-center gap-1.5 shrink-0">
+        <ConnectionStatusBadge variant="mobile-bar" onAction={onConnectionAction} />
+
+        <button
+          type="button"
+          onClick={() => (activeTab === 'settings' ? onBackFromSettings() : onSelectTab('settings'))}
+          aria-label={activeTab === 'settings' ? 'Close Settings' : 'Open Settings'}
+          aria-pressed={activeTab === 'settings'}
+          className={`-mr-1.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors active:scale-95 ${
+            activeTab === 'settings'
+              ? 'bg-white text-[#070709]'
+              : 'text-white/85 hover:text-white'
+          }`}
+        >
+          <Settings className="h-5 w-5 stroke-[1.85]" />
+        </button>
+      </div>
     </header>
   );
 });

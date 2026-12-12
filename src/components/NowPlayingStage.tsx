@@ -55,6 +55,8 @@ import type {
 import { formatTime, hasSubstantiveLyrics, parseLRC } from '../utils/lrcParser';
 import { resolveTrackCollection } from '../utils/playbackCollection';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
+import type { ConnectionActionKind, ManagedSourceBucket } from '../services/connectionStatusStore';
+import { ConnectionStatusBadge } from './ConnectionStatusBadge';
 import { DirectDriveVinylDeck } from './DirectDriveVinylDeck';
 import { FrequencyVisualizer, type VisualizerMode } from './FrequencyVisualizer';
 import { HeroTransportControls } from './HeroTransportControls';
@@ -138,6 +140,7 @@ interface NowPlayingStageProps {
   onOpenSourceView: (source: AudioSourceType) => void;
   onOpenKiosk?: () => void;
   onOpenCarMode?: () => void;
+  onConnectionAction?: (kind: ConnectionActionKind, source?: ManagedSourceBucket) => void;
 }
 
 function formatSourceLabel(source: AudioSourceType): string {
@@ -790,6 +793,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   onOpenSourceView,
   onOpenKiosk,
   onOpenCarMode,
+  onConnectionAction,
 }: NowPlayingStageProps) {
 
   const [artworkDisplayMode, setArtworkDisplayMode] = useState<ArtworkDisplayMode>(() => {
@@ -1824,6 +1828,8 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                       <span className="hidden xs:inline">Identify</span>
                     </motion.button>
                   )}
+
+                  <ConnectionStatusBadge variant="stage" onAction={onConnectionAction} />
 
                   {onOpenCarMode && (
                     <motion.button

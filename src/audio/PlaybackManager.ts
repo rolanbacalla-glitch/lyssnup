@@ -1,3 +1,4 @@
+import { connectionStatusStore } from '../services/connectionStatusStore';
 import type { AudioSourceType, Track } from '../types/media';
 import { LocalWebAudioAdapter } from './LocalWebAudioAdapter';
 import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
@@ -30,6 +31,8 @@ export class PlaybackManager {
   private switchSequence = 0;
   private loadedTrackId: string | null = null;
   private loadedTrackSource: AudioSourceType | null = null;
+  private lastVolume = 0.8;
+  private lastMuted = false;
 
   constructor() {
     this.localAdapter = new LocalWebAudioAdapter();
@@ -143,21 +146,30 @@ export class PlaybackManager {
       this.stopAll();
     }
 
-    this.activeAdapter = this.getAdapterForSource(track.source);
+    const adapter = this.getAdapterForSource(track.source);
+    this.activeAdapter = adapter;
     this.loadedTrackId = track.id;
     this.loadedTrackSource = track.source;
+    connectionStatusStore.setActiveSource(track.source);
     const mergedCallbacks: PlaybackCallbacks = {
       ...callbacks,
       onVolumeChange: (nextVol, nextMuted) => {
+        this.lastVolume = nextVol;
+        this.lastMuted = nextMuted;
         callbacks.onVolumeChange?.(nextVol, nextMuted);
         this.onExternalVolumeChange?.(nextVol, nextMuted);
       },
     };
-    await this.activeAdapter.load(track, mergedCallbacks);
+    await adapter.load(track, mergedCallbacks);
     if (seq !== this.switchSequence) {
-      this.activeAdapter.stop();
+      // Only stop if a different source adapter has since become active;
+      // if the same adapter is now running a newer track, never kill the new track!
+      if (this.activeAdapter !== adapter) {
+        adapter.stop();
+      }
       return;
     }
+    adapter.setVolume(this.lastVolume, this.lastMuted);
     this.onGraphChange?.();
   }
 
@@ -165,7 +177,7 @@ export class PlaybackManager {
     const seq = this.switchSequence;
     const adapter = this.activeAdapter;
     await adapter.play();
-    if (seq !== this.switchSequence || this.activeAdapter !== adapter) {
+    if (seq !== this.switchSequence && this.activeAdapter !== adapter) {
       adapter.stop();
     }
   }
@@ -179,7 +191,9 @@ export class PlaybackManager {
   }
 
   setVolume(volume: number, muted: boolean): void {
-    this.activeAdapter.setVolume(volume, muted);
+    this.lastVolume = Math.max(0, Math.min(1, volume));
+    this.lastMuted = Boolean(muted);
+    this.activeAdapter.setVolume(this.lastVolume, this.lastMuted);
   }
 
   setPlaybackRate(rate: number): void {

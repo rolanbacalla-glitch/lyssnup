@@ -1,3 +1,4 @@
+import { connectionStatusStore } from '../services/connectionStatusStore';
 import { debugLogger } from '../services/debugLogger';
 import { liveAudioBridge } from '../services/liveAudioBridge';
 import {
@@ -5,7 +6,7 @@ import {
   isSpotifyTransientError,
   spotifyService,
 } from '../services/spotifyService';
-import { isMobileOrTabletDevice } from '../hooks/useMobileWakeLock';
+import { isMobileOrTabletDevice, isMobilePhoneDevice } from '../hooks/useMobileWakeLock';
 import type { Track } from '../types/media';
 import type { LocalWebAudioAdapter } from './LocalWebAudioAdapter';
 import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
@@ -189,6 +190,8 @@ export class SpotifyAdapter implements PlaybackAdapter {
   private tabCaptureAnalyser: AnalyserNode | null = null;
   private unsubBridge: (() => void) | null = null;
   private lastBridgeActive = false;
+  private activeTargetDeviceName: string | null = null;
+  private sdkPlayConfirmTimer: number | null = null;
 
   constructor(sharedAudio: LocalWebAudioAdapter) {
     this.sharedAudio = sharedAudio;
@@ -260,9 +263,19 @@ export class SpotifyAdapter implements PlaybackAdapter {
       this.sdkError = null;
       this.forceNextSdkTokenRefresh = false;
       this.lastAuthRecoveryAt = 0;
+      connectionStatusStore.reportSource('spotify', {
+        phase: 'connecting',
+        detail: 'Connecting to Spotify player…',
+      });
       void this.ensureSdkInitialized();
     } else {
       this.disconnectSdk();
+      connectionStatusStore.reportSource('spotify', {
+        phase: 'no-credentials',
+        label: 'No credentials',
+        detail: 'Sign in with Spotify Premium to stream tracks or control Spotify Connect.',
+        action: { kind: 'sign-in-spotify', label: 'Sign in to Spotify' },
+      });
     }
   }
 
@@ -448,6 +461,12 @@ export class SpotifyAdapter implements PlaybackAdapter {
       ? message
       : `Spotify session expired or credentials were rejected (${message}). Please sign in again.`;
     debugLogger.error('integration', 'SpotifyAdapter:auth', this.sdkError);
+    connectionStatusStore.reportSource('spotify', {
+      phase: 'auth-expired',
+      label: 'Session expired',
+      detail: this.sdkError,
+      action: { kind: 'sign-in-spotify', label: 'Sign in again' },
+    });
     this.notifyReadyWaiters();
     this.emitStatus();
     if (wasActive) {
@@ -566,6 +585,13 @@ export class SpotifyAdapter implements PlaybackAdapter {
           debugLogger.implementation('SpotifyAdapter', 'Spotify Web Playback SDK ready', {
             hasDeviceId: Boolean(device_id),
           });
+          connectionStatusStore.reportSource('spotify', {
+            phase: this.isPlaying ? 'connected' : 'idle',
+            label: this.isPlaying ? 'Connected' : 'Ready',
+            detail: 'Spotify Web Playback SDK ready.',
+            outputTarget: 'This Device',
+            isRemoteOutput: false,
+          });
           this.notifyReadyWaiters();
           this.emitStatus();
         });
@@ -574,6 +600,11 @@ export class SpotifyAdapter implements PlaybackAdapter {
           this.sdkReady = false;
           this.sdkDeviceId = null;
           debugLogger.warn('integration', 'SpotifyAdapter', 'Spotify Web Playback SDK device went offline');
+          connectionStatusStore.reportSource('spotify', {
+            phase: 'lost-connection',
+            detail: 'Spotify Web Playback connection lost — retrying…',
+            action: { kind: 'retry', label: 'Reconnect' },
+          });
           this.emitStatus();
         });
 
@@ -584,6 +615,14 @@ export class SpotifyAdapter implements PlaybackAdapter {
               ? `Browser preview iframe restricted Spotify DRM (${message}). Open Verlune in a new tab or select a Spotify Connect device.`
               : `Spotify SDK initialization failed: ${message}`;
           debugLogger.error('integration', 'SpotifyAdapter:init', this.sdkError);
+          connectionStatusStore.reportSource('spotify', {
+            phase: isMobileOrTabletDevice() ? 'no-device' : 'error',
+            label: isMobileOrTabletDevice() ? 'Connect speaker' : 'SDK unavailable',
+            detail: isMobileOrTabletDevice()
+              ? 'Mobile browsers require Spotify Connect — open Spotify app on your phone or pick a speaker.'
+              : this.sdkError,
+            action: { kind: 'select-output', label: 'Choose Speaker' },
+          });
           this.notifyReadyWaiters();
           this.emitStatus();
         });
@@ -599,6 +638,10 @@ export class SpotifyAdapter implements PlaybackAdapter {
               'SpotifyAdapter:auth',
               `Spotify authentication error (${message}); attempting automatic token refresh & reconnect`
             );
+            connectionStatusStore.reportSource('spotify', {
+              phase: 'retrying',
+              detail: 'Refreshing Spotify session credentials…',
+            });
             void this.recoverFromSdkAuthError(message);
             return;
           }
@@ -609,6 +652,12 @@ export class SpotifyAdapter implements PlaybackAdapter {
           this.sdkReady = false;
           this.sdkError = `Spotify Premium account required: ${message}`;
           debugLogger.warn('integration', 'SpotifyAdapter:account', this.sdkError);
+          connectionStatusStore.reportSource('spotify', {
+            phase: 'no-credentials',
+            label: 'Premium required',
+            detail: this.sdkError,
+            action: { kind: 'sign-in-spotify', label: 'Account settings' },
+          });
           this.notifyReadyWaiters();
           this.emitStatus();
         });
@@ -616,6 +665,11 @@ export class SpotifyAdapter implements PlaybackAdapter {
         player.addListener('playback_error', ({ message }) => {
           debugLogger.error('playback', 'SpotifyAdapter:playback', `Spotify playback error: ${message}`, undefined, {
             trackUri: this.currentTrack?.spotifyUri,
+          });
+          connectionStatusStore.reportSource('spotify', {
+            phase: 'error',
+            detail: `Spotify playback error: ${message}`,
+            action: { kind: 'retry', label: 'Retry' },
           });
           if (this.currentTrack?.spotifyUri) {
             this.callbacks?.onError(`Spotify playback error: ${message}`);
@@ -859,6 +913,13 @@ export class SpotifyAdapter implements PlaybackAdapter {
     }
   }
 
+  private clearSdkPlayConfirmTimer(): void {
+    if (this.sdkPlayConfirmTimer !== null) {
+      window.clearTimeout(this.sdkPlayConfirmTimer);
+      this.sdkPlayConfirmTimer = null;
+    }
+  }
+
   private stopTimers(): void {
     if (this.tickTimer !== null) {
       window.clearInterval(this.tickTimer);
@@ -870,6 +931,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
     }
     this.clearTailVerifyTimer();
     this.clearEndProbeTimer();
+    this.clearSdkPlayConfirmTimer();
   }
 
   private getEstimatedPositionMs(now = performance.now()): number {
@@ -1042,6 +1104,13 @@ export class SpotifyAdapter implements PlaybackAdapter {
 
     if (!state.paused || state.position > 0) {
       this.hasConfirmedSdkPlayForTrack = true;
+      this.clearSdkPlayConfirmTimer();
+      connectionStatusStore.reportSource('spotify', {
+        phase: 'connected',
+        detail: `Playing "${this.currentTrack?.title || 'Spotify'}" on This Device`,
+        outputTarget: 'This Device',
+        isRemoteOutput: false,
+      });
     }
 
     const stampLagMs =
@@ -1068,6 +1137,96 @@ export class SpotifyAdapter implements PlaybackAdapter {
     }
   }
 
+  private scheduleSdkPlayConfirmWatchdog(seq: number): void {
+    this.clearSdkPlayConfirmTimer();
+    this.sdkPlayConfirmTimer = window.setTimeout(() => {
+      this.sdkPlayConfirmTimer = null;
+      if (
+        this.loadSequence !== seq ||
+        this.userPaused ||
+        !this.isPlaying ||
+        !this.isLocalSdkActive ||
+        this.hasConfirmedSdkPlayForTrack
+      ) {
+        return;
+      }
+
+      // Local Spotify Web Playback SDK never confirmed actual audio decoding (common on
+      // mobile phone browsers where EME DRM fires 'ready' yet remains silent/paused at 0).
+      void (async () => {
+        try {
+          const state = await this.sdkPlayer?.getCurrentState().catch(() => null);
+          if (this.loadSequence !== seq || this.userPaused) return;
+          if (state && (!state.paused || state.position > 0)) {
+            this.hasConfirmedSdkPlayForTrack = true;
+            connectionStatusStore.reportSource('spotify', {
+              phase: 'connected',
+              detail: `Playing "${this.currentTrack?.title || 'Spotify'}" on This Device`,
+              outputTarget: 'This Device',
+              isRemoteOutput: false,
+            });
+            return;
+          }
+
+          if (isMobileOrTabletDevice()) {
+            const devices = await spotifyService.getDevices().catch(() => []);
+            if (this.loadSequence !== seq || this.userPaused) return;
+            const external = devices.filter(
+              (d) => !d.is_restricted && Boolean(d.id) && d.id !== this.sdkDeviceId
+            );
+            const activeExternal = external.find((d) => d.is_active);
+            if (activeExternal && this.currentTrack) {
+              this.preferredDeviceId = activeExternal.id;
+              this.activeTargetDeviceName = activeExternal.name;
+              this.emitStatus();
+              const playParams = this.currentTrack.spotifyContextUri
+                ? {
+                    contextUri: this.currentTrack.spotifyContextUri,
+                    offsetUri: this.currentTrack.spotifyUri,
+                    positionMs: Math.max(0, Math.floor(this.lastPositionMs)),
+                  }
+                : {
+                    uris: this.currentTrack.spotifyUri ? [this.currentTrack.spotifyUri] : [],
+                    positionMs: Math.max(0, Math.floor(this.lastPositionMs)),
+                  };
+              await spotifyService.playOnDevice({ deviceId: activeExternal.id, ...playParams });
+              if (this.loadSequence !== seq || this.userPaused) return;
+              this.isLocalSdkActive = false;
+              this.startProgressTimers(true);
+              connectionStatusStore.reportSource('spotify', {
+                phase: 'connected',
+                detail: `Playing via Spotify Connect on ${activeExternal.name}`,
+                outputTarget: activeExternal.name,
+                isRemoteOutput: true,
+                action: { kind: 'select-output', label: 'Change Output' },
+              });
+              return;
+            }
+          }
+
+          this.isPlaying = false;
+          this.stopTimers();
+          this.callbacks?.onPlayStateChange?.(false);
+          const msg = isMobilePhoneDevice()
+            ? 'Mobile browsers cannot decode Spotify DRM audio directly. Open the Spotify app on your phone or pick a Spotify Connect speaker.'
+            : 'Spotify browser audio did not start — tap Play again or choose a Spotify Connect speaker.';
+          connectionStatusStore.reportSource('spotify', {
+            phase: isMobilePhoneDevice() ? 'no-device' : 'audio-blocked',
+            label: isMobilePhoneDevice() ? 'No mobile audio' : 'Tap for sound',
+            detail: msg,
+            action: {
+              kind: isMobilePhoneDevice() ? 'select-output' : 'unlock-audio',
+              label: isMobilePhoneDevice() ? 'Choose Speaker' : 'Tap to Retry',
+            },
+          });
+          this.callbacks?.onError(msg);
+        } catch {
+          // Ignore watchdog recovery errors
+        }
+      })();
+    }, 4500);
+  }
+
   private startProgressTimers(useConnectPolling: boolean): void {
     this.stopTimers();
     this.isLocalSdkActive = !useConnectPolling;
@@ -1081,10 +1240,10 @@ export class SpotifyAdapter implements PlaybackAdapter {
       const elapsed = now - this.lastStateTimestamp;
       this.lastStateTimestamp = now;
 
-      // Avoid running timer ahead of local Web Playback SDK before first DRM frame decrypts;
-      // on Spotify Connect advance smoothly right away without freezing for the first poll interval.
-      if (this.isLocalSdkActive && this.lastPositionMs === 0 && now < this.startupGraceUntil - 1300) {
-        // Brief 900ms startup buffer window for local Web Playback SDK initialization
+      // Never fake-advance the progress bar while local Web Playback SDK has NOT confirmed
+      // real DRM playback yet — prevents showing a moving timer with total silence on phones!
+      if (this.isLocalSdkActive && !this.hasConfirmedSdkPlayForTrack) {
+        // Hold at current position until SDK confirms unpaused playback
       } else {
         this.lastPositionMs += elapsed;
         if (this.hasConfirmedSdkPlayForTrack && this.lastPositionMs > this.peakPositionMs) {
@@ -1217,6 +1376,16 @@ export class SpotifyAdapter implements PlaybackAdapter {
 
       if (snap.isPlaying || snap.progressMs > 0) {
         this.hasConfirmedSdkPlayForTrack = true;
+        if (snap.isPlaying) {
+          const targetLabel = this.activeTargetDeviceName || 'Spotify Connect';
+          connectionStatusStore.reportSource('spotify', {
+            phase: 'connected',
+            detail: `Playing via Spotify Connect on ${targetLabel}`,
+            outputTarget: targetLabel,
+            isRemoteOutput: true,
+            action: { kind: 'select-output', label: 'Change Output' },
+          });
+        }
       }
 
       const compensatedProgress = snap.isPlaying
@@ -1303,6 +1472,12 @@ export class SpotifyAdapter implements PlaybackAdapter {
     if (target.isLocalSdk) {
       const retryDelays = [350, 600, 900, 1200, 1500];
       for (let i = 0; i < retryDelays.length; i += 1) {
+        connectionStatusStore.reportSource('spotify', {
+          phase: 'retrying',
+          attempt: i + 1,
+          maxAttempts: retryDelays.length,
+          detail: `Waiting for Spotify player registration (${i + 1}/${retryDelays.length})…`,
+        });
         await new Promise<void>((r) => window.setTimeout(r, retryDelays[i]));
         if (this.loadSequence !== seq || this.userPaused) return;
 
@@ -1325,17 +1500,42 @@ export class SpotifyAdapter implements PlaybackAdapter {
           if (!this.isDeviceNotFoundError(retryErr)) throw retryErr;
         }
       }
-      throw new Error(
-        'Verlune browser player is still connecting to Spotify. Press Play again in a moment, or choose a speaker from the Output menu.'
-      );
+      const msg =
+        'Verlune browser player is still connecting to Spotify. Press Play again in a moment, or choose a speaker from the Output menu.';
+      connectionStatusStore.reportSource('spotify', {
+        phase: 'no-device',
+        detail: msg,
+        action: { kind: 'select-output', label: 'Choose Speaker' },
+      });
+      throw new Error(msg);
     }
 
-    throw new Error(
-      'The selected Spotify Connect speaker is offline or asleep. Wake it up or choose another speaker from the Output menu.'
-    );
+    const offlineMsg =
+      'The selected Spotify Connect speaker is offline or asleep. Wake it up or choose another speaker from the Output menu.';
+    connectionStatusStore.reportSource('spotify', {
+      phase: 'no-device',
+      detail: offlineMsg,
+      action: { kind: 'select-output', label: 'Choose Speaker' },
+    });
+    throw new Error(offlineMsg);
   }
 
-  private async resolveTargetDeviceId(): Promise<{ deviceId: string; isLocalSdk: boolean }> {
+  private async resolveTargetDeviceId(): Promise<{
+    deviceId: string;
+    isLocalSdk: boolean;
+    deviceName: string;
+  }> {
+    if (!this.sdkConfigured) {
+      const msg = 'Sign in to Spotify to play Spotify tracks.';
+      connectionStatusStore.reportSource('spotify', {
+        phase: 'no-credentials',
+        label: 'No credentials',
+        detail: msg,
+        action: { kind: 'sign-in-spotify', label: 'Sign in to Spotify' },
+      });
+      throw new Error(msg);
+    }
+
     // 1. If the user explicitly selected an external speaker via the Output menu, honor that device.
     // If preferredDeviceId matches a current or previous local browser SDK session, treat it as local SDK.
     const preferredIsLocalSdk = Boolean(
@@ -1345,12 +1545,38 @@ export class SpotifyAdapter implements PlaybackAdapter {
     );
 
     if (this.preferredDeviceId && !preferredIsLocalSdk) {
-      return { deviceId: this.preferredDeviceId, isLocalSdk: false };
+      return {
+        deviceId: this.preferredDeviceId,
+        isLocalSdk: false,
+        deviceName: this.activeTargetDeviceName || 'Spotify Connect Speaker',
+      };
     }
 
-    // 2. Otherwise use ONLY the local browser SDK.
+    // 2. On handheld mobile phones, Spotify Web Playback SDK DRM is officially unsupported;
+    // check for an active Spotify Connect device first so playback routes cleanly without hanging.
+    if (isMobilePhoneDevice() && (!this.sdkReady || !this.sdkDeviceId)) {
+      try {
+        const devices = await spotifyService.getDevices();
+        const controllable = devices.filter((d) => !d.is_restricted && Boolean(d.id));
+        const activeDevice = controllable.find((d) => d.is_active) || controllable[0];
+        if (activeDevice) {
+          this.preferredDeviceId = activeDevice.id;
+          this.activeTargetDeviceName = activeDevice.name;
+          this.emitStatus();
+          return {
+            deviceId: activeDevice.id,
+            isLocalSdk: false,
+            deviceName: activeDevice.name,
+          };
+        }
+      } catch {
+        // Fall through to SDK attempt / clear no-device guidance
+      }
+    }
+
+    // 3. Otherwise use the local browser SDK.
     if (this.sdkReady && this.sdkDeviceId) {
-      return { deviceId: this.sdkDeviceId, isLocalSdk: true };
+      return { deviceId: this.sdkDeviceId, isLocalSdk: true, deviceName: 'This Device' };
     }
 
     if (
@@ -1368,13 +1594,12 @@ export class SpotifyAdapter implements PlaybackAdapter {
         new Promise<void>((r) => window.setTimeout(r, isMobileOrTabletDevice() ? 3000 : 5000)),
       ]);
       if (this.sdkReady && this.sdkDeviceId) {
-        return { deviceId: this.sdkDeviceId, isLocalSdk: true };
+        return { deviceId: this.sdkDeviceId, isLocalSdk: true, deviceName: 'This Device' };
       }
     }
 
-    // 3. On mobile/tablet browsers (where Spotify's Web Playback SDK DRM is officially unsupported)
-    // or when browser SDK initialization failed, automatically look for an active Spotify Connect device
-    // (such as the Spotify app on the user's phone or a home speaker) instead of failing silently.
+    // 4. On mobile/tablet browsers or when browser SDK initialization failed, look for an
+    // active Spotify Connect device and clearly report its exact name to the user.
     if (this.sdkConfigured && (isMobileOrTabletDevice() || Boolean(this.sdkError))) {
       try {
         const devices = await spotifyService.getDevices();
@@ -1384,8 +1609,13 @@ export class SpotifyAdapter implements PlaybackAdapter {
           (isMobileOrTabletDevice() ? controllable[0] : undefined);
         if (fallbackDevice) {
           this.preferredDeviceId = fallbackDevice.id;
+          this.activeTargetDeviceName = fallbackDevice.name;
           this.emitStatus();
-          return { deviceId: fallbackDevice.id, isLocalSdk: false };
+          return {
+            deviceId: fallbackDevice.id,
+            isLocalSdk: false,
+            deviceName: fallbackDevice.name,
+          };
         }
       } catch {
         // Ignore device discovery errors and surface actionable error below
@@ -1393,15 +1623,27 @@ export class SpotifyAdapter implements PlaybackAdapter {
     }
 
     if (isMobileOrTabletDevice()) {
-      throw new Error(
-        'Spotify web playback is not supported in mobile phone browsers. Open the Spotify app on your phone (or pick a speaker in Output) and tap Play again.'
-      );
+      const mobileMsg =
+        'Spotify web playback is not supported in mobile phone browsers. Open the Spotify app on your phone (or pick a speaker in Output) and tap Play again.';
+      connectionStatusStore.reportSource('spotify', {
+        phase: 'no-device',
+        label: 'No active device',
+        detail: mobileMsg,
+        action: { kind: 'select-output', label: 'Choose Speaker' },
+      });
+      throw new Error(mobileMsg);
     }
 
-    throw new Error(
+    const desktopMsg =
       this.sdkError ||
-        'Spotify browser player is not ready on this device. Open Verlune in a supported browser tab or select a speaker via the Speaker icon.'
-    );
+      'Spotify browser player is not ready on this device. Open Verlune in a supported browser tab or select a speaker via the Speaker icon.';
+    connectionStatusStore.reportSource('spotify', {
+      phase: 'no-device',
+      label: 'Player not ready',
+      detail: desktopMsg,
+      action: { kind: 'select-output', label: 'Choose Speaker' },
+    });
+    throw new Error(desktopMsg);
   }
 
   async load(track: Track, callbacks: PlaybackCallbacks): Promise<void> {
@@ -1460,8 +1702,14 @@ export class SpotifyAdapter implements PlaybackAdapter {
     this.endedEmittedForTrack = false;
     this.startupGraceUntil = performance.now() + 2600;
 
-    const { deviceId, isLocalSdk } = await this.resolveTargetDeviceId();
+    connectionStatusStore.reportSource('spotify', {
+      phase: 'connecting',
+      detail: `Connecting Spotify for "${track.title}"…`,
+    });
+
+    const { deviceId, isLocalSdk, deviceName } = await this.resolveTargetDeviceId();
     if (this.loadSequence !== seq || this.userPaused) return;
+    this.activeTargetDeviceName = deviceName;
 
     const durMs = this.lastDurationMs || track.duration * 1000;
     if (durMs > 0 && this.lastPositionMs >= durMs - 1000) {
@@ -1531,6 +1779,33 @@ export class SpotifyAdapter implements PlaybackAdapter {
     this.activePlayWallStartedAt = startedNow;
     this.startupGraceUntil = startedNow + 2200;
     this.startProgressTimers(!isLocalSdk);
+
+    if (isLocalSdk) {
+      if (this.hasConfirmedSdkPlayForTrack) {
+        connectionStatusStore.reportSource('spotify', {
+          phase: 'connected',
+          detail: `Playing "${track.title}" on This Device`,
+          outputTarget: 'This Device',
+          isRemoteOutput: false,
+        });
+      } else {
+        connectionStatusStore.reportSource('spotify', {
+          phase: 'connecting',
+          detail: `Starting Spotify audio for "${track.title}"…`,
+          outputTarget: 'This Device',
+          isRemoteOutput: false,
+        });
+        this.scheduleSdkPlayConfirmWatchdog(seq);
+      }
+    } else {
+      connectionStatusStore.reportSource('spotify', {
+        phase: 'connected',
+        detail: `Playing via Spotify Connect on ${deviceName}`,
+        outputTarget: deviceName,
+        isRemoteOutput: true,
+        action: { kind: 'select-output', label: 'Change Output' },
+      });
+    }
   }
 
   async nextTrack(): Promise<void> {

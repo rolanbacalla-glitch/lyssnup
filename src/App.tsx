@@ -5,6 +5,11 @@ import cobaltHorizonCover from './assets/images/album_cobalt_horizon_17959364055
 import { PlaybackManager } from './audio/PlaybackManager';
 import type { SpotifyAdapterStatus } from './audio/SpotifyAdapter';
 import type { UPnPBridgeMode, UPnPSocketStatus } from './audio/UPnPBridgeAdapter';
+import {
+  connectionStatusStore,
+  type ConnectionActionKind,
+  type ManagedSourceBucket,
+} from './services/connectionStatusStore';
 import { AmbientMeshBackground } from './components/AmbientMeshBackground';
 import { BottomControlDock } from './components/BottomControlDock';
 import { getInitialVisualizerMode, type VisualizerMode } from './components/FrequencyVisualizer';
@@ -580,6 +585,9 @@ export default function App() {
     handleClearOfflineCache,
     resolvePlayableOfflineTrack,
   } = useOfflineLibrary({ showToast });
+
+  const pinnedTrackIdsRef = useRef<Set<string>>(pinnedTrackIds);
+  pinnedTrackIdsRef.current = pinnedTrackIds;
 
   // Hydrate pinned offline tracks into the catalog so they remain browsable and playable after reload
   useEffect(() => {
@@ -1568,7 +1576,15 @@ export default function App() {
         if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
       }
 
-      const playableTrack = await resolvePlayableOfflineTrack(track);
+      const needsOfflineResolution =
+        !track.isLiveRadio &&
+        track.source !== 'spotify' &&
+        track.source !== 'mixcloud' &&
+        track.source !== 'soundcloud' &&
+        pinnedTrackIdsRef.current.has(track.id);
+      const playableTrack = needsOfflineResolution
+        ? await resolvePlayableOfflineTrack(track)
+        : track;
       if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
 
       await manager.loadTrack(playableTrack, {
@@ -1731,8 +1747,10 @@ export default function App() {
               );
               await manager.play();
               if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
-                setLeadInPendingSync(false);
-                manager.pause();
+                if (trackLoadIdRef.current === loadId && managerRef.current === manager) {
+                  setLeadInPendingSync(false);
+                  manager.pause();
+                }
                 return;
               }
               const liveCastMgr = castManagerRef.current;
@@ -1752,8 +1770,10 @@ export default function App() {
               manager.setVolume(latestAudioVolRef.current.volume, true);
               await manager.play();
               if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
-                setLeadInPendingSync(false);
-                manager.pause();
+                if (trackLoadIdRef.current === loadId && managerRef.current === manager) {
+                  setLeadInPendingSync(false);
+                  manager.pause();
+                }
                 return;
               }
               const remainingMs = Math.max(0, 700 - (performance.now() - leadInStart));
@@ -1761,8 +1781,10 @@ export default function App() {
                 await new Promise((resolve) => setTimeout(resolve, remainingMs));
               }
               if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
-                setLeadInPendingSync(false);
-                manager.pause();
+                if (trackLoadIdRef.current === loadId && managerRef.current === manager) {
+                  setLeadInPendingSync(false);
+                  manager.pause();
+                }
                 return;
               }
               const liveCastMgr = castManagerRef.current;
@@ -1799,11 +1821,20 @@ export default function App() {
           if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
           pendingAutoplayUnlockRef.current = null;
           setLeadInPendingSync(false);
-          setIsPlaying(true);
-          const updatedRecent = pbRef.current?.recordRecentPlayback(track, seekStart, nextQueue);
-          if (updatedRecent) setRecentItems(updatedRecent);
-          const updatedHist = await pbRef.current?.recordHistory(track);
-          if (updatedHist) setListeningHistory(updatedHist);
+          const phaseAfterPlay = connectionStatusStore.getSnapshot().activePhase;
+          const isPlaybackBlockedOrFailed =
+            phaseAfterPlay === 'audio-blocked' ||
+            phaseAfterPlay === 'error' ||
+            phaseAfterPlay === 'no-credentials' ||
+            phaseAfterPlay === 'auth-expired' ||
+            phaseAfterPlay === 'no-device';
+          setIsPlaying(!isPlaybackBlockedOrFailed);
+          if (!isPlaybackBlockedOrFailed) {
+            const updatedRecent = pbRef.current?.recordRecentPlayback(track, seekStart, nextQueue);
+            if (updatedRecent) setRecentItems(updatedRecent);
+            const updatedHist = await pbRef.current?.recordHistory(track);
+            if (updatedHist) setListeningHistory(updatedHist);
+          }
         } catch (err) {
           if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) return;
           const liveCastMgr = castManagerRef.current;
@@ -2736,6 +2767,126 @@ export default function App() {
     upnpSocketStatus,
   ]);
 
+  // Sync active source, output routing target, and Spotify authentication state into connectionStatusStore
+  useEffect(() => {
+    connectionStatusStore.setActiveSource(currentTrack.source);
+  }, [currentTrack.source]);
+
+  useEffect(() => {
+    if (castStatus.isConnected) {
+      connectionStatusStore.setOutputTarget(castStatus.deviceName || 'Chromecast', true);
+      return;
+    }
+    if (airPlayController.getStatus().isActive) {
+      connectionStatusStore.setOutputTarget('AirPlay Speaker', true);
+      return;
+    }
+    const activeOutput = allOutputDevices.find((d) => d.id === activeOutputId);
+    if (activeOutput && activeOutput.id !== 'browser-webaudio') {
+      const isRemote =
+        activeOutput.protocol !== 'Web Audio' &&
+        activeOutput.id !== 'browser-webaudio';
+      connectionStatusStore.setOutputTarget(activeOutput.name, isRemote);
+      return;
+    }
+    connectionStatusStore.setOutputTarget('This Device', false);
+  }, [activeOutputId, allOutputDevices, castStatus.deviceName, castStatus.isConnected]);
+
+  useEffect(() => {
+    const currentSpotify = connectionStatusStore.getSnapshot().sources.spotify;
+    if (isSpotifyRestoring) {
+      connectionStatusStore.reportSource('spotify', {
+        phase: 'connecting',
+        label: 'Checking session…',
+        detail: 'Restoring your Spotify session…',
+      });
+      return;
+    }
+    if (!spotifyUser) {
+      if (currentSpotify.phase !== 'auth-expired') {
+        connectionStatusStore.reportSource('spotify', {
+          phase: 'no-credentials',
+          label: 'No credentials',
+          detail: 'Sign in with Spotify Premium to stream tracks or control Spotify Connect.',
+          action: { kind: 'sign-in-spotify', label: 'Sign in to Spotify' },
+        });
+      }
+      return;
+    }
+    if (
+      currentSpotify.phase === 'no-credentials' ||
+      currentSpotify.phase === 'auth-expired' ||
+      currentSpotify.phase === 'connecting'
+    ) {
+      connectionStatusStore.reportSource('spotify', {
+        phase: 'idle',
+        label: 'Signed in',
+        detail: `Signed in as ${spotifyUser.displayName}. Select a track or Spotify Connect speaker to play.`,
+      });
+    }
+  }, [isSpotifyRestoring, spotifyUser]);
+
+  const handleConnectionAction = useCallback(
+    (kind: ConnectionActionKind, source?: ManagedSourceBucket) => {
+      if (kind === 'sign-in-spotify') {
+        setIsMobileNowPlayingOpen(false);
+        setActiveTab('streaming');
+        return;
+      }
+
+      if (kind === 'select-output') {
+        if (spotifyUser) {
+          void handleRefreshSpotifyDevices();
+        }
+        setIsMobileNowPlayingOpen(false);
+        setActiveTab(source === 'spotify' ? 'streaming' : 'settings');
+        showToast('Choose your playback speaker or open Spotify on a target device.');
+        return;
+      }
+
+      if (kind === 'open-source') {
+        setIsMobileNowPlayingOpen(false);
+        if (source === 'radio') setActiveTab('live-radio');
+        else if (source === 'spotify' || source === 'mixcloud' || source === 'soundcloud') {
+          setActiveTab('streaming');
+        } else if (source === 'upnp') setActiveTab('upnp');
+        else setActiveTab('library');
+        return;
+      }
+
+      if (kind === 'retry' || kind === 'unlock-audio') {
+        if (source === 'upnp' && upnpMode === 'live') {
+          managerRef.current?.upnpAdapter.refreshDiscovery();
+          return;
+        }
+        const manager = managerRef.current;
+        if (!manager || currentTrack.id === IDLE_EMPTY_TRACK_ID) {
+          showToast('Select a station or track to begin playback.');
+          return;
+        }
+        const needsWebAudio = Boolean(
+          !currentTrack.isLiveRadio &&
+            !currentTrack.objectUrl &&
+            !currentTrack.streamUrl &&
+            currentTrack.source === 'local'
+        );
+        manager.prepareForUserGesture(currentTrack.source, needsWebAudio);
+        const resumeAt = currentTrack.isLiveRadio ? 0 : playbackTimeStore.getSnapshot();
+        void loadAndPlayIndex(currentIndex, queue, true, resumeAt);
+      }
+    },
+    [
+      currentIndex,
+      currentTrack,
+      handleRefreshSpotifyDevices,
+      loadAndPlayIndex,
+      queue,
+      showToast,
+      spotifyUser,
+      upnpMode,
+    ]
+  );
+
   const handleUpdateProvider = useCallback(
     (id: StreamingProviderId, patch: Partial<StreamingProviderState>) => {
       setStreamingProviders((prev) =>
@@ -2980,6 +3131,7 @@ export default function App() {
             activeTab={activeTab}
             onSelectTab={(tab) => setActiveTab(tab)}
             onBackFromSettings={() => setActiveTab(prevMobileTabRef.current)}
+            onConnectionAction={handleConnectionAction}
           />
 
           <main className={`flex-1 ${activeTab === 'listen-now' ? 'pb-4' : 'pb-6'}`}>
@@ -3143,6 +3295,7 @@ export default function App() {
                     }}
                     onOpenKiosk={() => setIsKioskOpen(true)}
                     onOpenCarMode={() => setIsCarModeOpen(true)}
+                    onConnectionAction={handleConnectionAction}
                   />
                 )
               )}
@@ -3513,6 +3666,7 @@ export default function App() {
             onRefreshSpotifyDevices={spotifyUser ? handleRefreshSpotifyDevices : undefined}
             onAddCustomOutput={handleAddCustomOutput}
             onRemoveCustomOutput={handleRemoveCustomOutput}
+            onConnectionAction={handleConnectionAction}
           />
           <MobileBottomDock
             activeTab={activeTab}

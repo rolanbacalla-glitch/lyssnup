@@ -1,3 +1,5 @@
+import { isMobileOrTabletDevice } from '../hooks/useMobileWakeLock';
+import { connectionStatusStore } from '../services/connectionStatusStore';
 import type { Track } from '../types/media';
 import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
 
@@ -130,6 +132,9 @@ export class SoundCloudAdapter implements PlaybackAdapter {
   private pendingSeekSeconds = 0;
   private soundsCount = 1;
   private currentSoundIndex = 0;
+  private playConfirmTimer: number | null = null;
+  private confirmedPlaying = false;
+  private currentTitle = 'SoundCloud';
 
   private ensureHost(): HTMLDivElement {
     if (this.hostEl && document.body.contains(this.hostEl)) {
@@ -145,7 +150,15 @@ export class SoundCloudAdapter implements PlaybackAdapter {
     return el;
   }
 
+  private clearConfirmTimer(): void {
+    if (this.playConfirmTimer !== null) {
+      window.clearTimeout(this.playConfirmTimer);
+      this.playConfirmTimer = null;
+    }
+  }
+
   private teardownIframe(): void {
+    this.clearConfirmTimer();
     if (this.widget && window.SC?.Widget?.Events) {
       const ev = window.SC.Widget.Events;
       try {
@@ -228,6 +241,12 @@ export class SoundCloudAdapter implements PlaybackAdapter {
     this.pendingSeekSeconds = 0;
     this.soundsCount = 1;
     this.currentSoundIndex = 0;
+    this.confirmedPlaying = false;
+    this.currentTitle = track.title || 'SoundCloud';
+    connectionStatusStore.reportSource('soundcloud', {
+      phase: 'connecting',
+      detail: `Loading SoundCloud player for "${this.currentTitle}"…`,
+    });
 
     const scUrl = track.soundcloudUrl || track.externalUrl || '';
     if (!scUrl) {
@@ -288,13 +307,24 @@ export class SoundCloudAdapter implements PlaybackAdapter {
 
       widget.bind(ev.PLAY, () => {
         if (seq !== this.loadSequence) return;
+        this.confirmedPlaying = true;
+        this.clearConfirmTimer();
         this.callbacks?.onPlayStateChange?.(true);
+        connectionStatusStore.reportSource('soundcloud', {
+          phase: 'connected',
+          detail: `Playing "${this.currentTitle}" via SoundCloud`,
+        });
         this.syncMetadataFromWidget(seq);
       });
 
       widget.bind(ev.PAUSE, () => {
         if (seq !== this.loadSequence) return;
         this.callbacks?.onPlayStateChange?.(false);
+        connectionStatusStore.reportSource('soundcloud', {
+          phase: 'idle',
+          label: 'Paused',
+          detail: `"${this.currentTitle}" paused.`,
+        });
       });
 
       widget.bind(ev.PLAY_PROGRESS, (payload) => {
@@ -302,6 +332,15 @@ export class SoundCloudAdapter implements PlaybackAdapter {
         const p = payload as { currentPosition?: number } | undefined;
         const ms = typeof p?.currentPosition === 'number' ? p.currentPosition : 0;
         const sec = ms > 0 ? ms / 1000 : 0;
+        if (sec > 0 && !this.confirmedPlaying) {
+          this.confirmedPlaying = true;
+          this.clearConfirmTimer();
+          this.callbacks?.onPlayStateChange?.(true);
+          connectionStatusStore.reportSource('soundcloud', {
+            phase: 'connected',
+            detail: `Playing "${this.currentTitle}" via SoundCloud`,
+          });
+        }
         this.currentTime = sec;
         this.callbacks?.onTimeUpdate(sec);
       });
@@ -318,9 +357,14 @@ export class SoundCloudAdapter implements PlaybackAdapter {
 
       widget.bind(ev.ERROR, () => {
         if (seq !== this.loadSequence) return;
-        this.callbacks?.onError(
-          'SoundCloud could not stream this item inside the widget. It may be private or embed-restricted.'
-        );
+        const errMsg =
+          'SoundCloud could not stream this item inside the widget. It may be private or embed-restricted.';
+        connectionStatusStore.reportSource('soundcloud', {
+          phase: 'error',
+          detail: errMsg,
+          action: { kind: 'retry', label: 'Retry' },
+        });
+        this.callbacks?.onError(errMsg);
       });
     });
 
@@ -329,24 +373,49 @@ export class SoundCloudAdapter implements PlaybackAdapter {
       await readyPromise;
     } catch (err) {
       if (seq === this.loadSequence) {
-        callbacks.onError(
-          err instanceof Error ? err.message : 'Unable to initialize SoundCloud widget'
-        );
+        const errMsg =
+          err instanceof Error ? err.message : 'Unable to initialize SoundCloud widget';
+        connectionStatusStore.reportSource('soundcloud', {
+          phase: 'error',
+          detail: errMsg,
+          action: { kind: 'retry', label: 'Retry' },
+        });
+        callbacks.onError(errMsg);
       }
     }
   }
 
   async play(): Promise<void> {
     const seq = this.loadSequence;
+    this.confirmedPlaying = false;
+    connectionStatusStore.reportSource('soundcloud', {
+      phase: 'connecting',
+      detail: `Starting SoundCloud audio for "${this.currentTitle}"…`,
+    });
     if (this.readyPromise) {
       await this.readyPromise;
     }
     if (seq !== this.loadSequence || !this.widget) return;
     this.widget.play();
-    this.callbacks?.onPlayStateChange?.(true);
+
+    this.clearConfirmTimer();
+    const waitMs = isMobileOrTabletDevice() ? 4200 : 6000;
+    this.playConfirmTimer = window.setTimeout(() => {
+      this.playConfirmTimer = null;
+      if (seq !== this.loadSequence || this.confirmedPlaying) return;
+      this.callbacks?.onPlayStateChange?.(false);
+      connectionStatusStore.reportSource('soundcloud', {
+        phase: 'audio-blocked',
+        label: 'Tap for sound',
+        detail:
+          'Mobile browser blocked embedded SoundCloud audio — tap Retry or open this track in the SoundCloud app.',
+        action: { kind: 'unlock-audio', label: 'Retry SoundCloud' },
+      });
+    }, waitMs);
   }
 
   pause(): void {
+    this.clearConfirmTimer();
     try {
       this.widget?.pause();
     } catch {

@@ -1,3 +1,5 @@
+import { isMobileOrTabletDevice } from '../hooks/useMobileWakeLock';
+import { connectionStatusStore } from '../services/connectionStatusStore';
 import type { Track } from '../types/media';
 import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
 
@@ -129,6 +131,9 @@ export class MixcloudAdapter implements PlaybackAdapter {
   private duration = 0;
   private pendingSeekSeconds = 0;
   private positionPollId: number | null = null;
+  private playConfirmTimer: number | null = null;
+  private confirmedPlaying = false;
+  private currentTitle = 'Mixcloud';
 
   private ensureHost(): HTMLDivElement {
     if (this.hostEl && document.body.contains(this.hostEl)) {
@@ -148,6 +153,10 @@ export class MixcloudAdapter implements PlaybackAdapter {
     if (this.positionPollId !== null) {
       window.clearInterval(this.positionPollId);
       this.positionPollId = null;
+    }
+    if (this.playConfirmTimer !== null) {
+      window.clearTimeout(this.playConfirmTimer);
+      this.playConfirmTimer = null;
     }
   }
 
@@ -174,6 +183,12 @@ export class MixcloudAdapter implements PlaybackAdapter {
     this.currentTime = 0;
     this.duration = track.duration > 0 ? track.duration : 0;
     this.pendingSeekSeconds = 0;
+    this.confirmedPlaying = false;
+    this.currentTitle = track.title || 'Mixcloud';
+    connectionStatusStore.reportSource('mixcloud', {
+      phase: 'connecting',
+      detail: `Loading Mixcloud player for "${this.currentTitle}"…`,
+    });
 
     const feedKey = extractMixcloudFeedKey(track);
     if (!feedKey) {
@@ -217,7 +232,13 @@ export class MixcloudAdapter implements PlaybackAdapter {
 
           widget.events.play.on(() => {
             if (seq !== this.loadSequence) return;
+            this.confirmedPlaying = true;
+            this.clearPolling();
             this.callbacks?.onPlayStateChange?.(true);
+            connectionStatusStore.reportSource('mixcloud', {
+              phase: 'connected',
+              detail: `Playing "${this.currentTitle}" via Mixcloud`,
+            });
             void Promise.resolve(widget.getDuration?.()).then((dur) => {
               if (
                 seq === this.loadSequence &&
@@ -235,6 +256,11 @@ export class MixcloudAdapter implements PlaybackAdapter {
           widget.events.pause.on(() => {
             if (seq !== this.loadSequence) return;
             this.callbacks?.onPlayStateChange?.(false);
+            connectionStatusStore.reportSource('mixcloud', {
+              phase: 'idle',
+              label: 'Paused',
+              detail: `"${this.currentTitle}" paused.`,
+            });
           });
 
           widget.events.ended.on(() => {
@@ -245,6 +271,15 @@ export class MixcloudAdapter implements PlaybackAdapter {
           widget.events.progress.on((pos, dur) => {
             if (seq !== this.loadSequence) return;
             if (typeof pos === 'number' && Number.isFinite(pos) && pos >= 0) {
+              if (pos > 0 && !this.confirmedPlaying) {
+                this.confirmedPlaying = true;
+                this.clearPolling();
+                this.callbacks?.onPlayStateChange?.(true);
+                connectionStatusStore.reportSource('mixcloud', {
+                  phase: 'connected',
+                  detail: `Playing "${this.currentTitle}" via Mixcloud`,
+                });
+              }
               this.currentTime = pos;
               this.callbacks?.onTimeUpdate(pos);
             }
@@ -261,7 +296,13 @@ export class MixcloudAdapter implements PlaybackAdapter {
 
           widget.events.error?.on(() => {
             if (seq !== this.loadSequence) return;
-            this.callbacks?.onError('Mixcloud could not play this mix. Try opening it on mixcloud.com.');
+            const errMsg = 'Mixcloud could not play this mix. Try opening it on mixcloud.com.';
+            connectionStatusStore.reportSource('mixcloud', {
+              phase: 'error',
+              detail: errMsg,
+              action: { kind: 'retry', label: 'Retry' },
+            });
+            this.callbacks?.onError(errMsg);
           });
 
           if (this.pendingSeekSeconds > 0) {
@@ -283,24 +324,51 @@ export class MixcloudAdapter implements PlaybackAdapter {
       await readyPromise;
     } catch (err) {
       if (seq === this.loadSequence) {
-        callbacks.onError(
-          err instanceof Error ? err.message : 'Unable to initialize Mixcloud player widget'
-        );
+        const errMsg =
+          err instanceof Error ? err.message : 'Unable to initialize Mixcloud player widget';
+        connectionStatusStore.reportSource('mixcloud', {
+          phase: 'error',
+          detail: errMsg,
+          action: { kind: 'retry', label: 'Retry' },
+        });
+        callbacks.onError(errMsg);
       }
     }
   }
 
   async play(): Promise<void> {
     const seq = this.loadSequence;
+    this.confirmedPlaying = false;
+    connectionStatusStore.reportSource('mixcloud', {
+      phase: 'connecting',
+      detail: `Starting Mixcloud audio for "${this.currentTitle}"…`,
+    });
     if (this.readyPromise) {
       await this.readyPromise;
     }
     if (seq !== this.loadSequence || !this.widget) return;
     await Promise.resolve(this.widget.play());
-    this.callbacks?.onPlayStateChange?.(true);
+
+    // Verify that cross-origin iframe playback actually started (mobile browsers often block
+    // hidden iframe audio after async widget initialization).
+    this.clearPolling();
+    const waitMs = isMobileOrTabletDevice() ? 4200 : 6000;
+    this.playConfirmTimer = window.setTimeout(() => {
+      this.playConfirmTimer = null;
+      if (seq !== this.loadSequence || this.confirmedPlaying) return;
+      this.callbacks?.onPlayStateChange?.(false);
+      connectionStatusStore.reportSource('mixcloud', {
+        phase: 'audio-blocked',
+        label: 'Tap for sound',
+        detail:
+          'Mobile browser blocked embedded Mixcloud audio — tap Retry or open this mix in the Mixcloud app.',
+        action: { kind: 'unlock-audio', label: 'Retry Mixcloud' },
+      });
+    }, waitMs);
   }
 
   pause(): void {
+    this.clearPolling();
     try {
       void this.widget?.pause();
     } catch {

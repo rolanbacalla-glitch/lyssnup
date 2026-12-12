@@ -493,8 +493,8 @@ export interface RadioProxyBundle {
 export function createRadioProxyRouter(): RadioProxyBundle {
   const router = express.Router();
 
-  const MAX_CONCURRENT_RADIO_STREAMS_PER_IP = Number(process.env.MAX_RADIO_STREAMS_PER_IP) || 4;
-  const MAX_CONCURRENT_HLS_STREAMS_PER_IP = Number(process.env.MAX_HLS_STREAMS_PER_IP) || 8;
+  const MAX_CONCURRENT_RADIO_STREAMS_PER_IP = Number(process.env.MAX_RADIO_STREAMS_PER_IP) || 12;
+  const MAX_CONCURRENT_HLS_STREAMS_PER_IP = Number(process.env.MAX_HLS_STREAMS_PER_IP) || 16;
   const MAX_GLOBAL_ACTIVE_STREAMS = Number(process.env.MAX_GLOBAL_ACTIVE_STREAMS) || 120;
   const RADIO_STREAM_IDLE_TIMEOUT_MS = Number(process.env.RADIO_STREAM_IDLE_TIMEOUT_MS) || 35_000;
   const HLS_STREAM_IDLE_TIMEOUT_MS = Number(process.env.HLS_STREAM_IDLE_TIMEOUT_MS) || 25_000;
@@ -617,13 +617,14 @@ export function createRadioProxyRouter(): RadioProxyBundle {
     resetIdleTimer();
     sessionTimer = setTimeout(abortForTimeout, MAX_STREAM_SESSION_MS);
 
-    req.on('close', () => {
-      controller.abort();
-      openedStream?.destroy();
+    res.on('finish', cleanup);
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        controller.abort();
+        openedStream?.destroy();
+      }
       cleanup();
     });
-    res.on('finish', cleanup);
-    res.on('close', cleanup);
 
     try {
       const upstream = await fetchValidatedAudioStream(rawUrl, controller.signal, false, true);
@@ -632,6 +633,7 @@ export function createRadioProxyRouter(): RadioProxyBundle {
 
       res.status(200);
       res.setHeader('Content-Type', upstream.contentType);
+      res.setHeader('Accept-Ranges', 'none');
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
       res.setHeader('Cache-Control', 'no-store');
@@ -722,13 +724,14 @@ export function createRadioProxyRouter(): RadioProxyBundle {
 
     resetIdleTimer();
 
-    req.on('close', () => {
-      controller.abort();
-      openedStream?.destroy();
+    res.on('finish', cleanup);
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        controller.abort();
+        openedStream?.destroy();
+      }
       cleanup();
     });
-    res.on('finish', cleanup);
-    res.on('close', cleanup);
 
     try {
       const upstream = await fetchValidatedAudioStream(rawUrl, controller.signal, true);

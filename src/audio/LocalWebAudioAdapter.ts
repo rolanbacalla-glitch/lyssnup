@@ -1,5 +1,6 @@
 import type { SynthProfile, Track } from '../types/media';
 import { isMobileOrTabletDevice } from '../hooks/useMobileWakeLock';
+import { connectionStatusStore } from '../services/connectionStatusStore';
 import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
 import { EqualizerChain, type EqPresetId } from './EqualizerChain';
 
@@ -219,9 +220,8 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
   prepareForUserGesture(needsWebAudio = false): void {
     if (isMobileOrTabletDevice()) {
-      // On mobile/tablet, avoid creating an AudioContext for native HTMLAudioElement playback
-      // (it can hijack or suspend iOS/Android audio output) and never inject a silent WAV into
-      // the audio element (which races with load/play). Only warm up AudioContext for synth tracks.
+      // On mobile/tablet, bless the single persistent DOM-attached <audio> element synchronously
+      // inside the user tap so subsequent async load/play calls retain audio playback permission.
       if (
         needsWebAudio ||
         (this.currentTrack && !this.currentTrack.objectUrl && !this.currentTrack.streamUrl)
@@ -233,6 +233,18 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
           }
         } catch {
           // Ignore if audio context creation is deferred
+        }
+      } else {
+        const el = this.ensureAudioElement(true);
+        this.lastInternalVolumeWriteAt = performance.now();
+        el.muted = this.muted;
+        el.volume = this.muted ? 0 : this.volume;
+        if (el.paused && !el.currentSrc && !el.src) {
+          try {
+            el.load();
+          } catch {
+            // Ignore empty load error
+          }
         }
       }
       return;
@@ -306,13 +318,25 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
   private ensureAudioElement(useNativeMobile: boolean): HTMLAudioElement {
     if (!this.audioEl) {
-      this.audioEl = new Audio();
+      const el =
+        typeof document !== 'undefined' && typeof document.createElement === 'function'
+          ? document.createElement('audio')
+          : new Audio();
+      this.audioEl = el;
       this.audioEl.setAttribute('playsinline', '');
       this.audioEl.setAttribute('webkit-playsinline', '');
+      this.audioEl.setAttribute('x-webkit-airplay', 'allow');
+      this.audioEl.setAttribute('aria-hidden', 'true');
+      if (this.audioEl.style) {
+        this.audioEl.style.display = 'none';
+      }
       if (!useNativeMobile) {
         this.audioEl.crossOrigin = 'anonymous';
       }
       this.audioEl.preload = 'metadata';
+      if (typeof document !== 'undefined' && document.body && !this.audioEl.isConnected) {
+        document.body.appendChild(this.audioEl);
+      }
       if (this.currentSinkId && 'setSinkId' in this.audioEl) {
         void (
           this.audioEl as HTMLAudioElement & { setSinkId: (id: string) => Promise<void> }
@@ -320,6 +344,32 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
           .setSinkId(this.currentSinkId)
           .catch(() => undefined);
       }
+
+      this.audioEl.addEventListener('playing', () => {
+        if (!this.currentTrack) return;
+        const src = this.currentTrack.source;
+        connectionStatusStore.reportSource(src, {
+          phase: 'connected',
+          detail: `Playing "${this.currentTrack.title}"`,
+        });
+      });
+
+      this.audioEl.addEventListener('waiting', () => {
+        if (!this.currentTrack || !this.isPlaying) return;
+        connectionStatusStore.reportSource(this.currentTrack.source, {
+          phase: 'buffering',
+          detail: `Buffering "${this.currentTrack.title}"…`,
+        });
+      });
+
+      this.audioEl.addEventListener('stalled', () => {
+        if (!this.currentTrack || !this.isPlaying) return;
+        connectionStatusStore.reportSource(this.currentTrack.source, {
+          phase: 'retrying',
+          detail: `Stream stalled for "${this.currentTrack.title}" — recovering…`,
+          action: { kind: 'retry', label: 'Retry' },
+        });
+      });
 
       this.audioEl.addEventListener('timeupdate', () => {
         if (this.audioEl && this.currentTrack && (this.currentTrack.objectUrl || this.currentTrack.streamUrl)) {
@@ -344,12 +394,24 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       });
 
       this.audioEl.addEventListener('error', () => {
+        if (!this.audioEl?.getAttribute('src')) return;
         if (this.currentTrack?.streamUrl && this.isPlaying && typeof navigator !== 'undefined' && navigator.onLine === false) {
+          connectionStatusStore.reportSource(this.currentTrack.source, {
+            phase: 'lost-connection',
+            detail: `Offline while playing "${this.currentTrack.title}" — waiting for network.`,
+            action: { kind: 'retry', label: 'Retry' },
+          });
           // Wait for 'online' event to resume network/UPnP track smoothly
           return;
         }
         if (this.currentTrack && (this.currentTrack.objectUrl || this.currentTrack.streamUrl)) {
-          this.callbacks?.onError(`Unable to decode audio source for "${this.currentTrack.title}".`);
+          const errMsg = `Unable to decode audio source for "${this.currentTrack.title}".`;
+          connectionStatusStore.reportSource(this.currentTrack.source, {
+            phase: 'error',
+            detail: errMsg,
+            action: { kind: 'retry', label: 'Retry' },
+          });
+          this.callbacks?.onError(errMsg);
         }
       });
 
@@ -639,10 +701,40 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       }
       this.applyPlaybackRateToElement(el);
       this.syncNativeVolume(el);
+      connectionStatusStore.reportSource(this.currentTrack.source, {
+        phase: 'connecting',
+        detail: `Loading "${this.currentTrack.title}"…`,
+      });
       this.isPlaying = true;
-      await el.play();
+      try {
+        await el.play();
+      } catch (err) {
+        this.isPlaying = false;
+        if (
+          err &&
+          typeof err === 'object' &&
+          (err as { name?: unknown }).name === 'NotAllowedError'
+        ) {
+          this.callbacks?.onPlayStateChange?.(false);
+          connectionStatusStore.reportSource(this.currentTrack.source, {
+            phase: 'audio-blocked',
+            detail: 'Mobile browser blocked audio — tap to enable sound.',
+            action: { kind: 'unlock-audio', label: 'Tap to Enable Sound' },
+          });
+        }
+        throw err;
+      }
       if (this.loadSequence !== seq) {
-        el.pause();
+        if (!this.isPlaying) {
+          el.pause();
+        }
+        return;
+      }
+      if (el.readyState >= 3) {
+        connectionStatusStore.reportSource(this.currentTrack.source, {
+          phase: 'connected',
+          detail: `Playing "${this.currentTrack.title}"`,
+        });
       }
       return;
     }

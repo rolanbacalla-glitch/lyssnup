@@ -62,6 +62,34 @@ export function isMobileOrTabletDevice(): boolean {
   return false;
 }
 
+/**
+ * Detects handheld mobile phones (iPhone, Android phone, etc.), excluding larger tablets
+ * like iPadOS where desktop-class playback policies often apply.
+ */
+export function isMobilePhoneDevice(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+
+  const nav = navigator as NavigatorWithUAData;
+  if (nav.userAgentData?.mobile) return true;
+
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua)) {
+    return true;
+  }
+  // Android phones include "Mobile" in UA; Android tablets typically omit "Mobile"
+  if (/Android/i.test(ua) && /Mobile/i.test(ua)) {
+    return true;
+  }
+
+  const touchPoints = navigator.maxTouchPoints ?? 0;
+  const shortestSide = Math.min(window.innerWidth || 0, window.innerHeight || 0);
+  if (touchPoints > 0 && shortestSide > 0 && shortestSide <= 540) {
+    return true;
+  }
+
+  return false;
+}
+
 export interface UseMobileWakeLockOptions {
   mode: ScreenWakeLockMode;
   isPlaying: boolean;
