@@ -67,19 +67,6 @@ function isMobileOrTabletDevice(): boolean {
   return false;
 }
 
-/**
- * Detects iPhone / iPad / iPod Safari & WebKit engines where native HLS
- * (`application/vnd.apple.mpegurl`) survives lock-screen/pocket playback far
- * more reliably than JS MSE (`hls.js`).
- */
-function isAppleTouchDevice(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent || '';
-  if (/iPhone|iPad|iPod/i.test(ua)) return true;
-  if (/Macintosh/i.test(ua) && (navigator.maxTouchPoints ?? 0) > 1) return true;
-  return false;
-}
-
 function getNetworkConnection(): NetworkInformationLike | null {
   if (typeof navigator === 'undefined') return null;
   const nav = navigator as NavigatorWithConnection;
@@ -159,7 +146,6 @@ export class RadioAdapter implements PlaybackAdapter {
   readonly label = 'Live Radio Stream';
 
   private audioEl: HTMLAudioElement | null = null;
-  private activeElementSeq = 0;
   private hlsInstance: HlsType | null = null;
   private audioCtx: AudioContext | null = null;
   private mediaSource: MediaElementAudioSourceNode | null = null;
@@ -178,7 +164,7 @@ export class RadioAdapter implements PlaybackAdapter {
   private corsRestricted = true;
   private webAudioDisabled = false;
   private silenceWatchdogTimer: number | null = null;
-  private fallbackStep: FallbackStep = 'direct-cors';
+  private fallbackStep: FallbackStep = 'proxy';
   private triedStepsForCandidate = new Set<FallbackStep>();
   private candidateUrls: string[] = [];
   private candidateIndex = 0;
@@ -203,10 +189,6 @@ export class RadioAdapter implements PlaybackAdapter {
   private stuckCheckCount = 0;
   private startupStuckCheckCount = 0;
   private networkListenersBound = false;
-  // Single persistent DOM-attached <audio> element reused on mobile/tablet so the
-  // user-gesture playback blessing survives async proxy probes, HLS loads, and reconnects.
-  private persistentMobileEl: HTMLAudioElement | null = null;
-  private persistentMobileElBound = false;
 
   private formatStepLabel(step: FallbackStep = this.fallbackStep): string {
     switch (step) {
@@ -629,35 +611,7 @@ export class RadioAdapter implements PlaybackAdapter {
   }
 
   prepareForUserGesture(): void {
-    if (isMobileOrTabletDevice()) {
-      // On mobile/tablet, bless ONE persistent DOM-attached <audio> element synchronously
-      // inside the user tap via el.load() (official WebKit/Blink pattern) without writing
-      // a racing silent WAV src. Reusing this exact element across all async fallbacks,
-      // HLS module imports, and soft reconnects preserves mobile audio output unlock!
-      const el = this.ensurePersistentMobileElement();
-      this.lastInternalVolumeWriteAt = performance.now();
-      el.muted = this.muted;
-      el.volume = this.muted ? 0 : this.volume;
-      if (el.paused && !el.currentSrc && !el.src) {
-        try {
-          el.load();
-        } catch {
-          // Ignore load error on empty element
-        }
-      }
-      if (!isAppleTouchDevice()) {
-        const primaryUrl = this.getActiveCandidateUrl();
-        if (
-          this.fallbackStep === 'hls-direct' ||
-          this.fallbackStep === 'hls-proxy' ||
-          (primaryUrl && isHlsStreamUrl(primaryUrl))
-        ) {
-          void preloadHlsModule().catch(() => undefined);
-        }
-      }
-      return;
-    }
-    if (this.webAudioDisabled) {
+    if (isMobileOrTabletDevice() || this.webAudioDisabled) {
       return;
     }
     try {
@@ -712,17 +666,12 @@ export class RadioAdapter implements PlaybackAdapter {
     return this.candidateUrls[this.candidateIndex] || this.currentTrack?.streamUrl || '';
   }
 
-  private getInitialStepForUrl(rawUrl: string, isMobile: boolean): FallbackStep {
+  private getInitialStepForUrl(rawUrl: string): FallbackStep {
     const isHttps = rawUrl.startsWith('https://');
     if (rawUrl && isHlsStreamUrl(rawUrl)) {
-      return isHttps ? 'hls-direct' : 'hls-proxy';
+      return this.proxyUnavailable && isHttps ? 'hls-direct' : 'hls-proxy';
     }
-    if (isHttps) {
-      // Prefer direct browser HTTPS playback on both desktop (CORS-enabled first for Web Audio EQ)
-      // and mobile (zero proxy hops), reserving /api/radio-stream for http:// mixed-content or fallback.
-      return isMobile ? 'direct-nocors' : 'direct-cors';
-    }
-    return 'proxy';
+    return this.proxyUnavailable && isHttps ? 'direct-cors' : 'proxy';
   }
 
   private getTargetSrc(step: FallbackStep, rawUrl = this.getActiveCandidateUrl()): string {
@@ -750,42 +699,16 @@ export class RadioAdapter implements PlaybackAdapter {
     }
   }
 
-  private teardownActiveElement(destroyPersistentMobile = false): void {
+  private teardownActiveElement(): void {
     this.clearSilenceWatchdog();
     this.teardownHls();
 
     if (this.audioEl) {
       const prevEl = this.audioEl;
       this.audioEl = null;
-      const isPersistentMobile = prevEl === this.persistentMobileEl;
       prevEl.pause();
-      if (!isPersistentMobile || destroyPersistentMobile) {
-        prevEl.removeAttribute('src');
-        prevEl.load();
-      } else {
-        // Keep the blessed mobile element alive; only clear its previous source cleanly
-        const hasSrc =
-          typeof prevEl.hasAttribute === 'function'
-            ? prevEl.hasAttribute('src')
-            : Boolean(prevEl.src);
-        if (hasSrc) {
-          prevEl.removeAttribute('src');
-        }
-      }
-    }
-
-    if (destroyPersistentMobile && this.persistentMobileEl) {
-      try {
-        this.persistentMobileEl.pause();
-        this.persistentMobileEl.removeAttribute('src');
-        if (typeof this.persistentMobileEl.remove === 'function') {
-          this.persistentMobileEl.remove();
-        }
-      } catch {
-        // Ignore DOM cleanup errors
-      }
-      this.persistentMobileEl = null;
-      this.persistentMobileElBound = false;
+      prevEl.removeAttribute('src');
+      prevEl.load();
     }
 
     if (this.mediaSource) {
@@ -802,8 +725,6 @@ export class RadioAdapter implements PlaybackAdapter {
   }
 
   private pauseIfAbandoned(el: HTMLAudioElement): void {
-    // Only pause `el` if it is no longer the active element, or if playback is no longer wanted.
-    // Never pause the shared persistent mobile <audio> element when a newer station now owns it!
     if (this.audioEl !== el || !this.userWantsPlaying) {
       el.pause();
     }
@@ -812,7 +733,7 @@ export class RadioAdapter implements PlaybackAdapter {
   private syncNativeVolume(el: HTMLAudioElement): void {
     const effective = this.muted ? 0 : this.volume;
     this.lastInternalVolumeWriteAt = performance.now();
-    el.muted = this.corsRestricted ? this.muted : false;
+    el.muted = false;
     el.volume = this.corsRestricted ? effective : 1;
     if (!this.corsRestricted && this.gainNode && this.audioCtx) {
       this.gainNode.gain.cancelScheduledValues(this.audioCtx.currentTime);
@@ -820,15 +741,15 @@ export class RadioAdapter implements PlaybackAdapter {
     }
   }
 
-  private bindElementListeners(el: HTMLAudioElement): void {
+  private bindElementListeners(el: HTMLAudioElement, expectedSeq: number): void {
     el.addEventListener('play', () => {
-      if (this.audioEl !== el || this.loadSequence !== this.activeElementSeq) return;
+      if (this.audioEl !== el || this.loadSequence !== expectedSeq) return;
       if (!this.corsRestricted && this.audioCtx?.state === 'suspended') {
         void this.audioCtx.resume().catch(() => undefined);
       }
       this.syncNativeVolume(el);
+      this.callbacks?.onPlayStateChange?.(true);
       if (el.readyState >= 3 || this.hasStartedPlaybackInSeq) {
-        this.callbacks?.onPlayStateChange?.(true);
         connectionStatusStore.reportSource('radio', {
           phase: 'connected',
           detail: `Streaming ${this.getStationLabel()} (${this.formatStepLabel()})`,
@@ -842,15 +763,14 @@ export class RadioAdapter implements PlaybackAdapter {
     });
 
     el.addEventListener('pause', () => {
-      if (this.audioEl !== el || this.loadSequence !== this.activeElementSeq) return;
+      if (this.audioEl !== el || this.loadSequence !== expectedSeq) return;
       // Do not flip UI to paused during transparent mobile network soft-reconnects
       if (this.isSoftReconnecting) return;
       this.callbacks?.onPlayStateChange?.(false);
     });
 
     el.addEventListener('playing', () => {
-      if (this.audioEl !== el || this.loadSequence !== this.activeElementSeq) return;
-      const playingSeq = this.activeElementSeq;
+      if (this.audioEl !== el || this.loadSequence !== expectedSeq) return;
       this.hasStartedPlaybackInSeq = true;
       this.stuckCheckCount = 0;
       this.startupStuckCheckCount = 0;
@@ -868,7 +788,7 @@ export class RadioAdapter implements PlaybackAdapter {
         window.clearTimeout(this.stableResetTimer);
       }
       this.stableResetTimer = window.setTimeout(() => {
-        if (this.audioEl === el && this.loadSequence === playingSeq && !el.paused) {
+        if (this.audioEl === el && this.loadSequence === expectedSeq && !el.paused) {
           this.reconnectAttempt = 0;
           this.hlsNetworkRetryCount = 0;
           this.hlsMediaRecoverCount = 0;
@@ -885,7 +805,7 @@ export class RadioAdapter implements PlaybackAdapter {
     });
 
     el.addEventListener('volumechange', () => {
-      if (this.audioEl !== el || this.loadSequence !== this.activeElementSeq) return;
+      if (this.audioEl !== el || this.loadSequence !== expectedSeq) return;
       if (performance.now() - this.lastInternalVolumeWriteAt < 450) return;
       if (!this.userWantsPlaying) return;
       const nextVol = Number.isFinite(el.volume) ? Math.max(0, Math.min(1, el.volume)) : this.volume;
@@ -901,41 +821,36 @@ export class RadioAdapter implements PlaybackAdapter {
     });
 
     el.addEventListener('error', () => {
-      if (this.audioEl !== el || this.loadSequence !== this.activeElementSeq) {
+      if (this.audioEl !== el || this.loadSequence !== expectedSeq) {
         return;
       }
-      // Ignore empty-src reset errors during persistent element reuse
       if (!el.getAttribute('src') && !this.hlsInstance) {
         return;
       }
-      const errSeq = this.activeElementSeq;
-      // If stream had already been playing and dropped mid-walk (network blip/proxy timeout),
-      // soft-reconnect first instead of exhausting all fallbacks while offline.
       if (this.hasStartedPlaybackInSeq && this.userWantsPlaying) {
-        this.scheduleSoftReconnect(errSeq, 'audio-error');
+        this.scheduleSoftReconnect(expectedSeq, 'audio-error');
         return;
       }
-      void this.triggerFallback(errSeq, el);
+      void this.triggerFallback(expectedSeq, el);
     });
 
     // Live radio streams should never "end"; an ended event happens when a server proxy
-    // (such as Cloud Run's 300s timeout) or carrier NAT closes the TCP connection cleanly.
+    // or carrier NAT closes the TCP connection cleanly.
     el.addEventListener('ended', () => {
-      if (this.audioEl !== el || this.loadSequence !== this.activeElementSeq || !this.userWantsPlaying) {
+      if (this.audioEl !== el || this.loadSequence !== expectedSeq || !this.userWantsPlaying) {
         return;
       }
-      this.scheduleSoftReconnect(this.activeElementSeq, 'stream-ended');
+      this.scheduleSoftReconnect(expectedSeq, 'stream-ended');
     });
 
     el.addEventListener('waiting', () => {
-      if (this.audioEl !== el || this.loadSequence !== this.activeElementSeq || !this.userWantsPlaying) {
+      if (this.audioEl !== el || this.loadSequence !== expectedSeq || !this.userWantsPlaying) {
         return;
       }
       connectionStatusStore.reportSource('radio', {
         phase: 'buffering',
         detail: `Buffering ${this.getStationLabel()}…`,
       });
-      const waitSeq = this.activeElementSeq;
       if (this.waitingTimer !== null) {
         window.clearTimeout(this.waitingTimer);
       }
@@ -943,7 +858,7 @@ export class RadioAdapter implements PlaybackAdapter {
         this.waitingTimer = null;
         if (
           this.audioEl !== el ||
-          this.loadSequence !== waitSeq ||
+          this.loadSequence !== expectedSeq ||
           !this.userWantsPlaying ||
           el.paused ||
           el.readyState >= 3
@@ -958,26 +873,25 @@ export class RadioAdapter implements PlaybackAdapter {
             }
             this.hlsInstance.startLoad(-1);
             void el.play().catch(() => {
-              this.scheduleSoftReconnect(waitSeq, 'hls-waiting-timeout');
+              this.scheduleSoftReconnect(expectedSeq, 'hls-waiting-timeout');
             });
             return;
           } catch {
             // Fall through to soft reconnect
           }
         }
-        this.scheduleSoftReconnect(waitSeq, 'audio-waiting-timeout');
+        this.scheduleSoftReconnect(expectedSeq, 'audio-waiting-timeout');
       }, 5500);
     });
 
     el.addEventListener('stalled', () => {
-      if (this.audioEl !== el || this.loadSequence !== this.activeElementSeq) return;
+      if (this.audioEl !== el || this.loadSequence !== expectedSeq) return;
       if (this.userWantsPlaying) {
         connectionStatusStore.reportSource('radio', {
           phase: 'buffering',
           detail: `Stream stalled for ${this.getStationLabel()} — recovering…`,
         });
       }
-      const stallSeq = this.activeElementSeq;
       if (this.stallTimer !== null) {
         window.clearTimeout(this.stallTimer);
       }
@@ -985,66 +899,22 @@ export class RadioAdapter implements PlaybackAdapter {
         this.stallTimer = null;
         if (
           this.audioEl === el &&
-          this.loadSequence === stallSeq &&
+          this.loadSequence === expectedSeq &&
           !el.paused &&
           el.readyState < 3
         ) {
           if (this.hasStartedPlaybackInSeq && this.userWantsPlaying) {
-            this.scheduleSoftReconnect(stallSeq, 'audio-stalled');
+            this.scheduleSoftReconnect(expectedSeq, 'audio-stalled');
           } else {
-            void this.triggerFallback(stallSeq, el);
+            void this.triggerFallback(expectedSeq, el);
           }
         }
       }, 5000);
     });
   }
 
-  private ensurePersistentMobileElement(): HTMLAudioElement {
-    if (!this.persistentMobileEl) {
-      const el =
-        typeof document !== 'undefined' && typeof document.createElement === 'function'
-          ? document.createElement('audio')
-          : new Audio();
-      el.setAttribute('playsinline', '');
-      el.setAttribute('webkit-playsinline', '');
-      el.setAttribute('x-webkit-airplay', 'allow');
-      el.setAttribute('aria-hidden', 'true');
-      el.preload = 'none';
-      if (el.style) {
-        el.style.display = 'none';
-      }
-      if (typeof document !== 'undefined' && document.body && !el.isConnected) {
-        document.body.appendChild(el);
-      }
-      this.persistentMobileEl = el;
-    }
-    if (!this.persistentMobileElBound) {
-      this.persistentMobileElBound = true;
-      this.bindElementListeners(this.persistentMobileEl);
-    }
-    return this.persistentMobileEl;
-  }
-
   private ensureAudioElement(useCors: boolean, expectedSeq: number): HTMLAudioElement {
-    this.teardownActiveElement(false);
-    this.activeElementSeq = expectedSeq;
-
-    if (isMobileOrTabletDevice()) {
-      const el = this.ensurePersistentMobileElement();
-      el.removeAttribute('crossorigin');
-      el.preload = 'none';
-      this.corsRestricted = true;
-      this.lastInternalVolumeWriteAt = performance.now();
-      el.muted = this.muted;
-      el.volume = this.muted ? 0 : this.volume;
-      if (this.currentSinkId && 'setSinkId' in el) {
-        void (el as HTMLAudioElement & { setSinkId: (id: string) => Promise<void> })
-          .setSinkId(this.currentSinkId)
-          .catch(() => undefined);
-      }
-      this.audioEl = el;
-      return el;
-    }
+    this.teardownActiveElement();
 
     const el = new Audio();
     el.setAttribute('playsinline', '');
@@ -1055,7 +925,7 @@ export class RadioAdapter implements PlaybackAdapter {
     el.preload = 'none';
     this.corsRestricted = true;
     this.lastInternalVolumeWriteAt = performance.now();
-    el.muted = this.muted;
+    el.muted = false;
     // Always start with target user volume directly on the element; only raise to 1.0
     // if/when Web Audio createMediaElementSource actually attaches later.
     el.volume = this.muted ? 0 : this.volume;
@@ -1065,7 +935,7 @@ export class RadioAdapter implements PlaybackAdapter {
         .catch(() => undefined);
     }
 
-    this.bindElementListeners(el);
+    this.bindElementListeners(el, expectedSeq);
     this.audioEl = el;
     return el;
   }
@@ -1132,8 +1002,7 @@ export class RadioAdapter implements PlaybackAdapter {
       return;
     }
 
-    const preferNativeAppleHls = isAppleTouchDevice();
-    const Hls = preferNativeAppleHls ? null : await preloadHlsModule();
+    const Hls = await preloadHlsModule();
     if (this.loadSequence !== expectedSeq) {
       return;
     }
@@ -1152,25 +1021,6 @@ export class RadioAdapter implements PlaybackAdapter {
       const manifestUrl = this.getTargetSrc(step, rawHlsUrl);
       this.corsRestricted = true;
       this.onGraphChange?.();
-
-      // Native HLS (iPhone / iPad Safari — survives lock-screen & pocket playback reliably)
-      if (preferNativeAppleHls && el.canPlayType('application/vnd.apple.mpegurl')) {
-        el.src = manifestUrl;
-        if (!autoPlay) {
-          resolve();
-          return;
-        }
-        this.syncNativeVolume(el);
-        el.play()
-          .then(() => {
-            if (this.loadSequence !== expectedSeq || this.audioEl !== el) {
-              this.pauseIfAbandoned(el);
-            }
-            resolve();
-          })
-          .catch(reject);
-        return;
-      }
 
       if (Hls && Hls.isSupported()) {
         const hls = new Hls({
@@ -1389,35 +1239,47 @@ export class RadioAdapter implements PlaybackAdapter {
     const isMobile = isMobileOrTabletDevice();
     this.triedStepsForCandidate.add(this.fallbackStep);
 
-    // 1. If direct HTTPS CORS failed on desktop, try direct HTTPS without CORS first
-    // (still zero server bandwidth; organic visualizer fallback takes over smoothly).
+    // 1. If proxy just failed, check if upstream actually returned an HLS playlist
     if (
-      this.fallbackStep === 'direct-cors' &&
-      isHttps &&
-      !this.triedStepsForCandidate.has('direct-nocors')
+      this.fallbackStep === 'proxy' &&
+      currentRawUrl &&
+      !this.triedStepsForCandidate.has('hls-proxy')
     ) {
-      this.fallbackStep = 'direct-nocors';
-      this.triedStepsForCandidate.add('direct-nocors');
-      this.corsRestricted = true;
-      this.onGraphChange?.();
-      const noCorsEl = this.ensureAudioElement(false, expectedSeq);
-      noCorsEl.src = currentRawUrl;
-      try {
-        this.syncNativeVolume(noCorsEl);
-        await noCorsEl.play();
-        if (this.loadSequence !== expectedSeq || this.audioEl !== noCorsEl) {
-          this.pauseIfAbandoned(noCorsEl);
+      const hlsUrl = await this.detectIfProxyReturnedHls(currentRawUrl);
+      if (this.loadSequence !== expectedSeq) return;
+      if (hlsUrl) {
+        const nextHlsStep: FallbackStep =
+          this.proxyUnavailable && hlsUrl.startsWith('https://') ? 'hls-direct' : 'hls-proxy';
+        this.triedStepsForCandidate.add(nextHlsStep);
+        try {
+          await this.startHlsPlayback(hlsUrl, expectedSeq, true, nextHlsStep);
+          return;
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'NotAllowedError') {
+            throw err;
+          }
         }
+      }
+    }
+
+    // 1b. If HLS proxy failed on HTTPS (e.g. static deployment), try direct HTTPS HLS
+    if (
+      this.fallbackStep === 'hls-proxy' &&
+      isHttps &&
+      !this.triedStepsForCandidate.has('hls-direct')
+    ) {
+      this.triedStepsForCandidate.add('hls-direct');
+      try {
+        await this.startHlsPlayback(currentRawUrl, expectedSeq, true, 'hls-direct');
         return;
       } catch (err) {
-        if (this.loadSequence !== expectedSeq || this.audioEl !== noCorsEl) return;
         if (err instanceof DOMException && err.name === 'NotAllowedError') {
           throw err;
         }
       }
     }
 
-    // 2. If direct HLS failed, fall back to server /api/hls-proxy
+    // 1c. If direct HLS failed and proxy is available, try server /api/hls-proxy
     if (
       this.fallbackStep === 'hls-direct' &&
       !this.proxyUnavailable &&
@@ -1435,98 +1297,34 @@ export class RadioAdapter implements PlaybackAdapter {
       }
     }
 
-    // 3. If HLS proxy failed on HTTPS (e.g., static deployment), try direct HTTPS HLS
+    // 2. If candidate is HTTPS, try direct CORS (desktop) then direct No-CORS
     if (
-      this.fallbackStep === 'hls-proxy' &&
+      !isMobile &&
       isHttps &&
-      !this.triedStepsForCandidate.has('hls-direct')
+      !this.triedStepsForCandidate.has('direct-cors') &&
+      (this.fallbackStep === 'proxy' ||
+        this.fallbackStep === 'hls-proxy' ||
+        this.fallbackStep === 'hls-direct')
     ) {
-      this.triedStepsForCandidate.add('hls-direct');
+      this.fallbackStep = 'direct-cors';
+      this.triedStepsForCandidate.add('direct-cors');
+      const directEl = this.ensureAudioElement(!this.webAudioDisabled, expectedSeq);
+      directEl.src = currentRawUrl;
       try {
-        await this.startHlsPlayback(currentRawUrl, expectedSeq, true, 'hls-direct');
+        this.syncNativeVolume(directEl);
+        await directEl.play();
+        if (this.loadSequence !== expectedSeq || this.audioEl !== directEl) {
+          this.pauseIfAbandoned(directEl);
+        }
         return;
       } catch (err) {
+        if (this.loadSequence !== expectedSeq || this.audioEl !== directEl) return;
         if (err instanceof DOMException && err.name === 'NotAllowedError') {
           throw err;
         }
       }
     }
 
-    // 4. If direct HTTPS playback failed (e.g. .pls/.m3u/hidden HLS redirect or TLS quirk),
-    // fall back to /api/radio-stream (probing first if upstream redirects to an HLS playlist).
-    if (
-      (this.fallbackStep === 'direct-nocors' || this.fallbackStep === 'direct-cors') &&
-      !this.proxyUnavailable &&
-      currentRawUrl &&
-      !this.triedStepsForCandidate.has('proxy')
-    ) {
-      const hlsUrl = await this.detectIfProxyReturnedHls(currentRawUrl);
-      if (this.loadSequence !== expectedSeq) return;
-      if (hlsUrl) {
-        const nextHlsStep: FallbackStep = hlsUrl.startsWith('https://') ? 'hls-direct' : 'hls-proxy';
-        this.triedStepsForCandidate.add(nextHlsStep);
-        try {
-          await this.startHlsPlayback(hlsUrl, expectedSeq, true, nextHlsStep);
-          return;
-        } catch (err) {
-          if (err instanceof DOMException && err.name === 'NotAllowedError') {
-            throw err;
-          }
-          if (nextHlsStep === 'hls-direct' && !this.proxyUnavailable) {
-            this.triedStepsForCandidate.add('hls-proxy');
-            try {
-              await this.startHlsPlayback(hlsUrl, expectedSeq, true, 'hls-proxy');
-              return;
-            } catch (proxyErr) {
-              if (proxyErr instanceof DOMException && proxyErr.name === 'NotAllowedError') {
-                throw proxyErr;
-              }
-            }
-          }
-        }
-      }
-
-      this.fallbackStep = 'proxy';
-      this.triedStepsForCandidate.add('proxy');
-      const wantCors = !isMobile && !this.webAudioDisabled;
-      const proxyEl = this.ensureAudioElement(wantCors, expectedSeq);
-      proxyEl.src = this.getTargetSrc('proxy', currentRawUrl);
-      try {
-        this.syncNativeVolume(proxyEl);
-        await proxyEl.play();
-        if (this.loadSequence !== expectedSeq || this.audioEl !== proxyEl) {
-          this.pauseIfAbandoned(proxyEl);
-        } else if (wantCors) {
-          this.attachDesktopWebAudioAfterPlay(proxyEl, expectedSeq);
-        }
-        return;
-      } catch (err) {
-        if (this.loadSequence !== expectedSeq || this.audioEl !== proxyEl) return;
-        if (err instanceof DOMException && err.name === 'NotAllowedError') {
-          throw err;
-        }
-      }
-    }
-
-    // 5. If proxy failed (e.g. HTTP stream that turned out to be HLS), probe HLS once
-    if (this.fallbackStep === 'proxy' && currentRawUrl && !this.triedStepsForCandidate.has('hls-proxy')) {
-      const hlsUrl = await this.detectIfProxyReturnedHls(currentRawUrl);
-      if (this.loadSequence !== expectedSeq) return;
-      if (hlsUrl) {
-        const nextHlsStep: FallbackStep = hlsUrl.startsWith('https://') ? 'hls-direct' : 'hls-proxy';
-        this.triedStepsForCandidate.add(nextHlsStep);
-        try {
-          await this.startHlsPlayback(hlsUrl, expectedSeq, true, nextHlsStep);
-          return;
-        } catch (err) {
-          if (err instanceof DOMException && err.name === 'NotAllowedError') {
-            throw err;
-          }
-        }
-      }
-    }
-
-    // 6. Last-chance direct HTTPS fallback if HLS or proxy steps failed on an HTTPS candidate
     if (isHttps && !this.triedStepsForCandidate.has('direct-nocors')) {
       this.fallbackStep = 'direct-nocors';
       this.triedStepsForCandidate.add('direct-nocors');
@@ -1549,12 +1347,12 @@ export class RadioAdapter implements PlaybackAdapter {
       }
     }
 
-    // 7. Try next mirror / fallback URL if the station has alternates
+    // 3. Try next mirror / fallback URL if the station has alternates
     if (this.candidateIndex + 1 < this.candidateUrls.length) {
       this.candidateIndex += 1;
       this.triedStepsForCandidate.clear();
       const nextUrl = this.getActiveCandidateUrl();
-      const initialStep = this.getInitialStepForUrl(nextUrl, isMobile);
+      const initialStep = this.getInitialStepForUrl(nextUrl);
       this.triedStepsForCandidate.add(initialStep);
 
       if (initialStep === 'hls-direct' || initialStep === 'hls-proxy') {
@@ -1571,10 +1369,7 @@ export class RadioAdapter implements PlaybackAdapter {
       }
 
       this.fallbackStep = initialStep;
-      const wantCors =
-        !isMobile &&
-        !this.webAudioDisabled &&
-        (initialStep === 'direct-cors' || initialStep === 'proxy');
+      const wantCors = !isMobile && !this.webAudioDisabled && initialStep === 'proxy';
       const nextEl = this.ensureAudioElement(wantCors, expectedSeq);
       nextEl.src = this.getTargetSrc(initialStep, nextUrl);
       try {
@@ -1802,13 +1597,10 @@ export class RadioAdapter implements PlaybackAdapter {
     const primaryUrl = this.getActiveCandidateUrl();
     const isMobile = isMobileOrTabletDevice();
 
-    this.fallbackStep = this.getInitialStepForUrl(primaryUrl, isMobile);
+    this.fallbackStep = this.getInitialStepForUrl(primaryUrl);
     this.triedStepsForCandidate.add(this.fallbackStep);
 
-    if (
-      (this.fallbackStep === 'hls-direct' || this.fallbackStep === 'hls-proxy') &&
-      !isAppleTouchDevice()
-    ) {
+    if (this.fallbackStep === 'hls-direct' || this.fallbackStep === 'hls-proxy') {
       // Eagerly warm up hls.js in the background so first play never stalls waiting for the chunk
       void preloadHlsModule().catch(() => undefined);
     }
@@ -1817,9 +1609,7 @@ export class RadioAdapter implements PlaybackAdapter {
     // live radio streams expire/stall if pre-assigned before Play is pressed.
     // The fresh stream URL is attached right inside play().
     const wantInitialCors =
-      !isMobile &&
-      !this.webAudioDisabled &&
-      (this.fallbackStep === 'direct-cors' || this.fallbackStep === 'proxy');
+      !isMobile && !this.webAudioDisabled && this.fallbackStep === 'proxy';
     this.ensureAudioElement(wantInitialCors, seq);
 
     callbacks.onTimeUpdate(0);
@@ -1967,7 +1757,7 @@ export class RadioAdapter implements PlaybackAdapter {
     const effective = muted ? 0 : this.volume;
     if (this.audioEl) {
       this.lastInternalVolumeWriteAt = performance.now();
-      this.audioEl.muted = this.corsRestricted ? muted : false;
+      this.audioEl.muted = false;
       this.audioEl.volume = this.corsRestricted ? effective : 1;
     }
     if (!this.corsRestricted && this.gainNode && this.audioCtx) {
@@ -1978,6 +1768,9 @@ export class RadioAdapter implements PlaybackAdapter {
         this.gainNode.gain.linearRampToValueAtTime(effective, now + 0.03);
       } else {
         this.gainNode.gain.value = effective;
+        if (!muted && this.audioCtx.state === 'suspended') {
+          void this.audioCtx.resume().catch(() => undefined);
+        }
       }
     }
   }
@@ -1991,7 +1784,7 @@ export class RadioAdapter implements PlaybackAdapter {
   }
 
   getCurrentTime(): number {
-    return 0;
+    return this.audioEl?.currentTime ?? 0;
   }
 
   getDuration(): number {
@@ -2000,7 +1793,6 @@ export class RadioAdapter implements PlaybackAdapter {
 
   dispose(): void {
     this.stop();
-    this.teardownActiveElement(true);
     this.unbindNetworkListeners();
     if (this.audioCtx) {
       void this.audioCtx.close().catch(() => undefined);
@@ -2008,5 +1800,7 @@ export class RadioAdapter implements PlaybackAdapter {
     }
     this.gainNode = null;
     this.analyserNode = null;
+    this.mediaSource = null;
+    this.mediaSourceElement = null;
   }
 }

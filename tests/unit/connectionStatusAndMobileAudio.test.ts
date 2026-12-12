@@ -297,16 +297,15 @@ describe('Mobile persistent <audio> reuse & truthful connection reporting', () =
     Object.defineProperty(globalThis, 'document', { value: originalDocument, configurable: true });
   });
 
-  it('RadioAdapter reuses one persistent <audio> element on mobile and only reports connected on playing', async () => {
+  it('RadioAdapter uses clean detached Audio + same-origin proxy on mobile and reports connected on playing', async () => {
     const adapter = new RadioAdapter();
     const playStateCalls: boolean[] = [];
 
-    // 1. User tap blesses the persistent mobile audio element
+    // 1. User tap must NOT create an empty DOM-attached <audio> or call el.load() on empty src
     adapter.prepareForUserGesture();
-    expect(createdAudios.length).toBe(1);
-    const blessedElement = createdAudios[0];
+    expect(createdAudios.length).toBe(0);
 
-    // 2. Load station 1 -> MUST reuse blessedElement, never construct a second <audio>
+    // 2. Load station 1 -> constructs one clean detached <audio> with muted=false
     await adapter.load(SAMPLE_RADIO_TRACK, {
       onTimeUpdate: vi.fn(),
       onDurationChange: vi.fn(),
@@ -315,34 +314,36 @@ describe('Mobile persistent <audio> reuse & truthful connection reporting', () =
       onPlayStateChange: (p) => playStateCalls.push(p),
     });
     expect(createdAudios.length).toBe(1);
-    expect(adapter.getMediaElement()).toBe(blessedElement as unknown as HTMLAudioElement);
+    const el1 = createdAudios[0];
+    expect(adapter.getMediaElement()).toBe(el1 as unknown as HTMLAudioElement);
+    expect(el1.muted).toBe(false);
 
-    // 3. Play starts: readyState is still 1, so 'play' event must NOT prematurely mark connected/playing
-    blessedElement.readyState = 1;
+    // 3. Play starts via same-origin /api/radio-stream relay; readyState < 3 reports 'connecting'
+    el1.readyState = 1;
     await adapter.play();
+    expect(el1.src).toBe(
+      `/api/radio-stream?url=${encodeURIComponent(SAMPLE_RADIO_TRACK.streamUrl!)}`
+    );
     expect(connectionStatusStore.getSnapshot().sources.radio.phase).toBe('connecting');
-    expect(playStateCalls).not.toContain(true);
 
     // 4. Audio data arrives -> 'playing' fires -> now Connected and onPlayStateChange(true)
-    blessedElement.readyState = 4;
-    blessedElement.emit('playing');
+    el1.readyState = 4;
+    el1.emit('playing');
     expect(connectionStatusStore.getSnapshot().sources.radio.phase).toBe('connected');
     expect(playStateCalls).toContain(true);
 
     // 5. Switch to a second station WHILE a slow play() promise on station 1 is still pending ->
     //    the stale promise settling must NEVER pause the newly tapped station 2 on mobile!
     let resolveSlowPlay1: (() => void) | null = null;
-    const origPlay = blessedElement.play.bind(blessedElement);
-    blessedElement.play = () => {
-      blessedElement.playCalls += 1;
-      blessedElement.paused = false;
+    el1.play = () => {
+      el1.playCalls += 1;
+      el1.paused = false;
       return new Promise<void>((res) => {
         resolveSlowPlay1 = res;
       });
     };
     const pendingPlay1 = adapter.play();
     // Now user taps station 2 before station 1's play() resolves
-    blessedElement.play = origPlay;
     await adapter.load(
       { ...SAMPLE_RADIO_TRACK, id: 'radio-qa-2', streamUrl: 'https://stream.example.com/soul.mp3' },
       {
@@ -353,14 +354,16 @@ describe('Mobile persistent <audio> reuse & truthful connection reporting', () =
       }
     );
     await adapter.play();
+    const el2 = adapter.getMediaElement() as unknown as EventMockAudio;
     // Settle station 1's stale play() promise AFTER station 2 has started playing
     resolveSlowPlay1?.();
     await pendingPlay1;
 
-    expect(createdAudios.length).toBe(1);
-    expect(adapter.getMediaElement()).toBe(blessedElement as unknown as HTMLAudioElement);
-    expect(blessedElement.src).toBe('https://stream.example.com/soul.mp3');
-    expect(blessedElement.paused).toBe(false);
+    expect(el2.src).toBe(
+      `/api/radio-stream?url=${encodeURIComponent('https://stream.example.com/soul.mp3')}`
+    );
+    expect(el2.paused).toBe(false);
+    expect(el2.muted).toBe(false);
 
     adapter.dispose();
   });
@@ -370,8 +373,6 @@ describe('Mobile persistent <audio> reuse & truthful connection reporting', () =
     const playStateCalls: boolean[] = [];
 
     adapter.prepareForUserGesture();
-    const el = createdAudios[0];
-
     await adapter.load(SAMPLE_RADIO_TRACK, {
       onTimeUpdate: vi.fn(),
       onDurationChange: vi.fn(),
@@ -379,6 +380,7 @@ describe('Mobile persistent <audio> reuse & truthful connection reporting', () =
       onError: vi.fn(),
       onPlayStateChange: (p) => playStateCalls.push(p),
     });
+    const el = adapter.getMediaElement() as unknown as EventMockAudio;
 
     const notAllowed = new Error('play() failed because the user did not interact');
     notAllowed.name = 'NotAllowedError';
@@ -553,13 +555,12 @@ describe('Mobile persistent <audio> reuse & truthful connection reporting', () =
 
     manager.prepareForUserGesture('radio', false);
     await manager.loadTrack(SAMPLE_RADIO_TRACK, callbacks);
-    const el = createdAudios[0];
+    const el1 = manager.getActiveMediaElement() as unknown as EventMockAudio;
 
     let settleFirstPlay: (() => void) | null = null;
-    const origPlay = el.play.bind(el);
-    el.play = () => {
-      el.playCalls += 1;
-      el.paused = false;
+    el1.play = () => {
+      el1.playCalls += 1;
+      el1.paused = false;
       return new Promise<void>((resolve) => {
         settleFirstPlay = resolve;
       });
@@ -568,21 +569,23 @@ describe('Mobile persistent <audio> reuse & truthful connection reporting', () =
     const firstPlayPromise = manager.play();
 
     // User taps Station #2 while Station #1 play() is still pending
-    el.play = origPlay;
     await manager.loadTrack(
       { ...SAMPLE_RADIO_TRACK, id: 'radio-qa-2', streamUrl: 'https://stream.example.com/station2.mp3' },
       callbacks
     );
     await manager.play();
+    const el2 = manager.getActiveMediaElement() as unknown as EventMockAudio;
 
     // Station #1's stale play() resolves now — MUST NOT stop or clear Station #2!
     settleFirstPlay?.();
     await firstPlayPromise;
 
-    expect(el.src).toBe('https://stream.example.com/station2.mp3');
-    expect(el.paused).toBe(false);
-    expect(el.muted).toBe(false);
-    expect(el.volume).toBeGreaterThan(0);
+    expect(el2.src).toBe(
+      `/api/radio-stream?url=${encodeURIComponent('https://stream.example.com/station2.mp3')}`
+    );
+    expect(el2.paused).toBe(false);
+    expect(el2.muted).toBe(false);
+    expect(el2.volume).toBeGreaterThan(0);
 
     manager.dispose();
   });

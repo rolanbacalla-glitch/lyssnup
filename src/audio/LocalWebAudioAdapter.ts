@@ -87,7 +87,7 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
     const target = this.muted ? 0 : this.volume;
     const useDirect = this.nativeMobilePlayback || !this.mediaSourceNode;
     this.lastInternalVolumeWriteAt = performance.now();
-    el.muted = useDirect ? this.muted : false;
+    el.muted = false;
     el.volume = useDirect ? target : 1;
   }
 
@@ -220,8 +220,8 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
   prepareForUserGesture(needsWebAudio = false): void {
     if (isMobileOrTabletDevice()) {
-      // On mobile/tablet, bless the single persistent DOM-attached <audio> element synchronously
-      // inside the user tap so subsequent async load/play calls retain audio playback permission.
+      // On mobile/tablet, only touch Web Audio for synthesized demo tracks; for file/stream
+      // playback, keep native HTMLAudioElement clean without calling el.load() on an empty src.
       if (
         needsWebAudio ||
         (this.currentTrack && !this.currentTrack.objectUrl && !this.currentTrack.streamUrl)
@@ -233,18 +233,6 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
           }
         } catch {
           // Ignore if audio context creation is deferred
-        }
-      } else {
-        const el = this.ensureAudioElement(true);
-        this.lastInternalVolumeWriteAt = performance.now();
-        el.muted = this.muted;
-        el.volume = this.muted ? 0 : this.volume;
-        if (el.paused && !el.currentSrc && !el.src) {
-          try {
-            el.load();
-          } catch {
-            // Ignore empty load error
-          }
         }
       }
       return;
@@ -318,25 +306,16 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
 
   private ensureAudioElement(useNativeMobile: boolean): HTMLAudioElement {
     if (!this.audioEl) {
-      const el =
-        typeof document !== 'undefined' && typeof document.createElement === 'function'
-          ? document.createElement('audio')
-          : new Audio();
-      this.audioEl = el;
+      this.audioEl = new Audio();
       this.audioEl.setAttribute('playsinline', '');
       this.audioEl.setAttribute('webkit-playsinline', '');
-      this.audioEl.setAttribute('x-webkit-airplay', 'allow');
-      this.audioEl.setAttribute('aria-hidden', 'true');
-      if (this.audioEl.style) {
-        this.audioEl.style.display = 'none';
-      }
       if (!useNativeMobile) {
         this.audioEl.crossOrigin = 'anonymous';
       }
       this.audioEl.preload = 'metadata';
-      if (typeof document !== 'undefined' && document.body && !this.audioEl.isConnected) {
-        document.body.appendChild(this.audioEl);
-      }
+      this.lastInternalVolumeWriteAt = performance.now();
+      this.audioEl.muted = false;
+      this.audioEl.volume = useNativeMobile ? (this.muted ? 0 : this.volume) : 1;
       if (this.currentSinkId && 'setSinkId' in this.audioEl) {
         void (
           this.audioEl as HTMLAudioElement & { setSinkId: (id: string) => Promise<void> }

@@ -1552,29 +1552,7 @@ export class SpotifyAdapter implements PlaybackAdapter {
       };
     }
 
-    // 2. On handheld mobile phones, Spotify Web Playback SDK DRM is officially unsupported;
-    // check for an active Spotify Connect device first so playback routes cleanly without hanging.
-    if (isMobilePhoneDevice() && (!this.sdkReady || !this.sdkDeviceId)) {
-      try {
-        const devices = await spotifyService.getDevices();
-        const controllable = devices.filter((d) => !d.is_restricted && Boolean(d.id));
-        const activeDevice = controllable.find((d) => d.is_active) || controllable[0];
-        if (activeDevice) {
-          this.preferredDeviceId = activeDevice.id;
-          this.activeTargetDeviceName = activeDevice.name;
-          this.emitStatus();
-          return {
-            deviceId: activeDevice.id,
-            isLocalSdk: false,
-            deviceName: activeDevice.name,
-          };
-        }
-      } catch {
-        // Fall through to SDK attempt / clear no-device guidance
-      }
-    }
-
-    // 3. Otherwise use the local browser SDK.
+    // 2. Otherwise use the local browser SDK (works on desktop & Android Chrome/tablets).
     if (this.sdkReady && this.sdkDeviceId) {
       return { deviceId: this.sdkDeviceId, isLocalSdk: true, deviceName: 'This Device' };
     }
@@ -1591,14 +1569,14 @@ export class SpotifyAdapter implements PlaybackAdapter {
     if (this.sdkConfigured && !this.sdkError) {
       await Promise.race([
         this.ensureSdkInitialized(),
-        new Promise<void>((r) => window.setTimeout(r, isMobileOrTabletDevice() ? 3000 : 5000)),
+        new Promise<void>((r) => window.setTimeout(r, isMobileOrTabletDevice() ? 3500 : 5000)),
       ]);
       if (this.sdkReady && this.sdkDeviceId) {
         return { deviceId: this.sdkDeviceId, isLocalSdk: true, deviceName: 'This Device' };
       }
     }
 
-    // 4. On mobile/tablet browsers or when browser SDK initialization failed, look for an
+    // 3. On mobile/tablet browsers or when browser SDK initialization failed, look for an
     // active Spotify Connect device and clearly report its exact name to the user.
     if (this.sdkConfigured && (isMobileOrTabletDevice() || Boolean(this.sdkError))) {
       try {
@@ -1608,7 +1586,6 @@ export class SpotifyAdapter implements PlaybackAdapter {
           controllable.find((d) => d.is_active) ||
           (isMobileOrTabletDevice() ? controllable[0] : undefined);
         if (fallbackDevice) {
-          this.preferredDeviceId = fallbackDevice.id;
           this.activeTargetDeviceName = fallbackDevice.name;
           this.emitStatus();
           return {

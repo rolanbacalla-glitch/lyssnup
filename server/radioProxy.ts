@@ -633,13 +633,10 @@ export function createRadioProxyRouter(): RadioProxyBundle {
 
       res.status(200);
       res.setHeader('Content-Type', upstream.contentType);
-      res.setHeader('Accept-Ranges', 'none');
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('X-Accel-Buffering', 'no');
-      res.setHeader('Connection', 'keep-alive');
-      res.flushHeaders?.();
 
       upstream.stream.on('data', () => {
         resetIdleTimer();
@@ -761,8 +758,6 @@ export function createRadioProxyRouter(): RadioProxyBundle {
       res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('X-Accel-Buffering', 'no');
-      res.setHeader('Connection', 'keep-alive');
-      res.flushHeaders?.();
 
       upstream.stream.on('data', () => {
         resetIdleTimer();

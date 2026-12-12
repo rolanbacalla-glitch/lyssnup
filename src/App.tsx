@@ -3899,6 +3899,13 @@ export default function App() {
             const snap = latestSnapshotRef.current;
             const active = snap.queue[snap.currentIndex];
             if (active && active.id === pending.id && !snap.wasPlaying) {
+              const needsWebAudio = Boolean(
+                !active.isLiveRadio &&
+                  !active.objectUrl &&
+                  !active.streamUrl &&
+                  active.source === 'local'
+              );
+              managerRef.current?.prepareForUserGesture(active.source, needsWebAudio);
               void loadAndPlayIndex(snap.currentIndex, snap.queue, true, 0);
             }
           }

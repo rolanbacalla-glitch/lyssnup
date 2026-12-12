@@ -38,15 +38,14 @@ async function createAppServer() {
         "script-src 'self' https://www.gstatic.com https://sdk.scdn.co https://widget.mixcloud.com https://w.soundcloud.com",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' https://fonts.gstatic.com data:",
-        "img-src 'self' data: blob: https:",
-        "media-src 'self' blob: data: https:",
-        "connect-src 'self' https: wss: blob: data: http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*",
+        "img-src 'self' data: blob: https: http:",
+        "media-src 'self' blob: data: https: http:",
+        "connect-src 'self' https: http: wss: ws: blob: data:",
         "worker-src 'self' blob:",
         "frame-src 'self' https://sdk.scdn.co https://accounts.spotify.com https://www.mixcloud.com https://player-widget.mixcloud.com https://w.soundcloud.com",
         "object-src 'none'",
         "base-uri 'self'",
         "form-action 'self'",
-        'upgrade-insecure-requests',
       ].join('; ')
     : [
         "default-src 'self'",

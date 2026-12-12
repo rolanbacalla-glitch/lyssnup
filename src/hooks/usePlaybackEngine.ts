@@ -348,7 +348,6 @@ export function usePlaybackEngine({
           await manager.play();
           if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
             setLeadInPendingSync(false);
-            manager.pause();
             return;
           }
           const liveCastMgr = castManagerRef.current;
@@ -368,7 +367,6 @@ export function usePlaybackEngine({
           await manager.play();
           if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
             setLeadInPendingSync(false);
-            manager.pause();
             return;
           }
           const remainingMs = Math.max(0, 700 - (performance.now() - leadInStart));
@@ -377,7 +375,6 @@ export function usePlaybackEngine({
           }
           if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
             setLeadInPendingSync(false);
-            manager.pause();
             return;
           }
           const liveCastMgr = castManagerRef.current;

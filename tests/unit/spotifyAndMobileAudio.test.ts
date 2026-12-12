@@ -280,7 +280,9 @@ describe('Mobile phone audio playback without silent-WAV hijacking', () => {
     expect(audioCtxConstructed).toBe(0);
     expect(activeEl).toBeTruthy();
     expect(activeEl.attributes.playsinline).toBe('');
-    expect(activeEl.src).toBe('https://stream.example.com/live.mp3');
+    expect(activeEl.src).toBe(
+      `/api/radio-stream?url=${encodeURIComponent('https://stream.example.com/live.mp3')}`
+    );
     expect(activeEl.src.startsWith('data:')).toBe(false);
     expect(activeEl.muted).toBe(false);
     expect(activeEl.volume).toBeGreaterThan(0);
