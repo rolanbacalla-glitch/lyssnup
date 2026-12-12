@@ -121,7 +121,7 @@ export function extractSourceBadgeTag(
   const codec = extractCodecLabel(track);
   const bitrate = extractEffectiveBitrateKbps(track);
   const segments = rawBadge
-    .split('·')
+    .split(/[·\/]/)
     .map((s) => s.trim())
     .filter(Boolean);
 

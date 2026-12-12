@@ -570,10 +570,11 @@ function renderPopupCallbackHtml(
           try {
             if (window.opener && !window.opener.closed) {
               window.close();
-              return;
             }
           } catch (e) {}
-          window.location.href = '/';
+          setTimeout(function () {
+            window.location.href = '/';
+          }, 400);
         }, 350);
       })();
     </script>

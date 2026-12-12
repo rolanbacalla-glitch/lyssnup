@@ -448,7 +448,12 @@ export function handleBrowserOAuthCallbackIfPresent(): boolean {
   }
 
   window.setTimeout(() => {
-    window.close();
+    try {
+      window.close();
+    } catch {}
+    window.setTimeout(() => {
+      window.location.href = '/';
+    }, 400);
   }, 180);
 
   return true;
