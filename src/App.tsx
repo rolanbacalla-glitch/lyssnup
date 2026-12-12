@@ -3147,10 +3147,6 @@ export default function App() {
           activeTab={activeTab}
           isExpanded={isSidebarExpanded}
           isMobileOpen={isMobileSidebarOpen}
-          isQueueOpen={isQueueOpen}
-          hideQueue={isCurrentSourceRadio}
-          hideMobileQueue={isCurrentSourceRadio}
-          queueCount={queue.length}
           onSelectTab={(tab) => {
             setActiveTab(tab);
           }}
@@ -3167,7 +3163,6 @@ export default function App() {
           }}
           onOpenMobile={() => setIsMobileSidebarOpen(true)}
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
-          onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
           onOpenShortcuts={() => setIsShortcutsOpen(true)}
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
           onTriggerFilePicker={triggerFilePicker}
