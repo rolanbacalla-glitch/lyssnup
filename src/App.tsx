@@ -75,7 +75,7 @@ const UPnPNetworkView = lazyWithRetry(() =>
     default: m.UPnPNetworkView,
   }))
 );
-import { useMobileWakeLock } from './hooks/useMobileWakeLock';
+import { isMobileOrTabletDevice, useMobileWakeLock } from './hooks/useMobileWakeLock';
 import { FIRST_RUN_RADIO_INIT_KEY, useRadioDiscovery } from './hooks/useRadioDiscovery';
 import { useCloudSync } from './hooks/useCloudSync';
 import { useOutputRouting } from './hooks/useOutputRouting';
@@ -1708,8 +1708,10 @@ export default function App() {
             const usesLocalFileMedia = Boolean(
               !playableTrack.isLiveRadio && (playableTrack.objectUrl || playableTrack.streamUrl)
             );
-            if (track.isLiveRadio) {
-              // Play live radio directly at target volume so initial audio is never trapped muted during buffering
+            const skipMutedLeadIn =
+              track.isLiveRadio || (usesLocalFileMedia && isMobileOrTabletDevice());
+            if (skipMutedLeadIn) {
+              // Play live radio and mobile native audio directly at target volume so sound is never trapped muted
               manager.setVolume(
                 latestAudioVolRef.current.volume,
                 shouldMuteLocalOutput ? true : latestAudioVolRef.current.muted
@@ -2151,10 +2153,11 @@ export default function App() {
   const handlePlayAlbum = useCallback(
     (albumTracks: Track[], startIndex = 0) => {
       if (albumTracks.length === 0) return;
+      const safeStart = Math.max(0, Math.min(startIndex, albumTracks.length - 1));
+      managerRef.current?.prepareForUserGesture(albumTracks[safeStart]?.source);
       const preparedTracks = albumTracks.map((t) =>
         applyQualityToTrack(t, t.selectedQualityId ?? settings.preferredStreamingQuality)
       );
-      const safeStart = Math.max(0, Math.min(startIndex, preparedTracks.length - 1));
       setQueue(preparedTracks);
       void loadAndPlayIndex(safeStart, preparedTracks, true, 0);
       const collectionLabel =
@@ -2175,6 +2178,7 @@ export default function App() {
       type: 'playlist' | 'album' | 'artist';
       startOffsetUri?: string;
     }) => {
+      managerRef.current?.prepareForUserGesture('spotify');
       const bestOption = PROVIDER_QUALITY_OPTIONS.spotify[0];
       const contextTrack: Track = applyQualityToTrack(
         {
@@ -2222,6 +2226,8 @@ export default function App() {
 
   const handleResumeRecentItem = useCallback(
     async (item: RecentPlaybackItem) => {
+      // Unlock audio synchronously within the tap gesture BEFORE any async Spotify/network lookup
+      managerRef.current?.prepareForUserGesture(item.track.source);
       const resolved = resolveTrackCollection(item.track, item);
 
       if (isSamePlaybackCollection(currentTrack, item.track, undefined, item)) {
@@ -3715,8 +3721,12 @@ export default function App() {
       )}
       <SplashScreenOverlay
         isOpen={isSplashOpen}
-        onContinue={() => setIsSplashOpen(false)}
+        onContinue={() => {
+          managerRef.current?.prepareForUserGesture();
+          setIsSplashOpen(false);
+        }}
         onExploreTour={() => {
+          managerRef.current?.prepareForUserGesture();
           setIsSplashOpen(false);
           setIsWalkthroughOpen(true);
         }}

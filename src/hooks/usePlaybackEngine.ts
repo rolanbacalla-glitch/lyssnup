@@ -7,6 +7,7 @@ import {
 } from 'react';
 import type { PlaybackManager } from '../audio/PlaybackManager';
 import { IDLE_EMPTY_TRACK_ID, OUTPUT_DEVICES } from '../data/demoLibrary';
+import { isMobileOrTabletDevice } from './useMobileWakeLock';
 import { airPlayController } from '../services/airPlayService';
 import type { GoogleCastManager } from '../services/googleCastService';
 import { playbackTimeStore } from '../services/playbackTimeStore';
@@ -327,7 +328,8 @@ export function usePlaybackEngine({
         const usesLocalFileMedia = Boolean(
           !currentTrack.isLiveRadio && (currentTrack.objectUrl || currentTrack.streamUrl)
         );
-        if (currentTrack.isLiveRadio) {
+        const skipMutedLeadIn = currentTrack.isLiveRadio || (usesLocalFileMedia && isMobileOrTabletDevice());
+        if (skipMutedLeadIn) {
           manager.setVolume(
             latestAudioVolRef.current.volume,
             shouldMuteLocal ? true : latestAudioVolRef.current.muted

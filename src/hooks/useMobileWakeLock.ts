@@ -238,8 +238,10 @@ export function useMobileWakeLock({
         }
       }
 
-      // If native Wake Lock is unsupported or blocked, use silent inline video fallback on gesture
-      if (!sentinelRef.current && fromUserGesture) {
+      // If native Wake Lock is unsupported or blocked, only use the silent inline video fallback
+      // in explicit forceAwake modes (e.g. Car Mode) so a hidden <video> stream never competes
+      // for Android/iOS media audio focus during regular mobile audio playback.
+      if (!sentinelRef.current && fromUserGesture && forceAwake) {
         await startSilentVideoFallback(fromUserGesture);
       }
     };
@@ -275,5 +277,5 @@ export function useMobileWakeLock({
       window.removeEventListener('keydown', handleUserGesture);
       void releaseWakeLock();
     };
-  }, [shouldKeepAwake]);
+  }, [shouldKeepAwake, forceAwake]);
 }

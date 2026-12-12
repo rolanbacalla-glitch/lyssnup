@@ -437,23 +437,35 @@ export function handleBrowserOAuthCallbackIfPresent(): boolean {
     h1.style.cssText = 'font-size:18px;margin:0 0 8px;font-weight:700;';
     h1.textContent = 'Spotify Connection';
     const p = document.createElement('p');
-    p.style.cssText = 'font-size:13px;color:#9ca3af;margin:0;line-height:1.5;';
+    p.style.cssText = 'font-size:13px;color:#9ca3af;margin:0 0 18px;line-height:1.5;';
     p.textContent = error
-      ? `Authorization cancelled (${error}). Closing window...`
+      ? `Authorization cancelled (${error}). Returning to Verlune...`
       : 'Completing Spotify sign-in. Returning to Verlune...';
+    const link = document.createElement('a');
+    link.href = '/';
+    link.textContent = 'Return to Verlune';
+    link.style.cssText =
+      'display:inline-block;padding:10px 18px;border-radius:999px;background:#f9fafb;color:#0d0d10;font-size:13px;font-weight:600;text-decoration:none;';
     card.appendChild(h1);
     card.appendChild(p);
+    card.appendChild(link);
     wrapper.appendChild(card);
     root.appendChild(wrapper);
   }
 
   window.setTimeout(() => {
     try {
-      window.close();
-    } catch {}
+      if (window.opener && !window.opener.closed) {
+        window.close();
+      }
+    } catch {
+      // Ignore close errors in Custom Tabs / standalone tabs
+    }
     window.setTimeout(() => {
-      window.location.href = '/';
-    }, 400);
+      if (!window.closed) {
+        window.location.replace('/');
+      }
+    }, 350);
   }, 180);
 
   return true;
@@ -1283,62 +1295,147 @@ class SpotifyService {
     );
 
     if (!popup) {
-      throw new Error(
-        'Popup blocked by browser. Please allow popups for this site to sign in with Spotify.'
-      );
+      // On mobile PWAs / strict popup blockers, continue via same-tab OAuth redirect.
+      // /api/spotify/callback sets the HttpOnly session cookie and redirects back to '/'.
+      window.location.assign(url);
+      return new Promise<SpotifyUserProfile>(() => {
+        // Navigation in progress
+      });
     }
 
     return new Promise<SpotifyUserProfile>((resolve, reject) => {
       let settled = false;
+      let verifyingSession = false;
+      const openedAt = Date.now();
+      let broadcastChannel: BroadcastChannel | null = null;
 
-      const cleanup = () => {
-        window.removeEventListener('message', onMessage);
-        window.clearInterval(closedTimer);
-        window.clearTimeout(timeoutTimer);
+      const finishSuccess = (user: SpotifyUserProfile, sessionToken?: string) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (sessionToken) {
+          inMemorySessionToken = sessionToken;
+        }
+        void this.syncServerSessionTokens();
+        resolve({
+          ...user,
+          avatarUrl: safeImageUrl(user.avatarUrl) || undefined,
+        });
       };
 
-      const onMessage = (event: MessageEvent) => {
-        if (event.source !== popup) return;
-        if (!isTrustedCallbackOrigin(event.origin, expectedRedirectOrigin)) return;
-        const payload = event.data as
+      const finishError = (message: string) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error(message));
+      };
+
+      const handleAuthPayload = (
+        payload:
           | {
               type?: string;
               sessionToken?: string;
               user?: SpotifyUserProfile;
               error?: string;
             }
-          | undefined;
+          | undefined
+      ) => {
         if (!payload || typeof payload.type !== 'string') return;
-
         if (payload.type === 'SPOTIFY_AUTH_SUCCESS' && payload.user) {
-          settled = true;
-          cleanup();
-          if (payload.sessionToken) {
-            inMemorySessionToken = payload.sessionToken;
-          }
-          void this.syncServerSessionTokens();
-          resolve({
-            ...payload.user,
-            avatarUrl: safeImageUrl(payload.user.avatarUrl) || undefined,
-          });
+          finishSuccess(payload.user, payload.sessionToken);
         } else if (payload.type === 'SPOTIFY_AUTH_ERROR') {
-          settled = true;
-          cleanup();
-          reject(new Error(payload.error || 'Spotify authentication failed'));
+          finishError(payload.error || 'Spotify authentication failed');
         }
       };
+
+      const verifySessionFallback = async (rejectIfMissing: boolean) => {
+        if (settled || verifyingSession) return;
+        verifyingSession = true;
+        try {
+          const restoredUser = await this.checkSession();
+          if (restoredUser) {
+            finishSuccess(restoredUser);
+            return;
+          }
+          if (rejectIfMissing) {
+            finishError(
+              `Spotify sign-in did not complete. If you saw a redirect_uri error, add this exact Redirect URI in Spotify Developer Dashboard: ${redirectUri}`
+            );
+          }
+        } catch {
+          if (rejectIfMissing) {
+            finishError(
+              `Spotify sign-in did not complete. If you saw a redirect_uri error, add this exact Redirect URI in Spotify Developer Dashboard: ${redirectUri}`
+            );
+          }
+        } finally {
+          verifyingSession = false;
+        }
+      };
+
+      const onWindowReturn = () => {
+        if (settled || Date.now() - openedAt < 1500) return;
+        if (document.visibilityState === 'visible') {
+          void verifySessionFallback(false);
+        }
+      };
+
+      const cleanup = () => {
+        window.removeEventListener('message', onMessage);
+        window.removeEventListener('focus', onWindowReturn);
+        document.removeEventListener('visibilitychange', onWindowReturn);
+        window.clearInterval(closedTimer);
+        window.clearTimeout(timeoutTimer);
+        if (broadcastChannel) {
+          try {
+            broadcastChannel.close();
+          } catch {
+            // Ignore BroadcastChannel close error
+          }
+          broadcastChannel = null;
+        }
+      };
+
+      const onMessage = (event: MessageEvent) => {
+        if (event.source !== popup) return;
+        if (!isTrustedCallbackOrigin(event.origin, expectedRedirectOrigin)) return;
+        handleAuthPayload(
+          event.data as
+            | {
+                type?: string;
+                sessionToken?: string;
+                user?: SpotifyUserProfile;
+                error?: string;
+              }
+            | undefined
+        );
+      };
+
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          broadcastChannel = new BroadcastChannel('lyssnup_spotify_oauth');
+          broadcastChannel.onmessage = (event: MessageEvent) => {
+            handleAuthPayload(
+              event.data as
+                | {
+                    type?: string;
+                    sessionToken?: string;
+                    user?: SpotifyUserProfile;
+                    error?: string;
+                  }
+                | undefined
+            );
+          };
+        }
+      } catch {
+        broadcastChannel = null;
+      }
 
       const closedTimer = window.setInterval(() => {
         if (!settled && popup.closed) {
           window.setTimeout(() => {
             if (!settled) {
-              settled = true;
-              cleanup();
-              reject(
-                new Error(
-                  `Spotify sign-in did not complete. If you saw a redirect_uri error, add this exact Redirect URI in Spotify Developer Dashboard: ${redirectUri}`
-                )
-              );
+              void verifySessionFallback(true);
             }
           }, 350);
         }
@@ -1358,6 +1455,8 @@ class SpotifyService {
       }, 180_000);
 
       window.addEventListener('message', onMessage);
+      window.addEventListener('focus', onWindowReturn);
+      document.addEventListener('visibilitychange', onWindowReturn);
     });
   }
 

@@ -290,7 +290,7 @@ function extractSessionId(req: Request): string | null {
 
 function buildCookieAttrs(req: Request, maxAgeSeconds: number): string {
   if (isHttpsRequest(req)) {
-    return `Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; Secure; SameSite=None; Partitioned`;
+    return `Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; Secure; SameSite=None`;
   }
   return `Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; SameSite=Lax`;
 }
@@ -513,20 +513,65 @@ async function spotifyApiFetch(
   return res;
 }
 
-function renderPopupCallbackHtml(
+export const SPOTIFY_CALLBACK_BRIDGE_JS = `(function () {
+  var el = document.getElementById('verlune-oauth-payload');
+  var parsed = null;
+  if (el && el.textContent) {
+    try {
+      parsed = JSON.parse(el.textContent);
+    } catch (e) {}
+  }
+  var data = parsed && parsed.data ? parsed.data : null;
+  var targetOrigin = parsed && typeof parsed.targetOrigin === 'string'
+    ? parsed.targetOrigin
+    : window.location.origin;
+
+  var postedToOpener = false;
+  if (data) {
+    try {
+      if (window.opener && !window.opener.closed) {
+        window.opener.postMessage(data, targetOrigin);
+        postedToOpener = true;
+      }
+    } catch (e) {}
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        var ch = new BroadcastChannel('lyssnup_spotify_oauth');
+        ch.postMessage(data);
+        ch.close();
+      }
+    } catch (e) {}
+  }
+
+  window.setTimeout(function () {
+    if (postedToOpener) {
+      try {
+        window.close();
+      } catch (e) {}
+    }
+    window.setTimeout(function () {
+      if (!window.closed) {
+        window.location.replace('/');
+      }
+    }, 350);
+  }, 180);
+})();
+`;
+
+export function renderPopupCallbackHtml(
   payload: Record<string, unknown>,
   message: string,
   targetOrigin: string
 ): string {
-  // Safely embed JSON inside <script> by escaping '<'
-  const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
-  const safeOriginJson = JSON.stringify(targetOrigin).replace(/</g, '\\u003c');
+  // Safely embed JSON inside non-executable application/json script block by escaping '<'
+  const safeBridgePayload = JSON.stringify({ data: payload, targetOrigin }).replace(/</g, '\\u003c');
   const safeMsg = escapeHtml(message);
   return `<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="refresh" content="2;url=/" />
     <title>Verlune · Spotify Authentication</title>
     <style>
       body {
@@ -535,7 +580,7 @@ function renderPopupCallbackHtml(
         display: flex;
         align-items: center;
         justify-content: center;
-        background: #070709;
+        background: #0d0d10;
         color: #f9fafb;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         text-align: center;
@@ -543,41 +588,34 @@ function renderPopupCallbackHtml(
       }
       .card {
         max-width: 380px;
+        width: 100%;
         background: rgba(255,255,255,0.06);
         border: 1px solid rgba(255,255,255,0.14);
         border-radius: 20px;
         padding: 28px 24px;
       }
       h1 { font-size: 18px; margin: 0 0 8px; }
-      p { font-size: 13px; color: #9ca3af; margin: 0; line-height: 1.5; }
+      p { font-size: 13px; color: #9ca3af; margin: 0 0 18px; line-height: 1.5; }
+      .return-btn {
+        display: inline-block;
+        padding: 10px 18px;
+        border-radius: 999px;
+        background: #f9fafb;
+        color: #0d0d10;
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+      }
     </style>
   </head>
   <body>
     <div class="card">
       <h1>Spotify Connection</h1>
       <p>${safeMsg}</p>
+      <a class="return-btn" href="/">Return to Verlune</a>
     </div>
-    <script>
-      (function () {
-        var data = ${safeJson};
-        var targetOrigin = ${safeOriginJson};
-        try {
-          if (window.opener && !window.opener.closed) {
-            window.opener.postMessage(data, targetOrigin);
-          }
-        } catch (e) {}
-        setTimeout(function () {
-          try {
-            if (window.opener && !window.opener.closed) {
-              window.close();
-            }
-          } catch (e) {}
-          setTimeout(function () {
-            window.location.href = '/';
-          }, 400);
-        }, 350);
-      })();
-    </script>
+    <script id="verlune-oauth-payload" type="application/json">${safeBridgePayload}</script>
+    <script src="/api/spotify/callback-bridge.js" defer></script>
   </body>
 </html>`;
 }
@@ -585,6 +623,13 @@ function renderPopupCallbackHtml(
 export function createSpotifyRouter(): Router {
   const router = express.Router();
   router.use(verifyMutationCsrf);
+
+  // Same-origin external callback bridge script (compliant with strict production CSP script-src 'self')
+  router.get('/callback-bridge.js', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.status(200).send(SPOTIFY_CALLBACK_BRIDGE_JS);
+  });
 
   // Public Spotify configuration info (no secrets exposed)
   router.get('/config', (req, res) => {

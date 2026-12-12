@@ -3,6 +3,9 @@ import { isMobileOrTabletDevice } from '../hooks/useMobileWakeLock';
 import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
 import { EqualizerChain, type EqPresetId } from './EqualizerChain';
 
+const SILENT_UNLOCK_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
 export class LocalWebAudioAdapter implements PlaybackAdapter {
   readonly id = 'local' as const;
   readonly label = 'Local Web Audio';
@@ -27,6 +30,8 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
   private crossfadeSeconds: 0 | 3 | 5 | 8 = this.readCrossfadeSeconds();
   private fadeOutScheduledForTrackId: string | null = null;
   private nativeMobilePlayback = false;
+  private mobileAudioUnlocked = false;
+  private isPrimingMobileUnlock = false;
   private lastKnownStreamTime = 0;
   private networkListenersBound = false;
   private playbackRate = 1.0;
@@ -217,6 +222,52 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
   }
 
   prepareForUserGesture(): void {
+    if (isMobileOrTabletDevice()) {
+      // On mobile/tablet, avoid creating an AudioContext for native HTMLAudioElement playback
+      // (it can hijack or suspend iOS/Android audio output). Instead, synchronously unlock
+      // the persistent HTMLAudioElement inside the user tap gesture using a silent PCM WAV.
+      const el = this.ensureAudioElement(true);
+      if (!this.mobileAudioUnlocked && !this.isPlaying && el.paused && !el.src) {
+        this.isPrimingMobileUnlock = true;
+        this.lastInternalVolumeWriteAt = performance.now();
+        el.muted = false;
+        el.volume = this.muted ? 0 : this.volume;
+        el.src = SILENT_UNLOCK_WAV_DATA_URI;
+        const p = el.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            this.mobileAudioUnlocked = true;
+            if (!this.isPlaying && this.audioEl === el && el.src === SILENT_UNLOCK_WAV_DATA_URI) {
+              el.pause();
+              el.removeAttribute('src');
+            }
+          })
+            .catch(() => {
+              if (!this.isPlaying && this.audioEl === el && el.src === SILENT_UNLOCK_WAV_DATA_URI) {
+                el.removeAttribute('src');
+              }
+            })
+            .finally(() => {
+              this.isPrimingMobileUnlock = false;
+            });
+        } else {
+          this.isPrimingMobileUnlock = false;
+        }
+      }
+      // Only warm up AudioContext on mobile if a synth track (no file/stream URL) is loaded
+      if (this.currentTrack && !this.currentTrack.objectUrl && !this.currentTrack.streamUrl) {
+        try {
+          const { ctx } = this.ensureAudioGraph();
+          if (ctx.state === 'suspended') {
+            void ctx.resume().catch(() => undefined);
+          }
+        } catch {
+          // Ignore if audio context creation is deferred
+        }
+      }
+      return;
+    }
+
     try {
       const { ctx } = this.ensureAudioGraph();
       if (ctx.state === 'suspended') {
@@ -224,9 +275,6 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       }
     } catch {
       // Ignore if audio context creation is deferred
-    }
-    if (this.audioEl && this.audioEl.paused && (this.currentTrack?.objectUrl || this.currentTrack?.streamUrl)) {
-      void this.audioEl.play().catch(() => undefined);
     }
   }
 
@@ -289,6 +337,8 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
   private ensureAudioElement(useNativeMobile: boolean): HTMLAudioElement {
     if (!this.audioEl) {
       this.audioEl = new Audio();
+      this.audioEl.setAttribute('playsinline', '');
+      this.audioEl.setAttribute('webkit-playsinline', '');
       if (!useNativeMobile) {
         this.audioEl.crossOrigin = 'anonymous';
       }
@@ -302,6 +352,7 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       }
 
       this.audioEl.addEventListener('timeupdate', () => {
+        if (this.isPrimingMobileUnlock) return;
         if (this.audioEl && this.currentTrack && (this.currentTrack.objectUrl || this.currentTrack.streamUrl)) {
           this.lastKnownStreamTime = this.audioEl.currentTime;
           this.callbacks?.onTimeUpdate(this.audioEl.currentTime);
@@ -313,17 +364,20 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       });
 
       this.audioEl.addEventListener('loadedmetadata', () => {
+        if (this.isPrimingMobileUnlock) return;
         if (this.audioEl && Number.isFinite(this.audioEl.duration) && this.audioEl.duration > 0) {
           this.callbacks?.onDurationChange(this.audioEl.duration);
         }
       });
 
       this.audioEl.addEventListener('ended', () => {
+        if (this.isPrimingMobileUnlock || this.audioEl?.src === SILENT_UNLOCK_WAV_DATA_URI) return;
         this.isPlaying = false;
         this.callbacks?.onEnded();
       });
 
       this.audioEl.addEventListener('error', () => {
+        if (this.isPrimingMobileUnlock || this.audioEl?.src === SILENT_UNLOCK_WAV_DATA_URI) return;
         if (this.currentTrack?.streamUrl && this.isPlaying && typeof navigator !== 'undefined' && navigator.onLine === false) {
           // Wait for 'online' event to resume network/UPnP track smoothly
           return;
@@ -334,8 +388,9 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
       });
 
       this.audioEl.addEventListener('volumechange', () => {
-        if (!this.audioEl) return;
-        if (performance.now() - this.lastInternalVolumeWriteAt < 250) return;
+        if (!this.audioEl || this.isPrimingMobileUnlock) return;
+        if (performance.now() - this.lastInternalVolumeWriteAt < 450) return;
+        if (!this.isPlaying) return;
         const nextVol = Number.isFinite(this.audioEl.volume)
           ? Math.max(0, Math.min(1, this.audioEl.volume))
           : this.volume;
@@ -611,23 +666,13 @@ export class LocalWebAudioAdapter implements PlaybackAdapter {
     // routing through AudioContext so iOS Safari does not silence playback on screen lock.
     if ((this.currentTrack.objectUrl || this.currentTrack.streamUrl) && isMobileOrTabletDevice()) {
       this.nativeMobilePlayback = true;
+      this.isPrimingMobileUnlock = false;
       const el = this.ensureAudioElement(true);
+      this.applyPlaybackRateToElement(el);
       this.syncNativeVolume(el);
       this.isPlaying = true;
-      try {
-        await el.play();
-      } catch (playErr) {
-        const resumeOnTouch = () => {
-          window.removeEventListener('touchend', resumeOnTouch);
-          window.removeEventListener('click', resumeOnTouch);
-          if (this.audioEl && this.isPlaying) {
-            void this.audioEl.play().catch(() => undefined);
-          }
-        };
-        window.addEventListener('touchend', resumeOnTouch, { once: true });
-        window.addEventListener('click', resumeOnTouch, { once: true });
-        throw playErr;
-      }
+      await el.play();
+      this.mobileAudioUnlocked = true;
       if (this.loadSequence !== seq) {
         el.pause();
       }

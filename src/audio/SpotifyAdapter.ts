@@ -1490,6 +1490,14 @@ export class SpotifyAdapter implements PlaybackAdapter {
     }
 
     if (this.loadSequence !== seq || this.userPaused) return;
+    if (isLocalSdk && this.sdkPlayer) {
+      try {
+        this.lastInternalVolumeWriteAt = performance.now();
+        void this.sdkPlayer.setVolume(this.muted ? 0 : this.volume).catch(() => undefined);
+      } catch {
+        // Ignore volume sync errors
+      }
+    }
     const startedNow = performance.now();
     this.isPlaying = true;
     this.activePlayBasePosMs = this.lastPositionMs;
