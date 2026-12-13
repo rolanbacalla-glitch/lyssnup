@@ -186,6 +186,8 @@ type MobileHomeViewContractProps = Omit<ComponentProps<typeof MobileHomeView>, '
   onNavigateTab: (tab: AnyNavTab) => void;
   onOpenSettings?: () => void;
   onOpenSourcesSettings?: () => void;
+  onOpenSearch?: () => void;
+  onOpenMixes?: () => void;
   onPlayTrack?: (track: Track) => void;
   onPlayAlbum?: (tracks: Track[], startIndex?: number) => void;
 };
@@ -3433,6 +3435,8 @@ export default function App() {
                     onNavigateTab={(tab) => navigateToTab(tab)}
                     onOpenSettings={() => navigateToTab('settings')}
                     onOpenSourcesSettings={() => navigateToTab('streaming')}
+                    onOpenSearch={() => navigateToTab('search')}
+                    onOpenMixes={() => navigateToTab('library', { libraryTab: 'mixes' })}
                   />
                 ) : (() => {
                   const nowPlayingStageElement = (
