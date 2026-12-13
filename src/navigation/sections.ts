@@ -35,7 +35,16 @@ export type AnyNavTab = ActiveSectionId | LegacyNavTab;
 export type LibrarySectionTab = 'albums' | 'artists' | 'playlists' | 'mixes';
 export type LibraryLocationFilter = 'all' | 'local' | 'upnp' | 'streaming';
 export type SpokenWordSectionTab = 'podcasts' | 'books';
-export type SettingsSectionId = 'sources' | 'install' | string;
+export type SettingsSectionId =
+  | 'sources'
+  | 'install'
+  | 'appearance'
+  | 'playback'
+  | 'visualiser'
+  | 'equaliser'
+  | 'outputs'
+  | 'sync'
+  | 'diagnostics';
 
 export interface NavigationSection {
   id: ActiveSectionId;
