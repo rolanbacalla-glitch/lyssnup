@@ -155,7 +155,7 @@ export const CollectionFilterSheet = memo(function CollectionFilterSheet({
                   { id: 'all', label: 'All locations', icon: Sparkles },
                   { id: 'local', label: 'This device', icon: HardDrive },
                   { id: 'upnp', label: 'Network servers', icon: Server },
-                  { id: 'streaming', label: 'Saved on streaming services', icon: Sparkles },
+                  { id: 'streaming', label: 'Spotify & streaming', icon: Sparkles },
                 ] as const
               ).map((item) => {
                 const active = location === item.id;

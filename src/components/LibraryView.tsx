@@ -76,6 +76,7 @@ import {
 import { formatTime } from '../utils/lrcParser';
 import { attachCollectionToTracks } from '../utils/playbackCollection';
 import { SpotifyBrowserPanel } from './SpotifyBrowserPanel';
+import { StreamingBrandLogo } from './StreamingBrandLogo';
 import { AlphabetScrubber } from './collection/AlphabetScrubber';
 import { CollectionAlbumCard } from './collection/CollectionAlbumCard';
 import { CollectionArtistsView } from './collection/CollectionArtistsView';
@@ -116,8 +117,10 @@ export interface LibraryViewProps {
   folderImportSummary: FolderImportSummary | null;
   isImportingFolder: boolean;
   initialSourceFilter?: LegacySourceFilter;
-  /** Optional initial Collection tab ('albums' | 'artists' | 'playlists' | 'mixes'). */
+  /** Optional initial Collection tab ('albums' | 'artists' | 'playlists' | 'mixes' | 'spotify'). */
   initialTab?: CollectionTab;
+  /** Optional callback fired whenever the active Collection tab changes. */
+  onActiveTabChange?: (tab: CollectionTab) => void;
   /** Optional initial Location filter ('all' | 'local' | 'upnp' | 'streaming'). */
   initialLocation?: 'all' | 'local' | 'upnp' | 'streaming';
   /** Embedded network servers panel (e.g. <UPnPNetworkView embedded />) rendered when Location = Network servers. */
@@ -205,6 +208,7 @@ export const LibraryView = memo(function LibraryView({
   isImportingFolder,
   initialSourceFilter,
   initialTab,
+  onActiveTabChange,
   initialLocation,
   upnpPanel,
   mixesPanel,
@@ -277,6 +281,10 @@ export const LibraryView = memo(function LibraryView({
   const gridContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    onActiveTabChange?.(activeTab);
+  }, [activeTab, onActiveTabChange]);
+
+  useEffect(() => {
     if (initialTab) {
       setActiveTab(initialTab);
       setShowFavouritesView(false);
@@ -301,6 +309,13 @@ export const LibraryView = memo(function LibraryView({
       return;
     }
     setShowFavouritesView(false);
+    if (initialSourceFilter === 'spotify') {
+      setActiveTab('spotify');
+      setDownloadedOnly(false);
+      setLocation('all');
+      setSelectedAlbumKey(null);
+      return;
+    }
     if (initialSourceFilter === 'offline') {
       setDownloadedOnly(true);
       setLocation('all');
@@ -433,13 +448,15 @@ export const LibraryView = memo(function LibraryView({
   const collectionTabs: {
     id: CollectionTab;
     label: string;
-    icon: React.ComponentType<{ className?: string }>;
+    icon?: React.ComponentType<{ className?: string }>;
+    brand?: 'spotify';
     count?: number;
   }[] = [
     { id: 'albums', label: 'Albums', icon: Disc3, count: albums.length },
     { id: 'artists', label: 'Artists', icon: Users, count: artists.length },
     { id: 'playlists', label: 'Playlists', icon: ListMusic, count: playlists.length },
     { id: 'mixes', label: 'Mixes', icon: Sparkles },
+    { id: 'spotify', label: 'Spotify', brand: 'spotify' },
   ];
 
   const showFilterControls =
@@ -507,6 +524,7 @@ export const LibraryView = memo(function LibraryView({
             {collectionTabs.map((tab) => {
               const Icon = tab.icon;
               const isSelected = !showFavouritesView && activeTab === tab.id;
+              const isSpotifyTab = tab.id === 'spotify';
               return (
                 <button
                   key={tab.id}
@@ -521,12 +539,32 @@ export const LibraryView = memo(function LibraryView({
                   }}
                   className={`inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap shrink-0 rounded-full border px-4 py-2 text-xs sm:text-sm font-semibold transition-colors ${
                     isSelected
-                      ? 'bg-white border-white text-[#070709]'
-                      : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/[0.12] hover:text-white'
+                      ? isSpotifyTab
+                        ? 'bg-[#1DB954] border-[#1DB954] text-[#04140A]'
+                        : 'bg-white border-white text-[#070709]'
+                      : isSpotifyTab
+                        ? 'bg-[#1DB954]/10 border-[#1DB954]/30 text-white hover:bg-[#1DB954]/20'
+                        : 'bg-white/[0.06] border-white/15 text-[#D1D5DB] hover:bg-white/[0.12] hover:text-white'
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
+                  {tab.brand === 'spotify' ? (
+                    <StreamingBrandLogo
+                      brand="spotify"
+                      size="sm"
+                      className={isSelected ? 'brightness-0' : ''}
+                    />
+                  ) : (
+                    Icon && <Icon className="h-4 w-4" />
+                  )}
                   <span>{tab.label}</span>
+                  {isSpotifyTab && spotifyUser && (
+                    <span
+                      aria-label="Connected"
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        isSelected ? 'bg-[#04140A]' : 'bg-[#1DB954]'
+                      }`}
+                    />
+                  )}
                   {typeof tab.count === 'number' && tab.count > 0 && (
                     <span
                       className={`font-mono-tabular text-[11px] ${
@@ -567,7 +605,7 @@ export const LibraryView = memo(function LibraryView({
           </div>
 
           {/* Inline Search Input */}
-          {activeTab !== 'mixes' && (
+          {activeTab !== 'mixes' && activeTab !== 'spotify' && (
             <div className="relative w-full sm:w-64 lg:w-72 shrink-0">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
               <input
@@ -935,6 +973,18 @@ export const LibraryView = memo(function LibraryView({
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
+
+            {location === 'streaming' && (
+              <button
+                type="button"
+                onClick={() => setLocation('all')}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#1DB954]/20 border border-[#1DB954]/40 px-3.5 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#1DB954]" />
+                <span>Spotify &amp; streaming</span>
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
 
           {/* Desktop Filter Bar */}
@@ -950,7 +1000,7 @@ export const LibraryView = memo(function LibraryView({
                     { id: 'all', label: 'All' },
                     { id: 'local', label: 'This device', icon: HardDrive },
                     { id: 'upnp', label: 'Network servers', icon: Server },
-                    { id: 'streaming', label: 'Saved on streaming services', icon: Sparkles },
+                    { id: 'streaming', label: 'Spotify & streaming', icon: Sparkles },
                   ] as {
                     id: CollectionLocationFilter;
                     label: string;
@@ -1453,6 +1503,33 @@ export const LibraryView = memo(function LibraryView({
               </section>
             );
           })()
+        ) : activeTab === 'spotify' ? (
+          /* Dedicated Spotify Browser Tab */
+          <section aria-label="Spotify">
+            <SpotifyBrowserPanel
+              user={spotifyUser}
+              config={spotifyConfig}
+              sdkStatus={spotifySdkStatus}
+              devices={spotifyDevices}
+              activeDeviceId={activeSpotifyDeviceId}
+              currentTrackId={currentTrackId}
+              isLoggingIn={isSpotifyLoggingIn}
+              isRestoringSession={isSpotifyRestoring}
+              authError={spotifyAuthError}
+              initialClientId={spotifySavedClientId}
+              onLogin={onSpotifyLogin}
+              onLogout={onSpotifyLogout}
+              onRefreshDevices={onRefreshSpotifyDevices}
+              onSelectDevice={onSelectSpotifyDevice}
+              onPlayCollection={onPlayAlbum}
+              onPlaySpotifyContext={onPlaySpotifyContext}
+              onPreparePlaybackGesture={onPrepareSpotifyGesture}
+              onAddToQueue={onAddToQueue}
+              onQueueCollection={onQueueAlbum}
+              isFavoriteTrack={isFavoriteTrack}
+              onToggleFavoriteTrack={onToggleFavoriteTrack}
+            />
+          </section>
         ) : activeTab === 'mixes' ? (
           /* Mixes Tab: renders nav's mixesPanel (<ShowsAndMixesView />) or a graceful fallback */
           mixesPanel ? (

@@ -9,6 +9,7 @@ import {
   type AnyNavTab,
   type NavigationSection,
 } from '../navigation/sections';
+import { StreamingBrandLogo } from './StreamingBrandLogo';
 import { VerluneLogo } from './VerluneLogo';
 
 interface SidebarNavProps {
@@ -22,6 +23,9 @@ interface SidebarNavProps {
   onTriggerFilePicker: () => void;
   onOpenShortcuts?: () => void;
   onOpenCommandPalette?: () => void;
+  onOpenSpotify?: () => void;
+  isSpotifyActive?: boolean;
+  spotifyConnected?: boolean;
 }
 
 interface VerticalIndicatorState {
@@ -46,7 +50,7 @@ const SidebarLinksList = memo(function SidebarLinksList({
   onCloseMobile,
   onTooltipChange,
 }: {
-  activeTab: ActiveSectionId;
+  activeTab: ActiveSectionId | null;
   expanded: boolean;
   isMobile: boolean;
   reduceMotion: boolean;
@@ -64,7 +68,7 @@ const SidebarLinksList = memo(function SidebarLinksList({
   });
 
   const measureActive = useCallback(() => {
-    const activeBtn = buttonRefs.current.get(activeTab);
+    const activeBtn = activeTab ? buttonRefs.current.get(activeTab) : undefined;
     if (!activeBtn) {
       setIndicator((prev) => (prev.ready ? { ...prev, ready: false } : prev));
       return;
@@ -211,6 +215,9 @@ export const SidebarNav = memo(function SidebarNav({
   onTriggerFilePicker,
   onOpenShortcuts,
   onOpenCommandPalette,
+  onOpenSpotify,
+  isSpotifyActive = false,
+  spotifyConnected = false,
 }: SidebarNavProps) {
   const [collapsedTooltip, setCollapsedTooltip] = useState<CollapsedTooltipState | null>(null);
 
@@ -373,7 +380,7 @@ export const SidebarNav = memo(function SidebarNav({
 
         {/* Primary Navigation Links */}
         <SidebarLinksList
-          activeTab={activeTab}
+          activeTab={isSpotifyActive ? null : activeTab}
           expanded={isExpanded}
           isMobile={false}
           reduceMotion={reduceMotion}
@@ -382,6 +389,60 @@ export const SidebarNav = memo(function SidebarNav({
           onCloseMobile={onCloseMobile}
           onTooltipChange={setCollapsedTooltip}
         />
+
+        {/* Direct Spotify Browser Shortcut */}
+        {onOpenSpotify && (
+          <div className="px-3 pb-2.5 overflow-x-hidden">
+            <motion.button
+              type="button"
+              aria-current={isSpotifyActive ? 'page' : undefined}
+              aria-label={!isExpanded ? 'Spotify' : undefined}
+              whileHover={reduceMotion ? undefined : { scale: 1.015 }}
+              whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+              onClick={() => {
+                setCollapsedTooltip(null);
+                onOpenSpotify();
+              }}
+              onMouseEnter={(e) =>
+                showCollapsedTooltip(
+                  spotifyConnected ? 'Spotify · Connected' : 'Browse Spotify',
+                  e.currentTarget
+                )
+              }
+              onMouseLeave={() => setCollapsedTooltip(null)}
+              onFocus={(e) =>
+                showCollapsedTooltip(
+                  spotifyConnected ? 'Spotify · Connected' : 'Browse Spotify',
+                  e.currentTarget
+                )
+              }
+              onBlur={() => setCollapsedTooltip(null)}
+              className={`group relative flex min-h-[44px] w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1DB954] ${
+                isSpotifyActive
+                  ? 'border-[#1DB954] bg-[#1DB954] text-[#04140A] font-semibold shadow-[0_8px_24px_rgba(29,185,84,0.28)]'
+                  : 'border-[#1DB954]/25 bg-[#1DB954]/[0.08] text-white/90 hover:bg-[#1DB954]/[0.16] hover:text-white'
+              } ${isExpanded ? 'justify-between' : 'justify-center'}`}
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <StreamingBrandLogo
+                  brand="spotify"
+                  size="sm"
+                  className={isSpotifyActive ? 'brightness-0' : ''}
+                />
+                {isExpanded && <span className="whitespace-nowrap truncate">Spotify</span>}
+              </span>
+              {isExpanded && spotifyConnected && (
+                <span
+                  aria-label="Connected"
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    isSpotifyActive ? 'bg-[#04140A]' : 'bg-[#1DB954]'
+                  }`}
+                />
+              )}
+            </motion.button>
+          </div>
+        )}
 
         {/* Bottom Section: Settings, Add Audio & Shortcuts */}
         <div className="border-t border-white/10 p-3 space-y-2 overflow-x-hidden">
@@ -507,7 +568,7 @@ export const SidebarNav = memo(function SidebarNav({
               </div>
 
               <SidebarLinksList
-                activeTab={activeTab}
+                activeTab={isSpotifyActive ? null : activeTab}
                 expanded={true}
                 isMobile={true}
                 reduceMotion={reduceMotion}
@@ -515,6 +576,41 @@ export const SidebarNav = memo(function SidebarNav({
                 onSelectTab={onSelectTab}
                 onCloseMobile={onCloseMobile}
               />
+
+              {onOpenSpotify && (
+                <div className="px-3 pb-2.5">
+                  <button
+                    type="button"
+                    aria-current={isSpotifyActive ? 'page' : undefined}
+                    onClick={() => {
+                      onOpenSpotify();
+                      onCloseMobile();
+                    }}
+                    className={`flex min-h-[44px] w-full items-center justify-between gap-3 rounded-2xl border px-3 py-2.5 text-sm font-medium transition-colors ${
+                      isSpotifyActive
+                        ? 'border-[#1DB954] bg-[#1DB954] text-[#04140A] font-semibold'
+                        : 'border-[#1DB954]/25 bg-[#1DB954]/[0.08] text-white'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <StreamingBrandLogo
+                        brand="spotify"
+                        size="sm"
+                        className={isSpotifyActive ? 'brightness-0' : ''}
+                      />
+                      <span className="truncate">Spotify</span>
+                    </span>
+                    {spotifyConnected && (
+                      <span
+                        aria-label="Connected"
+                        className={`h-2 w-2 shrink-0 rounded-full ${
+                          isSpotifyActive ? 'bg-[#04140A]' : 'bg-[#1DB954]'
+                        }`}
+                      />
+                    )}
+                  </button>
+                </div>
+              )}
 
               <div className="border-t border-white/10 p-3 space-y-2">
                 {renderBottomSections(true, true)}

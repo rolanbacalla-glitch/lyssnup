@@ -62,6 +62,7 @@ export interface CommandPaletteModalProps {
   outputDevices: OutputDevice[];
   activeOutputId: string;
   onSelectTab: (tab: AnyNavTab) => void;
+  onOpenSpotify?: () => void;
   onTogglePlay: () => void;
   onToggleQueue: () => void;
   onOpenShortcuts: () => void;
@@ -131,6 +132,7 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
   outputDevices,
   activeOutputId,
   onSelectTab,
+  onOpenSpotify,
   onTogglePlay,
   onToggleQueue,
   onOpenShortcuts,
@@ -324,6 +326,20 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
     });
 
     items.push(
+      ...(onOpenSpotify
+        ? [
+            {
+              id: 'nav-browse-spotify',
+              group: 'Quick Actions' as const,
+              title: 'Browse Spotify',
+              subtitle: 'Open Spotify Home, Browse, Your Library, Playlists, Liked Songs & Search',
+              icon: Disc3,
+              keywords:
+                'spotify browse library playlists liked songs albums artists podcasts new releases search streaming',
+              onSelect: runAndClose(onOpenSpotify),
+            },
+          ]
+        : []),
       {
         id: 'nav-settings-sources',
         group: 'Quick Actions',

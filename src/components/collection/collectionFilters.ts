@@ -8,7 +8,7 @@ import {
 } from '../../utils/audioSpecFormatter';
 import type { StreamingBrandId } from '../StreamingBrandLogo';
 
-export type CollectionTab = 'albums' | 'artists' | 'playlists' | 'mixes';
+export type CollectionTab = 'albums' | 'artists' | 'playlists' | 'mixes' | 'spotify';
 
 /**
  * Top-level location filter values, plus `server:<id>` for filtering to a

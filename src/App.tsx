@@ -136,6 +136,7 @@ const OptionalSourceLine = createOptionalLazyView('./components/SourceLine.tsx',
 
 type LibraryViewContractProps = ComponentProps<typeof LibraryView> & {
   initialTab?: LibrarySectionTab;
+  onActiveTabChange?: (tab: LibrarySectionTab) => void;
   initialLocation?: LibraryLocationFilter;
   upnpPanel?: ReactNode;
   mixesPanel?: ReactNode;
@@ -188,6 +189,7 @@ type MobileHomeViewContractProps = Omit<ComponentProps<typeof MobileHomeView>, '
   onOpenSourcesSettings?: () => void;
   onOpenSearch?: () => void;
   onOpenMixes?: () => void;
+  onOpenSpotify?: () => void;
   onPlayTrack?: (track: Track) => void;
   onPlayAlbum?: (tracks: Track[], startIndex?: number) => void;
 };
@@ -361,6 +363,9 @@ export default function App() {
   const [libraryInitialTab, setLibraryInitialTab] = useState<LibrarySectionTab | undefined>(
     () => initialNavRef.current.libraryTab
   );
+  const [activeLibraryTab, setActiveLibraryTab] = useState<LibrarySectionTab>(
+    () => initialNavRef.current.libraryTab ?? 'albums'
+  );
   const [libraryInitialLocation, setLibraryInitialLocation] = useState<
     LibraryLocationFilter | undefined
   >(() => initialNavRef.current.libraryLocation);
@@ -382,13 +387,19 @@ export default function App() {
       }
     ) => {
       const resolved = resolveNavigationTarget(tab);
-      const nextLibraryTab = options?.libraryTab ?? resolved.libraryTab;
+      const nextLibraryTab =
+        options?.libraryTab ??
+        resolved.libraryTab ??
+        (tab === 'library' && !options?.libraryLocation ? 'albums' : undefined);
       const nextLibraryLocation = options?.libraryLocation ?? resolved.libraryLocation;
       const nextSpokenTab = options?.spokenTab ?? resolved.spokenTab;
       const nextSettingsSection = options?.settingsSection ?? resolved.settingsSection;
 
       if (resolved.tab === 'library') {
         setLibraryInitialTab(nextLibraryTab);
+        if (nextLibraryTab) {
+          setActiveLibraryTab(nextLibraryTab);
+        }
         setLibraryInitialLocation(nextLibraryLocation);
       } else if (resolved.tab === 'podcasts') {
         setSpokenInitialTab(nextSpokenTab);
@@ -593,6 +604,7 @@ export default function App() {
     loadFavoriteTracks()
   );
   const [libraryInitialFilter, setLibraryInitialFilter] = useState<
+    | 'all'
     | 'favourites'
     | 'local'
     | 'offline'
@@ -602,7 +614,12 @@ export default function App() {
     | 'apple-music'
     | 'deezer'
     | 'amazon-music'
-  >('local');
+  >('all');
+
+  const handleOpenSpotify = useCallback(() => {
+    setLibraryInitialFilter('spotify');
+    navigateToTab('library', { libraryTab: 'spotify', libraryLocation: 'all' });
+  }, [navigateToTab]);
 
   const [upnpMode, setUpnpMode] = useState<UPnPBridgeMode>('demo');
   const [upnpServers, setUpnpServers] = useState<UPnPServer[]>(INITIAL_UPNP_SERVERS);
@@ -3086,8 +3103,9 @@ export default function App() {
       if (kind === 'open-source') {
         setIsMobileNowPlayingOpen(false);
         if (source === 'radio') navigateToTab('live-radio');
-        else if (
-          source === 'spotify' ||
+        else if (source === 'spotify') {
+          handleOpenSpotify();
+        } else if (
           source === 'mixcloud' ||
           source === 'soundcloud' ||
           source === 'youtube-music'
@@ -3122,8 +3140,10 @@ export default function App() {
     [
       currentIndex,
       currentTrack,
+      handleOpenSpotify,
       handleRefreshSpotifyDevices,
       loadAndPlayIndex,
+      navigateToTab,
       queue,
       showToast,
       spotifyUser,
@@ -3362,6 +3382,9 @@ export default function App() {
             isExpanded={isSidebarExpanded}
             isMobileOpen={isMobileSidebarOpen}
             onSelectTab={(tab) => {
+              if (tab === 'library') {
+                setLibraryInitialFilter('all');
+              }
               navigateToTab(tab);
             }}
             onToggleExpand={() => {
@@ -3379,6 +3402,9 @@ export default function App() {
             onCloseMobile={() => setIsMobileSidebarOpen(false)}
             onOpenShortcuts={() => setIsShortcutsOpen(true)}
             onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+            onOpenSpotify={handleOpenSpotify}
+            isSpotifyActive={activeTab === 'library' && activeLibraryTab === 'spotify'}
+            spotifyConnected={Boolean(spotifyUser)}
             onTriggerFilePicker={triggerFilePicker}
           />
         )}
@@ -3437,6 +3463,7 @@ export default function App() {
                     onOpenSourcesSettings={() => navigateToTab('streaming')}
                     onOpenSearch={() => navigateToTab('search')}
                     onOpenMixes={() => navigateToTab('library', { libraryTab: 'mixes' })}
+                    onOpenSpotify={handleOpenSpotify}
                   />
                 ) : (() => {
                   const nowPlayingStageElement = (
@@ -3524,8 +3551,7 @@ export default function App() {
                         else if (source === 'audiobook') navigateToTab('podcasts', { spokenTab: 'books' });
                         else if (source === 'upnp') navigateToTab('upnp');
                         else if (source === 'spotify') {
-                          setLibraryInitialFilter('spotify');
-                          navigateToTab('library', { libraryLocation: 'streaming' });
+                          handleOpenSpotify();
                         } else if (
                           source === 'mixcloud' ||
                           source === 'soundcloud' ||
@@ -3660,6 +3686,7 @@ export default function App() {
                 {activeTab === 'library' && (
                   <LibraryViewWithSlots
                     initialTab={libraryInitialTab}
+                    onActiveTabChange={setActiveLibraryTab}
                     initialLocation={libraryInitialLocation}
                     upnpPanel={
                       <UPnPNetworkViewWithSlots
@@ -3857,10 +3884,7 @@ export default function App() {
                     spotifyAuthError={spotifyAuthError}
                     onSpotifyLogin={handleSpotifyLogin}
                     onSpotifyLogout={handleSpotifyLogout}
-                    onBrowseSpotifyLibrary={() => {
-                      setLibraryInitialFilter('spotify');
-                      navigateToTab('library', { libraryLocation: 'streaming' });
-                    }}
+                    onBrowseSpotifyLibrary={handleOpenSpotify}
                     onUpdateProvider={handleUpdateProvider}
                     onChangeProviderQuality={handleChangeProviderQuality}
                     upnpMode={upnpMode}
@@ -4216,6 +4240,7 @@ export default function App() {
             outputDevices={allOutputDevices}
             activeOutputId={activeOutputId}
             onSelectTab={(tab) => navigateToTab(tab)}
+            onOpenSpotify={handleOpenSpotify}
             onTogglePlay={() => void handleTogglePlay()}
             onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
             onOpenShortcuts={() => setIsShortcutsOpen(true)}

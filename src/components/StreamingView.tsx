@@ -891,6 +891,16 @@ export const StreamingView = memo(function StreamingView({
                   <div className="flex flex-wrap items-center gap-2">
                     {spotifyUser ? (
                       <>
+                        {onBrowseSpotifyLibrary && (
+                          <button
+                            type="button"
+                            onClick={onBrowseSpotifyLibrary}
+                            className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-full bg-[#1DB954] px-4 py-2 sm:py-1.5 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] transition-colors whitespace-nowrap"
+                          >
+                            <Library className="h-3.5 w-3.5" />
+                            <span>Browse</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => openModal(spotifyProvider)}
@@ -911,15 +921,27 @@ export const StreamingView = memo(function StreamingView({
                         )}
                       </>
                     ) : (
-                      <button
-                        type="button"
-                        disabled={isSpotifyLoggingIn}
-                        onClick={() => openModal(spotifyProvider)}
-                        className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-full bg-[#1DB954] px-4 py-2 sm:py-1.5 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] disabled:opacity-60 transition-colors whitespace-nowrap"
-                      >
-                        <LogIn className="h-3.5 w-3.5" />
-                        <span>{isSpotifyLoggingIn ? 'Connecting…' : 'Connect'}</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          disabled={isSpotifyLoggingIn}
+                          onClick={() => openModal(spotifyProvider)}
+                          className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-full bg-[#1DB954] px-4 py-2 sm:py-1.5 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] disabled:opacity-60 transition-colors whitespace-nowrap"
+                        >
+                          <LogIn className="h-3.5 w-3.5" />
+                          <span>{isSpotifyLoggingIn ? 'Connecting…' : 'Connect'}</span>
+                        </button>
+                        {onBrowseSpotifyLibrary && (
+                          <button
+                            type="button"
+                            onClick={onBrowseSpotifyLibrary}
+                            className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3.5 py-2 sm:py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap"
+                          >
+                            <Library className="h-3.5 w-3.5" />
+                            <span>Open Spotify</span>
+                          </button>
+                        )}
+                      </>
                     )}
                   </div>
                 );
@@ -2564,7 +2586,7 @@ export const StreamingView = memo(function StreamingView({
                               <span>Sign out</span>
                             </button>
                           )}
-                          {!isSettingsEmbedded && onBrowseSpotifyLibrary ? (
+                          {onBrowseSpotifyLibrary ? (
                             <button
                               type="button"
                               onClick={() => {

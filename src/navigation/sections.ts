@@ -32,7 +32,7 @@ export type LegacyNavTab = 'upnp' | 'streaming' | 'install';
 
 export type AnyNavTab = ActiveSectionId | LegacyNavTab;
 
-export type LibrarySectionTab = 'albums' | 'artists' | 'playlists' | 'mixes';
+export type LibrarySectionTab = 'albums' | 'artists' | 'playlists' | 'mixes' | 'spotify';
 export type LibraryLocationFilter = 'all' | 'local' | 'upnp' | 'streaming';
 export type SpokenWordSectionTab = 'podcasts' | 'books';
 export type SettingsSectionId =
@@ -89,7 +89,7 @@ export const NAVIGATION_SECTIONS: readonly NavigationSection[] = [
     showInSidebar: true,
     sidebarPlacement: 'primary',
     showInMobileDock: true,
-    keywords: 'collection library albums artists playlists tracks folders local upnp dlna nas network servers',
+    keywords: 'collection library albums artists playlists tracks folders local upnp dlna nas network servers spotify streaming',
   },
   {
     id: 'live-radio',

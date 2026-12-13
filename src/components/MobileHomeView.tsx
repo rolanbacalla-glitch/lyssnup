@@ -43,6 +43,7 @@ import {
   formatRelativeTime,
 } from './home/homeData';
 import { useHomeShelves } from './home/useHomeShelves';
+import { StreamingBrandLogo } from './StreamingBrandLogo';
 
 export interface MobileHomeViewProps {
   currentTrack: Track;
@@ -65,6 +66,7 @@ export interface MobileHomeViewProps {
   onOpenSourcesSettings?: () => void;
   onOpenSearch?: () => void;
   onOpenMixes?: () => void;
+  onOpenSpotify?: () => void;
   onResumeRecentItem: (item: RecentPlaybackItem) => void;
   onRemoveRecentItem: (collectionKey: string) => void;
   onPlayStation: (track: Track) => void;
@@ -97,6 +99,7 @@ export const MobileHomeView = memo(function MobileHomeView({
   onOpenSourcesSettings,
   onOpenSearch,
   onOpenMixes,
+  onOpenSpotify,
   onResumeRecentItem,
   onRemoveRecentItem,
   onPlayStation,
@@ -935,6 +938,34 @@ export const MobileHomeView = memo(function MobileHomeView({
             <p className="text-[11px] text-[#9CA3AF] truncate">All sources</p>
           </div>
         </button>
+
+        {onOpenSpotify && (
+          <button
+            type="button"
+            onClick={onOpenSpotify}
+            className="col-span-2 flex min-h-[58px] items-center justify-between gap-3 rounded-2xl border border-[#1DB954]/30 bg-[#1DB954]/[0.10] px-4 py-3 text-left active:scale-[0.98] transition-transform"
+          >
+            <span className="flex items-center gap-3 min-w-0">
+              <StreamingBrandLogo brand="spotify" size="md" />
+              <span className="min-w-0">
+                <span className="flex items-center gap-2">
+                  <span className="font-display text-sm font-semibold text-white truncate">
+                    Spotify
+                  </span>
+                  {spotifyConnected && (
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#1DB954]" aria-label="Connected" />
+                  )}
+                </span>
+                <span className="block text-[11px] text-[#D1D5DB]/80 truncate">
+                  {spotifyConnected
+                    ? 'Browse home, playlists, albums & search'
+                    : 'Sign in to browse playlists, albums & search'}
+                </span>
+              </span>
+            </span>
+            <ChevronRight className="h-4 w-4 text-[#1DB954] shrink-0" />
+          </button>
+        )}
       </section>
     </div>
   );
