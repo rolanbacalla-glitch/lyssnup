@@ -16,7 +16,7 @@ import { PLAYBACK_SPEED_STEPS } from '../services/spokenWordService';
 import { usePlaybackTime } from '../services/playbackTimeStore';
 import type { Track } from '../types/media';
 import { findActiveChapter } from '../utils/audiobookChapterParser';
-import { formatTime } from '../utils/lrcParser';
+import { BookChaptersSheet } from './spoken/BookChaptersSheet';
 
 export interface SpokenWordControlBarProps {
   currentTrack: Track;
@@ -95,7 +95,7 @@ export const SpokenWordControlBar = memo(function SpokenWordControlBar({
             type="button"
             onClick={() => onSkipBackward(15)}
             aria-label="Rewind 15 seconds"
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-white/[0.07] border border-white/15 px-3 py-1.5 font-mono-tabular text-xs font-semibold text-white hover:bg-white/15 transition-colors whitespace-nowrap"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white/[0.07] border border-white/15 px-3.5 py-2 font-mono-tabular text-xs font-semibold text-white hover:bg-white/15 transition-colors whitespace-nowrap"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>-15s</span>
@@ -105,7 +105,7 @@ export const SpokenWordControlBar = memo(function SpokenWordControlBar({
             type="button"
             onClick={() => onSkipForward(30)}
             aria-label="Skip forward 30 seconds"
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-white/[0.07] border border-white/15 px-3 py-1.5 font-mono-tabular text-xs font-semibold text-white hover:bg-white/15 transition-colors whitespace-nowrap"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white/[0.07] border border-white/15 px-3.5 py-2 font-mono-tabular text-xs font-semibold text-white hover:bg-white/15 transition-colors whitespace-nowrap"
           >
             <RotateCw className="h-3.5 w-3.5" />
             <span>+30s</span>
@@ -121,7 +121,7 @@ export const SpokenWordControlBar = memo(function SpokenWordControlBar({
             onClick={() => setOpenMenu((prev) => (prev === 'speed' ? null : 'speed'))}
             aria-expanded={openMenu === 'speed'}
             aria-label={`Playback speed ${formattedSpeed}`}
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono-tabular text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 py-2 font-mono-tabular text-xs font-semibold transition-colors whitespace-nowrap ${
               playbackSpeed !== 1
                 ? 'bg-white text-[#070709] border-white'
                 : 'bg-white/[0.07] border-white/15 text-white hover:bg-white/15'
@@ -179,15 +179,15 @@ export const SpokenWordControlBar = memo(function SpokenWordControlBar({
           type="button"
           onClick={() => setOpenMenu((prev) => (prev === 'sleep' ? null : 'sleep'))}
           aria-expanded={openMenu === 'sleep'}
-          aria-label="Sleep Timer"
-          className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono-tabular text-xs font-semibold transition-colors whitespace-nowrap ${
+          aria-label="Sleep timer"
+          className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 py-2 font-mono-tabular text-xs font-semibold transition-colors whitespace-nowrap ${
             sleepTimerMode !== 'off'
               ? 'bg-white text-[#070709] border-white'
               : 'bg-white/[0.07] border-white/15 text-white hover:bg-white/15'
           }`}
         >
           <Moon className="h-3.5 w-3.5" />
-          <span>{sleepTimerLabel ? `Sleep · ${sleepTimerLabel}` : 'Sleep Timer'}</span>
+          <span>{sleepTimerLabel ? `Sleep · ${sleepTimerLabel}` : 'Sleep timer'}</span>
         </button>
 
         {openMenu === 'sleep' && (
@@ -254,65 +254,39 @@ export const SpokenWordControlBar = memo(function SpokenWordControlBar({
         )}
       </div>
 
-      {/* Chapter Navigator (for chapter-aware .m4b & Audiobookshelf single-file books) */}
+      {/* Chapter Navigator (opens bottom sheet on mobile, modal on desktop) */}
       {chapters.length > 0 && (
         <div className="relative">
           <button
             type="button"
             onClick={() => setOpenMenu((prev) => (prev === 'chapters' ? null : 'chapters'))}
             aria-expanded={openMenu === 'chapters'}
-            aria-label="Audiobook Chapters"
-            className="inline-flex min-h-[38px] max-w-[220px] items-center gap-1.5 rounded-full bg-white/[0.07] border border-white/15 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15 transition-colors whitespace-nowrap"
+            aria-label="Audiobook chapters"
+            className="inline-flex min-h-[44px] max-w-[220px] items-center gap-1.5 rounded-full bg-white/[0.07] border border-white/15 px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/15 transition-colors whitespace-nowrap"
           >
             <BookOpen className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">
-              {activeChapter ? activeChapter.title : `${chapters.length} Chapters`}
+              {activeChapter ? activeChapter.title : `${chapters.length} chapters`}
             </span>
           </button>
 
-          {openMenu === 'chapters' && (
-            <div
-              role="menu"
-              aria-label="Chapters"
-              className={`tvos-glass absolute right-0 z-40 w-72 max-w-[85vw] rounded-2xl border border-white/15 bg-[#121318]/95 p-2 shadow-2xl backdrop-blur-xl ${popoverVerticalClass}`}
-            >
-              <p className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#9CA3AF]">
-                Chapters ({chapters.length})
-              </p>
-              <div className="max-h-64 overflow-y-auto space-y-0.5 pr-1">
-                {chapters.map((ch, idx) => {
-                  const isCurrent = activeChapter?.id === ch.id;
-                  return (
-                    <button
-                      key={ch.id}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        onSeek(ch.startTime);
-                        setOpenMenu(null);
-                      }}
-                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors ${
-                        isCurrent
-                          ? 'bg-white text-[#070709] font-semibold'
-                          : 'text-white/90 hover:bg-white/10'
-                      }`}
-                    >
-                      <span className="truncate">
-                        {idx + 1}. {ch.title}
-                      </span>
-                      <span
-                        className={`font-mono-tabular shrink-0 ${
-                          isCurrent ? 'text-[#070709]/80' : 'text-[#9CA3AF]'
-                        }`}
-                      >
-                        {formatTime(ch.startTime)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          <BookChaptersSheet
+            open={openMenu === 'chapters'}
+            bookTitle={currentTrack.album || currentTrack.title}
+            bookAuthor={currentTrack.artist}
+            chapters={chapters.map((ch) => ({
+              id: ch.id,
+              title: ch.title,
+              startTime: ch.startTime,
+              durationSeconds: ch.durationSeconds,
+            }))}
+            activeChapterId={activeChapter?.id ?? null}
+            onClose={() => setOpenMenu(null)}
+            onSelectChapter={(ch) => {
+              onSeek(ch.startTime);
+              setOpenMenu(null);
+            }}
+          />
         </div>
       )}
     </div>
