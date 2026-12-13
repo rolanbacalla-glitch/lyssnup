@@ -1,5 +1,5 @@
 import { memo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { VolumeKnobPopover } from './VolumeKnobPopover';
 import {
   Cast,
@@ -28,6 +28,7 @@ import {
   formatTechnicalSpecOnly,
 } from '../utils/audioSpecFormatter';
 import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
+import { SourceLine } from './SourceLine';
 import { TrackProgressScrubber } from './TrackProgressScrubber';
 
 interface BottomControlDockProps {
@@ -71,6 +72,8 @@ interface BottomControlDockProps {
   onRemoveCustomOutput?: (id: string) => void;
   onSelectTrackQuality: (trackId: string, tier: StreamingQualityTier) => void;
   onOpenNowPlaying: () => void;
+  /** Optional connected Spotify account tier (e.g. 'premium' | 'free') for source attribution */
+  spotifyProduct?: string | null;
 }
 
 const DockMobileProgressHairline = memo(function DockMobileProgressHairline({
@@ -137,7 +140,9 @@ export const BottomControlDock = memo(function BottomControlDock({
   onRemoveCustomOutput,
   onSelectTrackQuality,
   onOpenNowPlaying,
+  spotifyProduct,
 }: BottomControlDockProps) {
+  const prefersReducedMotion = useReducedMotion();
   const [showOutputMenu, setShowOutputMenu] = useState(false);
   const [showQualityMenu, setShowQualityMenu] = useState(false);
   const outputButtonRef = useRef<HTMLButtonElement>(null);
@@ -175,9 +180,13 @@ export const BottomControlDock = memo(function BottomControlDock({
         {/* Quality Selector Popover */}
         {showQualityMenu && hasMultipleQualities && (
           <motion.div
-            initial={{ opacity: 0, y: 10, scale: 0.97 }}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+            transition={
+              prefersReducedMotion
+                ? { duration: 0.01 }
+                : { type: 'spring', stiffness: 320, damping: 26 }
+            }
             className="verlune-floating-popover absolute right-2 sm:right-6 bottom-[calc(100%+14px)] w-72 max-w-[calc(100vw-1.5rem)] rounded-3xl bg-[#070709]/95 backdrop-blur-2xl border border-white/15 p-4 shadow-[0_24px_64px_rgba(0,0,0,0.9)]"
           >
             <div className="flex items-center justify-between pb-3 border-b border-white/10">
@@ -258,7 +267,7 @@ export const BottomControlDock = memo(function BottomControlDock({
             <button
               type="button"
               onClick={onOpenNowPlaying}
-              className="flex min-w-0 flex-1 items-center gap-2.5 @min-[520px]/dock:gap-3 text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-xl"
+              className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 @min-[520px]/dock:gap-3 text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-xl"
             >
               <img
                 key={currentTrack.coverUrl}
@@ -274,19 +283,22 @@ export const BottomControlDock = memo(function BottomControlDock({
                     currentTrack.radioStation?.tags
                   );
                 }}
-                className="h-10 w-10 @min-[520px]/dock:h-11 @min-[520px]/dock:w-11 shrink-0 rounded-xl object-cover border border-white/15 transition-transform duration-200 group-hover:scale-105"
+                className="h-10 w-10 @min-[520px]/dock:h-11 @min-[520px]/dock:w-11 shrink-0 rounded-xl object-cover border border-white/15 transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
               />
               <div className="min-w-0 flex-1">
                 <p className="font-display text-sm font-semibold text-white truncate">
                   {displayTitle}
                 </p>
                 <p className="text-xs text-[#9CA3AF] truncate">
-                  {isLiveRadio
-                    ? isPlaying
-                      ? `LIVE · ${displaySubtitle}`
-                      : `PAUSED · ${displaySubtitle}`
-                    : displaySubtitle}
+                  {displaySubtitle}
                 </p>
+                <SourceLine
+                  track={currentTrack}
+                  isPlaying={isPlaying}
+                  spotifyProduct={spotifyProduct}
+                  variant="compact"
+                  className="mt-0.5"
+                />
               </div>
             </button>
 
