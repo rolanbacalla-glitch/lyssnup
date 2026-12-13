@@ -382,7 +382,7 @@ export const SettingsView = memo(function SettingsView({
                       </div>
                       <span className="text-[11px] font-mono-tabular text-[#9CA3AF]">
                         {rig.settings.deckModel === 'direct-drive' ? 'Deck 2' : 'Deck 1'} ·{' '}
-                        {rig.settings.deckFinish}
+                        {rig.settings.deckFinish === 'silver' ? 'Silver' : 'Dark Grey'}
                       </span>
                     </div>
                     <p className="font-display text-xs font-bold text-white">{rig.name}</p>
@@ -457,7 +457,7 @@ export const SettingsView = memo(function SettingsView({
                   id: 'studio' as const,
                   name: 'Deck 1',
                   tag: 'Studio',
-                  subtitle: 'Minimalist anodized plinth with straight tonearm and classic red cartridge.',
+                  subtitle: 'Bead-blasted studio reference plinth with machined platter, straight chrome tonearm, and rotary pitch dial.',
                 },
                 {
                   id: 'direct-drive' as const,
@@ -483,12 +483,10 @@ export const SettingsView = memo(function SettingsView({
                 >
                   {/* Miniature Deck Preview */}
                   <div
-                    className={`relative h-14 w-[70px] shrink-0 overflow-hidden rounded-lg border border-white/15 ${
+                    className={`relative h-14 w-[72px] shrink-0 overflow-hidden rounded-lg border border-white/15 ${
                       (settings.deckFinish ?? 'black') === 'silver'
-                        ? deck.id === 'direct-drive'
-                          ? 'bg-[#666C76]'
-                          : 'bg-[#D8DCE3]'
-                        : 'bg-[#111216]'
+                        ? 'bg-[#666C76]'
+                        : 'bg-[#16171A]'
                     }`}
                   >
                     {deck.id === 'direct-drive' ? (
@@ -523,26 +521,28 @@ export const SettingsView = memo(function SettingsView({
                         />
                       </div>
                     ) : (
-                      <svg viewBox="0 0 112 100" aria-hidden="true" className="h-full w-full">
-                        <rect
-                          width="112"
-                          height="100"
-                          fill={(settings.deckFinish ?? 'black') === 'silver' ? '#D8DCE3' : '#131418'}
+                      <div className="relative h-full w-full">
+                        <img
+                          src={
+                            (settings.deckFinish ?? 'black') === 'silver'
+                              ? '/assets/deck1/plinth-base-silver.webp'
+                              : '/assets/deck1/plinth-base.webp'
+                          }
+                          alt=""
+                          aria-hidden="true"
+                          className="absolute inset-0 h-full w-full object-fill"
                         />
-                        <circle cx="46" cy="50" r="38" fill="#08090B" stroke="rgba(255,255,255,0.28)" strokeWidth="1.5" />
-                        <circle cx="46" cy="50" r="14" fill="#2A2D36" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
-                        <circle cx="46" cy="50" r="2.2" fill="#E5E7EB" />
-                        <circle
-                          cx="94"
-                          cy="20"
-                          r="7"
-                          fill={(settings.deckFinish ?? 'black') === 'silver' ? '#AEB5C0' : '#1F222A'}
-                          stroke={(settings.deckFinish ?? 'black') === 'silver' ? 'rgba(15,23,42,0.25)' : 'rgba(255,255,255,0.22)'}
-                          strokeWidth="1"
+                        <img
+                          src="/assets/deck1/tonearm.webp"
+                          alt=""
+                          aria-hidden="true"
+                          style={{
+                            transformOrigin: '33.69% 20.68%',
+                            transform: 'rotate(32deg)',
+                          }}
+                          className="absolute left-[80.52%] top-[4.95%] h-[74.53%] w-[13.45%] object-fill drop-shadow-[1px_2px_2px_rgba(0,0,0,0.65)]"
                         />
-                        <line x1="94" y1="20" x2="84" y2="68" stroke="#CBD5E1" strokeWidth="2.4" strokeLinecap="round" />
-                        <rect x="78" y="64" width="9" height="11" rx="1.5" transform="rotate(20 82 69)" fill="#0D0E12" stroke="#EF4444" strokeWidth="1" />
-                      </svg>
+                      </div>
                     )}
                   </div>
 
@@ -580,24 +580,29 @@ export const SettingsView = memo(function SettingsView({
               <div>
                 <p className="text-sm font-medium text-white">Plinth Finish</p>
                 <p className="text-xs text-[#9CA3AF]">
-                  Matte black anodized or dark silver metallic deck
+                  Bead-blasted dark grey anodized or silver metallic deck
                 </p>
               </div>
               <div className="flex items-center gap-1 rounded-full bg-white/[0.06] border border-white/15 p-1 shrink-0">
-                {(['black', 'silver'] as const).map((finish) => {
-                  const active = (settings.deckFinish ?? 'black') === finish;
+                {(
+                  [
+                    { id: 'black' as const, label: 'Dark Grey' },
+                    { id: 'silver' as const, label: 'Silver' },
+                  ]
+                ).map((finish) => {
+                  const active = (settings.deckFinish ?? 'black') === finish.id;
                   return (
                     <button
-                      key={finish}
+                      key={finish.id}
                       type="button"
-                      onClick={() => onUpdateSettings({ deckFinish: finish })}
-                      className={`rounded-full px-3 py-1 text-xs font-semibold capitalize transition-colors ${
+                      onClick={() => onUpdateSettings({ deckFinish: finish.id })}
+                      className={`rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors ${
                         active
                           ? 'bg-white text-[#070709]'
                           : 'text-[#9CA3AF] hover:text-white'
                       }`}
                     >
-                      {finish}
+                      {finish.label}
                     </button>
                   );
                 })}
@@ -1442,10 +1447,24 @@ export const SettingsView = memo(function SettingsView({
           </section>
         )}
 
-        {/* Legal & Compliance */}
+        {/* Legal, Brand Assets & Compliance */}
         <footer className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 px-2 pt-2 pb-4 text-xs text-[#9CA3AF]">
           <span>Verlune Spatial Web Media Player</span>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
+            <a
+              href="/verlune-wordmark.svg"
+              download="verlune-wordmark.svg"
+              className="hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
+              Wordmark SVG (White)
+            </a>
+            <a
+              href="/verlune-wordmark-dark.svg"
+              download="verlune-wordmark-dark.svg"
+              className="hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
+              Wordmark SVG (Dark)
+            </a>
             <a
               href="/privacy"
               onClick={(e) => {

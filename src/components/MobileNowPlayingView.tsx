@@ -71,7 +71,7 @@ import { SyncedLyricsPanel } from './SyncedLyricsPanel';
 import { TrackProgressScrubber } from './TrackProgressScrubber';
 import type { ConnectionActionKind, ManagedSourceBucket } from '../services/connectionStatusStore';
 import { ConnectionStatusBadge } from './ConnectionStatusBadge';
-import { VinylPictureDiscArtwork } from './VinylPictureDiscArtwork';
+import { StudioVinylDeck } from './StudioVinylDeck';
 import { VolumeKnobPopover } from './VolumeKnobPopover';
 
 type MobileHeroStageMode = 'cover' | 'vinyl' | 'visualizer';
@@ -747,23 +747,22 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                     />
                   </div>
                 ) : (
-                  <div className="relative aspect-square w-[min(100%,300px,36dvh)] rounded-full border border-white/15 bg-[#08090c] p-2 shadow-[0_24px_56px_-12px_rgba(0,0,0,0.88)]">
-                    <div
-                      className="relative h-full w-full overflow-hidden rounded-full"
-                      style={{
-                        animation: 'spin 1.8s linear infinite',
-                        animationPlayState: isPlaying ? 'running' : 'paused',
-                      }}
-                    >
-                      <VinylPictureDiscArtwork
-                        track={track}
-                        station={track.radioStation ?? null}
-                        isPlaying={isPlaying}
-                      />
-                    </div>
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute left-1/2 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/40 bg-gradient-to-br from-white via-zinc-300 to-zinc-600 shadow-md"
+                  <div
+                    className={`lyssn-vinyl-deck @container/deck relative w-[min(100%,360px,45dvh)] aspect-[1110/847] overflow-hidden rounded-[6px] border ${
+                      deckFinish === 'silver'
+                        ? 'border-white/30 bg-[#666C76] shadow-[0_22px_48px_-12px_rgba(15,23,42,0.52)]'
+                        : 'border-white/15 bg-[#16171A] shadow-[0_24px_56px_-12px_rgba(0,0,0,0.88)]'
+                    }`}
+                  >
+                    <StudioVinylDeck
+                      track={track}
+                      station={track.radioStation}
+                      isPlaying={isPlaying}
+                      duration={duration}
+                      externalTime={currentTime}
+                      deckFinish={deckFinish}
+                      isLightSurface={theme === 'silver-hifi'}
+                      tonearmMovementEnabled={tonearmMovementEnabled}
                     />
                   </div>
                 )

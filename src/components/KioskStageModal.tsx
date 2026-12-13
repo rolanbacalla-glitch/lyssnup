@@ -26,7 +26,7 @@ import { formatUnifiedTrackSignalLine } from '../utils/audioSpecFormatter';
 import { DirectDriveVinylDeck } from './DirectDriveVinylDeck';
 import { FrequencyVisualizer } from './FrequencyVisualizer';
 import { TrackProgressScrubber } from './TrackProgressScrubber';
-import { VinylPictureDiscArtwork } from './VinylPictureDiscArtwork';
+import { StudioVinylDeck } from './StudioVinylDeck';
 
 const SyncedLyricsPanel = lazy(() =>
   import('./SyncedLyricsPanel').then((m) => ({ default: m.SyncedLyricsPanel }))
@@ -366,13 +366,20 @@ export const KioskStageModal = memo(function KioskStageModal({
                       />
                     </div>
                   ) : (
-                    <div className="lyssn-vinyl-deck relative w-[min(70vw,460px,56dvh)] aspect-square rounded-full bg-[#050507] p-3 border border-white/15 shadow-[0_32px_90px_rgba(0,0,0,0.92)]">
-                      <VinylPictureDiscArtwork
+                    <div
+                      className={`lyssn-vinyl-deck @container/deck relative w-full max-w-[min(78vw,640px,68dvh)] aspect-[1110/847] overflow-hidden rounded-[6px] border shadow-[0_32px_90px_rgba(0,0,0,0.9)] ${
+                        deckFinish === 'silver'
+                          ? 'border-white/30 bg-[#666C76]'
+                          : 'border-white/20 bg-[#16171A]'
+                      }`}
+                    >
+                      <StudioVinylDeck
                         track={currentTrack}
-                        station={station ?? null}
+                        station={station}
                         isPlaying={isPlaying}
-                        labelRingDiameterPct={33.6}
-                        outerBevelInset="0%"
+                        duration={duration}
+                        deckFinish={deckFinish}
+                        tonearmMovementEnabled={tonearmMovementEnabled}
                       />
                     </div>
                   )}

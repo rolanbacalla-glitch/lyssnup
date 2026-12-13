@@ -27,7 +27,7 @@ export const CURATED_DECK_PRESETS: ShareableDeckPreset[] = [
   {
     id: 'tokyo-listening-bar',
     name: 'Tokyo Listening Bar',
-    subtitle: 'Ambient Dark obsidian with Direct-Drive Black plinth & warm Analog VU needles',
+    subtitle: 'Ambient Dark obsidian with Direct-Drive Dark Grey plinth & warm Analog VU needles',
     swatches: ['#0A0A0C', '#18181C', '#F59E0B'],
     settings: {
       theme: 'ambient-dark',
@@ -55,7 +55,7 @@ export const CURATED_DECK_PRESETS: ShareableDeckPreset[] = [
   {
     id: 'midnight-analog-studio',
     name: 'Midnight Analog Studio',
-    subtitle: 'Velvet Spatial obsidian, Studio Reference Deck & album-reactive Optical Linear VU',
+    subtitle: 'Velvet Spatial obsidian, Studio Dark Grey deck & album-reactive Optical Linear VU',
     swatches: ['#070709', '#16161B', '#38BDF8'],
     settings: {
       theme: 'default',
@@ -83,7 +83,7 @@ export const CURATED_DECK_PRESETS: ShareableDeckPreset[] = [
   {
     id: 'broadcast-charcoal',
     name: 'Broadcast Charcoal Console',
-    subtitle: 'Matte studio charcoal with high-contrast CRT Vectorscope & Direct-Drive Black deck',
+    subtitle: 'Matte studio charcoal with high-contrast CRT Vectorscope & Direct-Drive Dark Grey deck',
     swatches: ['#111111', '#27272A', '#FF5500'],
     settings: {
       theme: 'studio-waveform',
