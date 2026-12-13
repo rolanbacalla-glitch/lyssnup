@@ -23,6 +23,8 @@ import { NowPlayingStage } from './components/NowPlayingStage';
 import { MobileNowPlayingView } from './components/MobileNowPlayingView';
 import { SidebarNav } from './components/SidebarNav';
 import {
+  hasSeenSplashThisSession,
+  markSplashSeenThisSession,
   readSplashHiddenPreference,
   SplashScreenOverlay,
 } from './components/SplashScreenOverlay';
@@ -283,6 +285,8 @@ export default function App() {
     if (params.get('skipSplash') === '1') return false;
     if (parsePresetFromUrl(window.location.search)) return false;
     if (readSplashHiddenPreference()) return false;
+    if (hasSeenSplashThisSession()) return false;
+    markSplashSeenThisSession();
     return true;
   });
   const scrobbledTrackIdRef = useRef<string | null>(null);
@@ -4002,6 +4006,7 @@ export default function App() {
       <SplashScreenOverlay
         isOpen={isSplashOpen}
         onContinue={() => {
+          markSplashSeenThisSession();
           setIsSplashOpen(false);
           const pending = pendingAutoplayUnlockRef.current;
           if (pending && !hasUserInitiatedPlaybackRef.current) {
@@ -4021,6 +4026,7 @@ export default function App() {
           }
         }}
         onExploreTour={() => {
+          markSplashSeenThisSession();
           setIsSplashOpen(false);
           setIsWalkthroughOpen(true);
         }}
