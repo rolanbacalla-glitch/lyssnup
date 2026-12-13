@@ -1,29 +1,21 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { FolderPlus, Keyboard, Search, X } from 'lucide-react';
 import {
-  Disc3,
-  FolderPlus,
-  Keyboard,
-  Library,
-  MonitorDown,
-  Podcast,
-  Radio,
-  Search,
-  AudioWaveform,
-  Server,
-  Settings,
-  X,
-} from 'lucide-react';
-import { usePWAInstall } from '../hooks/usePWAInstall';
+  SIDEBAR_BOTTOM_SECTIONS,
+  SIDEBAR_PRIMARY_SECTIONS,
+  type ActiveSectionId,
+  type AnyNavTab,
+  type NavigationSection,
+} from '../navigation/sections';
 import { VerluneLogo } from './VerluneLogo';
-import type { NavTab } from '../types/media';
 
 interface SidebarNavProps {
-  activeTab: NavTab;
+  activeTab: ActiveSectionId;
   isExpanded: boolean;
   isMobileOpen: boolean;
-  onSelectTab: (tab: NavTab) => void;
+  onSelectTab: (tab: AnyNavTab) => void;
   onToggleExpand: () => void;
   onOpenMobile: () => void;
   onCloseMobile: () => void;
@@ -31,21 +23,6 @@ interface SidebarNavProps {
   onOpenShortcuts?: () => void;
   onOpenCommandPalette?: () => void;
 }
-
-const SIDEBAR_ITEMS: {
-  id: NavTab;
-  label: string;
-  icon: typeof Disc3;
-}[] = [
-  { id: 'listen-now', label: 'Listen Now', icon: Disc3 },
-  { id: 'live-radio', label: 'Radio', icon: Radio },
-  { id: 'podcasts', label: 'Podcasts & Books', icon: Podcast },
-  { id: 'library', label: 'Library', icon: Library },
-  { id: 'upnp', label: 'UPnP Network', icon: Server },
-  { id: 'streaming', label: 'Streaming', icon: AudioWaveform },
-  { id: 'install', label: 'Install App', icon: MonitorDown },
-  { id: 'settings', label: 'Settings', icon: Settings },
-];
 
 interface VerticalIndicatorState {
   top: number;
@@ -63,32 +40,28 @@ const SidebarLinksList = memo(function SidebarLinksList({
   activeTab,
   expanded,
   isMobile,
-  isInstalled,
   reduceMotion,
+  sections,
   onSelectTab,
   onCloseMobile,
   onTooltipChange,
 }: {
-  activeTab: NavTab;
+  activeTab: ActiveSectionId;
   expanded: boolean;
   isMobile: boolean;
-  isInstalled: boolean;
   reduceMotion: boolean;
-  onSelectTab: (tab: NavTab) => void;
+  sections: readonly NavigationSection[];
+  onSelectTab: (tab: AnyNavTab) => void;
   onCloseMobile: () => void;
   onTooltipChange?: (next: CollapsedTooltipState | null) => void;
 }) {
   const navRef = useRef<HTMLElement | null>(null);
-  const buttonRefs = useRef<Map<NavTab, HTMLButtonElement>>(new Map());
+  const buttonRefs = useRef<Map<ActiveSectionId, HTMLButtonElement>>(new Map());
   const [indicator, setIndicator] = useState<VerticalIndicatorState>({
     top: 0,
-    height: 40,
+    height: 44,
     ready: false,
   });
-
-  const visibleItems = SIDEBAR_ITEMS.filter(
-    (item) => !(item.id === 'install' && isInstalled)
-  );
 
   const measureActive = useCallback(() => {
     const activeBtn = buttonRefs.current.get(activeTab);
@@ -114,7 +87,7 @@ const SidebarLinksList = memo(function SidebarLinksList({
     measureActive();
     const raf = window.requestAnimationFrame(measureActive);
     return () => window.cancelAnimationFrame(raf);
-  }, [measureActive, expanded, isInstalled, isMobile]);
+  }, [measureActive, expanded, isMobile]);
 
   useEffect(() => {
     const navEl = navRef.current;
@@ -136,7 +109,7 @@ const SidebarLinksList = memo(function SidebarLinksList({
     <nav
       ref={navRef}
       aria-label="Main Sidebar Navigation"
-      className="relative flex-1 px-3 py-3 space-y-2 overflow-y-auto overflow-x-hidden touch-pan-y no-scrollbar"
+      className="relative flex-1 px-3 py-3 space-y-1.5 overflow-y-auto overflow-x-hidden touch-pan-y no-scrollbar"
     >
       {/* Scroll-invariant local sliding highlight pill (immune to window.scrollY changes) */}
       {indicator.ready && (
@@ -156,10 +129,9 @@ const SidebarLinksList = memo(function SidebarLinksList({
         />
       )}
 
-      {visibleItems.map((item) => {
+      {sections.map((item) => {
         const Icon = item.icon;
         const isActive = activeTab === item.id;
-        const showGroupDivider = item.id === 'upnp';
 
         const showTooltip = (el: HTMLElement) => {
           if (expanded || !onTooltipChange) return;
@@ -173,64 +145,53 @@ const SidebarLinksList = memo(function SidebarLinksList({
 
         return (
           <div key={item.id}>
-            {showGroupDivider && (
-              <div
-                role="separator"
-                aria-orientation="horizontal"
-                className={`my-2 border-t border-white/10 ${expanded ? 'mx-1' : 'mx-2'}`}
-              />
-            )}
             <motion.button
-            ref={(el) => {
-              if (el) {
-                buttonRefs.current.set(item.id, el);
-              } else {
-                buttonRefs.current.delete(item.id);
-              }
-            }}
-            type="button"
-            aria-current={isActive ? 'page' : undefined}
-            aria-label={!expanded ? item.label : undefined}
-            onClick={() => {
-              onTooltipChange?.(null);
-              onSelectTab(item.id);
-              if (isMobile) onCloseMobile();
-            }}
-            onMouseEnter={(e) => showTooltip(e.currentTarget)}
-            onMouseLeave={() => onTooltipChange?.(null)}
-            onFocus={(e) => showTooltip(e.currentTarget)}
-            onBlur={() => onTooltipChange?.(null)}
-            whileHover={{
-              scale: isActive ? 1.01 : 1.015,
-            }}
-            whileTap={{ scale: 0.96 }}
-            transition={{
-              type: 'spring',
-              stiffness: 420,
-              damping: 28,
-              mass: 0.8,
-            }}
-            className={`group relative z-10 flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-              isActive
-                ? 'text-[#070709] font-semibold'
-                : 'text-white/70 hover:bg-white/[0.07] hover:text-white'
-            } ${expanded ? 'justify-start' : 'justify-center'}`}
-          >
-            <motion.span
-              animate={{
-                scale: isActive ? 1.1 : 1,
+              ref={(el) => {
+                if (el) {
+                  buttonRefs.current.set(item.id, el);
+                } else {
+                  buttonRefs.current.delete(item.id);
+                }
               }}
-              transition={{ type: 'spring', stiffness: 450, damping: 24 }}
-              className="relative z-10 flex items-center justify-center shrink-0"
+              type="button"
+              aria-current={isActive ? 'page' : undefined}
+              aria-label={!expanded ? item.label : undefined}
+              onClick={() => {
+                onTooltipChange?.(null);
+                onSelectTab(item.id);
+                if (isMobile) onCloseMobile();
+              }}
+              onMouseEnter={(e) => showTooltip(e.currentTarget)}
+              onMouseLeave={() => onTooltipChange?.(null)}
+              onFocus={(e) => showTooltip(e.currentTarget)}
+              onBlur={() => onTooltipChange?.(null)}
+              whileHover={reduceMotion ? undefined : { scale: isActive ? 1.01 : 1.015 }}
+              whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+              transition={{
+                type: 'spring',
+                stiffness: 420,
+                damping: 28,
+                mass: 0.8,
+              }}
+              className={`group relative z-10 flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                isActive
+                  ? 'text-[#070709] font-semibold'
+                  : 'text-white/70 hover:bg-white/[0.07] hover:text-white'
+              } ${expanded ? 'justify-start' : 'justify-center'}`}
             >
-              <Icon className="h-[18px] w-[18px] shrink-0" />
-            </motion.span>
+              <motion.span
+                animate={reduceMotion ? undefined : { scale: isActive ? 1.1 : 1 }}
+                transition={{ type: 'spring', stiffness: 450, damping: 24 }}
+                className="relative z-10 flex items-center justify-center shrink-0"
+              >
+                <Icon className="h-[18px] w-[18px] shrink-0" />
+              </motion.span>
 
-            {expanded && (
-              <span className="relative z-10 whitespace-nowrap truncate">
-                {item.label}
-              </span>
-            )}
+              {expanded && (
+                <span className="relative z-10 whitespace-nowrap truncate">
+                  {item.label}
+                </span>
+              )}
             </motion.button>
           </div>
         );
@@ -292,15 +253,52 @@ export const SidebarNav = memo(function SidebarNav({
   }, [isMobileOpen, onCloseMobile]);
 
   const reduceMotion = Boolean(useReducedMotion());
-  const { isInstalled } = usePWAInstall();
+
+  const renderBottomSections = (expanded: boolean, isMobile: boolean) =>
+    SIDEBAR_BOTTOM_SECTIONS.map((item) => {
+      const Icon = item.icon;
+      const isActive = activeTab === item.id;
+      return (
+        <motion.button
+          key={item.id}
+          type="button"
+          aria-current={isActive ? 'page' : undefined}
+          aria-label={!expanded ? item.label : undefined}
+          whileHover={reduceMotion ? undefined : { scale: 1.015 }}
+          whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+          transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+          onClick={() => {
+            setCollapsedTooltip(null);
+            onSelectTab(item.id);
+            if (isMobile) onCloseMobile();
+          }}
+          onMouseEnter={(e) => {
+            if (!isMobile) showCollapsedTooltip(item.label, e.currentTarget);
+          }}
+          onMouseLeave={() => setCollapsedTooltip(null)}
+          onFocus={(e) => {
+            if (!isMobile) showCollapsedTooltip(item.label, e.currentTarget);
+          }}
+          onBlur={() => setCollapsedTooltip(null)}
+          className={`group relative flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+            isActive
+              ? 'bg-white text-[#070709] font-semibold shadow-[0_8px_24px_rgba(255,255,255,0.24)]'
+              : 'text-white/70 hover:bg-white/[0.07] hover:text-white'
+          } ${expanded ? 'justify-start' : 'justify-center'}`}
+        >
+          <Icon className="h-[18px] w-[18px] shrink-0" />
+          {expanded && <span className="whitespace-nowrap truncate">{item.label}</span>}
+        </motion.button>
+      );
+    });
 
   return (
     <>
-      {/* Unified Landscape Tablet & Desktop Full-Height Collapsible Icon-Rail / Expanded Sidebar (>= 640px) */}
+      {/* Unified Tablet & Desktop Full-Height Collapsible Icon-Rail / Expanded Sidebar */}
       <aside
         id="verlune-sidebar"
         aria-label="Primary Sidebar"
-        className={`verlune-glass-chrome hidden sm:flex fixed left-0 top-0 bottom-0 h-dvh pt-[env(safe-area-inset-top)] z-30 flex-col overflow-x-hidden overflow-y-hidden touch-pan-y border-r border-white/15 bg-[#070709]/95 backdrop-blur-2xl transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`verlune-glass-chrome flex fixed left-0 top-0 bottom-0 h-dvh pt-[env(safe-area-inset-top)] z-30 flex-col overflow-x-hidden overflow-y-hidden touch-pan-y border-r border-white/15 bg-[#070709]/95 backdrop-blur-2xl transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
           isExpanded ? 'w-60' : 'w-[64px] md:w-[76px]'
         }`}
       >
@@ -312,8 +310,8 @@ export const SidebarNav = memo(function SidebarNav({
         >
           <motion.button
             type="button"
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.95 }}
+            whileHover={reduceMotion ? undefined : { scale: 1.02 }}
+            whileTap={reduceMotion ? undefined : { scale: 0.95 }}
             transition={{ type: 'spring', stiffness: 420, damping: 26 }}
             onClick={() => {
               setCollapsedTooltip(null);
@@ -327,7 +325,7 @@ export const SidebarNav = memo(function SidebarNav({
             aria-controls="verlune-sidebar"
             aria-label={isExpanded ? 'Collapse sidebar menu' : 'Expand sidebar menu'}
             title={isExpanded ? 'Collapse sidebar menu (⌘B)' : 'Expand sidebar menu (⌘B)'}
-            className={`group relative inline-flex items-center gap-2.5 rounded-2xl px-2 py-1.5 font-display text-lg font-bold tracking-[-0.03em] text-white hover:bg-white/[0.07] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+            className={`group relative inline-flex min-h-[44px] items-center gap-2.5 rounded-2xl px-2 py-1.5 font-display text-lg font-bold tracking-[-0.03em] text-white hover:bg-white/[0.07] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
               isExpanded ? 'w-full justify-start' : 'justify-center'
             }`}
           >
@@ -344,8 +342,8 @@ export const SidebarNav = memo(function SidebarNav({
           <div className="px-3 pt-3 pb-1 overflow-x-hidden">
             <motion.button
               type="button"
-              whileHover={{ scale: 1.015 }}
-              whileTap={{ scale: 0.95 }}
+              whileHover={reduceMotion ? undefined : { scale: 1.015 }}
+              whileTap={reduceMotion ? undefined : { scale: 0.95 }}
               transition={{ type: 'spring', stiffness: 420, damping: 26 }}
               aria-label={!isExpanded ? 'Quick Jump Command Palette (⌘K)' : undefined}
               onClick={() => {
@@ -356,7 +354,7 @@ export const SidebarNav = memo(function SidebarNav({
               onMouseLeave={() => setCollapsedTooltip(null)}
               onFocus={(e) => showCollapsedTooltip('Quick Jump (⌘K)', e.currentTarget)}
               onBlur={() => setCollapsedTooltip(null)}
-              className={`group relative flex w-full items-center gap-2.5 rounded-2xl border border-white/12 bg-white/[0.05] px-3 py-2 text-xs font-medium text-[#D1D5DB] hover:bg-white/[0.11] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+              className={`group relative flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl border border-white/12 bg-white/[0.05] px-3 py-2 text-xs font-medium text-[#D1D5DB] hover:bg-white/[0.11] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
                 isExpanded ? 'justify-between' : 'justify-center'
               }`}
             >
@@ -373,24 +371,26 @@ export const SidebarNav = memo(function SidebarNav({
           </div>
         )}
 
-        {/* Navigation Links */}
+        {/* Primary Navigation Links */}
         <SidebarLinksList
           activeTab={activeTab}
           expanded={isExpanded}
           isMobile={false}
-          isInstalled={isInstalled}
           reduceMotion={reduceMotion}
+          sections={SIDEBAR_PRIMARY_SECTIONS}
           onSelectTab={onSelectTab}
           onCloseMobile={onCloseMobile}
           onTooltipChange={setCollapsedTooltip}
         />
 
-        {/* Bottom Actions: Add Audio & Shortcuts */}
+        {/* Bottom Section: Settings, Add Audio & Shortcuts */}
         <div className="border-t border-white/10 p-3 space-y-2 overflow-x-hidden">
+          {renderBottomSections(isExpanded, false)}
+
           <motion.button
             type="button"
-            whileHover={{ scale: 1.015 }}
-            whileTap={{ scale: 0.95 }}
+            whileHover={reduceMotion ? undefined : { scale: 1.015 }}
+            whileTap={reduceMotion ? undefined : { scale: 0.95 }}
             transition={{ type: 'spring', stiffness: 420, damping: 26 }}
             aria-label={!isExpanded ? 'Add Local Audio' : undefined}
             onClick={() => {
@@ -401,7 +401,7 @@ export const SidebarNav = memo(function SidebarNav({
             onMouseLeave={() => setCollapsedTooltip(null)}
             onFocus={(e) => showCollapsedTooltip('Add Audio', e.currentTarget)}
             onBlur={() => setCollapsedTooltip(null)}
-            className={`group relative flex w-full items-center gap-3 rounded-2xl border border-white/20 bg-white px-3 py-2.5 text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+            className={`group relative flex min-h-[44px] w-full items-center gap-3 rounded-2xl border border-white/20 bg-white px-3 py-2.5 text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
               isExpanded ? 'justify-start' : 'justify-center'
             }`}
           >
@@ -412,8 +412,8 @@ export const SidebarNav = memo(function SidebarNav({
           {onOpenShortcuts && (
             <motion.button
               type="button"
-              whileHover={{ scale: 1.015 }}
-              whileTap={{ scale: 0.95 }}
+              whileHover={reduceMotion ? undefined : { scale: 1.015 }}
+              whileTap={reduceMotion ? undefined : { scale: 0.95 }}
               transition={{ type: 'spring', stiffness: 420, damping: 26 }}
               aria-label={!isExpanded ? 'Keyboard Shortcuts (?)' : undefined}
               onClick={() => {
@@ -424,7 +424,7 @@ export const SidebarNav = memo(function SidebarNav({
               onMouseLeave={() => setCollapsedTooltip(null)}
               onFocus={(e) => showCollapsedTooltip('Keyboard Shortcuts (?)', e.currentTarget)}
               onBlur={() => setCollapsedTooltip(null)}
-              className={`group relative flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-xs font-medium text-[#9CA3AF] hover:bg-white/[0.07] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+              className={`group relative flex min-h-[40px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-xs font-medium text-[#9CA3AF] hover:bg-white/[0.07] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
                 isExpanded ? 'justify-between' : 'justify-center'
               }`}
             >
@@ -463,12 +463,12 @@ export const SidebarNav = memo(function SidebarNav({
       {/* Flex-row spacer matching fixed sidebar width so main content never slides underneath */}
       <div
         aria-hidden="true"
-        className={`hidden sm:block shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        className={`block shrink-0 transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
           isExpanded ? 'w-60' : 'w-[64px] md:w-[76px]'
         }`}
       />
 
-      {/* Mobile Slide-Over Sidebar Drawer */}
+      {/* Slide-Over Sidebar Drawer (fallback if opened programmatically) */}
       <AnimatePresence>
         {isMobileOpen && (
           <div className="fixed inset-0 z-50 flex sm:hidden">
@@ -486,7 +486,9 @@ export const SidebarNav = memo(function SidebarNav({
               initial={{ x: '-100%' }}
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
-              transition={{ type: 'spring', stiffness: 340, damping: 32 }}
+              transition={
+                reduceMotion ? { duration: 0 } : { type: 'spring', stiffness: 340, damping: 32 }
+              }
               className="verlune-glass-drawer relative z-10 flex h-full w-68 max-w-[82vw] flex-col overflow-x-hidden overflow-y-hidden touch-pan-y border-r border-white/15 bg-[#070709]/98 backdrop-blur-2xl shadow-2xl"
             >
               <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
@@ -498,7 +500,7 @@ export const SidebarNav = memo(function SidebarNav({
                   type="button"
                   onClick={onCloseMobile}
                   aria-label="Close navigation menu"
-                  className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-white/85 hover:bg-white/15 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-white/85 hover:bg-white/15 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -508,20 +510,22 @@ export const SidebarNav = memo(function SidebarNav({
                 activeTab={activeTab}
                 expanded={true}
                 isMobile={true}
-                isInstalled={isInstalled}
                 reduceMotion={reduceMotion}
+                sections={SIDEBAR_PRIMARY_SECTIONS}
                 onSelectTab={onSelectTab}
                 onCloseMobile={onCloseMobile}
               />
 
               <div className="border-t border-white/10 p-3 space-y-2">
+                {renderBottomSections(true, true)}
+
                 <button
                   type="button"
                   onClick={() => {
                     onTriggerFilePicker();
                     onCloseMobile();
                   }}
-                  className="flex w-full items-center gap-3 rounded-2xl bg-white px-3 py-2.5 text-sm font-semibold text-[#070709]"
+                  className="flex min-h-[44px] w-full items-center gap-3 rounded-2xl bg-white px-3 py-2.5 text-sm font-semibold text-[#070709]"
                 >
                   <FolderPlus className="h-[18px] w-[18px]" />
                   <span>Add Audio</span>
