@@ -7,6 +7,7 @@ import verluneSplashAlbumCover from '../assets/images/verlune_splash_album_17971
 import type { Track } from '../types/media';
 
 export const SPLASH_HIDE_STORAGE_KEY = 'verlune_hide_splash_v1';
+export const SPLASH_SESSION_SEEN_KEY = 'verlune_splash_seen_session_v1';
 
 export function readSplashHiddenPreference(): boolean {
   if (typeof window === 'undefined') return false;
@@ -25,6 +26,41 @@ export function writeSplashHiddenPreference(hidden: boolean): void {
     } else {
       window.localStorage.removeItem(SPLASH_HIDE_STORAGE_KEY);
     }
+  } catch {
+    // ignore storage errors in restricted contexts
+  }
+}
+
+function isPageReloadNavigation(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const entries = window.performance?.getEntriesByType?.('navigation');
+    const navEntry = entries?.[0] as PerformanceNavigationTiming | undefined;
+    if (navEntry?.type === 'reload') return true;
+    const legacyNav = (
+      window.performance as Performance & { navigation?: { type?: number } }
+    )?.navigation;
+    if (legacyNav?.type === 1) return true;
+  } catch {
+    // ignore unsupported performance APIs
+  }
+  return false;
+}
+
+export function hasSeenSplashThisSession(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (isPageReloadNavigation()) return true;
+  try {
+    return window.sessionStorage.getItem(SPLASH_SESSION_SEEN_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function markSplashSeenThisSession(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(SPLASH_SESSION_SEEN_KEY, 'true');
   } catch {
     // ignore storage errors in restricted contexts
   }
