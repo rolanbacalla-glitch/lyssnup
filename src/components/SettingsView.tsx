@@ -5,6 +5,7 @@ import {
   AudioWaveform,
   Cast,
   Check,
+  ChevronLeft,
   ChevronRight,
   Compass,
   Copy,
@@ -15,9 +16,8 @@ import {
   Info,
   Layers,
   Minimize2,
-  Podcast,
+  MonitorDown,
   RefreshCw,
-  Server,
   Share2,
   SlidersHorizontal,
   Speaker,
@@ -26,8 +26,11 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
+import type { SpotifyAdapterStatus } from '../audio/SpotifyAdapter';
+import type { UPnPBridgeMode, UPnPSocketStatus } from '../audio/UPnPBridgeAdapter';
 import { debugLogger, useDebugLogs } from '../services/debugLogger';
 import type { GoogleCastStatus } from '../services/googleCastService';
+import type { SpotifyConfigInfo } from '../services/spotifyService';
 import {
   buildShareableCurrentSetupUrl,
   buildShareablePresetUrl,
@@ -37,12 +40,29 @@ import type {
   AudioSettings,
   NavTab,
   OutputDevice,
+  SpotifyUserProfile,
+  StreamingProviderId,
+  StreamingProviderState,
+  StreamingQualityTier,
   ThemePresetId,
   Track,
   VisualizerColorMode,
   VisualizerSurfaceMode,
 } from '../types/media';
+import { DesktopAppInstallView } from './DesktopAppInstallView';
 import { getInitialVisualizerMode, VISUALIZER_MODES } from './FrequencyVisualizer';
+import { StreamingView } from './StreamingView';
+
+export type SettingsSectionId =
+  | 'sources'
+  | 'install'
+  | 'appearance'
+  | 'playback'
+  | 'visualiser'
+  | 'equaliser'
+  | 'outputs'
+  | 'sync'
+  | 'diagnostics';
 
 const THEME_PRESETS: Array<{
   id: ThemePresetId;
@@ -88,7 +108,8 @@ const THEME_PRESETS: Array<{
   },
 ];
 
-interface SettingsViewProps {
+export interface SettingsViewProps {
+  initialSection?: SettingsSectionId;
   settings: AudioSettings;
   outputDevices: OutputDevice[];
   activeOutputId: string;
@@ -119,9 +140,53 @@ interface SettingsViewProps {
   onOpenShortcuts?: () => void;
   onOpenWalkthrough?: () => void;
   onShowToast?: (message: string) => void;
+  // Optional Sources & Install wiring (provided by App.tsx / nav)
+  streamingProviders?: StreamingProviderState[];
+  spotifyUser?: SpotifyUserProfile | null;
+  spotifyConfig?: SpotifyConfigInfo | null;
+  spotifySdkStatus?: SpotifyAdapterStatus;
+  isSpotifyLoggingIn?: boolean;
+  isSpotifyRestoring?: boolean;
+  spotifyAuthError?: string | null;
+  onSpotifyLogin?: (clientId?: string) => Promise<boolean | void>;
+  onSpotifyLogout?: () => Promise<void>;
+  onBrowseSpotifyLibrary?: () => void;
+  onUpdateProvider?: (
+    id: StreamingProviderId,
+    patch: Partial<StreamingProviderState>
+  ) => void;
+  onChangeProviderQuality?: (
+    id: StreamingProviderId,
+    tier: StreamingQualityTier
+  ) => void;
+  upnpMode?: UPnPBridgeMode;
+  upnpSocketStatus?: UPnPSocketStatus;
+  upnpServerCount?: number;
+  onOpenUpnpSetup?: () => void;
+  onRefreshUpnp?: () => void;
+  localFolderCount?: number;
+  savedLocalFolderCount?: number;
+  localTrackCount?: number;
+  onTriggerFolderPicker?: () => void;
+  onTriggerFilePicker?: () => void;
+  onOpenLocalLibrary?: () => void;
+  onOpenPlayer?: () => void;
 }
 
+const SECTION_LABELS: Record<SettingsSectionId, string> = {
+  sources: 'Sources',
+  install: 'Install app',
+  appearance: 'Appearance & vinyl deck',
+  playback: 'Playback & DSP',
+  visualiser: 'Visualiser',
+  equaliser: 'Equaliser',
+  outputs: 'Audio zones & outputs',
+  sync: 'Cloud sync & account',
+  diagnostics: 'Diagnostics',
+};
+
 export const SettingsView = memo(function SettingsView({
+  initialSection,
   settings,
   outputDevices,
   activeOutputId,
@@ -152,11 +217,85 @@ export const SettingsView = memo(function SettingsView({
   onOpenShortcuts,
   onOpenWalkthrough,
   onShowToast,
+  streamingProviders,
+  spotifyUser,
+  spotifyConfig,
+  spotifySdkStatus,
+  isSpotifyLoggingIn,
+  isSpotifyRestoring,
+  spotifyAuthError,
+  onSpotifyLogin,
+  onSpotifyLogout,
+  onBrowseSpotifyLibrary,
+  onUpdateProvider,
+  onChangeProviderQuality,
+  upnpMode,
+  upnpSocketStatus,
+  upnpServerCount,
+  onOpenUpnpSetup,
+  onRefreshUpnp,
+  localFolderCount,
+  savedLocalFolderCount,
+  localTrackCount,
+  onTriggerFolderPicker,
+  onTriggerFilePicker,
+  onOpenLocalLibrary,
+  onOpenPlayer,
 }: SettingsViewProps) {
   const [spotifyCastPromptDevice, setSpotifyCastPromptDevice] = useState<string | null>(null);
   const [copiedPresetId, setCopiedPresetId] = useState<string | null>(null);
+  const [sourcesSummary, setSourcesSummary] = useState<string>('Connect services & local folders');
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 639px)').matches
+      : false
+  );
+  const [mobileSection, setMobileSection] = useState<SettingsSectionId | null>(
+    () => initialSection ?? null
+  );
+
   const isSpotifyTrack = currentTrack?.source === 'spotify';
   const isCastDisabled = Boolean(isSpotifyTrack && !castStatus?.isConnected);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const onChange = (event: MediaQueryListEvent) => setIsMobileViewport(event.matches);
+    setIsMobileViewport(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!initialSection) return;
+    if (isMobileViewport) {
+      setMobileSection(initialSection);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
+    const el = document.getElementById(`settings-section-${initialSection}`);
+    if (el) {
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+    }
+  }, [initialSection, isMobileViewport]);
+
+  const handleJumpToSection = (section: SettingsSectionId) => {
+    if (isMobileViewport) {
+      setMobileSection(section);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
+    const el = document.getElementById(`settings-section-${section}`);
+    if (el) {
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+    }
+  };
 
   useEffect(() => {
     if (!isSpotifyTrack) {
@@ -186,81 +325,275 @@ export const SettingsView = memo(function SettingsView({
     URL.revokeObjectURL(url);
   };
 
-  return (
-    <div className="mx-auto max-w-[1040px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
-      <div className="space-y-1.5">
-        <h1 className="font-display text-xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
-          Audio, PocketBase &amp; Spatial Settings
-        </h1>
-        <p className="hidden sm:block text-sm text-[#9CA3AF]">
-          Tune Web Audio DSP parameters, theme presets, PocketBase database URL, UPnP bridge endpoint, and output routing.
-        </p>
-      </div>
+  const activeThemeName =
+    THEME_PRESETS.find((preset) => preset.id === (settings.theme ?? 'default'))?.name ??
+    'Verlune Spatial';
+  const activeOutputName =
+    outputDevices.find((device) => device.id === activeOutputId)?.name ??
+    `${outputDevices.length} outputs available`;
 
-      {/* Mobile Sources & Network Shortcuts (frees up main bottom bar for listening tabs) */}
-      {onSelectTab && (
-        <section
-          aria-label="Sources and network shortcuts"
-          className="sm:hidden tvos-glass rounded-2xl p-4 space-y-3"
-        >
-          <div>
-            <h2 className="font-display text-base font-semibold text-white">
-              Sources &amp; Network Setup
-            </h2>
-            <p className="text-xs text-[#9CA3AF]">
-              Connect Spotify, UPnP media servers, and self-hosted Audiobookshelf.
+  const shouldRenderSection = (section: SettingsSectionId) =>
+    !isMobileViewport || mobileSection === section;
+
+  const showMobileGroupedList = isMobileViewport && mobileSection === null;
+
+  const mobileGroups: Array<{
+    title: string;
+    items: Array<{
+      id: SettingsSectionId;
+      title: string;
+      subtitle: string;
+      icon: typeof AudioWaveform;
+    }>;
+  }> = [
+    {
+      title: 'Music & connections',
+      items: [
+        {
+          id: 'sources',
+          title: 'Sources',
+          subtitle: sourcesSummary,
+          icon: AudioWaveform,
+        },
+        {
+          id: 'outputs',
+          title: 'Audio zones & outputs',
+          subtitle: activeOutputName,
+          icon: Speaker,
+        },
+        {
+          id: 'install',
+          title: 'Install app',
+          subtitle: 'Add Verlune to your device',
+          icon: MonitorDown,
+        },
+      ],
+    },
+    {
+      title: 'Listening & look',
+      items: [
+        {
+          id: 'appearance',
+          title: 'Appearance & vinyl deck',
+          subtitle: activeThemeName,
+          icon: Disc3,
+        },
+        {
+          id: 'playback',
+          title: 'Playback & DSP',
+          subtitle: `Crossfade ${settings.crossfadeSeconds}s · ${settings.targetSampleRate}`,
+          icon: SlidersHorizontal,
+        },
+        {
+          id: 'visualiser',
+          title: 'Visualiser',
+          subtitle:
+            (settings.visualizerSurface ?? 'strip-compact') === 'deck-frame'
+              ? 'Album / Vinyl Deck'
+              : 'Compact Strip',
+          icon: Volume2,
+        },
+        {
+          id: 'equaliser',
+          title: 'Equaliser',
+          subtitle: 'Tone & frequency balance',
+          icon: SlidersHorizontal,
+        },
+      ],
+    },
+    {
+      title: 'Account & system',
+      items: [
+        {
+          id: 'sync',
+          title: 'Cloud sync & account',
+          subtitle: authUser
+            ? authUser.name || authUser.email
+            : pocketbaseOnline
+              ? 'PocketBase connected'
+              : 'Local storage fallback',
+          icon: Database,
+        },
+        ...(canAccessDiagnostics
+          ? [
+              {
+                id: 'diagnostics' as const,
+                title: 'Diagnostics',
+                subtitle: `${diagCounts.fatal} crashes · ${diagCounts.error} errors`,
+                icon: Activity,
+              },
+            ]
+          : []),
+      ],
+    },
+  ];
+
+  const desktopQuickLinks: Array<{ id: SettingsSectionId; label: string }> = [
+    { id: 'sources', label: 'Sources' },
+    { id: 'appearance', label: 'Appearance' },
+    { id: 'playback', label: 'Playback & DSP' },
+    { id: 'visualiser', label: 'Visualiser' },
+    { id: 'equaliser', label: 'Equaliser' },
+    { id: 'sync', label: 'Cloud sync' },
+    { id: 'outputs', label: 'Outputs' },
+    { id: 'install', label: 'Install app' },
+    ...(canAccessDiagnostics ? [{ id: 'diagnostics' as const, label: 'Diagnostics' }] : []),
+  ];
+
+  return (
+    <div className="mx-auto max-w-[1040px] px-4 sm:px-6 pt-5 sm:pt-6 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:pb-12 space-y-6 sm:space-y-8">
+      {/* Mobile Detail Page Header with Back Button */}
+      {isMobileViewport && mobileSection !== null ? (
+        <div className="flex items-center gap-2 -mx-1">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileSection(null);
+              window.scrollTo({ top: 0, behavior: 'auto' });
+            }}
+            className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1 rounded-full px-2.5 text-sm font-medium text-[#D1D5DB] hover:bg-white/10 hover:text-white active:scale-[0.98] transition-all"
+          >
+            <ChevronLeft className="h-5 w-5 shrink-0" />
+            <span>Settings</span>
+          </button>
+          <h1 className="font-display text-lg font-bold tracking-[-0.02em] text-white truncate">
+            {SECTION_LABELS[mobileSection]}
+          </h1>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
+              Settings
+            </h1>
+            <p className="hidden sm:block text-sm text-[#9CA3AF]">
+              Connect music sources, customise appearance and playback, manage outputs, and install Verlune.
             </p>
           </div>
-          <div className="space-y-2">
-            {(
-              [
-                {
-                  tab: 'streaming' as const,
-                  title: 'Streaming Sources',
-                  subtitle: 'Spotify SDK & lossless bridges',
-                  icon: AudioWaveform,
-                },
-                {
-                  tab: 'upnp' as const,
-                  title: 'UPnP & Local Servers',
-                  subtitle: 'DLNA media libraries & folders',
-                  icon: Server,
-                },
-                {
-                  tab: 'podcasts' as const,
-                  title: 'Podcasts & Audiobooks',
-                  subtitle: 'RSS feeds, LibriVox & Audiobookshelf',
-                  icon: Podcast,
-                },
-              ]
-            ).map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.tab}
-                  type="button"
-                  onClick={() => onSelectTab(item.tab)}
-                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3 text-left active:scale-[0.99] transition-transform"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Icon className="h-4 w-4 text-white/85 shrink-0" />
-                    <div className="min-w-0">
-                      <p className="font-display text-sm font-semibold text-white truncate">
-                        {item.title}
-                      </p>
-                      <p className="text-[11px] text-[#9CA3AF] truncate">{item.subtitle}</p>
-                    </div>
-                  </div>
-                  <ChevronRight className="h-4 w-4 text-[#9CA3AF] shrink-0" />
-                </button>
-              );
-            })}
+
+          {/* Desktop Section Jump Pills */}
+          <nav
+            aria-label="Settings sections"
+            className="hidden sm:flex flex-wrap items-center gap-1.5"
+          >
+            {desktopQuickLinks.map((link) => (
+              <button
+                key={link.id}
+                type="button"
+                onClick={() => handleJumpToSection(link.id)}
+                className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#D1D5DB] hover:border-white/25 hover:bg-white/10 hover:text-white transition-colors whitespace-nowrap"
+              >
+                {link.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+      )}
+
+      {/* Mobile Grouped Settings List (drills into detail pages; >=44pt rows) */}
+      {showMobileGroupedList && (
+        <div className="space-y-5">
+          {mobileGroups.map((group) => (
+            <section
+              key={group.title}
+              aria-label={group.title}
+              className="space-y-2"
+            >
+              <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#9CA3AF]">
+                {group.title}
+              </h2>
+              <div className="tvos-glass divide-y divide-white/10 rounded-2xl overflow-hidden">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleJumpToSection(item.id)}
+                      className="flex w-full min-h-[56px] items-center justify-between gap-3 px-4 py-3 text-left hover:bg-white/[0.04] active:bg-white/[0.08] transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] border border-white/10 text-white/90">
+                          <Icon className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="font-display text-sm font-semibold text-white truncate">
+                            {item.title}
+                          </p>
+                          <p className="text-xs text-[#9CA3AF] truncate">{item.subtitle}</p>
+                        </div>
+                      </div>
+                      <ChevronRight className="h-4 w-4 text-[#9CA3AF] shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+
+      {/* Sources Section (Top of Settings) */}
+      {shouldRenderSection('sources') && (
+        <section
+          id="settings-section-sources"
+          data-section="sources"
+          aria-label="Sources"
+          className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4 scroll-mt-6"
+        >
+          <div className="flex items-start gap-3">
+            <AudioWaveform className="h-5 w-5 text-white shrink-0 mt-0.5" />
+            <div>
+              <h2 className="font-display text-lg font-semibold text-white">Sources</h2>
+              <p className="text-xs text-[#9CA3AF]">
+                Connect streaming services, network servers (UPnP/DLNA), and local folders. Browse your music in Collection or Search.
+              </p>
+            </div>
           </div>
+
+          <StreamingView
+            variant="settings"
+            providers={streamingProviders}
+            spotifyUser={spotifyUser}
+            spotifyConfig={spotifyConfig}
+            spotifySdkStatus={spotifySdkStatus}
+            isSpotifyLoggingIn={isSpotifyLoggingIn}
+            isSpotifyRestoring={isSpotifyRestoring}
+            spotifyAuthError={spotifyAuthError}
+            onSpotifyLogin={onSpotifyLogin}
+            onSpotifyLogout={onSpotifyLogout}
+            onBrowseSpotifyLibrary={onBrowseSpotifyLibrary}
+            onUpdateProvider={onUpdateProvider}
+            onChangeProviderQuality={onChangeProviderQuality}
+            upnpBridgeUrl={settings.upnpBridgeUrl}
+            onUpdateUpnpBridgeUrl={(url) => onUpdateSettings({ upnpBridgeUrl: url })}
+            upnpMode={upnpMode}
+            upnpSocketStatus={upnpSocketStatus}
+            upnpServerCount={upnpServerCount}
+            onOpenUpnpSetup={onOpenUpnpSetup}
+            onRefreshUpnp={onRefreshUpnp}
+            localFolderCount={localFolderCount}
+            savedLocalFolderCount={savedLocalFolderCount}
+            localTrackCount={localTrackCount}
+            onTriggerFolderPicker={onTriggerFolderPicker}
+            onTriggerFilePicker={onTriggerFilePicker}
+            onOpenLocalLibrary={onOpenLocalLibrary}
+            onOpenBridgeInstall={() => handleJumpToSection('install')}
+            onOpenOutputSettings={() => handleJumpToSection('outputs')}
+            onShowToast={onShowToast}
+            showOtherStreamingServices={canAccessDiagnostics && !isOwnerPublicPreview}
+            onSourcesStatusSummaryChange={setSourcesSummary}
+          />
         </section>
       )}
 
       {/* Theme Switcher & Vinyl Deck */}
-      <section className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-5">
+      {shouldRenderSection('appearance') && (
+      <section
+        id="settings-section-appearance"
+        data-section="appearance"
+        className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-5 scroll-mt-6"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-lg font-semibold text-white">
@@ -309,7 +642,7 @@ export const SettingsView = memo(function SettingsView({
                 Shareable Deck &amp; Theme Presets
               </h3>
               <p className="text-xs text-[#9CA3AF]">
-                Apply complete theme, turntable, and visualizer rigs or copy a link that recreates your setup.
+                Apply complete theme, turntable, and visualiser rigs or copy a link that recreates your setup.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -443,7 +776,7 @@ export const SettingsView = memo(function SettingsView({
                 Vinyl Deck
               </h3>
               <p className="text-xs text-[#9CA3AF]">
-                Choose between Deck 1 and Deck 2, plinth finish, and tonearm animation behavior.
+                Choose between Deck 1 and Deck 2, plinth finish, and tonearm animation behaviour.
               </p>
             </div>
           </div>
@@ -579,7 +912,7 @@ export const SettingsView = memo(function SettingsView({
               <div>
                 <p className="text-sm font-medium text-white">Plinth Finish</p>
                 <p className="text-xs text-[#9CA3AF]">
-                  Bead-blasted dark grey anodized or silver metallic deck
+                  Bead-blasted dark grey anodised or silver metallic deck
                 </p>
               </div>
               <div className="flex items-center gap-1 rounded-full bg-white/[0.06] border border-white/15 p-1 shrink-0">
@@ -641,10 +974,16 @@ export const SettingsView = memo(function SettingsView({
           </div>
         </div>
       </section>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Audio Engine Card */}
-        <section className="tvos-glass rounded-3xl p-6 space-y-6">
+        {shouldRenderSection('playback') && (
+        <section
+          id="settings-section-playback"
+          data-section="playback"
+          className="tvos-glass rounded-3xl p-6 space-y-6 scroll-mt-6"
+        >
           <div className="flex items-center gap-3">
             <SlidersHorizontal className="h-5 w-5 text-white" />
             <h2 className="font-display text-lg font-semibold text-white">
@@ -676,10 +1015,10 @@ export const SettingsView = memo(function SettingsView({
             <div className="flex items-center justify-between gap-4 border-t border-white/10 pt-4">
               <div>
                 <p className="text-sm font-medium text-white">
-                  Loudness Normalization
+                  Loudness Normalisation
                 </p>
                 <p className="text-xs text-[#9CA3AF]">
-                  Balance gain across local FLAC, live radio, UPnP, and streaming tracks
+                  Balance gain across local FLAC, live radio, network servers, and streaming tracks
                 </p>
               </div>
               <button
@@ -790,18 +1129,20 @@ export const SettingsView = memo(function SettingsView({
             </div>
           </div>
         </section>
+        )}
 
-        {/* UPnP Bridge & Signal Routing */}
+        {/* Network Servers (UPnP/DLNA) Bridge & Signal Routing */}
+        {shouldRenderSection('playback') && (
         <section className="tvos-glass rounded-3xl p-6 space-y-5 flex flex-col justify-between">
           <div className="space-y-5">
             <div className="flex items-center gap-3">
               <Wifi className="h-5 w-5 text-white" />
               <div>
                 <h2 className="font-display text-lg font-semibold text-white">
-                  UPnP &amp; Network Bridge
+                  Network servers (UPnP/DLNA) bridge
                 </h2>
                 <p className="text-xs text-[#9CA3AF]">
-                  WebSocket control endpoint for external DLNA / UPnP media servers
+                  WebSocket control endpoint for local DLNA and UPnP media servers
                 </p>
               </div>
             </div>
@@ -811,7 +1152,7 @@ export const SettingsView = memo(function SettingsView({
                 htmlFor="upnp-bridge-url-input"
                 className="block text-xs font-medium text-[#D1D5DB]"
               >
-                UPnP WebSocket Bridge URL
+                Network bridge WebSocket URL
               </label>
               <input
                 id="upnp-bridge-url-input"
@@ -826,13 +1167,14 @@ export const SettingsView = memo(function SettingsView({
           <div className="border-t border-white/10 pt-4 space-y-1.5 text-xs text-[#9CA3AF]">
             <p className="font-medium text-white">Real-Time FFT Audio Pipeline</p>
             <p>
-              Local audio, UPnP streams, and live radio drive 60 fps stereo Web Audio FFT &amp; L/R phase goniometers automatically; Spotify streams support tab audio sync or BPM-synced fallback.
+              Local audio, network server streams, and live radio drive 60 fps stereo Web Audio FFT &amp; L/R phase goniometers automatically; Spotify streams support tab audio sync or BPM-synced fallback.
             </p>
           </div>
         </section>
+        )}
 
         {/* Visualiser Studio & Controller */}
-        {(() => {
+        {shouldRenderSection('visualiser') && (() => {
           const activeModeId = settings.visualizerMode ?? getInitialVisualizerMode();
           const activeModeMeta =
             VISUALIZER_MODES.find((m) => m.id === activeModeId) ?? VISUALIZER_MODES[0];
@@ -842,7 +1184,11 @@ export const SettingsView = memo(function SettingsView({
             settings.visualizerColorMode ?? 'album';
 
           return (
-            <section className="tvos-glass rounded-3xl p-6 space-y-6 md:col-span-2">
+            <section
+              id="settings-section-visualiser"
+              data-section="visualiser"
+              className="tvos-glass rounded-3xl p-6 space-y-6 md:col-span-2 scroll-mt-6"
+            >
               <div className="flex items-center gap-3">
                 <Volume2 className="h-5 w-5 text-white" />
                 <div>
@@ -850,7 +1196,7 @@ export const SettingsView = memo(function SettingsView({
                     Visualiser Preferences
                   </h2>
                   <p className="text-xs text-[#9CA3AF]">
-                    Choose where the visualiser renders, its colour mapping, and responsiveness. Switch effects live on Listen Now.
+                    Choose where the visualiser renders, its colour mapping, and responsiveness. Switch effects live on Home.
                   </p>
                 </div>
               </div>
@@ -998,10 +1344,23 @@ export const SettingsView = memo(function SettingsView({
         })()}
 
         {/* Equaliser & Tone Controls */}
-        <EqualizerPanel />
+        {shouldRenderSection('equaliser') && (
+          <div
+            id="settings-section-equaliser"
+            data-section="equaliser"
+            className="md:col-span-2 scroll-mt-6"
+          >
+            <EqualizerPanel />
+          </div>
+        )}
 
         {/* PocketBase Persistence Configuration */}
-        <section className="tvos-glass rounded-3xl p-6 space-y-4 md:col-span-2">
+        {shouldRenderSection('sync') && (
+        <section
+          id="settings-section-sync"
+          data-section="sync"
+          className="tvos-glass rounded-3xl p-6 space-y-4 md:col-span-2 scroll-mt-6"
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <Database className="h-5 w-5 text-white" />
@@ -1100,8 +1459,11 @@ export const SettingsView = memo(function SettingsView({
                 {onOpenOtherStreamingServices && (
                   <button
                     type="button"
-                    onClick={onOpenOtherStreamingServices}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0"
+                    onClick={() => {
+                      handleJumpToSection('sources');
+                      onOpenOtherStreamingServices();
+                    }}
+                    className="inline-flex min-h-[44px] sm:min-h-0 items-center justify-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0"
                   >
                     <Layers className="h-3.5 w-3.5" />
                     <span>Other Streaming Services</span>
@@ -1150,9 +1512,15 @@ export const SettingsView = memo(function SettingsView({
             </div>
           )}
         </section>
+        )}
 
         {/* Output Routing */}
-        <section className="tvos-glass rounded-3xl p-6 space-y-4 md:col-span-2">
+        {shouldRenderSection('outputs') && (
+        <section
+          id="settings-section-outputs"
+          data-section="outputs"
+          className="tvos-glass rounded-3xl p-6 space-y-4 md:col-span-2 scroll-mt-6"
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <Speaker className="h-5 w-5 text-white" />
@@ -1161,7 +1529,7 @@ export const SettingsView = memo(function SettingsView({
                   Audio Zones &amp; Hardware DAC Routing ({outputDevices.length})
                 </h2>
                 <p className="text-xs text-[#9CA3AF]">
-                  Enumerates attached USB DACs, CoreAudio/WASAPI sinks, Roon Ready RAAT bridges, AirPlay 2 speakers, Chromecast receivers, and UPnP renderers
+                  Enumerates attached USB DACs, CoreAudio/WASAPI sinks, Roon Ready RAAT bridges, AirPlay 2 speakers, Chromecast receivers, and network renderers (UPnP/DLNA)
                 </p>
               </div>
             </div>
@@ -1388,10 +1756,44 @@ export const SettingsView = memo(function SettingsView({
             )}
           </div>
         </section>
+        )}
+
+        {/* Install App Section (embedded DesktopAppInstallView, no duplicate page title) */}
+        {shouldRenderSection('install') && (
+          <section
+            id="settings-section-install"
+            data-section="install"
+            aria-label="Install app"
+            className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4 md:col-span-2 scroll-mt-6"
+          >
+            <div className="flex items-start gap-3">
+              <MonitorDown className="h-5 w-5 text-white shrink-0 mt-0.5" />
+              <div>
+                <h2 className="font-display text-lg font-semibold text-white">Install app</h2>
+                <p className="text-xs text-[#9CA3AF]">
+                  Add Verlune to your desktop taskbar, Dock, or home screen for a dedicated player window.
+                </p>
+              </div>
+            </div>
+
+            <DesktopAppInstallView
+              variant="settings"
+              onOpenPlayer={
+                onOpenPlayer ?? (onSelectTab ? () => onSelectTab('listen-now') : undefined)
+              }
+              onShowToast={onShowToast}
+              onOpenWalkthrough={onOpenWalkthrough}
+            />
+          </section>
+        )}
 
         {/* Troubleshooting & Crash Diagnostics (Owner-Only: rolan.bacalla@gmail.com) */}
-        {canAccessDiagnostics && (
-          <section className="tvos-glass rounded-3xl p-4 sm:p-6 space-y-4 md:col-span-2">
+        {canAccessDiagnostics && shouldRenderSection('diagnostics') && (
+          <section
+            id="settings-section-diagnostics"
+            data-section="diagnostics"
+            className="tvos-glass rounded-3xl p-4 sm:p-6 space-y-4 md:col-span-2 scroll-mt-6"
+          >
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-start sm:items-center gap-3 min-w-0">
                 <Activity className="h-5 w-5 mt-0.5 sm:mt-0 text-white shrink-0" />
@@ -1439,6 +1841,7 @@ export const SettingsView = memo(function SettingsView({
         )}
 
         {/* Legal, Brand Assets & Compliance */}
+        {(!isMobileViewport || mobileSection === null) && (
         <footer className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 px-2 pt-2 pb-4 text-xs text-[#9CA3AF]">
           <span>Verlune Spatial Web Media Player</span>
           <div className="flex flex-wrap items-center gap-4">
@@ -1480,6 +1883,7 @@ export const SettingsView = memo(function SettingsView({
             </a>
           </div>
         </footer>
+        )}
       </div>
     </div>
   );

@@ -29,6 +29,13 @@ import {
   X,
 } from 'lucide-react';
 import { preloadSpotifySdk, type SpotifyAdapterStatus } from '../audio/SpotifyAdapter';
+import type { UPnPBridgeMode, UPnPSocketStatus } from '../audio/UPnPBridgeAdapter';
+import {
+  buildSourceRows,
+  summarizeSourceStatuses,
+  type SourceRowDescriptor,
+} from './settings/sourceStatus';
+import { SourceStatusBadge } from './settings/SourceStatusBadge';
 import {
   ExternalAuthExpiredError,
   ExternalOAuthSetupRequiredError,
@@ -85,50 +92,84 @@ import type {
 import { formatTime } from '../utils/lrcParser';
 import { StreamingBrandLogo } from './StreamingBrandLogo';
 
-interface StreamingViewProps {
-  providers: StreamingProviderState[];
+export interface StreamingViewProps {
+  variant?: 'page' | 'settings';
+  providers?: StreamingProviderState[];
   currentTrackId?: string;
-  spotifyUser: SpotifyUserProfile | null;
-  spotifyConfig: SpotifyConfigInfo | null;
-  spotifySdkStatus: SpotifyAdapterStatus;
-  isSpotifyLoggingIn: boolean;
+  spotifyUser?: SpotifyUserProfile | null;
+  spotifyConfig?: SpotifyConfigInfo | null;
+  spotifySdkStatus?: SpotifyAdapterStatus;
+  isSpotifyLoggingIn?: boolean;
   isSpotifyRestoring?: boolean;
-  spotifyAuthError: string | null;
-  onSpotifyLogin: (clientId?: string) => Promise<boolean | void>;
-  onSpotifyLogout: () => Promise<void>;
-  onBrowseSpotifyLibrary: () => void;
+  spotifyAuthError?: string | null;
+  onSpotifyLogin?: (clientId?: string) => Promise<boolean | void>;
+  onSpotifyLogout?: () => Promise<void>;
+  onBrowseSpotifyLibrary?: () => void;
   onPlayTrack?: (track: Track) => void;
   onPlayAlbum?: (tracks: Track[], startIndex?: number) => void;
   onAddToQueue?: (track: Track) => void;
   onOpenLiveRadio?: () => void;
   onOpenLocalLibrary?: () => void;
   onTriggerFilePicker?: () => void;
+  onTriggerFolderPicker?: () => void;
   onOpenUpnpSetup?: () => void;
   onOpenBridgeInstall?: () => void;
   onOpenOutputSettings?: () => void;
   onShowToast?: (message: string) => void;
-  onUpdateProvider: (
+  onUpdateProvider?: (
     id: StreamingProviderId,
     patch: Partial<StreamingProviderState>
   ) => void;
-  onChangeProviderQuality: (
+  onChangeProviderQuality?: (
     id: StreamingProviderId,
     tier: StreamingQualityTier
   ) => void;
   showOtherStreamingServices?: boolean;
   isFavoriteTrack?: (track: Track) => boolean;
   onToggleFavoriteTrack?: (track: Track) => void;
+  upnpBridgeUrl?: string;
+  onUpdateUpnpBridgeUrl?: (url: string) => void;
+  upnpMode?: UPnPBridgeMode;
+  upnpSocketStatus?: UPnPSocketStatus;
+  upnpServerCount?: number;
+  onRefreshUpnp?: () => void;
+  localFolderCount?: number;
+  savedLocalFolderCount?: number;
+  localTrackCount?: number;
+  onSourcesStatusSummaryChange?: (summary: string) => void;
 }
 
+const DEFAULT_SPOTIFY_SDK_STATUS: SpotifyAdapterStatus = {
+  sdkReady: false,
+  sdkDeviceId: null,
+  sdkError: null,
+  preferredDeviceId: null,
+  tabCaptureActive: false,
+  tabCaptureSupported: false,
+};
+
+const FALLBACK_SPOTIFY_PROVIDER: StreamingProviderState = {
+  id: 'spotify',
+  name: 'Spotify',
+  sdkLabel: 'Web Playback SDK & Spotify Connect',
+  qualitySpec: 'Ogg Vorbis 320 kbps',
+  accentColor: '#1DB954',
+  status: 'disconnected',
+  accountLabel: 'Not signed in',
+  selectedQuality: 'best',
+  availableQualities: [],
+};
+
 export const StreamingView = memo(function StreamingView({
-  providers,
+  variant = 'page',
+  providers = [],
   currentTrackId,
-  spotifyUser,
-  spotifyConfig,
-  spotifySdkStatus,
-  isSpotifyLoggingIn,
+  spotifyUser = null,
+  spotifyConfig = null,
+  spotifySdkStatus = DEFAULT_SPOTIFY_SDK_STATUS,
+  isSpotifyLoggingIn = false,
   isSpotifyRestoring = false,
-  spotifyAuthError,
+  spotifyAuthError = null,
   onSpotifyLogin,
   onSpotifyLogout,
   onBrowseSpotifyLibrary,
@@ -138,6 +179,7 @@ export const StreamingView = memo(function StreamingView({
   onOpenLiveRadio,
   onOpenLocalLibrary,
   onTriggerFilePicker,
+  onTriggerFolderPicker,
   onOpenUpnpSetup,
   onOpenBridgeInstall,
   onOpenOutputSettings,
@@ -147,7 +189,21 @@ export const StreamingView = memo(function StreamingView({
   showOtherStreamingServices = false,
   isFavoriteTrack,
   onToggleFavoriteTrack,
+  upnpBridgeUrl = '',
+  onUpdateUpnpBridgeUrl,
+  upnpMode,
+  upnpSocketStatus,
+  upnpServerCount = 0,
+  onRefreshUpnp,
+  localFolderCount = 0,
+  savedLocalFolderCount = 0,
+  localTrackCount = 0,
+  onSourcesStatusSummaryChange,
 }: StreamingViewProps) {
+  const isSettingsEmbedded = variant === 'settings';
+  const [expandedSourceConfig, setExpandedSourceConfig] = useState<
+    'youtube-music' | 'network-servers' | null
+  >(null);
   const [modalProvider, setModalProvider] = useState<StreamingProviderState | null>(null);
   const [clientIdDraft, setClientIdDraft] = useState('');
   const [copiedUri, setCopiedUri] = useState(false);
@@ -215,6 +271,48 @@ export const StreamingView = memo(function StreamingView({
 
   useEffect(() => {
     const controller = new AbortController();
+
+    void fetchExternalAuthStatus(controller.signal)
+      .then((bundle) => {
+        if (!controller.signal.aborted) {
+          setExternalAuth(bundle);
+        }
+      })
+      .catch(() => {
+        // Non-fatal; public mode remains active
+      });
+
+    void fetchCuratedYouTube('npr-tiny-desk', controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setYoutubeApiKeyConfigured(res.youtubeApiKeyConfigured);
+        if (!isSettingsEmbedded) {
+          if (res.feeds.length > 0) setYoutubeFeeds(res.feeds);
+          setActiveYoutubeFeed(res.feedId);
+          setYoutubeItems(res.items);
+          const feedLabel =
+            res.feeds.find((f) => f.id === res.feedId)?.label ?? 'Live Sessions';
+          setYoutubeModeLabel(feedLabel);
+        }
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        if (!isSettingsEmbedded) {
+          setYoutubeError(
+            err instanceof Error ? err.message : 'Unable to load curated YouTube sessions'
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setYoutubeLoading(false);
+      });
+
+    if (isSettingsEmbedded) {
+      setMixcloudLoading(false);
+      setSoundCloudLoading(false);
+      return () => controller.abort();
+    }
+
     setMixcloudLoading(true);
     setMixcloudError(null);
     void fetchMixcloudDiscover('deep-house', 8, controller.signal)
@@ -246,39 +344,8 @@ export const StreamingView = memo(function StreamingView({
         if (!controller.signal.aborted) setSoundCloudLoading(false);
       });
 
-    void fetchExternalAuthStatus(controller.signal)
-      .then((bundle) => {
-        if (!controller.signal.aborted) {
-          setExternalAuth(bundle);
-        }
-      })
-      .catch(() => {
-        // Non-fatal; public mode remains active
-      });
-
-    void fetchCuratedYouTube('npr-tiny-desk', controller.signal)
-      .then((res) => {
-        if (controller.signal.aborted) return;
-        if (res.feeds.length > 0) setYoutubeFeeds(res.feeds);
-        setActiveYoutubeFeed(res.feedId);
-        setYoutubeItems(res.items);
-        setYoutubeApiKeyConfigured(res.youtubeApiKeyConfigured);
-        const feedLabel =
-          res.feeds.find((f) => f.id === res.feedId)?.label ?? 'Live Sessions';
-        setYoutubeModeLabel(feedLabel);
-      })
-      .catch((err) => {
-        if (controller.signal.aborted) return;
-        setYoutubeError(
-          err instanceof Error ? err.message : 'Unable to load curated YouTube sessions'
-        );
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setYoutubeLoading(false);
-      });
-
     return () => controller.abort();
-  }, []);
+  }, [isSettingsEmbedded]);
 
   useEffect(() => {
     if (!showOtherStreamingServices) {
@@ -529,10 +596,12 @@ export const StreamingView = memo(function StreamingView({
         );
       }
       onShowToast?.(`Signed in to ${label} as ${user.displayName}`);
-      if (provider === 'mixcloud') {
-        await handleMixcloudTabChange('favorites');
-      } else {
-        await handleSoundCloudTabChange('likes');
+      if (!isSettingsEmbedded) {
+        if (provider === 'mixcloud') {
+          await handleMixcloudTabChange('favorites');
+        } else {
+          await handleSoundCloudTabChange('likes');
+        }
       }
     } catch (err) {
       if (err instanceof ExternalOAuthSetupRequiredError) {
@@ -562,11 +631,13 @@ export const StreamingView = memo(function StreamingView({
           : prev
       );
       onShowToast?.(`Signed out of ${label}`);
-      if (provider === 'mixcloud' && mixcloudTab !== 'discover') {
-        await handleMixcloudTabChange('discover');
-      }
-      if (provider === 'soundcloud' && soundCloudTab !== 'curated') {
-        await handleSoundCloudTabChange('curated');
+      if (!isSettingsEmbedded) {
+        if (provider === 'mixcloud' && mixcloudTab !== 'discover') {
+          await handleMixcloudTabChange('discover');
+        }
+        if (provider === 'soundcloud' && soundCloudTab !== 'curated') {
+          await handleSoundCloudTabChange('curated');
+        }
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : `Unable to sign out of ${label}`;
@@ -725,6 +796,7 @@ export const StreamingView = memo(function StreamingView({
     soundCloudSearchEnabled || Boolean(externalAuth?.soundcloud.connected);
 
   const activeProviders = providers.filter((provider) => provider.id === 'spotify');
+  const spotifyProvider = activeProviders[0] ?? FALLBACK_SPOTIFY_PROVIDER;
   const activeSetupSpec = setupServiceId
     ? OTHER_STREAMING_SERVICES.find((s) => s.id === setupServiceId) ?? null
     : null;
@@ -733,8 +805,428 @@ export const StreamingView = memo(function StreamingView({
     : null;
   const configuredCount = Object.keys(savedSetups).length;
 
+  const sourceRows: SourceRowDescriptor[] = buildSourceRows({
+    spotifyUser,
+    spotifySdkStatus,
+    isSpotifyRestoring,
+    youtubeApiKeyConfigured,
+    externalAuth,
+    soundCloudSearchEnabled,
+    upnpMode,
+    upnpSocketStatus,
+    upnpServerCount,
+    upnpBridgeUrl,
+    localFolderCount,
+    savedLocalFolderCount,
+    localTrackCount,
+  });
+
+  const sourceSummary = summarizeSourceStatuses(sourceRows);
+
+  useEffect(() => {
+    onSourcesStatusSummaryChange?.(sourceSummary.summaryText);
+  }, [onSourcesStatusSummaryChange, sourceSummary.summaryText]);
+
+  const renderEmbeddedSourcesList = () => (
+    <div className="space-y-5">
+      <div className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[0.02]">
+        {sourceRows.map((row) => {
+          const renderIcon = () => {
+            switch (row.id) {
+              case 'spotify':
+                return (
+                  <div
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15"
+                    style={{ backgroundColor: 'rgba(29, 185, 84, 0.16)' }}
+                  >
+                    <StreamingBrandLogo brand="spotify" size="md" />
+                  </div>
+                );
+              case 'youtube-music':
+                return (
+                  <div
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15"
+                    style={{ backgroundColor: 'rgba(255, 0, 51, 0.16)' }}
+                  >
+                    <StreamingBrandLogo brand="youtube-music" size="md" />
+                  </div>
+                );
+              case 'soundcloud':
+                return (
+                  <div
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15"
+                    style={{ backgroundColor: 'rgba(255, 85, 0, 0.16)' }}
+                  >
+                    <StreamingBrandLogo brand="soundcloud" size="md" />
+                  </div>
+                );
+              case 'mixcloud':
+                return (
+                  <div
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15"
+                    style={{ backgroundColor: 'rgba(80, 0, 255, 0.18)' }}
+                  >
+                    <StreamingBrandLogo brand="mixcloud" size="md" />
+                  </div>
+                );
+              case 'network-servers':
+                return (
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.07] text-white">
+                    <Server className="h-5 w-5" />
+                  </div>
+                );
+              case 'local-folders':
+                return (
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-sky-400/25 bg-sky-500/15 text-sky-300">
+                    <FolderOpen className="h-5 w-5" />
+                  </div>
+                );
+            }
+          };
+
+          const renderActions = () => {
+            switch (row.id) {
+              case 'spotify':
+                return (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {spotifyUser ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openModal(spotifyProvider)}
+                          className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3.5 py-2 sm:py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap"
+                        >
+                          <Settings2 className="h-3.5 w-3.5" />
+                          <span>Configure</span>
+                        </button>
+                        {onSpotifyLogout && (
+                          <button
+                            type="button"
+                            onClick={() => void onSpotifyLogout()}
+                            className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3.5 py-2 sm:py-1.5 text-xs font-medium text-[#D1D5DB] hover:bg-white/15 hover:text-white transition-colors whitespace-nowrap"
+                          >
+                            <LogOut className="h-3.5 w-3.5" />
+                            <span>Disconnect</span>
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isSpotifyLoggingIn}
+                        onClick={() => openModal(spotifyProvider)}
+                        className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-full bg-[#1DB954] px-4 py-2 sm:py-1.5 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] disabled:opacity-60 transition-colors whitespace-nowrap"
+                      >
+                        <LogIn className="h-3.5 w-3.5" />
+                        <span>{isSpotifyLoggingIn ? 'Connecting…' : 'Connect'}</span>
+                      </button>
+                    )}
+                  </div>
+                );
+
+              case 'youtube-music':
+                return (
+                  <button
+                    type="button"
+                    aria-expanded={expandedSourceConfig === 'youtube-music'}
+                    onClick={() =>
+                      setExpandedSourceConfig((prev) =>
+                        prev === 'youtube-music' ? null : 'youtube-music'
+                      )
+                    }
+                    className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3.5 py-2 sm:py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap"
+                  >
+                    <Settings2 className="h-3.5 w-3.5" />
+                    <span>{expandedSourceConfig === 'youtube-music' ? 'Hide' : 'Configure'}</span>
+                  </button>
+                );
+
+              case 'soundcloud':
+                return externalAuth?.soundcloud.connected ? (
+                  <button
+                    type="button"
+                    disabled={signingOutExternal === 'soundcloud'}
+                    onClick={() => void handleExternalSignOut('soundcloud')}
+                    className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3.5 py-2 sm:py-1.5 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-50 transition-colors whitespace-nowrap"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>{signingOutExternal === 'soundcloud' ? 'Disconnecting…' : 'Disconnect'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={signingInExternal === 'soundcloud'}
+                    onClick={() => void handleExternalSignIn('soundcloud')}
+                    className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-full bg-[#FF5500] px-4 py-2 sm:py-1.5 text-xs font-semibold text-white hover:bg-[#ff6a1f] disabled:opacity-60 transition-colors whitespace-nowrap"
+                  >
+                    {signingInExternal === 'soundcloud' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <LogIn className="h-3.5 w-3.5" />
+                    )}
+                    <span>{signingInExternal === 'soundcloud' ? 'Connecting…' : 'Connect'}</span>
+                  </button>
+                );
+
+              case 'mixcloud':
+                return externalAuth?.mixcloud.connected ? (
+                  <button
+                    type="button"
+                    disabled={signingOutExternal === 'mixcloud'}
+                    onClick={() => void handleExternalSignOut('mixcloud')}
+                    className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3.5 py-2 sm:py-1.5 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-50 transition-colors whitespace-nowrap"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>{signingOutExternal === 'mixcloud' ? 'Disconnecting…' : 'Disconnect'}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={signingInExternal === 'mixcloud'}
+                    onClick={() => void handleExternalSignIn('mixcloud')}
+                    className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-full bg-[#5000FF] px-4 py-2 sm:py-1.5 text-xs font-semibold text-white hover:bg-[#611aff] disabled:opacity-60 transition-colors whitespace-nowrap"
+                  >
+                    {signingInExternal === 'mixcloud' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <LogIn className="h-3.5 w-3.5" />
+                    )}
+                    <span>{signingInExternal === 'mixcloud' ? 'Connecting…' : 'Connect'}</span>
+                  </button>
+                );
+
+              case 'network-servers':
+                return (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      aria-expanded={expandedSourceConfig === 'network-servers'}
+                      onClick={() =>
+                        setExpandedSourceConfig((prev) =>
+                          prev === 'network-servers' ? null : 'network-servers'
+                        )
+                      }
+                      className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3.5 py-2 sm:py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap"
+                    >
+                      <Settings2 className="h-3.5 w-3.5" />
+                      <span>
+                        {expandedSourceConfig === 'network-servers' ? 'Hide' : 'Configure'}
+                      </span>
+                    </button>
+                  </div>
+                );
+
+              case 'local-folders':
+                return (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(onTriggerFolderPicker || onTriggerFilePicker) && (
+                      <button
+                        type="button"
+                        onClick={onTriggerFolderPicker ?? onTriggerFilePicker}
+                        className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-full bg-white px-4 py-2 sm:py-1.5 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>{row.status === 'connected' ? 'Add folder' : 'Connect folder'}</span>
+                      </button>
+                    )}
+                    {onOpenLocalLibrary && (
+                      <button
+                        type="button"
+                        onClick={onOpenLocalLibrary}
+                        className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3.5 py-2 sm:py-1.5 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap"
+                      >
+                        <Settings2 className="h-3.5 w-3.5" />
+                        <span>Manage</span>
+                      </button>
+                    )}
+                  </div>
+                );
+            }
+          };
+
+          return (
+            <div key={row.id} className="px-4 py-3.5 sm:px-5 sm:py-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                  {renderIcon()}
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="font-display text-sm sm:text-base font-semibold text-white">
+                        {row.name}
+                      </h3>
+                      <SourceStatusBadge status={row.status} label={row.statusLabel} />
+                    </div>
+                    <p className="text-xs text-[#9CA3AF] leading-relaxed">{row.detail}</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 sm:pl-2">{renderActions()}</div>
+              </div>
+
+              {row.id === 'youtube-music' && expandedSourceConfig === 'youtube-music' && (
+                <div className="rounded-xl border border-white/10 bg-black/30 p-3.5 text-xs text-[#D1D5DB] space-y-2">
+                  <p className="font-medium text-white">
+                    {youtubeApiKeyConfigured
+                      ? 'YouTube Data API v3 is configured on your server.'
+                      : 'Zero-key mode is active.'}
+                  </p>
+                  <p className="text-[#9CA3AF] leading-relaxed">
+                    {youtubeApiKeyConfigured
+                      ? 'Full YouTube Music catalogue search, playlists, and music video lookups are available in Search and Collection.'
+                      : 'You can play music.youtube.com links, playlists, and curated live sessions immediately. To unlock full catalogue search, configure YOUTUBE_API_KEY in your server environment.'}
+                  </p>
+                </div>
+              )}
+
+              {row.id === 'network-servers' && expandedSourceConfig === 'network-servers' && (
+                <div className="rounded-xl border border-white/10 bg-black/30 p-3.5 space-y-3">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="sources-network-bridge-url"
+                      className="block text-xs font-medium text-[#D1D5DB]"
+                    >
+                      Network bridge WebSocket address
+                    </label>
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                      <input
+                        id="sources-network-bridge-url"
+                        type="text"
+                        value={upnpBridgeUrl}
+                        onChange={(e) => onUpdateUpnpBridgeUrl?.(e.target.value)}
+                        placeholder="ws://localhost:8787"
+                        disabled={!onUpdateUpnpBridgeUrl}
+                        className="flex-1 min-h-[44px] sm:min-h-[38px] rounded-xl bg-black/45 border border-white/15 px-3.5 py-2 font-mono-tabular text-xs text-white focus:border-white/40 focus:outline-none disabled:opacity-60"
+                      />
+                      {onRefreshUpnp && (
+                        <button
+                          type="button"
+                          onClick={onRefreshUpnp}
+                          className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <span>Reconnect</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#9CA3AF]">
+                    <span>
+                      Connect Synology, MinimServer, Plex DLNA, or local network drives via the bridge.
+                    </span>
+                    {onOpenUpnpSetup && (
+                      <button
+                        type="button"
+                        onClick={onOpenUpnpSetup}
+                        className="inline-flex min-h-[44px] sm:min-h-[32px] items-center gap-1 font-medium text-white hover:underline whitespace-nowrap"
+                      >
+                        <span>Open raw folder browser (troubleshooting)</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {row.id === 'soundcloud' && soundCloudError && (
+                <div className="flex items-start gap-2 rounded-xl bg-rose-500/15 border border-rose-400/30 px-3 py-2 text-xs text-rose-100">
+                  <AlertCircle className="h-4 w-4 shrink-0 text-rose-300 mt-0.5" />
+                  <span>{soundCloudError}</span>
+                </div>
+              )}
+
+              {row.id === 'mixcloud' && mixcloudError && (
+                <div className="flex items-start gap-2 rounded-xl bg-rose-500/15 border border-rose-400/30 px-3 py-2 text-xs text-rose-100">
+                  <AlertCircle className="h-4 w-4 shrink-0 text-rose-300 mt-0.5" />
+                  <span>{mixcloudError}</span>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Owner-only guided setup for additional streaming services */}
+      {showOtherStreamingServices && (
+        <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display text-sm font-semibold text-white">
+                Other streaming services
+              </h3>
+              <p className="text-xs text-[#9CA3AF]">
+                TIDAL · Apple Music · Qobuz · Deezer · Amazon Music ({configuredCount} of{' '}
+                {OTHER_STREAMING_SERVICES.length} configured)
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openOtherServiceSetup('tidal')}
+              className="inline-flex min-h-[44px] sm:min-h-[34px] items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Configure bridge</span>
+            </button>
+          </div>
+          <div className="divide-y divide-white/10">
+            {OTHER_STREAMING_SERVICES.map((service) => {
+              const saved = savedSetups[service.id];
+              const savedMethod = saved
+                ? service.methods.find((m) => m.id === saved.method)
+                : null;
+              return (
+                <button
+                  key={service.id}
+                  type="button"
+                  onClick={() => openOtherServiceSetup(service.id)}
+                  className="group w-full min-h-[48px] flex items-center justify-between gap-3 py-2.5 text-left transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-xl"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10"
+                      style={{ backgroundColor: `${service.accentColor}1a` }}
+                    >
+                      <StreamingBrandLogo brand={service.brand} size="sm" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-white truncate">{service.name}</p>
+                      <p className="text-xs text-[#9CA3AF] truncate">
+                        {savedMethod ? savedMethod.label : `${service.maxQuality} · ${service.apiAccessLabel}`}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-[#D1D5DB] group-hover:text-white whitespace-nowrap shrink-0">
+                    {saved ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        <span>Configured</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Set up</span>
+                        <ChevronRight className="h-3.5 w-3.5 text-[#9CA3AF]" />
+                      </>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-9">
+    <div
+      className={
+        isSettingsEmbedded
+          ? 'space-y-5'
+          : 'mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-9'
+      }
+    >
+      {isSettingsEmbedded ? (
+        renderEmbeddedSourcesList()
+      ) : (
+        <>
       <div className="space-y-1.5">
         <h1 className="font-display text-xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
           Sources &amp; Integrations
@@ -1734,7 +2226,7 @@ export const StreamingView = memo(function StreamingView({
                           <button
                             key={q.id}
                             type="button"
-                            onClick={() => onChangeProviderQuality(provider.id, q.id)}
+                            onClick={() => onChangeProviderQuality?.(provider.id, q.id)}
                             className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors border ${
                               active
                                 ? 'bg-white text-[#070709] border-white'
@@ -1935,6 +2427,8 @@ export const StreamingView = memo(function StreamingView({
           )}
         </div>
       </section>
+        </>
+      )}
 
       {/* Streaming SDK Connection Dialogue Pop-Out (Spotify) — Portaled above BottomControlDock */}
       {modalProvider &&
@@ -2057,28 +2551,40 @@ export const StreamingView = memo(function StreamingView({
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/10">
                       {spotifyUser ? (
                         <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void onSpotifyLogout();
-                              setModalProvider(null);
-                            }}
-                            className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/20"
-                          >
-                            <LogOut className="h-3.5 w-3.5" />
-                            <span>Sign out</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setModalProvider(null);
-                              onBrowseSpotifyLibrary();
-                            }}
-                            className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-5 py-2 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760]"
-                          >
-                            <Library className="h-3.5 w-3.5" />
-                            <span>Browse Spotify Library</span>
-                          </button>
+                          {onSpotifyLogout && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void onSpotifyLogout();
+                                setModalProvider(null);
+                              }}
+                              className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/20"
+                            >
+                              <LogOut className="h-3.5 w-3.5" />
+                              <span>Sign out</span>
+                            </button>
+                          )}
+                          {!isSettingsEmbedded && onBrowseSpotifyLibrary ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setModalProvider(null);
+                                onBrowseSpotifyLibrary();
+                              }}
+                              className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full bg-[#1DB954] px-5 py-2 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760]"
+                            >
+                              <Library className="h-3.5 w-3.5" />
+                              <span>Browse Spotify Library</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setModalProvider(null)}
+                              className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90"
+                            >
+                              <span>Done</span>
+                            </button>
+                          )}
                         </>
                       ) : (
                         <>
@@ -2091,11 +2597,12 @@ export const StreamingView = memo(function StreamingView({
                           </button>
                           <button
                             type="button"
-                            disabled={isSpotifyLoggingIn}
+                            disabled={isSpotifyLoggingIn || !onSpotifyLogin}
                             onClick={() => {
+                              if (!onSpotifyLogin) return;
                               preloadSpotifySdk();
                               const trimmed = clientIdDraft.trim() || undefined;
-                              onUpdateProvider('spotify', {
+                              onUpdateProvider?.('spotify', {
                                 clientId: trimmed,
                               });
                               void onSpotifyLogin(trimmed).then((ok) => {
@@ -2104,7 +2611,7 @@ export const StreamingView = memo(function StreamingView({
                                 }
                               });
                             }}
-                            className="inline-flex items-center gap-1.5 rounded-full bg-[#1DB954] px-5 py-2 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] disabled:opacity-60"
+                            className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full bg-[#1DB954] px-5 py-2 text-xs font-semibold text-[#04140A] hover:bg-[#1ed760] disabled:opacity-60"
                           >
                             <LogIn className="h-3.5 w-3.5" />
                             <span>
