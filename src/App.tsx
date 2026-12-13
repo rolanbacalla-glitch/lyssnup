@@ -3193,7 +3193,7 @@ export default function App() {
           onTriggerFilePicker={triggerFilePicker}
         />
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col sm:pt-[env(safe-area-inset-top,0px)]">
           <MobileTopBar
             activeTab={activeTab}
             volume={volume}
