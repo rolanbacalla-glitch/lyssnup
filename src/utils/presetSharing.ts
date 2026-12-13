@@ -34,7 +34,7 @@ export const CURATED_DECK_PRESETS: ShareableDeckPreset[] = [
       deckModel: 'direct-drive',
       deckFinish: 'black',
       visualizerMode: 'analog-vu',
-      visualizerSurface: 'strip-standard',
+      visualizerSurface: 'strip-compact',
       visualizerColorMode: 'hardware',
     },
   },
@@ -62,7 +62,7 @@ export const CURATED_DECK_PRESETS: ShareableDeckPreset[] = [
       deckModel: 'studio',
       deckFinish: 'black',
       visualizerMode: 'linear-vu-optical',
-      visualizerSurface: 'strip-standard',
+      visualizerSurface: 'strip-compact',
       visualizerColorMode: 'album',
     },
   },
@@ -76,7 +76,7 @@ export const CURATED_DECK_PRESETS: ShareableDeckPreset[] = [
       deckModel: 'direct-drive',
       deckFinish: 'silver',
       visualizerMode: 'ferrofluid',
-      visualizerSurface: 'strip-cinema',
+      visualizerSurface: 'strip-compact',
       visualizerColorMode: 'album',
     },
   },
@@ -90,7 +90,7 @@ export const CURATED_DECK_PRESETS: ShareableDeckPreset[] = [
       deckModel: 'direct-drive',
       deckFinish: 'black',
       visualizerMode: 'crt-vectorscope',
-      visualizerSurface: 'strip-standard',
+      visualizerSurface: 'strip-compact',
       visualizerColorMode: 'hardware',
     },
   },
@@ -104,7 +104,7 @@ export const CURATED_DECK_PRESETS: ShareableDeckPreset[] = [
       deckModel: 'studio',
       deckFinish: 'silver',
       visualizerMode: 'ridge-terrain',
-      visualizerSurface: 'strip-cinema',
+      visualizerSurface: 'strip-compact',
       visualizerColorMode: 'album',
     },
   },
@@ -187,7 +187,9 @@ export function buildShareableCurrentSetupUrl(
     deckModel: settings.deckModel ?? 'direct-drive',
     deckFinish: settings.deckFinish ?? 'black',
     visualizerMode: settings.visualizerMode ?? 'analog-vu',
-    visualizerSurface: settings.visualizerSurface ?? 'strip-standard',
+    visualizerSurface: (settings.visualizerSurface === 'deck-frame'
+      ? 'deck-frame'
+      : 'strip-compact') as VisualizerSurfaceMode,
     visualizerColorMode: settings.visualizerColorMode ?? 'album',
   };
 
@@ -253,7 +255,9 @@ export function parsePresetFromUrl(search: string): ParsedUrlPreset | null {
   if (viz && VALID_VISUALIZER_MODES.has(viz)) patch.visualizerMode = viz;
 
   const surface = params.get('surface') as VisualizerSurfaceMode | null;
-  if (surface && VALID_SURFACES.has(surface)) patch.visualizerSurface = surface;
+  if (surface && VALID_SURFACES.has(surface)) {
+    patch.visualizerSurface = surface === 'deck-frame' ? 'deck-frame' : 'strip-compact';
+  }
 
   const vcolor = params.get('vcolor') as VisualizerColorMode | null;
   if (vcolor && VALID_COLOR_MODES.has(vcolor)) patch.visualizerColorMode = vcolor;

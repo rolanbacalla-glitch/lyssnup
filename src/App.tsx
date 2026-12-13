@@ -458,11 +458,10 @@ export default function App() {
         savedTonearmMovement = false;
       }
       const storedSurface = window.localStorage.getItem('lyssnup_visualizer_surface');
-      if (storedSurface === 'strip-cinema') {
-        savedSurface = 'strip-standard';
+      if (storedSurface === 'strip-cinema' || storedSurface === 'strip-standard') {
+        savedSurface = 'strip-compact';
       } else if (
         storedSurface === 'strip-compact' ||
-        storedSurface === 'strip-standard' ||
         storedSurface === 'deck-frame'
       ) {
         savedSurface = storedSurface;
@@ -484,8 +483,6 @@ export default function App() {
     }
     if (savedSurface === 'deck-frame' && (activeVisualizerModeRef.current === 'analog-vu' || activeVisualizerModeRef.current === 'linear-vu-optical')) {
       activeVisualizerModeRef.current = 'ferrofluid';
-    } else if (savedSurface !== 'strip-compact' && activeVisualizerModeRef.current === 'linear-vu-optical') {
-      activeVisualizerModeRef.current = 'analog-vu';
     }
     return {
       theme: savedTheme,
@@ -2524,18 +2521,19 @@ export default function App() {
           deckFinish: patch.theme === 'silver-hifi' ? 'silver' : 'black',
         };
       }
-      if (patch.visualizerSurface !== undefined && patch.visualizerMode === undefined) {
+      if (normalizedPatch.visualizerSurface === 'strip-standard' || normalizedPatch.visualizerSurface === 'strip-cinema') {
+        normalizedPatch = {
+          ...normalizedPatch,
+          visualizerSurface: 'strip-compact',
+        };
+      }
+      if (normalizedPatch.visualizerSurface !== undefined && normalizedPatch.visualizerMode === undefined) {
         const curMode = activeVisualizerModeRef.current;
         if (
-          patch.visualizerSurface === 'deck-frame' &&
+          normalizedPatch.visualizerSurface === 'deck-frame' &&
           (curMode === 'analog-vu' || curMode === 'linear-vu-optical')
         ) {
-          normalizedPatch = { ...patch, visualizerMode: 'ferrofluid' };
-        } else if (
-          patch.visualizerSurface !== 'strip-compact' &&
-          curMode === 'linear-vu-optical'
-        ) {
-          normalizedPatch = { ...patch, visualizerMode: 'analog-vu' };
+          normalizedPatch = { ...normalizedPatch, visualizerMode: 'ferrofluid' };
         }
       }
 

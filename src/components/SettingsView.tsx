@@ -14,7 +14,6 @@ import {
   Eye,
   Info,
   Layers,
-  Maximize2,
   Minimize2,
   Podcast,
   RefreshCw,
@@ -873,11 +872,6 @@ export const SettingsView = memo(function SettingsView({
                           icon: Minimize2,
                         },
                         {
-                          id: 'strip-standard' as const,
-                          label: 'Standard Strip (VU-Matched ~178 px)',
-                          icon: Maximize2,
-                        },
-                        {
                           id: 'deck-frame' as const,
                           label: 'Album / Vinyl Deck (428 × 382 px)',
                           icon: Disc3,
@@ -896,10 +890,7 @@ export const SettingsView = memo(function SettingsView({
                               surface.id === 'deck-frame' &&
                                 (activeModeId === 'analog-vu' || activeModeId === 'linear-vu-optical')
                                 ? { visualizerSurface: surface.id, visualizerMode: 'ferrofluid' }
-                                : surface.id !== 'strip-compact' &&
-                                    activeModeId === 'linear-vu-optical'
-                                  ? { visualizerSurface: surface.id, visualizerMode: 'analog-vu' }
-                                  : { visualizerSurface: surface.id }
+                                : { visualizerSurface: surface.id }
                             )
                           }
                           className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
