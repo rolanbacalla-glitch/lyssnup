@@ -1,15 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   CarFront,
   Disc3,
-  Gauge,
   Heart,
   Pause,
   Play,
   Radio,
-  RotateCcw,
-  RotateCw,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -18,13 +15,23 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { usePlaybackTime } from '../services/playbackTimeStore';
-import type { AudioSettings, Track } from '../types/media';
-import { formatTime } from '../utils/lrcParser';
+import { ProgressiveArtwork } from './ProgressiveArtwork';
+import { buildCarModeFavourites, getStationPrimaryGenre } from './radio/radioShelves';
+import { stationToTrack } from '../services/radioBrowserService';
+import type {
+  AudioSettings,
+  RadioStation,
+  StreamingQualityTier,
+  Track,
+} from '../types/media';
 import {
   formatTechnicalSpecOnly,
   formatUnifiedTrackSignalLine,
 } from '../utils/audioSpecFormatter';
+import {
+  normalizePersistedRadioStation,
+  resolveStationProgressiveArtwork,
+} from '../utils/stationArtwork';
 
 export interface CarModeViewProps {
   isOpen: boolean;
@@ -47,9 +54,15 @@ export interface CarModeViewProps {
   onToggleMute: () => void;
   onToggleFavourite?: () => void;
   onSurpriseStation?: () => void;
+  favoriteStations?: RadioStation[];
+  preferredStreamingQuality?: StreamingQualityTier;
+  onPlayStation?: (track: Track) => void;
 }
 
 type CarLayoutMode = 'portrait-compact' | 'portrait' | 'landscape-compact' | 'landscape-wide';
+type CarModeSection = 'continue' | 'radio-favourites';
+
+const FAVORITE_STATIONS_STORAGE_KEY = 'lyssnup_favorite_stations';
 
 function resolveCarLayoutMode(): CarLayoutMode {
   if (typeof window === 'undefined') return 'portrait';
@@ -62,30 +75,42 @@ function resolveCarLayoutMode(): CarLayoutMode {
   return h < 740 ? 'portrait-compact' : 'portrait';
 }
 
+function readStoredFavouriteStations(): RadioStation[] {
+  if (typeof window === 'undefined' || !window.localStorage) return [];
+  try {
+    const raw = window.localStorage.getItem(FAVORITE_STATIONS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is RadioStation => Boolean(item && typeof item === 'object' && item.stationuuid))
+      .map((station) => normalizePersistedRadioStation(station));
+  } catch {
+    return [];
+  }
+}
+
 export const CarModeView: React.FC<CarModeViewProps> = ({
   isOpen,
   onClose,
   track,
   theme = 'default',
   isPlaying,
-  duration,
   muted,
   isFavourite,
   canSkipTracks,
-  playbackSpeed = 1,
-  onCyclePlaybackSpeed,
   onTogglePlay,
   onPrev,
   onNext,
-  onSkipBackward,
-  onSkipForward,
-  onSeek,
   onToggleMute,
   onToggleFavourite,
   onSurpriseStation,
+  favoriteStations,
+  preferredStreamingQuality = 'best',
+  onPlayStation,
 }) => {
-  const currentTime = usePlaybackTime();
   const [layoutMode, setLayoutMode] = useState<CarLayoutMode>(() => resolveCarLayoutMode());
+  const [activeSection, setActiveSection] = useState<CarModeSection>('continue');
 
   useEffect(() => {
     if (!isOpen || typeof window === 'undefined') return;
@@ -125,12 +150,18 @@ export const CarModeView: React.FC<CarModeViewProps> = ({
     };
   }, [isOpen]);
 
+  const resolvedFavourites = useMemo(() => {
+    const source =
+      favoriteStations && favoriteStations.length > 0
+        ? favoriteStations
+        : readStoredFavouriteStations();
+    return buildCarModeFavourites(source, 6);
+  }, [favoriteStations, isOpen]);
+
   if (!isOpen || typeof document === 'undefined') return null;
 
   const isLightTheme = theme === 'silver-hifi';
   const isRadio = Boolean(track.isLiveRadio || track.source === 'radio');
-  const isSpokenWord =
-    track.source === 'podcast' || track.source === 'audiobook' || Boolean(track.isSpokenWord);
   const isLandscapeCompact = layoutMode === 'landscape-compact';
   const isPortraitCompact = layoutMode === 'portrait-compact';
 
@@ -141,14 +172,8 @@ export const CarModeView: React.FC<CarModeViewProps> = ({
     ? track.liveTrackArtist || track.radioStation?.name || track.artist
     : track.artist;
   const sourceLabel = isRadio
-    ? track.radioStation?.name || 'Live Radio'
+    ? track.radioStation?.name || 'Live radio'
     : track.album || track.format || 'Audio';
-
-  const safeDuration = !isRadio && duration > 0 ? duration : 0;
-  const progressRatio =
-    safeDuration > 0 ? Math.max(0, Math.min(1, currentTime / safeDuration)) : 0;
-
-  const formattedSpeed = `${playbackSpeed.toFixed(playbackSpeed % 1 === 0 ? 1 : 2).replace(/0$/, '')}×`;
 
   const shellClass = isLightTheme
     ? 'bg-[#F3F4F6] text-[#09090B]'
@@ -161,159 +186,104 @@ export const CarModeView: React.FC<CarModeViewProps> = ({
   const primaryButtonClass = isLightTheme
     ? 'bg-[#09090B] text-[#FFFFFF] hover:bg-[#1F2937]'
     : 'bg-[#FFFFFF] text-[#050507] hover:bg-[#E5E7EB]';
-  const trackRailBg = isLightTheme ? 'bg-[#D1D5DB]' : 'bg-white/20';
-  const trackRailFill = isLightTheme ? 'bg-[#09090B]' : 'bg-[#FFFFFF]';
 
-  const handleProgressBarClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (isRadio || safeDuration <= 0) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
-    onSeek(ratio * safeDuration);
+  const primaryTileHeight = isLandscapeCompact
+    ? 'min-h-[84px]'
+    : isPortraitCompact
+      ? 'min-h-[88px]'
+      : 'min-h-[104px] sm:min-h-[116px]';
+
+  const handleTapFavouriteStation = (station: RadioStation) => {
+    if (onPlayStation) {
+      onPlayStation(stationToTrack(station, preferredStreamingQuality));
+      setActiveSection('continue');
+      return;
+    }
+    if (onSurpriseStation) {
+      onSurpriseStation();
+      setActiveSection('continue');
+    }
   };
 
-  const trackReadoutBlock = (
-    <>
+  const continueTileBlock = (
+    <div className="flex flex-1 flex-col justify-between gap-4 sm:gap-5 min-h-0">
+      {/* Large Home-style Continue card */}
       <div
-        className={`flex ${
-          isLandscapeCompact
-            ? 'flex-row items-center gap-4 text-left'
-            : 'flex-col sm:flex-row items-center sm:items-center gap-3.5 sm:gap-7'
-        }`}
+        className={`flex flex-1 flex-col justify-center gap-4 rounded-3xl border p-5 sm:p-7 ${surfaceClass}`}
       >
-        <div
-          className={`shrink-0 overflow-hidden border ${
-            isLandscapeCompact
-              ? 'h-20 w-20 rounded-2xl'
-              : isPortraitCompact
+        <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+          <div
+            className={`shrink-0 overflow-hidden border ${
+              isLandscapeCompact || isPortraitCompact
                 ? 'h-20 w-20 rounded-2xl'
-                : 'h-28 w-28 sm:h-36 sm:w-36 rounded-3xl'
-          } ${isLightTheme ? 'border-[#D1D5DB] bg-[#E5E7EB]' : 'border-white/15 bg-[#14151A]'}`}
-        >
-          {track.coverUrl ? (
-            <img
-              src={track.coverUrl}
-              alt={displayTitle}
-              referrerPolicy="no-referrer"
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center">
-              {isRadio ? (
-                <Radio
-                  className={`${
-                    isLandscapeCompact || isPortraitCompact ? 'h-8 w-8' : 'h-12 w-12'
-                  } ${mutedTextClass}`}
-                />
-              ) : (
-                <Disc3
-                  className={`${
-                    isLandscapeCompact || isPortraitCompact ? 'h-8 w-8' : 'h-12 w-12'
-                  } ${mutedTextClass}`}
-                />
-              )}
-            </div>
-          )}
-        </div>
-
-        <div
-          className={`min-w-0 flex-1 space-y-1 ${
-            isLandscapeCompact ? 'text-left' : 'text-center sm:text-left sm:space-y-1.5'
-          }`}
-        >
-          <p
-            className={`font-semibold uppercase tracking-wider truncate ${mutedTextClass} ${
-              isLandscapeCompact || isPortraitCompact ? 'text-xs' : 'text-sm sm:text-base'
-            }`}
+                : 'h-24 w-24 sm:h-32 sm:w-32 rounded-3xl'
+            } ${isLightTheme ? 'border-[#D1D5DB] bg-[#E5E7EB]' : 'border-white/15 bg-[#0C0D11]'}`}
           >
-            {isRadio ? `Live Radio · ${sourceLabel}` : sourceLabel}
-          </p>
-          <h1
-            className={`font-display font-bold tracking-tight leading-[1.1] line-clamp-2 ${
-              isLandscapeCompact
-                ? 'text-2xl sm:text-3xl'
-                : isPortraitCompact
-                  ? 'text-2xl'
-                  : 'text-3xl sm:text-5xl'
-            }`}
-          >
-            {displayTitle}
-          </h1>
-          <p
-            className={`font-semibold truncate ${subtleTextClass} ${
-              isLandscapeCompact || isPortraitCompact ? 'text-base sm:text-lg' : 'text-xl sm:text-2xl'
-            }`}
-          >
-            {displaySubtitle}
-          </p>
-        </div>
-      </div>
-
-      {/* High-contrast Progress Bar or Live Broadcast Strip */}
-      <div className={isLandscapeCompact || isPortraitCompact ? 'space-y-1.5' : 'space-y-2.5'}>
-        {isRadio ? (
-          <div className="flex items-center justify-between font-mono-tabular text-sm sm:text-base font-semibold">
-            <span className="uppercase tracking-wider">
-              {isPlaying ? 'On Air' : 'Paused'}
-            </span>
-            <span className={mutedTextClass}>
-              {formatTechnicalSpecOnly(track) ||
-                formatUnifiedTrackSignalLine(track) ||
-                'Live Stream'}
-            </span>
-          </div>
-        ) : (
-          <>
-            <div
-              role="slider"
-              aria-label="Track progress"
-              aria-valuemin={0}
-              aria-valuemax={Math.round(safeDuration)}
-              aria-valuenow={Math.round(currentTime)}
-              tabIndex={0}
-              onClick={handleProgressBarClick}
-              className={`h-4 w-full cursor-pointer overflow-hidden rounded-full ${trackRailBg}`}
-            >
-              <div
-                className={`h-full rounded-full transition-[width] duration-150 ${trackRailFill}`}
-                style={{ width: `${progressRatio * 100}%` }}
+            {track.coverUrl ? (
+              <img
+                src={track.coverUrl}
+                alt={displayTitle}
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
               />
-            </div>
-            <div
-              className={`flex items-center justify-between font-mono-tabular font-bold ${subtleTextClass} ${
-                isLandscapeCompact || isPortraitCompact ? 'text-sm' : 'text-base sm:text-lg'
+            ) : (
+              <div className="flex h-full w-full items-center justify-center">
+                {isRadio ? (
+                  <Radio className={`h-10 w-10 ${mutedTextClass}`} />
+                ) : (
+                  <Disc3 className={`h-10 w-10 ${mutedTextClass}`} />
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="min-w-0 flex-1 space-y-1.5 text-left">
+            <p
+              className={`font-semibold uppercase tracking-wider truncate ${mutedTextClass} text-xs sm:text-sm`}
+            >
+              {isRadio
+                ? `Live · ${sourceLabel}`
+                : `Continue · ${sourceLabel}`}
+            </p>
+            <h1
+              className={`font-display font-bold tracking-tight leading-[1.1] line-clamp-2 ${
+                isLandscapeCompact || isPortraitCompact
+                  ? 'text-2xl sm:text-3xl'
+                  : 'text-3xl sm:text-4xl'
               }`}
             >
-              <span>{formatTime(currentTime)}</span>
-              <span>{formatTime(safeDuration)}</span>
-            </div>
-          </>
-        )}
+              {displayTitle}
+            </h1>
+            <p className={`font-semibold truncate ${subtleTextClass} text-base sm:text-xl`}>
+              {displaySubtitle}
+            </p>
+            {isRadio && (
+              <p className={`font-mono-tabular text-xs sm:text-sm font-semibold ${mutedTextClass} truncate`}>
+                {isPlaying ? 'On air' : 'Paused'} ·{' '}
+                {formatTechnicalSpecOnly(track) ||
+                  formatUnifiedTrackSignalLine(track) ||
+                  'Live stream'}
+              </p>
+            )}
+          </div>
+        </div>
       </div>
-    </>
-  );
 
-  const primaryHeightClass = isLandscapeCompact
-    ? 'h-20 sm:h-24'
-    : isPortraitCompact
-      ? 'h-20'
-      : 'h-24 sm:h-28';
-
-  const secondaryMinHeightClass =
-    isLandscapeCompact || isPortraitCompact ? 'min-h-[56px]' : 'min-h-[68px]';
-
-  const controlsPadBlock = (
-    <>
-      {/* Primary Row: Prev / Play-Pause / Next */}
-      <div className={`grid grid-cols-3 ${isLandscapeCompact ? 'gap-2.5' : 'gap-3 sm:gap-4'}`}>
+      {/* Oversized Primary Driving Tiles */}
+      <div className="grid grid-cols-3 gap-3 sm:gap-4 shrink-0">
         {isRadio ? (
           <button
             type="button"
             onClick={onToggleMute}
             aria-label={muted ? 'Unmute audio' : 'Mute audio'}
             aria-pressed={muted}
-            className={`flex ${primaryHeightClass} flex-col items-center justify-center gap-1 rounded-3xl border text-sm sm:text-lg font-bold transition-transform active:scale-[0.97] ${surfaceClass}`}
+            className={`flex ${primaryTileHeight} flex-col items-center justify-center gap-1.5 rounded-3xl border text-base sm:text-lg font-bold transition-transform motion-reduce:transition-none active:scale-[0.97] ${surfaceClass}`}
           >
-            {muted ? <VolumeX className="h-7 w-7 sm:h-8 sm:w-8" /> : <Volume2 className="h-7 w-7 sm:h-8 sm:w-8" />}
+            {muted ? (
+              <VolumeX className="h-7 w-7 sm:h-8 sm:w-8" />
+            ) : (
+              <Volume2 className="h-7 w-7 sm:h-8 sm:w-8" />
+            )}
             <span>{muted ? 'Muted' : 'Sound'}</span>
           </button>
         ) : (
@@ -322,7 +292,7 @@ export const CarModeView: React.FC<CarModeViewProps> = ({
             onClick={onPrev}
             disabled={!canSkipTracks}
             aria-label="Previous track"
-            className={`flex ${primaryHeightClass} flex-col items-center justify-center gap-1 rounded-3xl border text-sm sm:text-lg font-bold transition-transform active:scale-[0.97] disabled:opacity-40 ${surfaceClass}`}
+            className={`flex ${primaryTileHeight} flex-col items-center justify-center gap-1.5 rounded-3xl border text-base sm:text-lg font-bold transition-transform motion-reduce:transition-none active:scale-[0.97] disabled:opacity-40 ${surfaceClass}`}
           >
             <SkipBack className="h-7 w-7 sm:h-8 sm:w-8 fill-current" />
             <span>Previous</span>
@@ -333,7 +303,7 @@ export const CarModeView: React.FC<CarModeViewProps> = ({
           type="button"
           onClick={onTogglePlay}
           aria-label={isPlaying ? 'Pause playback' : 'Play'}
-          className={`flex ${primaryHeightClass} flex-col items-center justify-center gap-1 rounded-3xl text-base sm:text-xl font-extrabold shadow-xl transition-transform active:scale-[0.97] ${primaryButtonClass}`}
+          className={`flex ${primaryTileHeight} flex-col items-center justify-center gap-1.5 rounded-3xl text-lg sm:text-xl font-extrabold shadow-xl transition-transform motion-reduce:transition-none active:scale-[0.97] ${primaryButtonClass}`}
         >
           {isPlaying ? (
             <>
@@ -354,10 +324,10 @@ export const CarModeView: React.FC<CarModeViewProps> = ({
             onClick={onSurpriseStation}
             disabled={!onSurpriseStation}
             aria-label="Next radio station"
-            className={`flex ${primaryHeightClass} flex-col items-center justify-center gap-1 rounded-3xl border text-sm sm:text-lg font-bold transition-transform active:scale-[0.97] disabled:opacity-40 ${surfaceClass}`}
+            className={`flex ${primaryTileHeight} flex-col items-center justify-center gap-1.5 rounded-3xl border text-base sm:text-lg font-bold transition-transform motion-reduce:transition-none active:scale-[0.97] disabled:opacity-40 ${surfaceClass}`}
           >
             <Shuffle className="h-7 w-7 sm:h-8 sm:w-8" />
-            <span>Next Station</span>
+            <span>Next station</span>
           </button>
         ) : (
           <button
@@ -365,102 +335,119 @@ export const CarModeView: React.FC<CarModeViewProps> = ({
             onClick={onNext}
             disabled={!canSkipTracks}
             aria-label="Next track"
-            className={`flex ${primaryHeightClass} flex-col items-center justify-center gap-1 rounded-3xl border text-sm sm:text-lg font-bold transition-transform active:scale-[0.97] disabled:opacity-40 ${surfaceClass}`}
+            className={`flex ${primaryTileHeight} flex-col items-center justify-center gap-1.5 rounded-3xl border text-base sm:text-lg font-bold transition-transform motion-reduce:transition-none active:scale-[0.97] disabled:opacity-40 ${surfaceClass}`}
           >
             <SkipForward className="h-7 w-7 sm:h-8 sm:w-8 fill-current" />
             <span>Next</span>
           </button>
         )}
       </div>
+    </div>
+  );
 
-      {/* Secondary Row: Radio Save OR -15s / +30s / Mute (+ Spoken-word Speed when applicable) */}
-      {isRadio ? (
-        onToggleFavourite && (
-          <div className="grid grid-cols-1 gap-2.5">
-            <button
-              type="button"
-              onClick={onToggleFavourite}
-              aria-label={isFavourite ? 'Remove station from favourites' : 'Save station to favourites'}
-              aria-pressed={isFavourite}
-              className={`flex ${secondaryMinHeightClass} items-center justify-center gap-3 rounded-2xl border text-base sm:text-lg font-bold transition-transform active:scale-[0.98] ${
-                isFavourite
-                  ? isLightTheme
-                    ? 'bg-[#B91C1C] border-[#B91C1C] text-white'
-                    : 'bg-rose-600 border-rose-500 text-white'
-                  : surfaceClass
-              }`}
-            >
-              <Heart className={`h-5 w-5 sm:h-6 sm:w-6 ${isFavourite ? 'fill-current' : ''}`} />
-              <span>{isFavourite ? 'Saved Station' : 'Save Station'}</span>
-            </button>
-          </div>
-        )
-      ) : (
+  const radioFavouritesTileBlock = (
+    <div className="flex flex-1 flex-col gap-3.5 min-h-0 overflow-y-auto no-scrollbar">
+      {resolvedFavourites.length > 0 ? (
         <div
-          className={`grid gap-2.5 ${
-            isSpokenWord && onCyclePlaybackSpeed
-              ? isLandscapeCompact
-                ? 'grid-cols-4'
-                : 'grid-cols-2 sm:grid-cols-4'
-              : 'grid-cols-3 sm:grid-cols-3'
+          className={`grid gap-3 sm:gap-4 ${
+            isLandscapeCompact ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-3'
           }`}
         >
-          <button
-            type="button"
-            onClick={() => onSkipBackward(15)}
-            aria-label="Rewind 15 seconds"
-            className={`flex ${secondaryMinHeightClass} items-center justify-center gap-2 rounded-2xl border font-mono-tabular text-base sm:text-lg font-bold transition-transform active:scale-[0.97] ${surfaceClass}`}
-          >
-            <RotateCcw className="h-5 w-5 sm:h-6 sm:w-6" />
-            <span>-15s</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSkipForward(30)}
-            aria-label="Skip forward 30 seconds"
-            className={`flex ${secondaryMinHeightClass} items-center justify-center gap-2 rounded-2xl border font-mono-tabular text-base sm:text-lg font-bold transition-transform active:scale-[0.97] ${surfaceClass}`}
-          >
-            <RotateCw className="h-5 w-5 sm:h-6 sm:w-6" />
-            <span>+30s</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleMute}
-            aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-            aria-pressed={muted}
-            className={`flex ${secondaryMinHeightClass} items-center justify-center gap-2 rounded-2xl border text-base sm:text-lg font-bold transition-transform active:scale-[0.97] ${surfaceClass}`}
-          >
-            {muted ? <VolumeX className="h-5 w-5 sm:h-6 sm:w-6" /> : <Volume2 className="h-5 w-5 sm:h-6 sm:w-6" />}
-            <span>{muted ? 'Muted' : 'Mute'}</span>
-          </button>
-
-          {isSpokenWord && onCyclePlaybackSpeed && (
+          {resolvedFavourites.map((station) => {
+            const isStationActive =
+              track.id === `radio-${station.stationuuid}` ||
+              track.radioStation?.stationuuid === station.stationuuid;
+            const artwork = resolveStationProgressiveArtwork({
+              name: station.name,
+              stationuuid: station.stationuuid,
+              favicon: station.favicon,
+              homepage: station.homepage,
+              countrycode: station.countrycode,
+              tags: station.tags,
+            });
+            return (
+              <button
+                key={station.stationuuid}
+                type="button"
+                onClick={() => handleTapFavouriteStation(station)}
+                aria-label={`Play ${station.name}`}
+                aria-pressed={isStationActive}
+                className={`flex min-h-[108px] sm:min-h-[124px] items-center gap-3.5 rounded-3xl border p-4 text-left transition-transform motion-reduce:transition-none active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 ${
+                  isStationActive
+                    ? isLightTheme
+                      ? 'bg-[#09090B] border-[#09090B] text-white'
+                      : 'bg-rose-600/25 border-rose-400 text-white'
+                    : surfaceClass
+                }`}
+              >
+                <ProgressiveArtwork
+                  src={artwork.highResUrl}
+                  lowResSrc={artwork.lowResUrl}
+                  fallbackSvg={artwork.fallbackSvg}
+                  alt={station.name}
+                  shape="rounded"
+                  className="h-16 w-16 sm:h-20 sm:w-20 shrink-0"
+                />
+                <div className="min-w-0 flex-1 space-y-1">
+                  {isStationActive && (
+                    <span className="inline-flex items-center gap-1.5 font-mono-tabular text-[11px] font-bold uppercase tracking-wider text-rose-300">
+                      <span className="h-2 w-2 rounded-full bg-rose-400" />
+                      <span>On air</span>
+                    </span>
+                  )}
+                  <p className="font-display text-base sm:text-lg font-bold leading-snug line-clamp-2">
+                    {station.name}
+                  </p>
+                  <p
+                    className={`text-xs sm:text-sm truncate ${
+                      isStationActive ? 'text-white/80' : mutedTextClass
+                    }`}
+                  >
+                    {getStationPrimaryGenre(station)}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div
+          className={`flex flex-1 flex-col items-center justify-center gap-4 rounded-3xl border p-6 text-center ${surfaceClass}`}
+        >
+          <Radio className={`h-12 w-12 ${mutedTextClass}`} />
+          <div className="space-y-1">
+            <p className="font-display text-xl sm:text-2xl font-bold">
+              No radio favourites yet
+            </p>
+            <p className={`text-sm sm:text-base ${mutedTextClass}`}>
+              Save stations in Radio for one-tap driving presets.
+            </p>
+          </div>
+          {onSurpriseStation && (
             <button
               type="button"
-              onClick={onCyclePlaybackSpeed}
-              aria-label={`Playback speed ${formattedSpeed}, tap to cycle`}
-              className={`flex ${secondaryMinHeightClass} items-center justify-center gap-2 rounded-2xl border font-mono-tabular text-base sm:text-lg font-bold transition-transform active:scale-[0.97] ${
-                playbackSpeed !== 1 ? primaryButtonClass : surfaceClass
-              }`}
+              onClick={() => {
+                onSurpriseStation();
+                setActiveSection('continue');
+              }}
+              className={`inline-flex min-h-[60px] items-center gap-2.5 rounded-3xl px-6 text-lg font-bold transition-transform motion-reduce:transition-none active:scale-[0.97] ${primaryButtonClass}`}
             >
-              <Gauge className="h-5 w-5 sm:h-6 sm:w-6" />
-              <span>{formattedSpeed}</span>
+              <Shuffle className="h-6 w-6" />
+              <span>Play a live station</span>
             </button>
           )}
         </div>
       )}
-    </>
+    </div>
   );
 
   return createPortal(
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Car Mode Driving Controls"
+      aria-label="Car Mode"
       data-layout-mode={layoutMode}
-      className={`fixed inset-0 z-[95] flex flex-col justify-between overflow-hidden select-none ${shellClass}`}
+      className={`fixed inset-0 z-[95] flex flex-col justify-between gap-4 overflow-hidden select-none ${shellClass}`}
       style={{
         paddingTop: isLandscapeCompact
           ? 'max(0.625rem, env(safe-area-inset-top, 0px))'
@@ -472,61 +459,47 @@ export const CarModeView: React.FC<CarModeViewProps> = ({
         paddingRight: 'max(1rem, env(safe-area-inset-right, 0px))',
       }}
     >
-      {/* Top Bar — Glanceable status + oversized Exit button */}
-      <header
-        className={`mx-auto flex w-full items-center justify-between gap-3 shrink-0 ${
-          isLandscapeCompact ? 'max-w-5xl' : 'max-w-4xl'
-        }`}
-      >
+      {/* Top Bar — Glanceable status, Save & oversized Exit */}
+      <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <div
             className={`flex shrink-0 items-center justify-center border ${
-              isLandscapeCompact ? 'h-10 w-10 rounded-xl' : 'h-11 w-11 sm:h-12 sm:w-12 rounded-2xl'
+              isLandscapeCompact ? 'h-11 w-11 rounded-xl' : 'h-12 w-12 rounded-2xl'
             } ${
               isLightTheme
                 ? 'bg-[#FFFFFF] border-[#D1D5DB] text-[#09090B]'
                 : 'bg-[#14151A] border-white/15 text-[#FFFFFF]'
             }`}
           >
-            <CarFront className={isLandscapeCompact ? 'h-5 w-5' : 'h-6 w-6'} />
+            <CarFront className="h-6 w-6" />
           </div>
           <div className="min-w-0">
-            <p
-              className={`font-display font-bold tracking-tight leading-tight ${
-                isLandscapeCompact ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'
-              }`}
-            >
+            <p className="font-display text-lg sm:text-xl font-bold tracking-tight leading-tight">
               Car Mode
             </p>
-            <p
-              className={`flex items-center gap-1.5 text-xs sm:text-sm font-medium ${mutedTextClass}`}
-            >
+            <p className={`flex items-center gap-1.5 text-xs sm:text-sm font-medium ${mutedTextClass}`}>
               <Sun className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">Screen awake · Steering controls ready</span>
+              <span className="truncate">Large tiles · One level deep</span>
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {!isRadio && onToggleFavourite && (
+          {onToggleFavourite && (
             <button
               type="button"
               onClick={onToggleFavourite}
               aria-label={isFavourite ? 'Remove from favourites' : 'Save to favourites'}
               aria-pressed={isFavourite}
-              className={`inline-flex items-center justify-center rounded-2xl border transition-transform active:scale-[0.97] shrink-0 focus-visible:outline-none focus-visible:ring-2 ${
-                isLandscapeCompact ? 'h-11 w-11' : 'h-12 w-12 sm:h-[52px] sm:w-[52px]'
-              } ${
+              className={`inline-flex h-12 w-12 sm:h-[52px] sm:w-[52px] items-center justify-center rounded-2xl border transition-transform motion-reduce:transition-none active:scale-[0.97] shrink-0 focus-visible:outline-none focus-visible:ring-2 ${
                 isFavourite
                   ? isLightTheme
                     ? 'bg-[#B91C1C] border-[#B91C1C] text-white'
                     : 'bg-rose-600 border-rose-500 text-white'
-                  : isLightTheme
-                    ? 'bg-[#FFFFFF] border-[#9CA3AF] text-[#09090B] hover:bg-[#E5E7EB] focus-visible:ring-[#09090B]'
-                    : 'bg-[#181A20] border-white/25 text-[#FFFFFF] hover:bg-[#242730] focus-visible:ring-white'
+                  : surfaceClass
               }`}
             >
-              <Heart className={isLandscapeCompact ? 'h-5 w-5' : 'h-5 w-5 sm:h-6 sm:w-6'} fill={isFavourite ? 'currentColor' : 'none'} />
+              <Heart className="h-6 w-6" fill={isFavourite ? 'currentColor' : 'none'} />
             </button>
           )}
 
@@ -534,50 +507,51 @@ export const CarModeView: React.FC<CarModeViewProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Exit Car Mode"
-            className={`inline-flex items-center gap-2 rounded-2xl border font-bold transition-transform active:scale-[0.97] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${
-              isLandscapeCompact ? 'min-h-[44px] px-4 text-sm' : 'min-h-[48px] sm:min-h-[52px] px-5 text-base'
-            } ${
-              isLightTheme
-                ? 'bg-[#FFFFFF] border-[#9CA3AF] text-[#09090B] hover:bg-[#E5E7EB] focus-visible:ring-[#09090B]'
-                : 'bg-[#181A20] border-white/25 text-[#FFFFFF] hover:bg-[#242730] focus-visible:ring-white'
-            }`}
+            className={`inline-flex min-h-[48px] sm:min-h-[52px] items-center gap-2 rounded-2xl border px-5 text-base font-bold transition-transform motion-reduce:transition-none active:scale-[0.97] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 ${surfaceClass}`}
           >
-            <X className={isLandscapeCompact ? 'h-4 w-4' : 'h-5 w-5'} />
+            <X className="h-5 w-5" />
             <span>Exit</span>
           </button>
         </div>
       </header>
 
-      {isLandscapeCompact ? (
-        /* Landscape Two-Column Dashboard Split: Left Info + Scrubber | Right Driving Control Pad */
-        <div className="mx-auto grid w-full max-w-5xl flex-1 min-h-0 grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] items-center gap-5 py-2">
-          <main className="flex min-w-0 flex-col justify-center gap-4 min-h-0">
-            {trackReadoutBlock}
-          </main>
-          <footer className="flex min-w-0 flex-col justify-center gap-2.5 shrink-0">
-            {controlsPadBlock}
-          </footer>
-        </div>
-      ) : (
-        /* Portrait & Spacious Tablet Stacked Layout */
-        <>
-          <main
-            className={`mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center min-h-0 overflow-y-auto no-scrollbar ${
-              isPortraitCompact ? 'gap-3.5 py-2' : 'gap-6 py-4'
-            }`}
-          >
-            {trackReadoutBlock}
-          </main>
+      {/* Top-level 2-tile switcher: Continue | Radio favourites (max one level deep) */}
+      <nav
+        aria-label="Car Mode sections"
+        className="mx-auto grid w-full max-w-5xl grid-cols-2 gap-3 shrink-0"
+      >
+        <button
+          type="button"
+          onClick={() => setActiveSection('continue')}
+          aria-pressed={activeSection === 'continue'}
+          className={`flex min-h-[56px] sm:min-h-[64px] items-center justify-center gap-2.5 rounded-2xl border text-base sm:text-lg font-bold transition-transform motion-reduce:transition-none active:scale-[0.98] ${
+            activeSection === 'continue' ? primaryButtonClass : surfaceClass
+          }`}
+        >
+          <Play className="h-5 w-5 fill-current" />
+          <span>Continue</span>
+        </button>
 
-          <footer
-            className={`mx-auto w-full max-w-4xl shrink-0 ${
-              isPortraitCompact ? 'space-y-2.5' : 'space-y-3.5'
-            }`}
-          >
-            {controlsPadBlock}
-          </footer>
-        </>
-      )}
+        <button
+          type="button"
+          onClick={() => setActiveSection('radio-favourites')}
+          aria-pressed={activeSection === 'radio-favourites'}
+          className={`flex min-h-[56px] sm:min-h-[64px] items-center justify-center gap-2.5 rounded-2xl border text-base sm:text-lg font-bold transition-transform motion-reduce:transition-none active:scale-[0.98] ${
+            activeSection === 'radio-favourites' ? primaryButtonClass : surfaceClass
+          }`}
+        >
+          <Radio className="h-5 w-5" />
+          <span>
+            Radio favourites
+            {resolvedFavourites.length > 0 ? ` (${resolvedFavourites.length})` : ''}
+          </span>
+        </button>
+      </nav>
+
+      {/* Main Content Area — single level, large tiles */}
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col min-h-0">
+        {activeSection === 'continue' ? continueTileBlock : radioFavouritesTileBlock}
+      </main>
     </div>,
     document.body
   );
