@@ -53,6 +53,8 @@ interface UPnPNetworkViewProps {
   onOpenLibrary: () => void;
   isFavoriteTrack?: (track: Track) => boolean;
   onToggleFavoriteTrack?: (track: Track) => void;
+  /** When true, omits the outer page padding and top-level page heading so it embeds cleanly inside Collection. */
+  embedded?: boolean;
 }
 
 export const UPnPNetworkView = memo(function UPnPNetworkView({
@@ -75,6 +77,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
   onOpenLibrary,
   isFavoriteTrack,
   onToggleFavoriteTrack,
+  embedded = false,
 }: UPnPNetworkViewProps) {
   const [selectedServerId, setSelectedServerId] = useState<string>(
     servers[0]?.id ?? ''
@@ -136,30 +139,42 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
   };
 
   return (
-    <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
+    <div
+      className={
+        embedded
+          ? 'space-y-6'
+          : 'mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8'
+      }
+    >
       {/* Header & Local Drive Folder Mount / Bridge Controls */}
       <div className="tvos-glass flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6 rounded-2xl sm:rounded-3xl p-4 sm:p-6">
         <div className="space-y-1.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-            <h1 className="font-display text-xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
-              UPnP &amp; Local Drive Media Servers
-            </h1>
+            {embedded ? (
+              <h2 className="font-display text-lg sm:text-xl font-bold tracking-[-0.02em] text-white">
+                Network servers
+              </h2>
+            ) : (
+              <h1 className="font-display text-xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
+                Network servers &amp; local drives
+              </h1>
+            )}
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3 py-1 text-xs font-medium text-white/90">
               <Wifi className="h-3.5 w-3.5" />
               <span>
                 {mode === 'demo'
-                  ? 'Local Drive Mode'
+                  ? 'Local drive mode'
                   : socketStatus === 'connected'
-                    ? 'Bridge Connected'
+                    ? 'Bridge connected'
                     : socketStatus === 'connecting'
                       ? 'Connecting'
-                      : 'Bridge Offline'}
+                      : 'Bridge offline'}
               </span>
             </span>
           </div>
           <p className="hidden sm:block text-sm text-[#9CA3AF]">
             {statusMessage ||
-              'Mount any local music folder into your Album library or connect a Live Node Bridge to browse real UPnP/DLNA servers on your network.'}
+              'Mount a local music folder or connect a Live Node Bridge to browse network media servers on your LAN.'}
           </p>
         </div>
 
@@ -168,35 +183,35 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
             type="button"
             onClick={onTriggerFolderPicker}
             disabled={isImportingFolder}
-            className="hidden sm:inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+            className="hidden sm:inline-flex min-h-[44px] items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
           >
             <FolderPlus className="h-4 w-4" />
             <span>
-              {isImportingFolder ? 'Scanning Drive Folder...' : 'Mount Local Folder'}
+              {isImportingFolder ? 'Scanning folder…' : 'Mount local folder'}
             </span>
           </button>
 
           <button
             type="button"
             onClick={onRefresh}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white text-[#070709] sm:bg-white/[0.08] sm:border sm:border-white/15 px-3.5 py-2 text-xs font-semibold sm:font-medium sm:text-white hover:bg-white/90 sm:hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white text-[#070709] sm:bg-white/[0.08] sm:border sm:border-white/15 px-4 py-2 text-xs font-semibold sm:font-medium sm:text-white hover:bg-white/90 sm:hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            <span>Scan Network</span>
+            <span>Scan network</span>
           </button>
 
           {/* Mobile-Only toggle for Desktop/Developer Bridge Tools */}
           <button
             type="button"
             onClick={() => setShowMobileAdvanced((prev) => !prev)}
-            className={`sm:hidden inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`sm:hidden inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
               showMobileAdvanced
                 ? 'bg-white text-[#070709] border-white'
                 : 'bg-white/[0.08] border-white/15 text-white'
             }`}
           >
             <Code2 className="h-3.5 w-3.5" />
-            <span>{showMobileAdvanced ? 'Hide Bridge Tools' : 'Bridge & Formats'}</span>
+            <span>{showMobileAdvanced ? 'Hide bridge tools' : 'Bridge & formats'}</span>
           </button>
 
           <div
@@ -209,18 +224,18 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
               <button
                 type="button"
                 onClick={() => onModeChange('demo')}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`min-h-[36px] rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   mode === 'demo'
                     ? 'bg-white text-[#070709]'
                     : 'text-[#9CA3AF] hover:text-white'
                 }`}
               >
-                Local Drive
+                Local drive
               </button>
               <button
                 type="button"
                 onClick={() => onModeChange('live')}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`min-h-[36px] rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   mode === 'live'
                     ? 'bg-white text-[#070709]'
                     : 'text-[#9CA3AF] hover:text-white'
@@ -233,23 +248,23 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
             <button
               type="button"
               onClick={() => setShowFormatAnalyzer((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 showFormatAnalyzer
                   ? 'bg-white text-[#070709] border-white'
                   : 'bg-white/[0.08] border-white/15 text-white hover:bg-white/15'
               }`}
             >
               <Cpu className="h-3.5 w-3.5" />
-              <span>Formats &amp; Bitrates</span>
+              <span>Formats &amp; bitrates</span>
             </button>
 
             <button
               type="button"
               onClick={() => setShowBridgeScript((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/10 px-3.5 py-2 text-xs font-medium text-[#9CA3AF] hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/10 px-3.5 py-2 text-xs font-medium text-[#9CA3AF] hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
               <Code2 className="h-3.5 w-3.5" />
-              <span>Bridge Script</span>
+              <span>Bridge script</span>
             </button>
           </div>
         </div>
@@ -319,23 +334,25 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                 )}
               </div>
               <p className="text-xs text-[#9CA3AF]">
-                Average Bitrate:{' '}
+                Average bitrate:{' '}
                 <span className="font-mono-tabular text-white">
                   {folderImportSummary.averageBitrateKbps.toLocaleString()} kbps
                 </span>{' '}
                 · {folderImportSummary.losslessCount} Lossless ·{' '}
-                {folderImportSummary.lossyCount} Lossy · Organized by Album
+                {folderImportSummary.lossyCount} Lossy · Organised by album
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onOpenLibrary}
-            className="rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap"
-          >
-            View in Unified Library
-          </button>
+          {!embedded && (
+            <button
+              type="button"
+              onClick={onOpenLibrary}
+              className="min-h-[44px] rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap"
+            >
+              View in Collection
+            </button>
+          )}
         </div>
       )}
 
@@ -365,25 +382,25 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
         </div>
       )}
 
-      {/* Optional Node.js UPnP Bridge Script Drawer */}
+      {/* Optional Node.js Network Server Bridge Script Drawer */}
       {showBridgeScript && (
         <div className="tvos-glass rounded-3xl p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-lg font-semibold text-white">
-                Local Node.js UPnP Bridge (`ws://localhost:8080/upnp`)
+                Local Node.js network server bridge (`ws://localhost:8080/upnp`)
               </h2>
               <p className="text-xs text-[#9CA3AF]">
-                Run this lightweight SSDP/UPnP bridge on your LAN machine so Verlune discovers real NAS &amp; DLNA servers.
+                Run this lightweight bridge on your LAN machine so Verlune discovers NAS and network media servers automatically.
               </p>
             </div>
             <button
               type="button"
               onClick={handleCopyScript}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white text-[#070709] px-4 py-2 text-xs font-semibold hover:bg-white/90"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white text-[#070709] px-4 py-2 text-xs font-semibold hover:bg-white/90"
             >
               {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              <span>{copied ? 'Copied' : 'Copy Script'}</span>
+              <span>{copied ? 'Copied' : 'Copy script'}</span>
             </button>
           </div>
           <pre className="overflow-x-auto rounded-2xl bg-black/60 border border-white/10 p-4 font-mono-tabular text-xs text-white/85 leading-relaxed">
@@ -397,27 +414,27 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
         <div className="tvos-glass rounded-3xl p-12 text-center space-y-4">
           <Server className="mx-auto h-10 w-10 text-[#9CA3AF]" />
           <h2 className="font-display text-xl font-semibold text-white">
-            No UPnP Media Servers Discovered
+            No network servers discovered
           </h2>
           <p className="mx-auto max-w-md text-sm text-[#9CA3AF]">
             Mount a local music folder from this device or connect a Live Node Bridge at{' '}
-            <span className="font-mono-tabular text-white">{wsUrl}</span> to discover real UPnP/DLNA servers.
+            <span className="font-mono-tabular text-white">{wsUrl}</span> to discover network media servers on your LAN.
           </p>
           <button
             type="button"
             onClick={onTriggerFolderPicker}
-            className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-[#070709] hover:bg-white/90"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-[#070709] hover:bg-white/90"
           >
             <FolderPlus className="h-4 w-4" />
-            <span>Mount Local Music Folder</span>
+            <span>Mount local music folder</span>
           </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
-          {/* Left Column: Discovered DLNA & Mounted Computer Drive Servers */}
+          {/* Left Column: Discovered Network Servers & Mounted Drives */}
           <div className="lg:col-span-4 space-y-4">
             <h2 className="font-display text-sm font-semibold text-[#9CA3AF] px-1">
-              Media Servers &amp; Mounted Drives ({servers.length})
+              Network servers &amp; mounted drives ({servers.length})
             </h2>
             <div className="space-y-3.5">
               {servers.map((server) => {
@@ -560,7 +577,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                                 key: `upnp:${(activeServer?.name || 'server').trim().toLowerCase()}::${activeAlbum.key}`,
                                 type: 'upnp',
                                 title: activeAlbum.album,
-                                subtitle: activeAlbum.artist || activeServer?.name || 'UPnP Album',
+                                subtitle: activeAlbum.artist || activeServer?.name || 'Network server album',
                                 coverUrl: activeAlbum.coverUrl,
                                 trackCount: activeAlbum.tracks.length,
                               }),
@@ -630,14 +647,14 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                                           key: `upnp:${(activeServer?.name || 'server').trim().toLowerCase()}::${activeAlbum.key}`,
                                           type: 'upnp',
                                           title: activeAlbum.album,
-                                          subtitle: activeAlbum.artist || activeServer?.name || 'UPnP Album',
+                                          subtitle: activeAlbum.artist || activeServer?.name || 'Network server album',
                                           coverUrl: activeAlbum.coverUrl,
                                           trackCount: activeAlbum.tracks.length,
                                         }),
                                         overallIndex >= 0 ? overallIndex : 0
                                       )
                                     }
-                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] hover:bg-white hover:text-[#070709] font-mono-tabular text-xs text-[#9CA3AF] transition-colors"
+                                    className="flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] hover:bg-white hover:text-[#070709] font-mono-tabular text-xs text-[#9CA3AF] transition-colors"
                                   >
                                     {String(trackNumDisplay).padStart(2, '0')}
                                   </button>
@@ -650,7 +667,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                                           key: `upnp:${(activeServer?.name || 'server').trim().toLowerCase()}::${activeAlbum.key}`,
                                           type: 'upnp',
                                           title: activeAlbum.album,
-                                          subtitle: activeAlbum.artist || activeServer?.name || 'UPnP Album',
+                                          subtitle: activeAlbum.artist || activeServer?.name || 'Network server album',
                                           coverUrl: activeAlbum.coverUrl,
                                           trackCount: activeAlbum.tracks.length,
                                         }),
@@ -695,7 +712,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                                             : `Save ${track.title} to favourites`
                                         }
                                         aria-pressed={isFav}
-                                        className={`verlune-dock-plain-icon flex h-9 w-9 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full transition-colors ${
+                                        className={`verlune-dock-plain-icon flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full transition-colors ${
                                           isFav
                                             ? 'text-rose-400 hover:text-rose-300'
                                             : 'text-[#9CA3AF] hover:text-white'
@@ -710,7 +727,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                                     type="button"
                                     onClick={() => onAddToQueue(track)}
                                     aria-label={`Add ${track.title} to queue`}
-                                    className="verlune-dock-plain-icon flex h-9 w-9 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
+                                    className="verlune-dock-plain-icon flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
                                   >
                                     <Plus className="h-4 w-4" />
                                   </button>
@@ -791,7 +808,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                                     key: `upnp:${(activeServer?.name || 'server').trim().toLowerCase()}::${album.key}`,
                                     type: 'upnp',
                                     title: album.album,
-                                    subtitle: album.artist || activeServer?.name || 'UPnP Album',
+                                    subtitle: album.artist || activeServer?.name || 'Network server album',
                                     coverUrl: album.coverUrl,
                                     trackCount: album.tracks.length,
                                   }),
@@ -799,7 +816,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                                 );
                               }}
                               aria-label={`Play album ${album.album}`}
-                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#070709] shadow-lg"
+                              className="flex h-11 w-11 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#070709] shadow-lg"
                             >
                               <Play className="h-3.5 w-3.5 fill-current translate-x-[1px]" />
                             </button>
@@ -828,7 +845,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                             type="button"
                             onClick={() => onQueueAlbum(album.tracks)}
                             aria-label={`Add ${album.album} to queue`}
-                            className="verlune-dock-plain-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
+                            className="verlune-dock-plain-icon flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
                           >
                             <Plus className="h-4 w-4" />
                           </button>
@@ -933,7 +950,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                                     : `Save ${track.title} to favourites`
                                 }
                                 aria-pressed={isFav}
-                                className={`verlune-dock-plain-icon flex h-9 w-9 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full transition-colors ${
+                                className={`verlune-dock-plain-icon flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full transition-colors ${
                                   isFav
                                     ? 'text-rose-400 hover:text-rose-300'
                                     : 'text-[#9CA3AF] hover:text-white'
@@ -948,7 +965,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                             type="button"
                             onClick={() => onAddToQueue(track)}
                             aria-label={`Add ${track.title} to queue`}
-                            className="verlune-dock-plain-icon flex h-9 w-9 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
+                            className="verlune-dock-plain-icon flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
                           >
                             <Plus className="h-4 w-4" />
                           </button>
