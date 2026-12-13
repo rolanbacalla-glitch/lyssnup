@@ -267,7 +267,7 @@ export const SplashScreenOverlay = memo(function SplashScreenOverlay({
                   id="verlune-splash-title"
                   className="font-display text-[clamp(1.95rem,3.9vw,3.35rem)] font-bold tracking-[-0.03em] leading-[1.08] text-white text-balance"
                 >
-                  Pure listening, built around the turntable.
+                  Built for whatever comes next. Just listen.
                 </h1>
 
                 <p

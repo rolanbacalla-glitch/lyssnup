@@ -710,7 +710,7 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
     const splashDialog = page.locator('[data-verlune-splash-open="true"]');
     await expect(splashDialog).toBeVisible();
     await expect(
-      splashDialog.getByRole('heading', { name: /Pure listening, built around the turntable/i })
+      splashDialog.getByRole('heading', { name: /Built for whatever comes next\. Just listen\./i })
     ).toBeVisible();
     await expect(splashDialog.getByText(/01\./i)).toBeVisible();
     await expect(splashDialog.getByText(/04\./i)).toBeVisible();
