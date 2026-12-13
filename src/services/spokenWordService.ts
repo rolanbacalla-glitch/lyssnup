@@ -40,6 +40,9 @@ export interface AudiobookSummary {
   externalId: string;
   title: string;
   author: string;
+  narrator?: string;
+  series?: string;
+  seriesSequence?: string;
   description: string;
   language: string;
   durationSeconds: number;
@@ -207,6 +210,42 @@ export function getSpokenResumeSeconds(trackId: string): number {
   const entry = loadSpokenResumeMap()[trackId];
   if (!entry || entry.completed) return 0;
   return entry.currentTime > 3 ? entry.currentTime : 0;
+}
+
+export function setSpokenItemCompleted(
+  trackId: string,
+  completed: boolean,
+  duration = 0
+): Record<string, SpokenResumeEntry> {
+  const map = loadSpokenResumeMap();
+  if (!trackId) return map;
+
+  const existing = map[trackId];
+  const safeDur =
+    Number.isFinite(duration) && duration > 0
+      ? Math.round(duration)
+      : existing?.duration ?? 0;
+
+  if (completed) {
+    map[trackId] = {
+      trackId,
+      currentTime: 0,
+      duration: safeDur,
+      completed: true,
+      updatedAt: new Date().toISOString(),
+    };
+  } else {
+    delete map[trackId];
+  }
+
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(SPOKEN_RESUME_KEY, JSON.stringify(map));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return map;
 }
 
 export function buildProxiedSpokenAudioUrl(rawUrl: string): string {
