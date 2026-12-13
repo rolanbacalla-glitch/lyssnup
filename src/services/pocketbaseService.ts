@@ -107,6 +107,12 @@ function dedupeFavoriteStations(stations: RadioStation[]): RadioStation[] {
     if (urlKey) seenUrls.add(urlKey);
     result.push(s);
   }
+  result.sort((a, b) =>
+    (a.name || '').trim().localeCompare((b.name || '').trim(), undefined, {
+      sensitivity: 'base',
+      numeric: true,
+    })
+  );
   return result;
 }
 
