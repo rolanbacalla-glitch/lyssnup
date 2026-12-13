@@ -2,6 +2,7 @@ import { memo, useMemo } from 'react';
 import {
   AudioWaveform,
   ChevronRight,
+  Clock,
   Disc3,
   Heart,
   Library,
@@ -9,6 +10,8 @@ import {
   Play,
   Podcast,
   Radio,
+  Search,
+  Settings,
   X,
 } from 'lucide-react';
 import { IDLE_EMPTY_TRACK_ID } from '../data/demoLibrary';
@@ -21,6 +24,7 @@ import {
 } from '../services/favoritesService';
 import { getCountryName } from '../services/localeService';
 import { getStationFallbackCover, stationToTrack } from '../services/radioBrowserService';
+import { loadSpokenResumeMap } from '../services/spokenWordService';
 import type {
   ColorPalette,
   RadioStation,
@@ -31,8 +35,16 @@ import type {
 } from '../types/media';
 import { resolveTrackCollection } from '../utils/playbackCollection';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
+import {
+  buildContinueListeningItems,
+  buildRecentlyAddedAlbums,
+  findMixResumeProgress,
+  formatLongDuration,
+  formatRelativeTime,
+} from './home/homeData';
+import { useHomeShelves } from './home/useHomeShelves';
 
-interface MobileHomeViewProps {
+export interface MobileHomeViewProps {
   currentTrack: Track;
   isPlaying: boolean;
   palette?: ColorPalette;
@@ -49,24 +61,19 @@ interface MobileHomeViewProps {
   preferredStreamingQuality: StreamingQualityTier;
   onTogglePlay: () => void;
   onOpenNowPlaying: () => void;
+  onOpenSettings?: () => void;
+  onOpenSourcesSettings?: () => void;
+  onOpenSearch?: () => void;
+  onOpenMixes?: () => void;
   onResumeRecentItem: (item: RecentPlaybackItem) => void;
   onRemoveRecentItem: (collectionKey: string) => void;
   onPlayStation: (track: Track) => void;
+  onPlayTrack?: (track: Track) => void;
+  onPlayAlbum?: (tracks: Track[], startIndex?: number) => void;
   onPlayFavoriteEntry?: (entry: FavoriteTrackEntry) => void;
   onToggleFavoriteStation: (station: RadioStation) => void;
   onNavigateToFavourites?: () => void;
   onNavigateTab: (tab: 'live-radio' | 'podcasts' | 'library' | 'streaming') => void;
-}
-
-function formatRelativeTime(iso: string): string {
-  const diffMs = Date.now() - new Date(iso).getTime();
-  if (!Number.isFinite(diffMs) || diffMs < 60_000) return 'Just now';
-  const mins = Math.floor(diffMs / 60_000);
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  return `${days}d ago`;
 }
 
 export const MobileHomeView = memo(function MobileHomeView({
@@ -86,14 +93,23 @@ export const MobileHomeView = memo(function MobileHomeView({
   preferredStreamingQuality,
   onTogglePlay,
   onOpenNowPlaying,
+  onOpenSettings,
+  onOpenSourcesSettings,
+  onOpenSearch,
+  onOpenMixes,
   onResumeRecentItem,
   onRemoveRecentItem,
   onPlayStation,
+  onPlayTrack,
+  onPlayAlbum,
   onPlayFavoriteEntry,
   onToggleFavoriteStation,
   onNavigateToFavourites,
   onNavigateTab,
 }: MobileHomeViewProps) {
+  const playTrack = onPlayTrack ?? onPlayStation;
+  const openSources = onOpenSourcesSettings ?? onOpenSettings;
+
   const hasActiveTrack = currentTrack.id !== IDLE_EMPTY_TRACK_ID;
   const isRadio = Boolean(currentTrack.isLiveRadio || currentTrack.source === 'radio');
   const activeAccent = palette?.primary || currentTrack.palette?.primary || '#6366f1';
@@ -114,22 +130,20 @@ export const MobileHomeView = memo(function MobileHomeView({
     [currentTrack, hasActiveTrack]
   );
 
-  const recentCollections = useMemo(() => {
-    const seen = new Set<string>();
-    const list: {
-      item: RecentPlaybackItem;
-      collection: NonNullable<ReturnType<typeof resolveTrackCollection>>;
-    }[] = [];
-    for (const item of recentItems) {
-      if (!item?.track || item.track.id === IDLE_EMPTY_TRACK_ID) continue;
-      const collection = resolveTrackCollection(item.track, item);
-      if (!collection || seen.has(collection.key)) continue;
-      seen.add(collection.key);
-      list.push({ item, collection });
-      if (list.length >= 12) break;
-    }
-    return list;
-  }, [recentItems]);
+  const spokenResumeMap = useMemo(() => loadSpokenResumeMap(), [recentItems]);
+
+  const continueItems = useMemo(
+    () => buildContinueListeningItems(recentItems, spokenResumeMap, catalogTracks, 12),
+    [catalogTracks, recentItems, spokenResumeMap]
+  );
+
+  const recentlyAddedAlbums = useMemo(
+    () => buildRecentlyAddedAlbums(catalogTracks, upnpServers, 10),
+    [catalogTracks, upnpServers]
+  );
+
+  const { subscribedShows, newEpisodes, isLoadingEpisodes, mixShelfItems, isLoadingMixes } =
+    useHomeShelves();
 
   const favoriteIds = useMemo(
     () => new Set(favoriteStations.map((s) => s.stationuuid)),
@@ -150,6 +164,23 @@ export const MobileHomeView = memo(function MobileHomeView({
 
   return (
     <div className="sm:hidden px-4 pt-3 pb-6 space-y-7">
+      {/* Top Bar: Home title + Settings cog (>= 44x44pt) */}
+      <header className="flex items-center justify-between gap-3">
+        <h1 className="font-display text-2xl font-bold tracking-[-0.03em] text-white">
+          Home
+        </h1>
+        {onOpenSettings && (
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Open settings"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white active:scale-95 transition-transform"
+          >
+            <Settings className="h-5 w-5" />
+          </button>
+        )}
+      </header>
+
       {/* Compact Active Listening Hero Card */}
       {hasActiveTrack && (
         <section aria-label="Currently Playing">
@@ -250,7 +281,7 @@ export const MobileHomeView = memo(function MobileHomeView({
             <button
               type="button"
               onClick={onOpenNowPlaying}
-              className="mt-3 flex w-full items-center justify-between border-t border-white/10 pt-2.5 text-xs font-medium text-white/80 active:opacity-75"
+              className="mt-3 flex min-h-[44px] w-full items-center justify-between border-t border-white/10 pt-2.5 text-xs font-medium text-white/80 active:opacity-75"
             >
               <span className="inline-flex items-center gap-1.5">
                 <Disc3 className="h-3.5 w-3.5" />
@@ -262,41 +293,47 @@ export const MobileHomeView = memo(function MobileHomeView({
         </section>
       )}
 
-      {/* Listening to Last — Vinyl-Sleeve Horizontal Snap Carousel */}
-      <section aria-label="Listening to last" className="space-y-3">
+      {/* Continue Listening — Mixed Albums, Radio, Podcasts & Audiobooks */}
+      <section aria-label="Continue listening" className="space-y-3">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="font-display text-lg font-bold tracking-[-0.02em] text-white">
-            Listening to last
+            Continue listening
           </h2>
-          {recentCollections.length > 0 && (
+          {continueItems.length > 0 && (
             <span className="font-mono-tabular text-[11px] text-[#9CA3AF]">
-              {recentCollections.length}{' '}
-              {recentCollections.length === 1 ? 'collection' : 'collections'}
+              {continueItems.length} {continueItems.length === 1 ? 'item' : 'items'}
             </span>
           )}
         </div>
 
-        {recentCollections.length === 0 ? (
-          <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-xs leading-relaxed text-[#9CA3AF]">
-            Albums, playlists, and radio stations you listen to appear here for one-tap resume.
+        {continueItems.length === 0 ? (
+          <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 space-y-2.5 text-xs leading-relaxed text-[#9CA3AF]">
+            <p>
+              Your last album, radio station, half-finished podcast episode, and current audiobook appear here for one-tap resume.
+            </p>
+            {openSources && (
+              <button
+                type="button"
+                onClick={openSources}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-4 text-xs font-semibold text-white"
+              >
+                <Settings className="h-3.5 w-3.5" />
+                <span>Connect sources in Settings</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="-mx-4 flex gap-3.5 overflow-x-auto px-4 pb-1 no-scrollbar snap-x snap-mandatory">
-            {recentCollections.map(({ item, collection }) => {
-              const { track, playedAt } = item;
+            {continueItems.map((entry) => {
               const isCurrent = Boolean(
-                currentCollection && currentCollection.key === collection.key
+                (currentCollection && entry.collection && currentCollection.key === entry.collection.key) ||
+                  (hasActiveTrack && currentTrack.id === entry.track.id)
               );
               const isSpinningNow = isCurrent && isPlaying;
-              const coverUrl = collection.coverUrl || track.coverUrl;
-              const subtitle =
-                collection.type === 'radio'
-                  ? track.liveShowName || 'Live Radio'
-                  : collection.subtitle || collection.typeLabel;
 
               return (
                 <div
-                  key={collection.key}
+                  key={entry.key}
                   className="snap-start shrink-0 w-[148px] flex flex-col"
                 >
                   {/* Sleeve + Peeking Vinyl Disc when active */}
@@ -319,24 +356,28 @@ export const MobileHomeView = memo(function MobileHomeView({
 
                     <button
                       type="button"
-                      onClick={() => onResumeRecentItem(item)}
-                      aria-label={`Resume ${collection.title}`}
+                      onClick={() =>
+                        entry.recentItem
+                          ? onResumeRecentItem(entry.recentItem)
+                          : playTrack(entry.track)
+                      }
+                      aria-label={`Resume ${entry.title}`}
                       className="relative z-10 block aspect-square w-[132px] overflow-hidden rounded-2xl border border-white/15 bg-white/[0.05] shadow-[0_12px_28px_-10px_rgba(0,0,0,0.75)] active:scale-[0.97] transition-transform"
                     >
-                      {coverUrl ? (
+                      {entry.coverUrl ? (
                         <img
-                          src={coverUrl}
-                          alt={collection.title}
+                          src={entry.coverUrl}
+                          alt={entry.title}
                           loading="lazy"
                           decoding="async"
                           referrerPolicy="no-referrer"
                           onError={(e) => {
-                            if (!track.isLiveRadio || e.currentTarget.dataset.fallbackApplied) return;
+                            if (!entry.isLive || e.currentTarget.dataset.fallbackApplied) return;
                             e.currentTarget.dataset.fallbackApplied = '1';
                             e.currentTarget.src = generateStationBrandArtwork(
-                              track.radioStation?.name || track.title,
-                              track.radioStation?.countrycode || track.countryCode,
-                              track.radioStation?.tags
+                              entry.track.radioStation?.name || entry.title,
+                              entry.track.radioStation?.countrycode || entry.track.countryCode,
+                              entry.track.radioStation?.tags
                             );
                           }}
                           className="h-full w-full object-cover"
@@ -346,33 +387,303 @@ export const MobileHomeView = memo(function MobileHomeView({
                           <Disc3 className="h-8 w-8 text-white/40" />
                         </div>
                       )}
+
+                      {/* Progress bar for podcasts / books / mixes */}
+                      {entry.progressPercent > 0 && !entry.isLive && (
+                        <div className="absolute inset-x-0 bottom-0 h-1.5 bg-black/65">
+                          <div
+                            className="h-full bg-white"
+                            style={{ width: `${entry.progressPercent}%` }}
+                          />
+                        </div>
+                      )}
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => onRemoveRecentItem(collection.key)}
-                      aria-label={`Remove ${collection.title}`}
-                      className="verlune-cover-overlay absolute top-1.5 right-5 z-20 flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-black/75 text-white shadow-md backdrop-blur-sm active:scale-90"
-                      style={{ right: isCurrent ? '1.35rem' : '0.375rem' }}
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
+                    {entry.recentItem && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveRecentItem(entry.key)}
+                        aria-label={`Remove ${entry.title}`}
+                        className="verlune-cover-overlay absolute top-1 z-20 flex h-11 w-11 items-center justify-center rounded-full text-white active:scale-90"
+                        style={{ right: isCurrent ? '0.85rem' : '-0.125rem' }}
+                      >
+                        <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-black/75 shadow-md backdrop-blur-sm">
+                          <X className="h-3.5 w-3.5" />
+                        </span>
+                      </button>
+                    )}
                   </div>
 
                   <button
                     type="button"
-                    onClick={() => onResumeRecentItem(item)}
+                    onClick={() =>
+                      entry.recentItem
+                        ? onResumeRecentItem(entry.recentItem)
+                        : playTrack(entry.track)
+                    }
                     className="min-w-0 text-left focus-visible:outline-none"
                   >
                     <p className="font-display text-[13px] font-semibold text-white truncate">
-                      {collection.title}
+                      {entry.title}
                     </p>
-                    <p className="text-[11px] text-[#9CA3AF] truncate">
-                      {subtitle}
-                    </p>
+                    <p className="text-[11px] text-[#9CA3AF] truncate">{entry.subtitle}</p>
                     <p className="mt-0.5 font-mono-tabular text-[10px] text-[#9CA3AF]/85 truncate">
-                      {collection.typeLabel} · {formatRelativeTime(playedAt)}
+                      {entry.kindLabel} ·{' '}
+                      {entry.timeLeftLabel || formatRelativeTime(entry.playedAt)}
                     </p>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Recently Added Albums Shelf */}
+      <section aria-label="Recently added" className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-display text-lg font-bold tracking-[-0.02em] text-white">
+            Recently added
+          </h2>
+          <button
+            type="button"
+            onClick={() => (onOpenMixes ? onOpenMixes() : onNavigateTab('library'))}
+            className="inline-flex min-h-[44px] items-center gap-0.5 text-xs font-medium text-[#9CA3AF] hover:text-white"
+          >
+            <span>Collection</span>
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        {recentlyAddedAlbums.length === 0 ? (
+          <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 space-y-2.5 text-xs text-[#9CA3AF]">
+            <p>Add local folders or connect a network server in Settings → Sources.</p>
+            {openSources && (
+              <button
+                type="button"
+                onClick={openSources}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-4 text-xs font-semibold text-white"
+              >
+                <Settings className="h-3.5 w-3.5" />
+                <span>Settings → Sources</span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 no-scrollbar snap-x snap-mandatory">
+            {recentlyAddedAlbums.slice(0, 8).map((album) => (
+              <button
+                key={album.key}
+                type="button"
+                onClick={() =>
+                  onPlayAlbum ? onPlayAlbum(album.tracks, 0) : playTrack(album.tracks[0])
+                }
+                className="snap-start shrink-0 w-[138px] rounded-2xl border border-white/10 bg-white/[0.04] p-2.5 text-left active:scale-[0.97] transition-transform"
+              >
+                <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-black/30">
+                  {album.coverUrl ? (
+                    <img
+                      src={album.coverUrl}
+                      alt={album.title}
+                      loading="lazy"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center bg-white/[0.05]">
+                      <Disc3 className="h-7 w-7 text-white/45" />
+                    </div>
+                  )}
+                  {album.qualityBadge && (
+                    <span className="absolute bottom-1.5 left-1.5 rounded-md border border-white/15 bg-black/75 px-1.5 py-0.5 font-mono-tabular text-[9px] font-semibold text-white">
+                      {album.qualityBadge}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-2 font-display text-xs font-semibold text-white truncate">
+                  {album.title}
+                </p>
+                <p className="text-[11px] text-[#9CA3AF] truncate">{album.artist}</p>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* New Episodes Shelf */}
+      <section aria-label="New episodes" className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-display text-lg font-bold tracking-[-0.02em] text-white">
+            New episodes
+          </h2>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('podcasts')}
+            className="inline-flex min-h-[44px] items-center gap-0.5 text-xs font-medium text-[#9CA3AF] hover:text-white"
+          >
+            <span>Spoken word</span>
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        {isLoadingEpisodes ? (
+          <div className="h-20 animate-pulse rounded-2xl border border-white/10 bg-white/[0.04]" />
+        ) : newEpisodes.length === 0 ? (
+          <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 space-y-2.5 text-xs text-[#9CA3AF]">
+            <p>
+              {subscribedShows.length === 0
+                ? 'Follow shows in Spoken word to see new episodes here.'
+                : 'No new episodes available right now.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('podcasts')}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-4 text-xs font-semibold text-white"
+            >
+              <Podcast className="h-3.5 w-3.5" />
+              <span>Browse podcasts</span>
+            </button>
+          </div>
+        ) : (
+          <div className="divide-y divide-white/[0.07] overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04]">
+            {newEpisodes.slice(0, 4).map((ep) => (
+              <div key={ep.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                <div className="h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-black/30">
+                  {ep.coverUrl ? (
+                    <img
+                      src={ep.coverUrl}
+                      alt={ep.showTitle}
+                      loading="lazy"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center">
+                      <Podcast className="h-5 w-5 text-white/45" />
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-medium text-violet-200 truncate">{ep.showTitle}</p>
+                  <p className="font-display text-sm font-semibold text-white truncate">{ep.title}</p>
+                  <p className="font-mono-tabular text-[10px] text-[#9CA3AF]">
+                    {formatLongDuration(ep.durationSeconds) || 'Episode'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => playTrack(ep.track)}
+                  aria-label={`Play ${ep.title}`}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#070709] active:scale-95 transition-transform"
+                >
+                  <Play className="h-4 w-4 translate-x-[1px] fill-current" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Shows & Mixes Shelf (Mixcloud & SoundCloud) */}
+      <section aria-label="Shows and mixes" className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-display text-lg font-bold tracking-[-0.02em] text-white">
+            Shows &amp; Mixes
+          </h2>
+          <button
+            type="button"
+            onClick={() => (onOpenMixes ? onOpenMixes() : onNavigateTab('library'))}
+            className="inline-flex min-h-[44px] items-center gap-0.5 text-xs font-medium text-[#9CA3AF] hover:text-white"
+          >
+            <span>See all</span>
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        {isLoadingMixes ? (
+          <div className="h-24 animate-pulse rounded-2xl border border-white/10 bg-white/[0.04]" />
+        ) : mixShelfItems.length === 0 ? (
+          <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 space-y-2.5 text-xs text-[#9CA3AF]">
+            <p>Connect Mixcloud or SoundCloud in Settings → Sources to browse shows and DJ sets.</p>
+            {openSources && (
+              <button
+                type="button"
+                onClick={openSources}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-4 text-xs font-semibold text-white"
+              >
+                <Settings className="h-3.5 w-3.5" />
+                <span>Settings → Sources</span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {mixShelfItems.slice(0, 4).map((mix) => {
+              const resume = findMixResumeProgress(
+                mix.id,
+                mix.urlOrKey,
+                mix.durationSeconds,
+                recentItems
+              );
+              const durationLabel = formatLongDuration(mix.durationSeconds);
+              return (
+                <div
+                  key={`${mix.provider}:${mix.id}`}
+                  className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3"
+                >
+                  <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-black/30">
+                    {mix.coverUrl ? (
+                      <img
+                        src={mix.coverUrl}
+                        alt={mix.title}
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center">
+                        <AudioWaveform className="h-5 w-5 text-white/45" />
+                      </div>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] text-[#D1D5DB] truncate">{mix.creator}</p>
+                    <p className="font-display text-sm font-semibold text-white truncate">
+                      {mix.title}
+                    </p>
+                    <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#9CA3AF]">
+                      <span>{mix.provider === 'mixcloud' ? 'Mixcloud' : 'SoundCloud'}</span>
+                      {durationLabel && (
+                        <span className="inline-flex items-center gap-0.5 font-mono-tabular">
+                          · <Clock className="h-3 w-3" />
+                          {durationLabel}
+                        </span>
+                      )}
+                      {resume && (
+                        <span className="font-mono-tabular text-white/80">
+                          · {resume.remainingLabel}
+                        </span>
+                      )}
+                    </div>
+                    {resume && (
+                      <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-white/10">
+                        <div
+                          className="h-full rounded-full bg-white"
+                          style={{ width: `${resume.percent}%` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => playTrack(mix.track)}
+                    aria-label={`Play ${mix.title}`}
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-[#070709] shadow active:scale-95 transition-transform"
+                  >
+                    <Play className="h-5 w-5 translate-x-[1px] fill-current" />
                   </button>
                 </div>
               );
@@ -395,7 +706,7 @@ export const MobileHomeView = memo(function MobileHomeView({
                   ? onNavigateToFavourites()
                   : onNavigateTab('live-radio')
               }
-              className="text-xs font-medium text-[#9CA3AF] hover:text-white"
+              className="inline-flex min-h-[44px] items-center text-xs font-medium text-[#9CA3AF] hover:text-white"
             >
               See all
             </button>
@@ -416,7 +727,7 @@ export const MobileHomeView = memo(function MobileHomeView({
                   key={entry.key}
                   type="button"
                   onClick={() =>
-                    onPlayFavoriteEntry ? onPlayFavoriteEntry(entry) : onPlayStation(resolved)
+                    onPlayFavoriteEntry ? onPlayFavoriteEntry(entry) : playTrack(resolved)
                   }
                   className={`snap-start shrink-0 w-[132px] rounded-2xl border p-2.5 text-left transition-colors active:scale-[0.97] ${
                     isPlayingNow
@@ -509,7 +820,7 @@ export const MobileHomeView = memo(function MobileHomeView({
             <button
               type="button"
               onClick={() => onNavigateTab('live-radio')}
-              className="inline-flex items-center gap-0.5 text-xs font-medium text-[#9CA3AF] hover:text-white shrink-0"
+              className="inline-flex min-h-[44px] items-center gap-0.5 text-xs font-medium text-[#9CA3AF] hover:text-white shrink-0"
             >
               <span>Browse</span>
               <ChevronRight className="h-3.5 w-3.5" />
@@ -530,7 +841,7 @@ export const MobileHomeView = memo(function MobileHomeView({
                   <button
                     type="button"
                     onClick={() => onPlayStation(stationToTrack(st, preferredStreamingQuality))}
-                    className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                    className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left"
                   >
                     <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-black/30">
                       <img
@@ -561,7 +872,7 @@ export const MobileHomeView = memo(function MobileHomeView({
                   <button
                     type="button"
                     onClick={() => onToggleFavoriteStation(st)}
-                    aria-label={isFav ? `Remove ${st.name} from favorites` : `Save ${st.name}`}
+                    aria-label={isFav ? `Remove ${st.name} from favourites` : `Save ${st.name}`}
                     className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full active:scale-90 transition-transform ${
                       isFav ? 'text-rose-400' : 'text-[#9CA3AF]'
                     }`}
@@ -575,53 +886,53 @@ export const MobileHomeView = memo(function MobileHomeView({
         </section>
       )}
 
-      {/* Quick Explore Links — Symmetrical 2x2 Grid */}
+      {/* Quick Explore Links — Updated IA 2x2 Grid */}
       <section aria-label="Quick navigation" className="grid grid-cols-2 gap-3">
         <button
           type="button"
+          onClick={() => onNavigateTab('library')}
+          className="flex min-h-[56px] items-center gap-3 rounded-2xl border border-white/12 bg-white/[0.05] px-4 py-3 text-left active:scale-[0.98] transition-transform"
+        >
+          <Library className="h-5 w-5 text-white shrink-0" />
+          <div className="min-w-0">
+            <p className="font-display text-sm font-semibold text-white truncate">Collection</p>
+            <p className="text-[11px] text-[#9CA3AF] truncate">Albums, artists &amp; mixes</p>
+          </div>
+        </button>
+
+        <button
+          type="button"
           onClick={() => onNavigateTab('live-radio')}
-          className="flex items-center gap-3 rounded-2xl border border-white/12 bg-white/[0.05] px-4 py-3.5 text-left active:scale-[0.98] transition-transform"
+          className="flex min-h-[56px] items-center gap-3 rounded-2xl border border-white/12 bg-white/[0.05] px-4 py-3 text-left active:scale-[0.98] transition-transform"
         >
           <Radio className="h-5 w-5 text-white shrink-0" />
           <div className="min-w-0">
-            <p className="font-display text-sm font-semibold text-white truncate">Live Radio</p>
-            <p className="text-[11px] text-[#9CA3AF] truncate">40,000+ stations</p>
+            <p className="font-display text-sm font-semibold text-white truncate">Radio</p>
+            <p className="text-[11px] text-[#9CA3AF] truncate">Live stations</p>
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => onNavigateTab('podcasts')}
-          className="flex items-center gap-3 rounded-2xl border border-white/12 bg-white/[0.05] px-4 py-3.5 text-left active:scale-[0.98] transition-transform"
+          className="flex min-h-[56px] items-center gap-3 rounded-2xl border border-white/12 bg-white/[0.05] px-4 py-3 text-left active:scale-[0.98] transition-transform"
         >
           <Podcast className="h-5 w-5 text-white shrink-0" />
           <div className="min-w-0">
-            <p className="font-display text-sm font-semibold text-white truncate">Podcasts &amp; Books</p>
-            <p className="text-[11px] text-[#9CA3AF] truncate">Shows &amp; audiobooks</p>
+            <p className="font-display text-sm font-semibold text-white truncate">Spoken word</p>
+            <p className="text-[11px] text-[#9CA3AF] truncate">Podcasts &amp; books</p>
           </div>
         </button>
 
         <button
           type="button"
-          onClick={() => onNavigateTab('library')}
-          className="flex items-center gap-3 rounded-2xl border border-white/12 bg-white/[0.05] px-4 py-3.5 text-left active:scale-[0.98] transition-transform"
+          onClick={() => (onOpenSearch ? onOpenSearch() : onNavigateTab('library'))}
+          className="flex min-h-[56px] items-center gap-3 rounded-2xl border border-white/12 bg-white/[0.05] px-4 py-3 text-left active:scale-[0.98] transition-transform"
         >
-          <Library className="h-5 w-5 text-white shrink-0" />
+          <Search className="h-5 w-5 text-white shrink-0" />
           <div className="min-w-0">
-            <p className="font-display text-sm font-semibold text-white truncate">Library</p>
-            <p className="text-[11px] text-[#9CA3AF] truncate">Albums &amp; Spotify</p>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onNavigateTab('streaming')}
-          className="flex items-center gap-3 rounded-2xl border border-white/12 bg-white/[0.05] px-4 py-3.5 text-left active:scale-[0.98] transition-transform"
-        >
-          <AudioWaveform className="h-5 w-5 text-white shrink-0" />
-          <div className="min-w-0">
-            <p className="font-display text-sm font-semibold text-white truncate">Sources &amp; UPnP</p>
-            <p className="text-[11px] text-[#9CA3AF] truncate">Streaming &amp; servers</p>
+            <p className="font-display text-sm font-semibold text-white truncate">Search</p>
+            <p className="text-[11px] text-[#9CA3AF] truncate">All sources</p>
           </div>
         </button>
       </section>
