@@ -448,9 +448,12 @@ export class PocketBaseRepository {
         country_code: sanitized.countryCode ?? '',
         updated_at: sanitized.updatedAt,
       };
-      const existing = await this.pb
-        .collection('playback_state')
-        .getList(1, 1, { filter: `state_key="default" && user="${user.id}"` });
+      const existing = await this.pb.collection('playback_state').getList(1, 1, {
+        filter: this.pb.filter('state_key = {:key} && user = {:user}', {
+          key: 'default',
+          user: user.id,
+        }),
+      });
       if (existing.items.length > 0) {
         await this.pb.collection('playback_state').update(existing.items[0].id, payload);
       } else {
@@ -565,9 +568,9 @@ export class PocketBaseRepository {
         })
       );
 
-      // Push any locally saved favourites that aren't in PocketBase yet
+      // Push any locally saved favourites that aren't in PocketBase yet (capped to protect quota)
       const remoteIds = new Set(mapped.map((s) => s.stationuuid));
-      const missingRemote = local.filter((s) => !remoteIds.has(s.stationuuid));
+      const missingRemote = local.filter((s) => !remoteIds.has(s.stationuuid)).slice(0, 100);
       if (missingRemote.length > 0) {
         await Promise.allSettled(
           missingRemote.map((station) =>
@@ -629,7 +632,12 @@ export class PocketBaseRepository {
         if (exists) {
           const existing = await this.pb
             .collection('favorite_stations')
-            .getFirstListItem(`stationuuid="${station.stationuuid}" && user="${user.id}"`);
+            .getFirstListItem(
+              this.pb.filter('stationuuid = {:uuid} && user = {:user}', {
+                uuid: station.stationuuid,
+                user: user.id,
+              })
+            );
           await this.pb.collection('favorite_stations').delete(existing.id);
         } else {
           await this.pb.collection('favorite_stations').create({
@@ -727,10 +735,13 @@ export class PocketBaseRepository {
     const user = this.getAuthenticatedUser();
     if (!this.isOnline || !user) return;
     try {
-      for (const s of servers) {
-        const existing = await this.pb
-          .collection('upnp_devices')
-          .getList(1, 1, { filter: `device_id="${s.id}" && user="${user.id}"` });
+      for (const s of servers.slice(0, 25)) {
+        const existing = await this.pb.collection('upnp_devices').getList(1, 1, {
+          filter: this.pb.filter('device_id = {:deviceId} && user = {:user}', {
+            deviceId: s.id,
+            user: user.id,
+          }),
+        });
         if (existing.items.length === 0) {
           await this.pb.collection('upnp_devices').create({
             user: user.id,
@@ -841,7 +852,8 @@ export class PocketBaseRepository {
   }
 
   private getAllowedGoogleEmails(): string[] {
-    const raw = String(import.meta.env.VITE_ALLOWED_GOOGLE_EMAILS || '');
+    const raw = String(import.meta.env.VITE_ALLOWED_GOOGLE_EMAILS || '').trim();
+    if (!raw || raw === '*') return [];
     return raw
       .split(',')
       .map((item) => item.trim().toLowerCase())
@@ -849,9 +861,13 @@ export class PocketBaseRepository {
   }
 
   private isEmailAllowed(email?: string | null): boolean {
-    if (!email) return false;
+    if (!email || !email.includes('@')) return false;
     const allowed = this.getAllowedGoogleEmails();
-    if (allowed.length === 0) return false;
+    // Public signup readiness: when VITE_ALLOWED_GOOGLE_EMAILS is unset/empty (or '*'),
+    // allow any verified Google OAuth account. Populate it with comma-separated emails
+    // only when running an invite-only closed beta. Owner-only tools remain strictly gated
+    // by isDiagnosticsOwnerEmail() regardless of this setting.
+    if (allowed.length === 0) return true;
     return allowed.includes(email.trim().toLowerCase());
   }
 
@@ -955,7 +971,7 @@ export class PocketBaseRepository {
     if (!this.isOnline || !user) return;
     try {
       const existing = await this.pb.collection('spotify_connections').getList(1, 1, {
-        filter: `user = "${user.id}"`,
+        filter: this.pb.filter('user = {:user}', { user: user.id }),
       });
       const payload: Record<string, unknown> = {
         user: user.id,
@@ -990,7 +1006,7 @@ export class PocketBaseRepository {
     if (!this.isOnline || !user) return null;
     try {
       const existing = await this.pb.collection('spotify_connections').getList(1, 1, {
-        filter: `user = "${user.id}"`,
+        filter: this.pb.filter('user = {:user}', { user: user.id }),
       });
       if (existing.items.length === 0) return null;
       const item = existing.items[0];
@@ -1016,7 +1032,7 @@ export class PocketBaseRepository {
     if (!this.isOnline || !user) return;
     try {
       const existing = await this.pb.collection('spotify_connections').getList(1, 1, {
-        filter: `user = "${user.id}"`,
+        filter: this.pb.filter('user = {:user}', { user: user.id }),
       });
       if (existing.items.length > 0) {
         await this.pb.collection('spotify_connections').delete(existing.items[0].id);

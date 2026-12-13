@@ -2,15 +2,23 @@ import { memo, useEffect, useState } from 'react';
 import { EqualizerPanel } from './EqualizerPanel';
 import {
   Activity,
+  AudioWaveform,
   Cast,
   Check,
+  ChevronRight,
+  Compass,
+  Copy,
   Cpu,
   Database,
   Disc3,
+  Eye,
   Info,
-  Maximize2,
+  Layers,
   Minimize2,
+  Podcast,
   RefreshCw,
+  Server,
+  Share2,
   SlidersHorizontal,
   Speaker,
   Trash2,
@@ -20,8 +28,14 @@ import {
 } from 'lucide-react';
 import { debugLogger, useDebugLogs } from '../services/debugLogger';
 import type { GoogleCastStatus } from '../services/googleCastService';
+import {
+  buildShareableCurrentSetupUrl,
+  buildShareablePresetUrl,
+  CURATED_DECK_PRESETS,
+} from '../utils/presetSharing';
 import type {
   AudioSettings,
+  NavTab,
   OutputDevice,
   ThemePresetId,
   Track,
@@ -98,6 +112,13 @@ interface SettingsViewProps {
   onOpenVisualizerLab?: () => void;
   canAccessDiagnostics?: boolean;
   onOpenDiagnostics?: () => void;
+  isOwnerPublicPreview?: boolean;
+  onToggleOwnerPublicPreview?: () => void;
+  onOpenOtherStreamingServices?: () => void;
+  onSelectTab?: (tab: NavTab) => void;
+  onOpenShortcuts?: () => void;
+  onOpenWalkthrough?: () => void;
+  onShowToast?: (message: string) => void;
 }
 
 export const SettingsView = memo(function SettingsView({
@@ -124,8 +145,16 @@ export const SettingsView = memo(function SettingsView({
   onOpenVisualizerLab: _onOpenVisualizerLab,
   canAccessDiagnostics = false,
   onOpenDiagnostics,
+  isOwnerPublicPreview = false,
+  onToggleOwnerPublicPreview,
+  onOpenOtherStreamingServices,
+  onSelectTab,
+  onOpenShortcuts,
+  onOpenWalkthrough,
+  onShowToast,
 }: SettingsViewProps) {
   const [spotifyCastPromptDevice, setSpotifyCastPromptDevice] = useState<string | null>(null);
+  const [copiedPresetId, setCopiedPresetId] = useState<string | null>(null);
   const isSpotifyTrack = currentTrack?.source === 'spotify';
   const isCastDisabled = Boolean(isSpotifyTrack && !castStatus?.isConnected);
 
@@ -159,17 +188,79 @@ export const SettingsView = memo(function SettingsView({
 
   return (
     <div className="mx-auto max-w-[1040px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
-      <div className="space-y-1.5 pr-12 md:pr-0">
-        <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
+      <div className="space-y-1.5">
+        <h1 className="font-display text-xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
           Audio, PocketBase &amp; Spatial Settings
         </h1>
-        <p className="text-sm text-[#9CA3AF]">
+        <p className="hidden sm:block text-sm text-[#9CA3AF]">
           Tune Web Audio DSP parameters, theme presets, PocketBase database URL, UPnP bridge endpoint, and output routing.
         </p>
       </div>
 
+      {/* Mobile Sources & Network Shortcuts (frees up main bottom bar for listening tabs) */}
+      {onSelectTab && (
+        <section
+          aria-label="Sources and network shortcuts"
+          className="sm:hidden tvos-glass rounded-2xl p-4 space-y-3"
+        >
+          <div>
+            <h2 className="font-display text-base font-semibold text-white">
+              Sources &amp; Network Setup
+            </h2>
+            <p className="text-xs text-[#9CA3AF]">
+              Connect Spotify, UPnP media servers, and self-hosted Audiobookshelf.
+            </p>
+          </div>
+          <div className="space-y-2">
+            {(
+              [
+                {
+                  tab: 'streaming' as const,
+                  title: 'Streaming Sources',
+                  subtitle: 'Spotify SDK & lossless bridges',
+                  icon: AudioWaveform,
+                },
+                {
+                  tab: 'upnp' as const,
+                  title: 'UPnP & Local Servers',
+                  subtitle: 'DLNA media libraries & folders',
+                  icon: Server,
+                },
+                {
+                  tab: 'podcasts' as const,
+                  title: 'Podcasts & Audiobooks',
+                  subtitle: 'RSS feeds, LibriVox & Audiobookshelf',
+                  icon: Podcast,
+                },
+              ]
+            ).map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.tab}
+                  type="button"
+                  onClick={() => onSelectTab(item.tab)}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-3 text-left active:scale-[0.99] transition-transform"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Icon className="h-4 w-4 text-white/85 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="font-display text-sm font-semibold text-white truncate">
+                        {item.title}
+                      </p>
+                      <p className="text-[11px] text-[#9CA3AF] truncate">{item.subtitle}</p>
+                    </div>
+                  </div>
+                  <ChevronRight className="h-4 w-4 text-[#9CA3AF] shrink-0" />
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Theme Switcher & Vinyl Deck */}
-      <section className="tvos-glass rounded-3xl p-6 space-y-5">
+      <section className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-lg font-semibold text-white">
@@ -210,6 +301,139 @@ export const SettingsView = memo(function SettingsView({
           })}
         </div>
 
+        {/* Shareable Deck & Theme Presets */}
+        <div className="border-t border-white/10 pt-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-sm font-semibold text-white">
+                Shareable Deck &amp; Theme Presets
+              </h3>
+              <p className="text-xs text-[#9CA3AF]">
+                Apply complete theme, turntable, and visualizer rigs or copy a link that recreates your setup.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const url = buildShareableCurrentSetupUrl(settings);
+                    await navigator.clipboard.writeText(url);
+                    setCopiedPresetId('__current__');
+                    onShowToast?.('Copied shareable link for your current deck & theme rig');
+                    window.setTimeout(() => setCopiedPresetId(null), 2200);
+                  } catch {
+                    onShowToast?.('Unable to copy preset link to clipboard');
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0"
+              >
+                {copiedPresetId === '__current__' ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <Share2 className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {copiedPresetId === '__current__' ? 'Rig Link Copied' : 'Share Current Setup'}
+                </span>
+              </button>
+
+              {onOpenWalkthrough && (
+                <button
+                  type="button"
+                  onClick={onOpenWalkthrough}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-2 text-xs font-medium text-white hover:bg-white/[0.12] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Compass className="h-3.5 w-3.5" />
+                  <span>Product Tour</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {CURATED_DECK_PRESETS.map((rig) => {
+              const isMatch =
+                (settings.theme ?? 'default') === rig.settings.theme &&
+                (settings.deckModel ?? 'direct-drive') === rig.settings.deckModel &&
+                (settings.deckFinish ?? 'black') === rig.settings.deckFinish &&
+                (settings.visualizerMode ?? 'analog-vu') === rig.settings.visualizerMode;
+              return (
+                <article
+                  key={rig.id}
+                  aria-label={rig.name}
+                  className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 transition-colors ${
+                    isMatch
+                      ? 'border-white/50 bg-white/[0.11]'
+                      : 'border-white/10 bg-white/[0.03] hover:border-white/25'
+                  }`}
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        {rig.swatches.map((hex, i) => (
+                          <span
+                            key={i}
+                            className="h-3 w-3 rounded-full border border-white/25"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
+                      <span className="text-[11px] font-mono-tabular text-[#9CA3AF]">
+                        {rig.settings.deckModel === 'direct-drive' ? 'Deck 2' : 'Deck 1'} ·{' '}
+                        {rig.settings.deckFinish === 'silver' ? 'Silver' : 'Dark Grey'}
+                      </span>
+                    </div>
+                    <p className="font-display text-xs font-bold text-white">{rig.name}</p>
+                    <p className="text-[11px] text-[#9CA3AF] leading-relaxed line-clamp-2">
+                      {rig.subtitle}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateSettings(rig.settings);
+                        onShowToast?.(`Applied "${rig.name}" rig preset`);
+                      }}
+                      className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                        isMatch
+                          ? 'bg-white text-[#070709]'
+                          : 'bg-white/[0.08] text-white hover:bg-white/15'
+                      }`}
+                    >
+                      {isMatch ? 'Active Rig' : 'Apply Rig'}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Copy share link for ${rig.name}`}
+                      onClick={async () => {
+                        try {
+                          const shareUrl = buildShareablePresetUrl(rig);
+                          await navigator.clipboard.writeText(shareUrl);
+                          setCopiedPresetId(rig.id);
+                          onShowToast?.(`Copied share link for "${rig.name}"`);
+                          window.setTimeout(() => setCopiedPresetId(null), 2000);
+                        } catch {
+                          onShowToast?.('Unable to copy preset link');
+                        }
+                      }}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/[0.04] text-white/80 hover:bg-white/12 hover:text-white transition-colors shrink-0"
+                    >
+                      {copiedPresetId === rig.id ? (
+                        <Check className="h-3.5 w-3.5" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Dedicated Vinyl Deck Settings Section */}
         <div className="border-t border-white/10 pt-5 space-y-4">
           <div className="flex items-center gap-2.5">
@@ -232,7 +456,7 @@ export const SettingsView = memo(function SettingsView({
                   id: 'studio' as const,
                   name: 'Deck 1',
                   tag: 'Studio',
-                  subtitle: 'Minimalist anodized plinth with straight tonearm and classic red cartridge.',
+                  subtitle: 'Bead-blasted studio reference plinth with machined platter, straight chrome tonearm, and rotary pitch dial.',
                 },
                 {
                   id: 'direct-drive' as const,
@@ -257,11 +481,21 @@ export const SettingsView = memo(function SettingsView({
                   }`}
                 >
                   {/* Miniature Deck Preview */}
-                  <div className="relative h-14 w-[70px] shrink-0 overflow-hidden rounded-lg border border-white/15 bg-[#111216]">
+                  <div
+                    className={`relative h-14 w-[72px] shrink-0 overflow-hidden rounded-lg border border-white/15 ${
+                      (settings.deckFinish ?? 'black') === 'silver'
+                        ? 'bg-[#666C76]'
+                        : 'bg-[#16171A]'
+                    }`}
+                  >
                     {deck.id === 'direct-drive' ? (
                       <div className="relative h-full w-full">
                         <img
-                          src="/assets/deck2/plinth-base.webp"
+                          src={
+                            (settings.deckFinish ?? 'black') === 'silver'
+                              ? '/assets/deck2/plinth-base-silver.webp'
+                              : '/assets/deck2/plinth-base.webp'
+                          }
                           alt=""
                           aria-hidden="true"
                           className="absolute inset-0 h-full w-full object-fill"
@@ -286,15 +520,28 @@ export const SettingsView = memo(function SettingsView({
                         />
                       </div>
                     ) : (
-                      <svg viewBox="0 0 112 100" aria-hidden="true" className="h-full w-full">
-                        <rect width="112" height="100" fill="#131418" />
-                        <circle cx="46" cy="50" r="38" fill="#08090B" stroke="rgba(255,255,255,0.28)" strokeWidth="1.5" />
-                        <circle cx="46" cy="50" r="14" fill="#2A2D36" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
-                        <circle cx="46" cy="50" r="2.2" fill="#E5E7EB" />
-                        <circle cx="94" cy="20" r="7" fill="#1F222A" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
-                        <line x1="94" y1="20" x2="84" y2="68" stroke="#CBD5E1" strokeWidth="2.4" strokeLinecap="round" />
-                        <rect x="78" y="64" width="9" height="11" rx="1.5" transform="rotate(20 82 69)" fill="#0D0E12" stroke="#EF4444" strokeWidth="1" />
-                      </svg>
+                      <div className="relative h-full w-full">
+                        <img
+                          src={
+                            (settings.deckFinish ?? 'black') === 'silver'
+                              ? '/assets/deck1/plinth-base-silver.webp'
+                              : '/assets/deck1/plinth-base.webp'
+                          }
+                          alt=""
+                          aria-hidden="true"
+                          className="absolute inset-0 h-full w-full object-fill"
+                        />
+                        <img
+                          src="/assets/deck1/tonearm.webp"
+                          alt=""
+                          aria-hidden="true"
+                          style={{
+                            transformOrigin: '33.69% 20.68%',
+                            transform: 'rotate(32deg)',
+                          }}
+                          className="absolute left-[80.52%] top-[4.95%] h-[74.53%] w-[13.45%] object-fill drop-shadow-[1px_2px_2px_rgba(0,0,0,0.65)]"
+                        />
+                      </div>
                     )}
                   </div>
 
@@ -332,24 +579,29 @@ export const SettingsView = memo(function SettingsView({
               <div>
                 <p className="text-sm font-medium text-white">Plinth Finish</p>
                 <p className="text-xs text-[#9CA3AF]">
-                  Matte black anodized or brushed silver deck
+                  Bead-blasted dark grey anodized or silver metallic deck
                 </p>
               </div>
               <div className="flex items-center gap-1 rounded-full bg-white/[0.06] border border-white/15 p-1 shrink-0">
-                {(['black', 'silver'] as const).map((finish) => {
-                  const active = (settings.deckFinish ?? 'black') === finish;
+                {(
+                  [
+                    { id: 'black' as const, label: 'Dark Grey' },
+                    { id: 'silver' as const, label: 'Silver' },
+                  ]
+                ).map((finish) => {
+                  const active = (settings.deckFinish ?? 'black') === finish.id;
                   return (
                     <button
-                      key={finish}
+                      key={finish.id}
                       type="button"
-                      onClick={() => onUpdateSettings({ deckFinish: finish })}
-                      className={`rounded-full px-3 py-1 text-xs font-semibold capitalize transition-colors ${
+                      onClick={() => onUpdateSettings({ deckFinish: finish.id })}
+                      className={`rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors ${
                         active
                           ? 'bg-white text-[#070709]'
                           : 'text-[#9CA3AF] hover:text-white'
                       }`}
                     >
-                      {finish}
+                      {finish.label}
                     </button>
                   );
                 })}
@@ -620,11 +872,6 @@ export const SettingsView = memo(function SettingsView({
                           icon: Minimize2,
                         },
                         {
-                          id: 'strip-standard' as const,
-                          label: 'Standard Strip (VU-Matched ~178 px)',
-                          icon: Maximize2,
-                        },
-                        {
                           id: 'deck-frame' as const,
                           label: 'Album / Vinyl Deck (428 × 382 px)',
                           icon: Disc3,
@@ -643,10 +890,7 @@ export const SettingsView = memo(function SettingsView({
                               surface.id === 'deck-frame' &&
                                 (activeModeId === 'analog-vu' || activeModeId === 'linear-vu-optical')
                                 ? { visualizerSurface: surface.id, visualizerMode: 'ferrofluid' }
-                                : surface.id !== 'strip-compact' &&
-                                    activeModeId === 'linear-vu-optical'
-                                  ? { visualizerSurface: surface.id, visualizerMode: 'analog-vu' }
-                                  : { visualizerSurface: surface.id }
+                                : { visualizerSurface: surface.id }
                             )
                           }
                           className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
@@ -835,6 +1079,76 @@ export const SettingsView = memo(function SettingsView({
               </button>
             )}
           </div>
+
+          {canAccessDiagnostics && (
+            <div className="pt-3 border-t border-white/10 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="text-xs font-semibold text-white">
+                      Owner Workspace
+                    </p>
+                    <span className="rounded-full border border-white/15 bg-white/[0.08] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#D1D5DB]">
+                      Private
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#9CA3AF]">
+                    Other Streaming Services setup (TIDAL, Apple Music, Qobuz, Deezer, Amazon Music) is visible only inside your account.
+                  </p>
+                </div>
+
+                {onOpenOtherStreamingServices && (
+                  <button
+                    type="button"
+                    onClick={onOpenOtherStreamingServices}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Layers className="h-3.5 w-3.5" />
+                    <span>Other Streaming Services</span>
+                  </button>
+                )}
+              </div>
+
+              {onToggleOwnerPublicPreview && (
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <Eye className="mt-0.5 h-4 w-4 shrink-0 text-[#D1D5DB]" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-white">
+                        Preview as Public User
+                      </p>
+                      <p className="text-[11px] text-[#9CA3AF]">
+                        {isOwnerPublicPreview
+                          ? 'Hiding owner-only streaming setup so you see the public Sources view.'
+                          : 'Temporarily hide owner-only streaming setup without signing out.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={isOwnerPublicPreview}
+                    aria-label="Preview as Public User"
+                    onClick={onToggleOwnerPublicPreview}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                      isOwnerPublicPreview
+                        ? 'border-white bg-white'
+                        : 'border-white/20 bg-white/10'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 rounded-full transition-transform ${
+                        isOwnerPublicPreview
+                          ? 'translate-x-[23px] bg-[#070709]'
+                          : 'translate-x-[3px] bg-white'
+                      }`}
+                    />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </section>
 
         {/* Output Routing */}
@@ -1021,7 +1335,7 @@ export const SettingsView = memo(function SettingsView({
             })}
           </div>
 
-          <div className="border-t border-white/10 pt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs text-[#9CA3AF]">
+          <div className="hidden sm:flex border-t border-white/10 pt-4 flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#9CA3AF]">
             <span>
               <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tabular text-white">
                 Space
@@ -1042,6 +1356,12 @@ export const SettingsView = memo(function SettingsView({
             </span>
             <span>
               <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tabular text-white">
+                M
+              </kbd>{' '}
+              Mute
+            </span>
+            <span>
+              <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tabular text-white">
                 Q
               </kbd>{' '}
               Toggle Queue
@@ -1054,15 +1374,27 @@ export const SettingsView = memo(function SettingsView({
                 Diagnostics
               </span>
             )}
+            {onOpenShortcuts && (
+              <button
+                type="button"
+                onClick={onOpenShortcuts}
+                className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-white/85 hover:bg-white/15 hover:text-white transition-colors"
+              >
+                <kbd className="rounded bg-white/10 px-1 py-0.5 font-mono-tabular text-[10px] text-white">
+                  ?
+                </kbd>
+                <span>All Shortcuts</span>
+              </button>
+            )}
           </div>
         </section>
 
         {/* Troubleshooting & Crash Diagnostics (Owner-Only: rolan.bacalla@gmail.com) */}
         {canAccessDiagnostics && (
-          <section className="tvos-glass rounded-3xl p-6 space-y-4 md:col-span-2">
+          <section className="tvos-glass rounded-3xl p-4 sm:p-6 space-y-4 md:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3 min-w-0">
-                <Activity className="h-5 w-5 text-white shrink-0" />
+              <div className="flex items-start sm:items-center gap-3 min-w-0">
+                <Activity className="h-5 w-5 mt-0.5 sm:mt-0 text-white shrink-0" />
                 <div className="min-w-0">
                   <h2 className="font-display text-lg font-semibold text-white">
                     Troubleshooting &amp; Crash Recorder
@@ -1073,11 +1405,11 @@ export const SettingsView = memo(function SettingsView({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto sm:shrink-0">
                 <button
                   type="button"
                   onClick={handleQuickExportDiagnostics}
-                  className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2 text-xs font-medium text-white hover:bg-white/12 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center justify-center gap-2 rounded-full border border-white/20 bg-white/[0.08] px-4 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap max-w-full"
                 >
                   <span>Export JSON</span>
                 </button>
@@ -1085,7 +1417,7 @@ export const SettingsView = memo(function SettingsView({
                   <button
                     type="button"
                     onClick={onOpenDiagnostics}
-                    className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap max-w-full"
                   >
                     <span>Open Diagnostics Console</span>
                   </button>
@@ -1105,6 +1437,49 @@ export const SettingsView = memo(function SettingsView({
             </div>
           </section>
         )}
+
+        {/* Legal, Brand Assets & Compliance */}
+        <footer className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 px-2 pt-2 pb-4 text-xs text-[#9CA3AF]">
+          <span>Verlune Spatial Web Media Player</span>
+          <div className="flex flex-wrap items-center gap-4">
+            <a
+              href="/verlune-wordmark.svg"
+              download="verlune-wordmark.svg"
+              className="hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
+              Wordmark SVG (White)
+            </a>
+            <a
+              href="/verlune-wordmark-dark.svg"
+              download="verlune-wordmark-dark.svg"
+              className="hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
+              Wordmark SVG (Dark)
+            </a>
+            <a
+              href="/privacy"
+              onClick={(e) => {
+                e.preventDefault();
+                window.history.pushState(null, '', '/privacy');
+                window.dispatchEvent(new Event('verlune:navigate'));
+              }}
+              className="hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
+              Privacy Policy
+            </a>
+            <a
+              href="/terms"
+              onClick={(e) => {
+                e.preventDefault();
+                window.history.pushState(null, '', '/terms');
+                window.dispatchEvent(new Event('verlune:navigate'));
+              }}
+              className="hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
+              Terms of Service
+            </a>
+          </div>
+        </footer>
       </div>
     </div>
   );

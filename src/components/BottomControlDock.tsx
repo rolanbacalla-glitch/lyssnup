@@ -23,6 +23,10 @@ import type {
   Track,
 } from '../types/media';
 import { generateStationBrandArtwork } from '../utils/stationArtwork';
+import {
+  formatQualityOptionSpec,
+  formatTechnicalSpecOnly,
+} from '../utils/audioSpecFormatter';
 import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
 import { TrackProgressScrubber } from './TrackProgressScrubber';
 
@@ -37,6 +41,7 @@ interface BottomControlDockProps {
   repeat: 'off' | 'all' | 'one';
   queueCount: number;
   isQueueOpen: boolean;
+  isQueueDocked?: boolean;
   isSidebarExpanded: boolean;
   outputDevices: OutputDevice[];
   activeOutputId: string;
@@ -108,6 +113,7 @@ export const BottomControlDock = memo(function BottomControlDock({
   repeat,
   queueCount,
   isQueueOpen,
+  isQueueDocked = false,
   isSidebarExpanded,
   outputDevices,
   activeOutputId,
@@ -161,9 +167,9 @@ export const BottomControlDock = memo(function BottomControlDock({
 
   return (
     <div
-      className={`pointer-events-none fixed inset-x-0 bottom-[5.25rem] md:bottom-6 z-40 px-3 sm:px-6 transition-[padding] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-        isSidebarExpanded ? 'md:pl-[264px]' : 'md:pl-[96px]'
-      }`}
+      className={`hidden sm:block pointer-events-none fixed inset-x-0 bottom-4 md:bottom-6 z-40 px-3 sm:px-5 md:px-6 transition-[padding] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        isSidebarExpanded ? 'sm:pl-[256px] md:pl-[264px]' : 'sm:pl-[80px] md:pl-[96px]'
+      } ${isQueueDocked ? 'xl:pr-[384px]' : ''}`}
     >
       <div className="@container/dock pointer-events-auto relative mx-auto max-w-[1160px]">
         {/* Quality Selector Popover */}
@@ -202,7 +208,7 @@ export const BottomControlDock = memo(function BottomControlDock({
                         {q.label}
                       </p>
                       <p className="font-mono-tabular text-xs text-[#9CA3AF] truncate">
-                        {q.bitDepth} · {q.sampleRate} {q.format}
+                        {formatQualityOptionSpec(q)}
                       </p>
                     </div>
                     {selected && <Check className="h-4 w-4 shrink-0 text-white" />}
@@ -587,15 +593,15 @@ export const BottomControlDock = memo(function BottomControlDock({
               <span className={isPlaying ? 'text-white/80 font-medium' : 'text-[#9CA3AF]'}>
                 {isPlaying ? 'On Air' : 'Paused'}
               </span>
-              {currentTrack.format && (
-                <>
-                  <span aria-hidden="true" className="text-white/25">·</span>
-                  <span>
-                    {currentTrack.format}
-                    {currentTrack.bitrateKbps ? ` · ${currentTrack.bitrateKbps} kbps` : ''}
-                  </span>
-                </>
-              )}
+              {(() => {
+                const radioSpec = formatTechnicalSpecOnly(currentTrack);
+                return radioSpec ? (
+                  <>
+                    <span aria-hidden="true" className="text-white/25">·</span>
+                    <span>{radioSpec}</span>
+                  </>
+                ) : null;
+              })()}
               {currentTrack.radioStation?.country && (
                 <>
                   <span aria-hidden="true" className="text-white/25">·</span>

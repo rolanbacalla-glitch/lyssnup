@@ -1,13 +1,73 @@
 {
   "name": "verlune-desktop",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Standalone desktop player wrapper for Verlune with silent OS loopback Live VU/FFT capture.",
+  "description": "Signed desktop player for Verlune with native global media keys, system tray mini-player, silent OS loopback VU/FFT, and zero-config UPnP/DLNA + Cast bridge.",
+  "author": "Verlune",
   "main": "main.cjs",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "start:local": "VERLUNE_BUNDLED_BRIDGE=1 VERLUNE_URL=http://127.0.0.1:3000 electron .",
+    "pack": "electron-builder --dir",
+    "dist:mac": "electron-builder --mac dmg zip",
+    "dist:win": "electron-builder --win nsis portable",
+    "dist:linux": "electron-builder --linux AppImage deb"
   },
   "devDependencies": {
-    "electron": "^33.2.0"
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "app.verlune.desktop",
+    "productName": "Verlune",
+    "copyright": "Copyright © 2026 Verlune",
+    "asar": true,
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "entitlements.mac.plist",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../public/icon-192.png",
+        "to": "icon-192.png"
+      },
+      {
+        "from": "../public/apple-touch-icon.png",
+        "to": "apple-touch-icon.png"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.music",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "entitlements.mac.plist",
+      "entitlementsInherit": "entitlements.mac.plist",
+      "target": [
+        { "target": "dmg", "arch": ["arm64", "x64"] },
+        { "target": "zip", "arch": ["arm64", "x64"] }
+      ]
+    },
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64", "arm64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ],
+      "signAndEditExecutable": true
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "linux": {
+      "category": "AudioVideo",
+      "target": [
+        { "target": "AppImage", "arch": ["x64", "arm64"] },
+        { "target": "deb", "arch": ["x64"] }
+      ]
+    }
   }
 }

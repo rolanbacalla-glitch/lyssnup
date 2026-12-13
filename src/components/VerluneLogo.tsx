@@ -1,26 +1,49 @@
-const VERLUNE_LOGO_SRC = '/verlune-logo.webp';
+export const VERLUNE_BRAND_WORDMARK_SRC =
+  '/assets/aistudio/file_00000000eb7c81f49bfbcf0f3230bb04_04a8e3b7.png';
+export const VERLUNE_BRAND_MARK_SRC = '/verlune-mark.svg';
+export const VERLUNE_SPLASH_SVG_SRC = '/splash-screen.svg';
 
 interface VerluneLogoProps {
+  variant?: 'wordmark' | 'mark';
   className?: string;
   alt?: string;
 }
 
 export function VerluneLogo({
-  className = 'h-8 w-8',
-  alt = 'Verlune logo',
+  variant = 'mark',
+  className = variant === 'wordmark' ? 'h-8' : 'h-8 w-8',
+  alt = 'Verlune',
 }: VerluneLogoProps) {
+  if (variant === 'wordmark') {
+    return (
+      <span
+        className={`verlune-logo relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#111114] px-2.5 py-1 ring-1 ring-white/15 shadow-[0_6px_18px_rgba(0,0,0,0.6)] ${className}`}
+      >
+        <img
+          src={VERLUNE_BRAND_WORDMARK_SRC}
+          alt={alt}
+          width={315}
+          height={107}
+          decoding="async"
+          draggable={false}
+          className="h-full w-auto max-w-full object-contain object-center select-none"
+        />
+      </span>
+    );
+  }
+
   return (
     <span
-      className={`verlune-logo relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ring-1 ring-white/30 shadow-[0_4px_14px_rgba(255,255,255,0.22)] ${className}`}
+      className={`verlune-logo relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#111114] ring-1 ring-white/15 shadow-[0_6px_16px_rgba(0,0,0,0.6)] ${className}`}
     >
       <img
-        src={VERLUNE_LOGO_SRC}
+        src={VERLUNE_BRAND_MARK_SRC}
         alt={alt}
-        width={40}
-        height={40}
+        width={192}
+        height={192}
         decoding="async"
         draggable={false}
-        className="h-full w-full object-cover object-center scale-[1.03] select-none"
+        className="h-full w-full object-cover object-center select-none"
       />
     </span>
   );

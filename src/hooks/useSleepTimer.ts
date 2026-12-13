@@ -1,130 +1,117 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
-export type SleepTimerMode = 'off' | '15m' | '30m' | '45m' | '60m' | 'end-of-track';
+export type SleepTimerMode = 'off' | 'countdown' | 'end-of-track';
 
 export interface UseSleepTimerOptions {
   isPlaying: boolean;
-  onFadeVolume: (volume: number) => void;
-  onPause: () => void;
+  currentTrackId: string;
+  onExpire: () => void;
+  showToast: (msg: string) => void;
 }
 
-export interface UseSleepTimerReturn {
-  mode: SleepTimerMode;
-  setMode: (mode: SleepTimerMode) => void;
-  remainingSeconds: number | null;
-  notifyTrackEnded: () => void;
+export const SLEEP_TIMER_PRESET_MINUTES = [10, 15, 30, 45, 60] as const;
+
+export function formatSleepCountdown(seconds: number): string {
+  const safe = Math.max(0, Math.ceil(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${String(secs).padStart(2, '0')}`;
 }
-
-const TIMED_MODE_SECONDS: Record<Exclude<SleepTimerMode, 'off' | 'end-of-track'>, number> = {
-  '15m': 15 * 60,
-  '30m': 30 * 60,
-  '45m': 45 * 60,
-  '60m': 60 * 60,
-};
-
-const FADE_DURATION_SECONDS = 5;
-const FADE_STEP_MS = 100;
 
 export function useSleepTimer({
   isPlaying,
-  onFadeVolume,
-  onPause,
-}: UseSleepTimerOptions): UseSleepTimerReturn {
-  const [mode, setModeState] = useState<SleepTimerMode>('off');
-  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+  currentTrackId,
+  onExpire,
+  showToast,
+}: UseSleepTimerOptions) {
+  const [mode, setMode] = useState<SleepTimerMode>('off');
+  const [endTimestampMs, setEndTimestampMs] = useState<number | null>(null);
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
+  const [boundTrackId, setBoundTrackId] = useState<string | null>(null);
 
-  const onFadeVolumeRef = useRef(onFadeVolume);
-  const onPauseRef = useRef(onPause);
-  onFadeVolumeRef.current = onFadeVolume;
-  onPauseRef.current = onPause;
-
-  const isFadingRef = useRef(false);
-
-  const setMode = useCallback((nextMode: SleepTimerMode) => {
-    if (isFadingRef.current) {
-      isFadingRef.current = false;
-      onFadeVolumeRef.current(1);
-    }
-
-    setModeState(nextMode);
-    if (nextMode === 'off' || nextMode === 'end-of-track') {
-      setRemainingSeconds(null);
-    } else {
-      setRemainingSeconds(TIMED_MODE_SECONDS[nextMode]);
-    }
-  }, []);
-
-  const notifyTrackEnded = useCallback(() => {
-    if (mode === 'end-of-track') {
-      onPauseRef.current();
-      setModeState('off');
-      setRemainingSeconds(null);
-    }
-  }, [mode]);
-
-  // Countdown tick (1s) while playing in a timed mode
-  useEffect(() => {
-    if (!isPlaying || mode === 'off' || mode === 'end-of-track') {
-      return;
-    }
-
-    const intervalId = window.setInterval(() => {
-      setRemainingSeconds((prev) => {
-        if (prev === null) return null;
-        if (prev <= 1) {
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => window.clearInterval(intervalId);
-  }, [isPlaying, mode]);
-
-  // Smooth volume fade during the final 5 seconds, then pause and reset
-  useEffect(() => {
-    if (mode === 'off' || mode === 'end-of-track' || remainingSeconds === null) {
-      return;
-    }
-
-    if (remainingSeconds === 0) {
-      isFadingRef.current = false;
-      onFadeVolumeRef.current(0);
-      onPauseRef.current();
-      setModeState('off');
-      setRemainingSeconds(null);
-      return;
-    }
-
-    if (!isPlaying || remainingSeconds > FADE_DURATION_SECONDS) {
-      return;
-    }
-
-    isFadingRef.current = true;
-    const startVolume = remainingSeconds / FADE_DURATION_SECONDS;
-    const endVolume = Math.max(0, (remainingSeconds - 1) / FADE_DURATION_SECONDS);
-    const totalSteps = 1000 / FADE_STEP_MS;
-    let step = 0;
-
-    onFadeVolumeRef.current(startVolume);
-
-    const fadeId = window.setInterval(() => {
-      step += 1;
-      const progress = Math.min(1, step / totalSteps);
-      const volume = startVolume + (endVolume - startVolume) * progress;
-      onFadeVolumeRef.current(Math.max(0, Math.min(1, volume)));
-      if (step >= totalSteps) {
-        window.clearInterval(fadeId);
+  const cancelSleepTimer = useCallback(
+    (silent = false) => {
+      setMode('off');
+      setEndTimestampMs(null);
+      setRemainingSeconds(0);
+      setBoundTrackId(null);
+      if (!silent) {
+        showToast('Sleep timer cancelled.');
       }
-    }, FADE_STEP_MS);
+    },
+    [showToast]
+  );
 
-    return () => window.clearInterval(fadeId);
-  }, [isPlaying, mode, remainingSeconds]);
+  const setSleepTimerMinutes = useCallback(
+    (minutes: number) => {
+      if (!Number.isFinite(minutes) || minutes <= 0) {
+        cancelSleepTimer(false);
+        return;
+      }
+      const targetMs = Date.now() + minutes * 60 * 1000;
+      setMode('countdown');
+      setEndTimestampMs(targetMs);
+      setRemainingSeconds(minutes * 60);
+      setBoundTrackId(null);
+      showToast(`Sleep timer set for ${minutes} min.`);
+    },
+    [cancelSleepTimer, showToast]
+  );
+
+  const setSleepTimerEndOfTrack = useCallback(() => {
+    setMode('end-of-track');
+    setEndTimestampMs(null);
+    setRemainingSeconds(0);
+    setBoundTrackId(currentTrackId);
+    showToast('Sleep timer set for end of current episode/track.');
+  }, [currentTrackId, showToast]);
+
+  // Countdown tick
+  useEffect(() => {
+    if (mode !== 'countdown' || !endTimestampMs) return;
+
+    const tick = () => {
+      const diffSec = Math.ceil((endTimestampMs - Date.now()) / 1000);
+      if (diffSec <= 0) {
+        setMode('off');
+        setEndTimestampMs(null);
+        setRemainingSeconds(0);
+        onExpire();
+        showToast('Sleep timer finished — playback paused.');
+      } else {
+        setRemainingSeconds(diffSec);
+      }
+    };
+
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [endTimestampMs, mode, onExpire, showToast]);
+
+  // End-of-track watcher: pause when track changes after finishing
+  useEffect(() => {
+    if (mode !== 'end-of-track' || !boundTrackId) return;
+    if (currentTrackId && currentTrackId !== boundTrackId && isPlaying) {
+      setMode('off');
+      setBoundTrackId(null);
+      onExpire();
+      showToast('Sleep timer finished at end of episode.');
+    }
+  }, [boundTrackId, currentTrackId, isPlaying, mode, onExpire, showToast]);
+
+  const activeLabel =
+    mode === 'countdown'
+      ? formatSleepCountdown(remainingSeconds)
+      : mode === 'end-of-track'
+        ? 'End of track'
+        : null;
 
   return {
-    mode,
-    setMode,
-    remainingSeconds,
-    notifyTrackEnded,
+    sleepTimerMode: mode,
+    sleepRemainingSeconds: remainingSeconds,
+    sleepTimerLabel: activeLabel,
+    setSleepTimerMinutes,
+    setSleepTimerEndOfTrack,
+    cancelSleepTimer,
   };
 }

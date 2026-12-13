@@ -11,6 +11,15 @@ import type {
 } from '../types/media';
 import { fillTrackSyncedSpectrumBands } from '../utils/trackSpectrumModel';
 import { computeTrackSyncedVuSample } from '../utils/trackVuModel';
+import {
+  VU_REF_LINEAR_MINUS18,
+  type VuBallisticsState,
+  createInitialVuBallisticsState,
+  formatOpticalVuReadout,
+  measurePcmRmsAndPeak,
+  stepVuBallistics,
+  vuToMeterNorm,
+} from '../utils/vuBallistics';
 import { usePlayerAudioFrameGetter } from './visualizer-lab/playerAudioBridge';
 
 const AnalogVuMeter = lazy(() =>
@@ -556,82 +565,7 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
-const OPTICAL_REF_LINEAR = Math.pow(10, -18 / 20); // -18 dBFS = 0 VU studio calibration
-
-const OPTICAL_VU_KNOTS: { vu: number; norm: number }[] = [
-  { vu: -38, norm: -0.025 },
-  { vu: -20, norm: 0.0 },
-  { vu: -15, norm: 0.109 },
-  { vu: -10, norm: 0.218 },
-  { vu: -7, norm: 0.318 },
-  { vu: -5, norm: 0.415 },
-  { vu: -3, norm: 0.512 },
-  { vu: -2, norm: 0.561 },
-  { vu: -1, norm: 0.61 },
-  { vu: 0, norm: 0.708 },
-  { vu: 1, norm: 0.805 },
-  { vu: 2, norm: 0.902 },
-  { vu: 3, norm: 1.0 },
-  { vu: 4, norm: 1.032 },
-];
-
-function vuToOpticalNorm(vu: number): number {
-  if (!Number.isFinite(vu) || vu <= OPTICAL_VU_KNOTS[0].vu) {
-    return 0;
-  }
-  const last = OPTICAL_VU_KNOTS[OPTICAL_VU_KNOTS.length - 1];
-  if (vu >= last.vu) return last.norm;
-  for (let i = 0; i < OPTICAL_VU_KNOTS.length - 1; i++) {
-    const a = OPTICAL_VU_KNOTS[i];
-    const b = OPTICAL_VU_KNOTS[i + 1];
-    if (vu >= a.vu && vu <= b.vu) {
-      const t = (vu - a.vu) / (b.vu - a.vu);
-      return Math.max(0, a.norm + (b.norm - a.norm) * t);
-    }
-  }
-  return 0;
-}
-
-function opticalNormToVu(norm: number): number {
-  if (norm <= 0) return -38;
-  const last = OPTICAL_VU_KNOTS[OPTICAL_VU_KNOTS.length - 1];
-  if (norm >= last.norm) return last.vu;
-  for (let i = 1; i < OPTICAL_VU_KNOTS.length - 1; i++) {
-    const a = OPTICAL_VU_KNOTS[i];
-    const b = OPTICAL_VU_KNOTS[i + 1];
-    if (norm >= a.norm && norm <= b.norm) {
-      const t = (norm - a.norm) / Math.max(1e-5, b.norm - a.norm);
-      return a.vu + (b.vu - a.vu) * t;
-    }
-  }
-  return -38;
-}
-
-function voltageRatioToOpticalNorm(ratio: number): number {
-  if (ratio <= 0.0125) return 0; // <= -38 VU rests at -20 left stop
-  return vuToOpticalNorm(20 * Math.log10(ratio));
-}
-
-function formatOpticalDbLabel(db: number): string {
-  if (!Number.isFinite(db) || db <= -36.5) return '-∞ dB';
-  const clamped = Math.max(-36.5, Math.min(9.9, db));
-  const prefix = clamped > 0.04 ? '+' : '';
-  return `${prefix}${clamped.toFixed(1)} dB`;
-}
-
-interface OpticalBallisticState {
-  /** Asymmetric RC attack/release rectifier envelope in normalized meter coordinates */
-  envelopeNorm: number;
-  /** Physical needle position in normalized scale coordinates [0 .. 1.032] */
-  needleNorm: number;
-  /** Physical needle velocity (normalized scale units / sec) */
-  needleVel: number;
-  /** Lagged luminous amber ribbon trail */
-  trailNorm: number;
-  /** Decaying afterglow wake left behind fast downward drops */
-  peakWakeNorm: number;
-  /** Steadily filtered dB readout matching physical needle deflection */
-  displayDb: number;
+interface OpticalBallisticState extends VuBallisticsState {
   lastTimeMs: number;
 }
 
@@ -675,7 +609,7 @@ function drawOpticalLinearVu(
   const beamBot = Math.min(height - 8, height * 0.855);
 
   // Hot color temperature blend when signal enters the 0 .. +3 VU red zone
-  const zeroNorm = vuToOpticalNorm(0);
+  const zeroNorm = vuToMeterNorm(0);
   const redMix = Math.max(0, Math.min(1, (normPos - zeroNorm) / Math.max(0.01, 1 - zeroNorm)));
   const rGlow = Math.round(234 + redMix * 14);
   const gGlow = Math.round(142 - redMix * 74);
@@ -762,8 +696,8 @@ function drawOpticalLinearVu(
   ];
 
   for (const seg of opticalSegments) {
-    const xA = trackLeft + vuToOpticalNorm(seg.fromVu) * trackW;
-    const xB = trackLeft + vuToOpticalNorm(seg.toVu) * trackW;
+    const xA = trackLeft + vuToMeterNorm(seg.fromVu) * trackW;
+    const xB = trackLeft + vuToMeterNorm(seg.toVu) * trackW;
     for (let s = 1; s < seg.steps; s++) {
       const tx = xA + ((xB - xA) * s) / seg.steps;
       const isMed = seg.medStep === s;
@@ -797,7 +731,7 @@ function drawOpticalLinearVu(
   ctx.textBaseline = 'middle';
 
   for (const tick of opticalMajorTicks) {
-    const tx = trackLeft + vuToOpticalNorm(tick.vu) * trackW;
+    const tx = trackLeft + vuToMeterNorm(tick.vu) * trackW;
     const isNearBeam = Math.abs(tx - beamX) < 18;
     const tickColor = tick.isRed
       ? isNearBeam
@@ -831,7 +765,7 @@ function drawOpticalLinearVu(
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = state.displayDb > 0.05 ? '#E35752' : '#B9BCC2';
-  ctx.fillText(formatOpticalDbLabel(state.displayDb), width - Math.max(14, width * 0.03), height * 0.5);
+  ctx.fillText(formatOpticalVuReadout(state.displayDb), width - Math.max(14, width * 0.03), height * 0.5);
 
   // 4. Incandescent White-Hot Vertical Optical Beam + Layered Warm Amber Halo
   ctx.save();
@@ -973,12 +907,7 @@ export function FrequencyVisualizer({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const opticalCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const opticalBallisticsRef = useRef<OpticalBallisticState>({
-    envelopeNorm: 0,
-    needleNorm: 0,
-    needleVel: 0,
-    trailNorm: 0,
-    peakWakeNorm: 0,
-    displayDb: -38,
+    ...createInitialVuBallisticsState(),
     lastTimeMs: 0,
   });
   const smoothedBarsRef = useRef<Float32Array>(new Float32Array(64));
@@ -1185,18 +1114,10 @@ export function FrequencyVisualizer({
 
       if (isPlaying && !useOrganicFallback && analyser && analyser.context?.state !== 'closed') {
         analyser.getFloatTimeDomainData(timeBuf);
-        let sumSq = 0;
-        let peak = 0;
-        for (let i = 0; i < timeBuf.length; i++) {
-          const s = timeBuf[i];
-          sumSq += s * s;
-          const a = Math.abs(s);
-          if (a > peak) peak = a;
-        }
+        const { rms, peak } = measurePcmRmsAndPeak(timeBuf);
         if (peak > 1e-5) {
           gotLiveSignal = true;
-          const rms = Math.sqrt(sumSq / timeBuf.length) * sensScale;
-          rawRatio = rms / OPTICAL_REF_LINEAR;
+          rawRatio = (rms * sensScale) / VU_REF_LINEAR_MINUS18;
         }
       }
 
@@ -1208,7 +1129,7 @@ export function FrequencyVisualizer({
           );
           if (monoRms > 1e-5) {
             gotLiveSignal = true;
-            rawRatio = (monoRms * sensScale) / OPTICAL_REF_LINEAR;
+            rawRatio = (monoRms * sensScale) / VU_REF_LINEAR_MINUS18;
           }
         }
       }
@@ -1225,64 +1146,10 @@ export function FrequencyVisualizer({
         });
         const monoRms = Math.sqrt(0.5 * (sample.rmsL * sample.rmsL + sample.rmsR * sample.rmsR));
         const simRms = monoRms * sensScale;
-        rawRatio = simRms / OPTICAL_REF_LINEAR;
+        rawRatio = simRms / VU_REF_LINEAR_MINUS18;
       }
 
-      // Soft-knee limiting above +1.8 VU so hot masters stay expressive across 0..+3 VU
-      const kneeStart = 1.23;
-      const limitedRatio =
-        rawRatio <= kneeStart
-          ? rawRatio
-          : kneeStart + (rawRatio - kneeStart) / (1 + (rawRatio - kneeStart) * 2.5);
-      const targetNorm = voltageRatioToOpticalNorm(limitedRatio);
-
-      // Stage 1: Asymmetric attack / release envelope detector in normalized scale coordinates
-      // Fast attack (55 ms) catches drum transients; smooth release (190 ms) simulates rectifier capacitor decay
-      const envTau = targetNorm > state.envelopeNorm ? 0.055 : 0.19;
-      const envAlpha = 1 - Math.exp(-dt / envTau);
-      state.envelopeNorm += (targetNorm - state.envelopeNorm) * envAlpha;
-
-      // Stage 2: 2nd-order D'Arsonval spring-mass-damper needle ballistics (inertia + authentic overshoot/bounce)
-      // Underdamped on attack (zeta = 0.65, omega_n = 15.8) -> crisp throw with ~6.8% overshoot & natural settle
-      // Heavier eddy-current damping on release (zeta = 0.80, omega_n = 11.4) -> weighted analog return
-      const isRising = state.envelopeNorm > state.needleNorm;
-      const omegaN = isRising ? 15.8 : 11.4;
-      const zeta = isRising ? 0.65 : 0.8;
-      const maxNormPeg = 1.032;
-      const subSteps = 4;
-      const subDt = dt / subSteps;
-
-      for (let s = 0; s < subSteps; s++) {
-        const accel =
-          omegaN * omegaN * (state.envelopeNorm - state.needleNorm) -
-          2 * zeta * omegaN * state.needleVel;
-        state.needleVel += accel * subDt;
-        state.needleNorm += state.needleVel * subDt;
-
-        // Elastic mechanical stop rebound at -20 resting pin (0) and +3 overload stop (1.032)
-        if (state.needleNorm < 0) {
-          state.needleNorm = 0;
-          if (state.needleVel < 0) state.needleVel *= -0.22;
-        } else if (state.needleNorm > maxNormPeg) {
-          state.needleNorm = maxNormPeg;
-          if (state.needleVel > 0) state.needleVel *= -0.16;
-        }
-      }
-
-      // Stage 3: Optical phosphor trail, decaying peak wake & steady needle-locked dB display
-      const trailAlpha = 1 - Math.exp(-dt / 0.14);
-      state.trailNorm += (state.needleNorm - state.trailNorm) * trailAlpha;
-
-      if (state.needleNorm >= state.peakWakeNorm) {
-        state.peakWakeNorm = state.needleNorm;
-      } else {
-        const wakeAlpha = 1 - Math.exp(-dt / 0.16);
-        state.peakWakeNorm += (state.needleNorm - state.peakWakeNorm) * wakeAlpha;
-      }
-
-      const needleDb = opticalNormToVu(state.needleNorm);
-      const dbAlpha = 1 - Math.exp(-dt / 0.085);
-      state.displayDb += (needleDb - state.displayDb) * dbAlpha;
+      stepVuBallistics(state, rawRatio, dt);
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const rect = canvas.getBoundingClientRect();

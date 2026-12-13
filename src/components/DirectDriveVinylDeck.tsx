@@ -99,6 +99,7 @@ const DirectDriveTonearmLayer = memo(function DirectDriveTonearmLayer({
   fallbackDuration,
   tonearmMovementEnabled,
   externalTime,
+  isSilver,
 }: {
   trackKey: string;
   isPlaying: boolean;
@@ -107,6 +108,7 @@ const DirectDriveTonearmLayer = memo(function DirectDriveTonearmLayer({
   fallbackDuration: number;
   tonearmMovementEnabled: boolean;
   externalTime?: number;
+  isSilver: boolean;
 }) {
   const storeTime = usePlaybackTime();
   const currentTime = typeof externalTime === 'number' ? externalTime : storeTime;
@@ -317,8 +319,12 @@ const DirectDriveTonearmLayer = memo(function DirectDriveTonearmLayer({
         transformOrigin: `${ARM_ORIGIN_X_PCT}% ${ARM_ORIGIN_Y_PCT}%`,
         transform: `rotate(${effectiveDeg}deg) scale(${effectiveCueLifted ? 1.018 : 1})`,
         filter: effectiveCueLifted
-          ? 'drop-shadow(5px 12px 10px rgba(0, 0, 0, 0.48)) drop-shadow(10px 18px 16px rgba(0, 0, 0, 0.28))'
-          : 'drop-shadow(2px 4px 3px rgba(0, 0, 0, 0.68)) drop-shadow(5px 9px 8px rgba(0, 0, 0, 0.44))',
+          ? isSilver
+            ? 'drop-shadow(5px 12px 10px rgba(10, 14, 22, 0.36)) drop-shadow(10px 18px 16px rgba(10, 14, 22, 0.22))'
+            : 'drop-shadow(5px 12px 10px rgba(0, 0, 0, 0.48)) drop-shadow(10px 18px 16px rgba(0, 0, 0, 0.28))'
+          : isSilver
+            ? 'drop-shadow(2px 4px 3px rgba(10, 14, 22, 0.52)) drop-shadow(5px 9px 8px rgba(10, 14, 22, 0.32))'
+            : 'drop-shadow(2px 4px 3px rgba(0, 0, 0, 0.68)) drop-shadow(5px 9px 8px rgba(0, 0, 0, 0.44))',
         transition: transformTransition,
       }}
     >
@@ -338,10 +344,10 @@ export const DirectDriveVinylDeck = memo(function DirectDriveVinylDeck({
   isPlaying,
   duration,
   externalTime,
-  deckFinish: _deckFinish,
+  deckFinish,
   tonearmMovementEnabled,
 }: DirectDriveVinylDeckProps) {
-
+  const isSilver = deckFinish === 'silver';
   const platterLeftPct = `${(SPINDLE_X / MASTER_W) * 100}%`;
   const platterTopPct = `${(SPINDLE_Y / MASTER_H) * 100}%`;
   const ringWidthPct = `${(RING_SIZE / MASTER_W) * 100}%`;
@@ -355,11 +361,13 @@ export const DirectDriveVinylDeck = memo(function DirectDriveVinylDeck({
       exit={{ opacity: 0, scale: 0.985 }}
       transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
       style={{ WebkitTextSizeAdjust: 'none', textSizeAdjust: 'none' }}
-      className="lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[5px] bg-[#16171A]"
+      className={`lyssn-vinyl-deck absolute inset-0 h-full w-full overflow-hidden rounded-[5px] ${
+        isSilver ? 'bg-[#666C76]' : 'bg-[#16171A]'
+      }`}
     >
       {/* Layer 1: Exact 1:1 Studio-Lit Bead-Blasted Aluminum Plinth & Hardware Controls */}
       <img
-        src="/assets/deck2/plinth-base.webp"
+        src={isSilver ? '/assets/deck2/plinth-base-silver.webp' : '/assets/deck2/plinth-base.webp'}
         alt=""
         aria-hidden="true"
         draggable={false}
@@ -631,7 +639,7 @@ export const DirectDriveVinylDeck = memo(function DirectDriveVinylDeck({
             x="1244"
             y="1248"
             textAnchor="middle"
-            fill="rgba(232, 236, 242, 0.68)"
+            fill={isSilver ? 'rgba(244, 247, 252, 0.88)' : 'rgba(232, 236, 242, 0.68)'}
             fontSize="27"
             fontWeight="700"
             letterSpacing="10"
@@ -643,7 +651,7 @@ export const DirectDriveVinylDeck = memo(function DirectDriveVinylDeck({
             x="1244"
             y="1272"
             textAnchor="middle"
-            fill="rgba(220, 226, 236, 0.34)"
+            fill={isSilver ? 'rgba(236, 241, 248, 0.58)' : 'rgba(220, 226, 236, 0.34)'}
             fontSize="11.5"
             fontWeight="600"
             letterSpacing="4.8"
@@ -691,6 +699,7 @@ export const DirectDriveVinylDeck = memo(function DirectDriveVinylDeck({
         fallbackDuration={track.duration}
         tonearmMovementEnabled={tonearmMovementEnabled}
         externalTime={externalTime}
+        isSilver={isSilver}
       />
     </motion.div>
   );

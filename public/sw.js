@@ -1,4 +1,5 @@
-const SHELL_CACHE = 'verlune-shell-v4';
+const SHELL_CACHE = 'verlune-shell-v5';
+const SW_CACHE_EPOCH = 'v5-mobile-audio-recovery';
 const RELEASE_CACHE_PREFIX = 'verlune-rel-';
 const DB_NAME = 'verlune-recovery-db';
 const DB_STORE = 'kv';
@@ -191,7 +192,28 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       const state = await readState();
-      await pruneReleaseCaches(state);
+      if (state.swCacheEpoch !== SW_CACHE_EPOCH) {
+        try {
+          const keys = await caches.keys();
+          await Promise.all(
+            keys
+              .filter(
+                (k) =>
+                  k !== SHELL_CACHE &&
+                  (k.startsWith(RELEASE_CACHE_PREFIX) || k.startsWith('verlune-shell-'))
+              )
+              .map((k) => caches.delete(k))
+          );
+        } catch {
+          // Ignore cache cleanup errors
+        }
+        await writeState({
+          ...createDefaultState(),
+          swCacheEpoch: SW_CACHE_EPOCH,
+        });
+      } else {
+        await pruneReleaseCaches(state);
+      }
       await self.clients.claim();
     })()
   );

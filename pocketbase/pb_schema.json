@@ -7,7 +7,7 @@
       {
         "name": "user",
         "type": "relation",
-        "required": false,
+        "required": true,
         "options": {
           "collectionId": "_pb_users_auth_",
           "cascadeDelete": true,
@@ -40,7 +40,7 @@
       {
         "name": "user",
         "type": "relation",
-        "required": false,
+        "required": true,
         "options": {
           "collectionId": "_pb_users_auth_",
           "cascadeDelete": true,
@@ -77,7 +77,7 @@
       {
         "name": "user",
         "type": "relation",
-        "required": false,
+        "required": true,
         "options": {
           "collectionId": "_pb_users_auth_",
           "cascadeDelete": true,
@@ -103,7 +103,7 @@
       {
         "name": "user",
         "type": "relation",
-        "required": false,
+        "required": true,
         "options": {
           "collectionId": "_pb_users_auth_",
           "cascadeDelete": true,
@@ -132,7 +132,7 @@
       {
         "name": "user",
         "type": "relation",
-        "required": false,
+        "required": true,
         "options": {
           "collectionId": "_pb_users_auth_",
           "cascadeDelete": true,

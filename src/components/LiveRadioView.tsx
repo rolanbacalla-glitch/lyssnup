@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ChevronDown,
@@ -15,8 +15,8 @@ import {
   X,
 } from 'lucide-react';
 import {
-  COUNTRY_OPTIONS,
   getCountryName,
+  getCountryOptionsWithCode,
   RADIO_GENRES,
 } from '../services/localeService';
 import {
@@ -25,6 +25,7 @@ import {
   type RadioCodecFilter,
   type RadioSortBy,
 } from '../services/radioBrowserService';
+import { CURATED_RADIO_PACKS, type CuratedRadioPack } from '../data/curatedRadioPacks';
 import type { RadioStation, StreamingQualityTier, Track } from '../types/media';
 
 export interface RadioBrowserFilters {
@@ -54,6 +55,7 @@ interface LiveRadioViewProps {
   onPlayStation: (track: Track) => void;
   onAddToQueue: (track: Track) => void;
   onToggleFavorite: (station: RadioStation) => void;
+  onShowToast?: (msg: string) => void;
 }
 
 const SORT_OPTIONS: { id: RadioSortBy; label: string }[] = [
@@ -201,13 +203,13 @@ const RadioStationCard = memo(function RadioStationCard({
           type="button"
           onClick={() => onToggleFavorite(station)}
           aria-label={isFav ? `Remove ${station.name} from favorites` : `Save ${station.name}`}
-          className={`verlune-dock-plain-icon flex h-9 w-9 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+          className={`verlune-dock-plain-icon flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
             isFav
               ? 'verlune-plain-heart-active scale-105 text-rose-400'
               : 'text-[#9CA3AF] hover:text-white'
           }`}
         >
-          <Heart className={`h-4 w-4 ${isFav ? 'fill-rose-400 text-rose-400' : ''}`} />
+          <Heart className={`h-[18px] w-[18px] sm:h-4 sm:w-4 ${isFav ? 'fill-rose-400 text-rose-400' : ''}`} />
         </button>
       </div>
     </div>
@@ -233,6 +235,7 @@ export const LiveRadioView = memo(function LiveRadioView({
   onPlayStation,
   onAddToQueue: _onAddToQueue,
   onToggleFavorite,
+  onShowToast,
 }: LiveRadioViewProps) {
   const [draftQuery, setDraftQuery] = useState(filters.query);
   const [showFilterBrowser, setShowFilterBrowser] = useState(false);
@@ -240,6 +243,11 @@ export const LiveRadioView = memo(function LiveRadioView({
   const [showAllHighlights, setShowAllHighlights] = useState(false);
   const [showAllFavorites, setShowAllFavorites] = useState(false);
   const [savedOnly, setSavedOnly] = useState(false);
+  const resultsAnchorRef = useRef<HTMLDivElement>(null);
+  const prePackStateRef = useRef<{
+    countryCode: string;
+    filters: RadioBrowserFilters;
+  } | null>(null);
 
   useEffect(() => {
     setDraftQuery(filters.query);
@@ -363,7 +371,21 @@ export const LiveRadioView = memo(function LiveRadioView({
 
   const hasAnyActiveFilter = activeFilterCount > 0 || draftQuery.trim().length > 0;
 
+  const activePack = useMemo(
+    () =>
+      !isSearchActive && !savedOnly && filters.codec === 'ALL'
+        ? CURATED_RADIO_PACKS.find(
+            (pack) =>
+              countryCode === pack.countryCode &&
+              filters.tag.toLowerCase() === pack.tag.toLowerCase() &&
+              filters.minBitrate === pack.minBitrate
+          ) ?? null
+        : null,
+    [countryCode, filters.codec, filters.minBitrate, filters.tag, isSearchActive, savedOnly]
+  );
+
   const resetAllFilters = () => {
+    prePackStateRef.current = null;
     setDraftQuery('');
     setSavedOnly(false);
     onFiltersChange({
@@ -373,6 +395,65 @@ export const LiveRadioView = memo(function LiveRadioView({
       codec: 'ALL',
       sortBy: 'clickcount',
     });
+  };
+
+  const handleSelectPack = (pack: CuratedRadioPack) => {
+    if (!activePack) {
+      prePackStateRef.current = {
+        countryCode,
+        filters: { ...filters },
+      };
+    }
+    setDraftQuery(pack.query);
+    setSavedOnly(false);
+    onCountryChange(pack.countryCode);
+    onFiltersChange({
+      query: pack.query,
+      tag: pack.tag,
+      minBitrate: pack.minBitrate,
+      codec: 'ALL',
+      sortBy: pack.sortBy,
+    });
+    onShowToast?.(`Filtered stations to "${pack.title}" (${pack.metaLine})`);
+    window.requestAnimationFrame(() => {
+      resultsAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  const handleClearActivePack = () => {
+    const prev = prePackStateRef.current;
+    prePackStateRef.current = null;
+    setDraftQuery(prev?.filters.query ?? '');
+    setSavedOnly(false);
+    if (prev) {
+      onCountryChange(prev.countryCode);
+      onFiltersChange(prev.filters);
+    } else {
+      onFiltersChange({
+        query: '',
+        tag: 'All',
+        minBitrate: 0,
+        codec: 'ALL',
+        sortBy: 'clickcount',
+      });
+    }
+    onShowToast?.('Cleared curated radio pack filter');
+  };
+
+  const handlePlayPackStation = (random: boolean) => {
+    if (locallyFilteredStations.length === 0) return;
+    let chosen = locallyFilteredStations[0];
+    if (random && locallyFilteredStations.length > 1) {
+      const candidates = locallyFilteredStations.filter(
+        (s) => `radio-${s.stationuuid}` !== currentTrackId
+      );
+      const pool = candidates.length > 0 ? candidates : locallyFilteredStations;
+      chosen = pool[Math.floor(Math.random() * pool.length)];
+    }
+    onPlayStation(stationToTrack(chosen, preferredStreamingQuality));
+    if (activePack) {
+      onShowToast?.(`Tuned into ${chosen.name} (${activePack.title})`);
+    }
   };
 
   const renderStationCard = (station: RadioStation) => (
@@ -391,70 +472,74 @@ export const LiveRadioView = memo(function LiveRadioView({
   return (
     <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
       {/* Header & Primary Discovery Controls */}
-      <div className="tvos-glass flex flex-col gap-4 sm:gap-5 rounded-2xl sm:rounded-3xl p-5 sm:p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="space-y-1.5 pr-12 md:pr-0 min-w-0">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
-                Live Radio · {getCountryName(countryCode)}
-              </h1>
-              <span className="inline-flex items-center gap-1.5 font-mono-tabular text-xs font-semibold text-rose-300">
-                <Radio className="h-3.5 w-3.5 text-rose-400" />
-                <span>{locallyFilteredStations.length} LIVE HTTPS STREAMS</span>
-              </span>
-            </div>
-            <p className="text-sm text-[#9CA3AF]">
-              Search 40,000+ global stations by genre, audio codec, bitrate, or popularity with live BBC &amp; MusicBrainz metadata.
-            </p>
+      <div className="tvos-glass flex flex-col gap-3.5 sm:gap-4 rounded-2xl sm:rounded-3xl p-4 sm:p-6">
+        <div className="space-y-1.5 min-w-0">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="font-display text-xl sm:text-3xl font-bold tracking-[-0.02em] text-white text-balance">
+              Live Radio · {getCountryName(countryCode)}
+            </h1>
+            <span className="inline-flex items-center gap-1.5 font-mono-tabular text-[11px] sm:text-xs font-semibold text-rose-300 whitespace-nowrap">
+              <Radio className="h-3.5 w-3.5 text-rose-400" />
+              <span>{locallyFilteredStations.length} LIVE</span>
+              <span className="hidden sm:inline">HTTPS STREAMS</span>
+            </span>
+          </div>
+          <p className="hidden sm:block max-w-3xl text-sm text-[#9CA3AF]">
+            Search 40,000+ global stations by genre, audio codec, bitrate, or popularity with live BBC &amp; MusicBrainz metadata.
+          </p>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap items-stretch sm:items-center gap-2.5 min-w-0">
+          <form
+            onSubmit={handleImmediateSearchSubmit}
+            className="relative w-full sm:flex-1 sm:min-w-[200px] lg:max-w-sm"
+          >
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
+            <input
+              type="search"
+              value={draftQuery}
+              onChange={(e) => setDraftQuery(e.target.value)}
+              placeholder="Search any station, genre, country..."
+              className="w-full rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm text-white placeholder-[#9CA3AF] focus:border-white/35 focus:outline-none"
+            />
+            {draftQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftQuery('');
+                  onFiltersChange({ ...filters, query: '' });
+                }}
+                aria-label="Clear station search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-[#9CA3AF] hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </form>
+
+          <div className="relative flex items-center sm:w-auto sm:max-w-[215px] shrink-0">
+            <Globe className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#9CA3AF]" />
+            <select
+              aria-label="Select country or region"
+              value={countryCode}
+              onChange={(e) => onCountryChange(e.target.value)}
+              className="w-full appearance-none rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm font-medium text-white focus:border-white/35 focus:outline-none cursor-pointer truncate"
+            >
+              {getCountryOptionsWithCode(countryCode).map((c) => (
+                <option key={c.code} value={c.code} className="bg-[#0b0c10] text-white">
+                  {c.name} ({c.code === 'ALL' ? 'Global' : c.code})
+                </option>
+              ))}
+            </select>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-            <form onSubmit={handleImmediateSearchSubmit} className="relative w-full sm:w-auto max-w-full">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
-              <input
-                type="search"
-                value={draftQuery}
-                onChange={(e) => setDraftQuery(e.target.value)}
-                placeholder="Search any station, genre, country..."
-                className="w-full sm:w-72 rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm text-white placeholder-[#9CA3AF] focus:border-white/35 focus:outline-none"
-              />
-              {draftQuery && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraftQuery('');
-                    onFiltersChange({ ...filters, query: '' });
-                  }}
-                  aria-label="Clear station search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-[#9CA3AF] hover:text-white"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </form>
-
-            <div className="relative flex items-center max-w-full">
-              <Globe className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#9CA3AF]" />
-              <select
-                aria-label="Select country or region"
-                value={countryCode}
-                onChange={(e) => onCountryChange(e.target.value)}
-                className="max-w-full appearance-none rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm font-medium text-white focus:border-white/35 focus:outline-none cursor-pointer"
-              >
-                {COUNTRY_OPTIONS.map((c) => (
-                  <option key={c.code} value={c.code} className="bg-[#0b0c10] text-white">
-                    {c.name} ({c.code === 'ALL' ? 'Global' : c.code})
-                  </option>
-                ))}
-              </select>
-            </div>
-
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0 lg:ml-auto">
             <motion.button
               type="button"
               whileTap={{ scale: 0.94 }}
               onClick={() => setShowFilterBrowser((prev) => !prev)}
               aria-expanded={showFilterBrowser}
-              className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 showFilterBrowser || activeFilterCount > 0
                   ? 'bg-white text-[#070709] border-white'
                   : 'bg-white/[0.08] border-white/15 text-white hover:bg-white/15'
@@ -470,10 +555,11 @@ export const LiveRadioView = memo(function LiveRadioView({
               onClick={onSurpriseStation}
               disabled={isSurprising}
               title="Tune into a random live station"
-              className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               <Shuffle className={`h-3.5 w-3.5 ${isSurprising ? 'animate-spin' : ''}`} />
-              <span>Surprise Me</span>
+              <span>Surprise</span>
+              <span className="hidden xl:inline">Me</span>
             </motion.button>
 
             <motion.button
@@ -481,7 +567,7 @@ export const LiveRadioView = memo(function LiveRadioView({
               whileTap={{ scale: 0.94 }}
               onClick={onRefreshStations}
               aria-label="Refresh stations"
-              className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
@@ -596,8 +682,8 @@ export const LiveRadioView = memo(function LiveRadioView({
         )}
       </div>
 
-      {/* Dynamic Genre & Micro-Tag Filter Browser */}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Dynamic Genre & Micro-Tag Filter Browser (single snap-scrolling rail on <640px phones) */}
+      <div className="-mx-4 px-4 sm:mx-0 sm:px-0 flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto sm:overflow-visible no-scrollbar snap-x">
         {visibleTags.map((genre) => {
           const active = filters.tag.toLowerCase() === genre.toLowerCase();
           return (
@@ -633,6 +719,66 @@ export const LiveRadioView = memo(function LiveRadioView({
         )}
       </div>
 
+      {/* Curated Editorial Radio Starter Packs */}
+      {!isSearchActive && !savedOnly && (
+        <section className="space-y-3" aria-label="Curated Radio Packs">
+          <div className="flex items-baseline justify-between gap-3">
+            <div>
+              <h2 className="font-display text-base sm:text-lg font-semibold text-white">
+                Curated Radio Packs
+              </h2>
+              <p className="text-xs text-[#9CA3AF]">
+                Tap a pack to filter the Radio Directory below by mood, bitrate, and region.
+              </p>
+            </div>
+            <span className="hidden sm:inline text-xs font-mono-tabular text-[#9CA3AF]">
+              {CURATED_RADIO_PACKS.length} collections
+            </span>
+          </div>
+
+          <div className="-mx-4 px-4 flex flex-nowrap gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory sm:mx-0 sm:px-0 sm:grid sm:grid-cols-2 lg:grid-cols-3 sm:overflow-visible">
+            {CURATED_RADIO_PACKS.map((pack: CuratedRadioPack) => {
+              const isPackActive = activePack?.id === pack.id;
+              return (
+                <button
+                  key={pack.id}
+                  type="button"
+                  aria-pressed={isPackActive}
+                  onClick={() => handleSelectPack(pack)}
+                  style={{
+                    backgroundImage: `linear-gradient(135deg, ${pack.accentFrom}44 0%, ${pack.accentTo}88 100%)`,
+                  }}
+                  className={`group relative flex w-[272px] shrink-0 snap-start sm:w-auto flex-col justify-between gap-2.5 rounded-2xl border p-4 text-left transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                    isPackActive
+                      ? 'border-white/60 shadow-lg'
+                      : 'border-white/12 hover:border-white/30'
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-sm font-semibold text-white truncate">
+                        {pack.title}
+                      </span>
+                      <span
+                        className={`text-[11px] font-medium whitespace-nowrap shrink-0 ${
+                          isPackActive ? 'text-white font-semibold' : 'text-white/75'
+                        }`}
+                      >
+                        {isPackActive ? 'Active' : 'Explore'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#E5E7EB]/85 line-clamp-1">{pack.subtitle}</p>
+                  </div>
+                  <p className="text-[11px] text-[#D1D5DB]/75 font-mono-tabular truncate">
+                    {pack.metaLine}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Saved Favorite Stations */}
       {favoriteStations.length > 0 && (
         <section aria-label="Favorite Stations" className="space-y-4">
@@ -662,6 +808,67 @@ export const LiveRadioView = memo(function LiveRadioView({
           </div>
         </section>
       )}
+
+      {/* Results Anchor for Curated Pack Scroll & Active Pack Summary */}
+      <div ref={resultsAnchorRef} className="scroll-mt-20 sm:scroll-mt-24 space-y-8">
+        {activePack && (
+          <div
+            role="region"
+            aria-label={`Active Curated Pack: ${activePack.title}`}
+            style={{
+              backgroundImage: `linear-gradient(135deg, ${activePack.accentFrom}42 0%, ${activePack.accentTo}85 100%)`,
+            }}
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-white/20 p-4 sm:p-5"
+          >
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <h2 className="font-display text-base sm:text-lg font-semibold text-white">
+                  {activePack.title}
+                </h2>
+                <span className="text-xs font-mono-tabular text-[#D1D5DB]">
+                  {isSearchSettling
+                    ? 'Loading stations…'
+                    : `${locallyFilteredStations.length} ${
+                        locallyFilteredStations.length === 1 ? 'station' : 'stations'
+                      }`}
+                </span>
+              </div>
+              <p className="text-xs text-[#E5E7EB]/85">{activePack.curatorNote}</p>
+              <p className="text-[11px] font-mono-tabular text-[#D1D5DB]/80">
+                {activePack.metaLine}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => handlePlayPackStation(false)}
+                disabled={isSearchSettling || locallyFilteredStations.length === 0}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors disabled:opacity-50 whitespace-nowrap"
+              >
+                <Play className="h-3.5 w-3.5 fill-current" />
+                <span>Play Top Station</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePlayPackStation(true)}
+                disabled={isSearchSettling || locallyFilteredStations.length === 0}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-white/10 border border-white/20 px-4 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap"
+              >
+                <Shuffle className="h-3.5 w-3.5" />
+                <span>Shuffle</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleClearActivePack}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-black/30 border border-white/15 px-3.5 py-2 text-xs font-medium text-white/85 hover:bg-black/45 hover:text-white transition-colors whitespace-nowrap"
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>Clear</span>
+              </button>
+            </div>
+          </div>
+        )}
 
       {/* UK Highlighted Stations when in GB */}
       {countryCode === 'GB' && ukFlagships.length > 0 && (
@@ -788,6 +995,7 @@ export const LiveRadioView = memo(function LiveRadioView({
           </>
         )}
       </section>
+      </div>
     </div>
   );
 });

@@ -661,12 +661,60 @@ export const EqualizerPanel: React.FC = () => {
         <div className="lg:col-span-7 border-t border-white/10 pt-5 lg:border-t-0 lg:pt-0 lg:border-l lg:border-white/10 lg:pl-6 space-y-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="text-sm font-semibold text-white">Tone Controls</h3>
-            <span className="text-xs text-[#9CA3AF]">
+            <span className="hidden sm:inline text-xs text-[#9CA3AF]">
               Drag dials or double-click to reset · Bass, Mid &amp; Treble
+            </span>
+            <span className="sm:hidden text-xs text-[#9CA3AF]">
+              Tap dB value to reset
             </span>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 sm:gap-5 pt-1 justify-items-center">
+          {/* Mobile Phones (<640px): Tactile Horizontal Sliders */}
+          <div
+            className={`sm:hidden space-y-4 pt-1 transition-opacity duration-200 ${
+              !enabled ? 'opacity-45 pointer-events-none' : ''
+            }`}
+          >
+            {[
+              { label: 'Bass', freq: '60 Hz', index: 0, value: bands[0] },
+              { label: 'Mid', freq: '910 Hz', index: 2, value: bands[2] },
+              { label: 'Treble', freq: '14 kHz', index: 4, value: bands[4] },
+            ].map((band) => (
+              <div key={band.label} className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-baseline gap-2">
+                    <span className="font-semibold text-white">{band.label}</span>
+                    <span className="font-mono-tabular text-[10px] text-[#9CA3AF]">
+                      {band.freq}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => updateToneBand(band.index, 0)}
+                    disabled={Math.abs(band.value) < 0.05}
+                    className="font-mono-tabular text-xs font-semibold text-white disabled:text-[#9CA3AF] min-h-[28px] px-1"
+                  >
+                    {formatDb(band.value)}
+                  </button>
+                </div>
+                <input
+                  type="range"
+                  min={MIN_DB}
+                  max={MAX_DB}
+                  step={DB_STEP}
+                  value={band.value}
+                  onChange={(e) =>
+                    updateToneBand(band.index, Number.parseFloat(e.target.value))
+                  }
+                  aria-label={`${band.label} tone control (${band.freq})`}
+                  className="w-full h-7 accent-white cursor-pointer"
+                />
+              </div>
+            ))}
+          </div>
+
+          {/* Tablet & Desktop (>=640px): Rotary LED Tone Dials */}
+          <div className="hidden sm:grid grid-cols-3 gap-5 pt-1 justify-items-center">
             <ToneKnob
               label="Bass"
               freqLabel="60 Hz"

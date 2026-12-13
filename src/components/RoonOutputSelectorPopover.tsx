@@ -26,6 +26,7 @@ import type {
   OutputProtocolType,
   Track,
 } from '../types/media';
+import { formatTechnicalSpecOnly } from '../utils/audioSpecFormatter';
 
 interface RoonOutputSelectorPopoverProps {
   outputDevices: OutputDevice[];
@@ -332,7 +333,7 @@ export function RoonOutputSelectorPopover({
   };
 
   const modalContent = (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6">
+    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-6">
       {/* Backdrop matching StreamingView SDK Connection Modal */}
       <motion.div
         aria-hidden="true"
@@ -344,20 +345,25 @@ export function RoonOutputSelectorPopover({
         className="verlune-modal-backdrop fixed inset-0 bg-black/70 backdrop-blur-md"
       />
 
-      {/* Centered Popout Modal Window (tvos-glass-elevated) */}
+      {/* Centered Popout Modal Window on tablet/desktop, native bottom sheet on <640px phones */}
       <motion.div
         role="dialog"
         aria-modal="true"
         aria-labelledby="audio-zones-modal-title"
-        initial={{ opacity: 0, scale: 0.96, y: 12 }}
+        initial={{ opacity: 0, scale: 0.98, y: 24 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.96, y: 10 }}
-        transition={{ type: 'spring', stiffness: 360, damping: 30 }}
-        className="tvos-glass-elevated relative z-10 flex w-full max-w-3xl max-h-[88vh] flex-col overflow-hidden rounded-3xl text-left shadow-2xl"
+        exit={{ opacity: 0, scale: 0.98, y: 24 }}
+        transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+        className="tvos-glass-elevated relative z-10 flex w-full max-w-3xl max-h-[90dvh] sm:max-h-[88vh] flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl text-left shadow-2xl"
       >
+        {/* Mobile sheet drag handle */}
+        <div className="sm:hidden shrink-0 flex justify-center pt-2.5 pb-0.5">
+          <span className="h-1 w-10 rounded-full bg-white/25" aria-hidden="true" />
+        </div>
+
         {/* Pinned Modal Header */}
-        <div className="shrink-0 flex items-start justify-between gap-4 border-b border-white/10 px-5 py-4 sm:px-6 sm:py-5">
-          <div className="flex items-center gap-3.5 min-w-0">
+        <div className="shrink-0 flex items-start justify-between gap-3 sm:gap-4 border-b border-white/10 px-4 py-3.5 sm:px-6 sm:py-5">
+          <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-white">
               <Speaker className="h-5 w-5" />
             </div>
@@ -385,7 +391,7 @@ export function RoonOutputSelectorPopover({
                 onClick={() => onScanDevices(true)}
                 disabled={isScanning}
                 title="Scan attached USB DACs, CoreAudio/WASAPI outputs & network zones"
-                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3.5 text-xs font-medium text-white hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-3.5 text-xs font-medium text-white hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${isScanning ? 'animate-spin' : ''}`} />
                 <span className="hidden sm:inline">Scan Hardware</span>
@@ -397,7 +403,7 @@ export function RoonOutputSelectorPopover({
               type="button"
               onClick={onClose}
               aria-label="Close audio output selector"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/20 hover:text-white transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+              className="flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/20 hover:text-white transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
             >
               <X className="h-4 w-4" />
             </button>
@@ -637,8 +643,9 @@ export function RoonOutputSelectorPopover({
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-[#9CA3AF] shrink-0">Source</span>
                     <span className="font-mono-tabular text-white font-medium truncate">
-                      {currentTrack.format} · {currentTrack.sampleRate} · {currentTrack.bitDepth}
-                      {currentTrack.bitrateKbps ? ` (${currentTrack.bitrateKbps} kbps)` : ''}
+                      {formatTechnicalSpecOnly(currentTrack, { includeStreamType: true }) ||
+                        currentTrack.qualityBadge ||
+                        'Standard Stream'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-3">
@@ -683,7 +690,7 @@ export function RoonOutputSelectorPopover({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="-mx-5 px-5 sm:mx-0 sm:px-0 flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto sm:overflow-visible no-scrollbar">
               {FILTER_TABS.map((tab) => {
                 const isTabActive = activeTab === tab.id;
                 return (
@@ -847,7 +854,7 @@ export function RoonOutputSelectorPopover({
         </div>
 
         {/* Pinned Modal Footer: Add Custom Endpoint & Close */}
-        <div className="verlune-modal-footer shrink-0 border-t border-white/10 bg-black/25 px-5 py-3.5 sm:px-6 sm:py-4">
+        <div className="verlune-modal-footer shrink-0 border-t border-white/10 bg-black/25 px-4 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:py-4">
           <AnimatePresence initial={false} mode="wait">
             {!showAddForm ? (
               <div className="flex flex-wrap items-center justify-between gap-3">

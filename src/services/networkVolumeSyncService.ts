@@ -125,6 +125,7 @@ class NetworkVolumeSyncService {
         if (
           allowVolumeApply &&
           isNewSeq &&
+          data.protocol !== 'client-bus' &&
           data.originClientId !== this.clientId &&
           data.source !== 'init' &&
           data.source !== 'zone-attach'
@@ -146,7 +147,7 @@ class NetworkVolumeSyncService {
       }
     };
 
-    es.addEventListener('state', (ev) => handlePayload(ev as MessageEvent<string>, true));
+    es.addEventListener('state', (ev) => handlePayload(ev as MessageEvent<string>, false));
     es.addEventListener('volume', (ev) => handlePayload(ev as MessageEvent<string>, true));
     es.addEventListener('zone', (ev) => handlePayload(ev as MessageEvent<string>, false));
   }

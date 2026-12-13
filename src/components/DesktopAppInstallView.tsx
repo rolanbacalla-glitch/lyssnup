@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   AudioWaveform,
   Check,
+  Compass,
   Copy,
   Disc3,
   ExternalLink,
@@ -12,6 +13,7 @@ import {
   Radio,
   Share2,
   ShieldCheck,
+  Smartphone,
   Speaker,
 } from 'lucide-react';
 import {
@@ -24,6 +26,7 @@ import { liveAudioBridge } from '../services/liveAudioBridge';
 interface DesktopAppInstallViewProps {
   onOpenPlayer: () => void;
   onShowToast?: (message: string) => void;
+  onOpenWalkthrough?: () => void;
 }
 
 function getBrowserDisplayName(engine: BrowserEngineHint): string {
@@ -44,6 +47,7 @@ function getBrowserDisplayName(engine: BrowserEngineHint): string {
 export function DesktopAppInstallView({
   onOpenPlayer,
   onShowToast,
+  onOpenWalkthrough,
 }: DesktopAppInstallViewProps) {
   const {
     isInstallable,
@@ -215,6 +219,17 @@ export function DesktopAppInstallView({
                 <span>{copiedUrl ? 'URL Copied' : 'Copy App URL'}</span>
               </button>
 
+              {onOpenWalkthrough && (
+                <button
+                  type="button"
+                  onClick={onOpenWalkthrough}
+                  className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-medium text-white hover:bg-white/[0.12] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Compass className="h-3.5 w-3.5" />
+                  <span>Interactive Walkthrough</span>
+                </button>
+              )}
+
               {!isInstalled && (
                 <button
                   type="button"
@@ -288,18 +303,18 @@ export function DesktopAppInstallView({
                   <span className="h-2.5 w-2.5 rounded-full bg-[#FEBC2E]" />
                   <span className="h-2.5 w-2.5 rounded-full bg-[#28C840]" />
                 </div>
-                <span className="text-[11px] font-medium text-[#D1D5DB]">Verlune (Dev)</span>
+                <span className="text-[11px] font-medium text-[#D1D5DB]">Verlune</span>
                 <span className="w-10" aria-hidden="true" />
               </div>
             ) : (
               <div className="flex items-center justify-between pl-3.5 pr-2 py-2 border-b border-white/10 bg-white/[0.03]">
                 <div className="flex items-center gap-2">
                   <img
-                    src="/icon-192.png?v=2"
+                    src="/verlune-mark.svg"
                     alt="Verlune app icon"
                     className="h-4 w-4 rounded"
                   />
-                  <span className="text-[11px] font-medium text-[#D1D5DB]">Verlune (Dev)</span>
+                  <span className="text-[11px] font-medium text-[#D1D5DB]">Verlune</span>
                 </div>
                 <div className="flex items-center gap-3 pr-1.5 text-[11px] text-[#9CA3AF] font-mono-tabular" aria-hidden="true">
                   <span>—</span>
@@ -312,13 +327,13 @@ export function DesktopAppInstallView({
             {/* Window Interior */}
             <div className="p-4 flex items-center gap-4">
               <img
-                src="/icon-192.png?v=2"
+                src="/verlune-mark.svg"
                 alt="Verlune Desktop App Icon"
                 className="h-14 w-14 rounded-2xl border border-white/15 shadow-lg shrink-0 object-cover"
               />
               <div className="min-w-0 space-y-1">
                 <p className="font-display text-sm font-semibold text-white truncate">
-                  Verlune (Dev) Spatial Player
+                  Verlune Spatial Player
                 </p>
                 <p className="text-xs text-[#9CA3AF] truncate">
                   {selectedOS === 'macos'
@@ -337,7 +352,7 @@ export function DesktopAppInstallView({
               <span className="h-6 w-6 rounded-lg bg-white/[0.08] border border-white/10" aria-hidden="true" />
               <div className="relative flex flex-col items-center">
                 <img
-                  src="/icon-192.png?v=2"
+                  src="/verlune-mark.svg"
                   alt="Pinned Verlune icon"
                   className="h-7 w-7 rounded-lg border border-white/35 shadow-md"
                 />
@@ -635,21 +650,64 @@ export function DesktopAppInstallView({
           <article className="tvos-glass rounded-3xl p-6 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <h3 className="font-display text-lg font-semibold text-white">
-                Optional Standalone Desktop Wrapper
+                Signed Electron Desktop App (`desktop/`)
               </h3>
               <span className="text-xs font-mono-tabular text-[#9CA3AF] shrink-0">
-                Windows / macOS
+                macOS · Windows · Linux
               </span>
             </div>
             <p className="text-sm text-[#D1D5DB] leading-relaxed">
-              Runs Verlune in a dedicated desktop window with silent OS loopback audio for local desktop speaker monitoring without browser tab sharing prompts.
+              Native Electron build with global system media keys, tray mini-player, silent OS loopback VU/FFT capture, and an optional zero-config bundled UPnP/DLNA &amp; Cast LAN bridge.
             </p>
             <div className="rounded-2xl bg-black/35 border border-white/10 p-4 font-mono-tabular text-xs text-[#E5E7EB] space-y-1.5 overflow-x-auto">
-              <div>cd desktop</div>
-              <div>npm install</div>
-              <div>npm start</div>
+              <div>cd desktop &amp;&amp; npm install</div>
+              <div>npm run start:local &nbsp;# Launch with bundled UPnP &amp; Cast bridge</div>
+              <div>npm run dist:mac &nbsp;&nbsp;&nbsp;&nbsp;# Signed DMG &amp; ZIP (arm64 / x64)</div>
+              <div>npm run dist:win &nbsp;&nbsp;&nbsp;&nbsp;# NSIS &amp; Portable .exe</div>
+              <div>npm run dist:linux &nbsp;&nbsp;# AppImage &amp; .deb</div>
             </div>
           </article>
+        </div>
+      </section>
+
+      {/* Mobile Distribution Strategy: PWA vs. Capacitor Evaluation */}
+      <section className="tvos-glass rounded-3xl p-6 sm:p-8 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs text-[#9CA3AF]">
+              <Smartphone className="h-4 w-4 text-white/80" aria-hidden="true" />
+              <span>Mobile Architecture Evaluation</span>
+              <span aria-hidden="true">·</span>
+              <span>iOS &amp; Android</span>
+            </div>
+            <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-white">
+              PWA-First Launch with Ready Capacitor Blueprint
+            </h2>
+            <p className="text-sm text-[#D1D5DB] max-w-[68ch] leading-relaxed">
+              Verlune launches mobile-ready as an installable PWA with Car Mode, screen wake lock, offline track pinning, and MediaSession lock-screen skip. A checked-in Capacitor config (<span className="font-mono-tabular text-xs text-white">capacitor.config.ts</span>) is ready whenever native CarPlay, Android Auto, or App Store packaging is prioritized.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-white/10 pt-5 text-xs">
+          <div className="space-y-1.5">
+            <p className="font-display text-sm font-semibold text-white">Included Now (PWA)</p>
+            <p className="text-[#9CA3AF] leading-relaxed">
+              Zero-install launch, Car Mode driving HUD, offline IndexedDB pinning, AirPlay 2 on iOS Safari, and lock-screen skip controls.
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <p className="font-display text-sm font-semibold text-white">Capacitor Trigger Criteria</p>
+            <p className="text-[#9CA3AF] leading-relaxed">
+              Native iOS AVAudioSession background lock, hardware volume rocker 2-way sync, CarPlay / Android Auto templates, and phone-native LAN discovery.
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <p className="font-display text-sm font-semibold text-white">Verdict</p>
+            <p className="text-[#9CA3AF] leading-relaxed">
+              Ship PWA + Signed Electron Desktop for v2.0 public launch; promote Capacitor blueprint for v2.1 native store beta.
+            </p>
+          </div>
         </div>
       </section>
 

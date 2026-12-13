@@ -2,7 +2,12 @@ export type AudioSourceType =
   | 'local'
   | 'upnp'
   | 'radio'
+  | 'podcast'
+  | 'audiobook'
   | 'spotify'
+  | 'mixcloud'
+  | 'soundcloud'
+  | 'youtube-music'
   | 'apple-music'
   | 'deezer'
   | 'amazon-music';
@@ -10,6 +15,7 @@ export type AudioSourceType =
 export type NavTab =
   | 'listen-now'
   | 'live-radio'
+  | 'podcasts'
   | 'upnp'
   | 'streaming'
   | 'library'
@@ -178,6 +184,28 @@ export interface Track {
   collectionTrackCount?: number;
   isExplicit?: boolean;
   audioProfile?: TrackAudioProfile;
+  isSpokenWord?: boolean;
+  chapters?: TrackChapter[];
+  podcastFeedUrl?: string;
+  podcastShowTitle?: string;
+  episodeDescription?: string;
+  publishedAt?: string;
+  audiobookProvider?: 'local' | 'librivox' | 'archive' | 'audiobookshelf';
+  audiobookshelfItemId?: string;
+  mixcloudKey?: string;
+  soundcloudUrl?: string;
+  youtubeVideoId?: string;
+  youtubePlaylistId?: string;
+  musicVideoSource?: 'youtube' | 'itunes' | 'local';
+  externalUrl?: string;
+}
+
+export interface TrackChapter {
+  id: string;
+  title: string;
+  startTime: number;
+  endTime?: number;
+  durationSeconds?: number;
 }
 
 export interface SkippedAudioFileReport {
@@ -365,7 +393,9 @@ export type PlaybackCollectionType =
   | 'album'
   | 'artist'
   | 'folder'
-  | 'upnp';
+  | 'upnp'
+  | 'podcast'
+  | 'audiobook';
 
 export interface RecentPlaybackItem {
   track: Track;
@@ -404,6 +434,8 @@ export interface SpotifySavedAlbum {
   uri: string;
   name: string;
   artist: string;
+  artistId?: string;
+  albumType?: 'album' | 'single' | 'compilation' | 'appears_on';
   coverUrl: string;
   releaseDate?: string;
   totalTracks: number;
@@ -416,8 +448,11 @@ export interface SpotifyPlaylistSummary {
   name: string;
   description: string;
   ownerName: string;
+  ownerId?: string;
   coverUrl: string;
   totalTracks: number;
+  isPublic?: boolean;
+  collaborative?: boolean;
 }
 
 export interface SpotifyArtistSummary {
@@ -429,6 +464,30 @@ export interface SpotifyArtistSummary {
   followers?: number;
 }
 
+export interface SpotifyShowSummary {
+  id: string;
+  uri: string;
+  name: string;
+  publisher: string;
+  description: string;
+  coverUrl: string;
+  totalEpisodes: number;
+}
+
+export interface SpotifyEpisodeSummary {
+  id: string;
+  uri: string;
+  name: string;
+  description: string;
+  showId?: string;
+  showName: string;
+  coverUrl: string;
+  releaseDate?: string;
+  durationSec: number;
+  isExplicit?: boolean;
+  track: Track;
+}
+
 export interface SpotifyBrowseCategory {
   id: string;
   name: string;
@@ -436,5 +495,3 @@ export interface SpotifyBrowseCategory {
   accentColor: string;
   query: string;
 }
-
-

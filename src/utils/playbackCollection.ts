@@ -74,6 +74,10 @@ export function getCollectionTypeLabel(type: PlaybackCollectionType): string {
       return 'UPnP Album';
     case 'folder':
       return 'Folder';
+    case 'podcast':
+      return 'Podcast';
+    case 'audiobook':
+      return 'Audiobook';
   }
 }
 

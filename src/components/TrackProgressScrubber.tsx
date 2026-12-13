@@ -311,14 +311,14 @@ export const TrackProgressScrubber = memo(function TrackProgressScrubber({
       onPointerCancel={handlePointerCancel}
       onKeyDown={handleKeyDown}
       className={`relative flex items-center select-none touch-pan-y cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 group ${
-        variant === 'dock' ? 'flex-1 h-7 sm:h-5' : 'w-full h-8 sm:h-6'
+        variant === 'dock' ? 'flex-1 h-7 sm:h-5' : 'w-full h-11 sm:h-6'
       }`}
     >
       {isScrubbing && (
         <div
           aria-hidden="true"
           style={{ left: `${tooltipLeftPct}%` }}
-          className="verlune-glass-tooltip pointer-events-none absolute -top-7 -translate-x-1/2 rounded-lg border px-2 py-0.5 font-mono-tabular text-[11px] font-semibold text-white shadow-lg whitespace-nowrap z-20"
+          className="verlune-glass-tooltip pointer-events-none absolute -top-8 sm:-top-7 -translate-x-1/2 rounded-lg border px-2.5 py-1 sm:px-2 sm:py-0.5 font-mono-tabular text-xs sm:text-[11px] font-semibold text-white shadow-lg whitespace-nowrap z-20"
         >
           {formatTime(currentTime)}
         </div>
