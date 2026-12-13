@@ -61,7 +61,8 @@ describe('Phase 5 — Curated Radio Packs & Shareable Deck Presets', () => {
         deckModel: 'studio',
         deckFinish: 'black',
         visualizerMode: 'oscilloscope',
-        visualizerSurface: 'strip-cinema',
+        // Legacy 'strip-cinema' is migrated to 'strip-compact' (cinema surface removed in ac94c64)
+        visualizerSurface: 'strip-compact',
         visualizerColorMode: 'album',
       },
     });
