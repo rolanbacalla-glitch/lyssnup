@@ -1,6 +1,28 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import { Analytics } from '@vercel/analytics/react';
 import { lazyWithRetry } from './utils/lazyWithRetry';
+import { detectDeviceFormFactor } from './utils/deviceFormFactor';
+import {
+  resolveInitialNavigationFromLocation,
+  resolveNavigationChrome,
+  resolveNavigationTarget,
+  type ActiveSectionId,
+  type AnyNavTab,
+  type LibraryLocationFilter,
+  type LibrarySectionTab,
+  type SettingsSectionId,
+  type SpokenWordSectionTab,
+} from './navigation/sections';
 import cobaltHorizonCover from './assets/images/album_cobalt_horizon_1795936405558.webp';
 import { PlaybackManager } from './audio/PlaybackManager';
 import { preloadSpotifySdk, type SpotifyAdapterStatus } from './audio/SpotifyAdapter';
@@ -40,11 +62,6 @@ const CommandPaletteModal = lazyWithRetry(() =>
     default: m.CommandPaletteModal,
   }))
 );
-const DesktopAppInstallView = lazyWithRetry(() =>
-  import('./components/DesktopAppInstallView').then((m) => ({
-    default: m.DesktopAppInstallView,
-  }))
-);
 const DiagnosticsModal = lazyWithRetry(() =>
   import('./components/DiagnosticsModal').then((m) => ({
     default: m.DiagnosticsModal,
@@ -77,14 +94,123 @@ const SpokenWordHubView = lazyWithRetry(() =>
     default: m.SpokenWordHubView,
   }))
 );
-const StreamingView = lazyWithRetry(() =>
-  import('./components/StreamingView').then((m) => ({ default: m.StreamingView }))
-);
 const UPnPNetworkView = lazyWithRetry(() =>
   import('./components/UPnPNetworkView').then((m) => ({
     default: m.UPnPNetworkView,
   }))
 );
+
+type LooseComponent = ComponentType<Record<string, unknown>>;
+type OptionalModuleLoader = () => Promise<Record<string, unknown>>;
+
+const optionalSiblingModules = import.meta.glob<Record<string, unknown>>([
+  './components/SearchView.tsx',
+  './components/ShowsAndMixesView.tsx',
+  './components/home/HomeView.tsx',
+  './components/SourceLine.tsx',
+]) as Record<string, OptionalModuleLoader>;
+
+function createOptionalLazyView(
+  modulePath: string,
+  exportName: string
+): ComponentType<Record<string, unknown>> | null {
+  const loader = optionalSiblingModules[modulePath];
+  if (!loader) return null;
+  return lazy(async () => {
+    const mod = await loader();
+    const Comp = (mod[exportName] ?? mod.default) as LooseComponent | undefined;
+    if (!Comp) {
+      throw new Error(`Expected export ${exportName} from ${modulePath}`);
+    }
+    return { default: Comp };
+  });
+}
+
+const OptionalSearchView = createOptionalLazyView('./components/SearchView.tsx', 'SearchView');
+const OptionalShowsAndMixesView = createOptionalLazyView(
+  './components/ShowsAndMixesView.tsx',
+  'ShowsAndMixesView'
+);
+const OptionalHomeView = createOptionalLazyView('./components/home/HomeView.tsx', 'HomeView');
+const OptionalSourceLine = createOptionalLazyView('./components/SourceLine.tsx', 'SourceLine');
+
+type LibraryViewContractProps = ComponentProps<typeof LibraryView> & {
+  initialTab?: LibrarySectionTab;
+  initialLocation?: LibraryLocationFilter;
+  upnpPanel?: ReactNode;
+  mixesPanel?: ReactNode;
+};
+const LibraryViewWithSlots = LibraryView as ComponentType<LibraryViewContractProps>;
+
+type UPnPNetworkViewContractProps = ComponentProps<typeof UPnPNetworkView> & {
+  embedded?: boolean;
+};
+const UPnPNetworkViewWithSlots = UPnPNetworkView as ComponentType<UPnPNetworkViewContractProps>;
+
+type SpokenWordHubViewContractProps = ComponentProps<typeof SpokenWordHubView> & {
+  initialTab?: SpokenWordSectionTab;
+};
+const SpokenWordHubViewWithSlots =
+  SpokenWordHubView as ComponentType<SpokenWordHubViewContractProps>;
+
+type SettingsViewContractProps = ComponentProps<typeof SettingsView> & {
+  initialSection?: SettingsSectionId;
+  streamingProviders?: StreamingProviderState[];
+  spotifyUser?: SpotifyUserProfile | null;
+  spotifyConfig?: SpotifyConfigInfo | null;
+  spotifySdkStatus?: SpotifyAdapterStatus;
+  isSpotifyLoggingIn?: boolean;
+  isSpotifyRestoring?: boolean;
+  spotifyAuthError?: string | null;
+  onSpotifyLogin?: (clientId?: string) => Promise<boolean | void>;
+  onSpotifyLogout?: () => Promise<void>;
+  onBrowseSpotifyLibrary?: () => void;
+  onUpdateProvider?: (id: StreamingProviderId, patch: Partial<StreamingProviderState>) => void;
+  onChangeProviderQuality?: (id: StreamingProviderId, tier: StreamingQualityTier) => void;
+  upnpMode?: UPnPBridgeMode;
+  upnpSocketStatus?: UPnPSocketStatus;
+  upnpServerCount?: number;
+  onOpenUpnpSetup?: () => void;
+  onRefreshUpnp?: () => void;
+  localFolderCount?: number;
+  savedLocalFolderCount?: number;
+  localTrackCount?: number;
+  onTriggerFolderPicker?: () => void;
+  onTriggerFilePicker?: () => void;
+  onOpenLocalLibrary?: () => void;
+  onOpenPlayer?: () => void;
+};
+const SettingsViewWithSlots = SettingsView as ComponentType<SettingsViewContractProps>;
+
+type MobileHomeViewContractProps = Omit<ComponentProps<typeof MobileHomeView>, 'onNavigateTab'> & {
+  onNavigateTab: (tab: AnyNavTab) => void;
+  onOpenSettings?: () => void;
+  onOpenSourcesSettings?: () => void;
+  onOpenSearch?: () => void;
+  onOpenMixes?: () => void;
+  onPlayTrack?: (track: Track) => void;
+  onPlayAlbum?: (tracks: Track[], startIndex?: number) => void;
+};
+const MobileHomeViewWithSlots = MobileHomeView as ComponentType<MobileHomeViewContractProps>;
+
+type NowPlayingStageContractProps = ComponentProps<typeof NowPlayingStage> & {
+  spotifyProduct?: string | null;
+};
+const NowPlayingStageWithSlots = NowPlayingStage as ComponentType<NowPlayingStageContractProps>;
+
+type MobileNowPlayingViewContractProps = ComponentProps<typeof MobileNowPlayingView> & {
+  spotifyProduct?: string | null;
+  queue?: Track[];
+  currentQueueIndex?: number;
+};
+const MobileNowPlayingViewWithSlots =
+  MobileNowPlayingView as ComponentType<MobileNowPlayingViewContractProps>;
+
+type BottomControlDockContractProps = ComponentProps<typeof BottomControlDock> & {
+  spotifyProduct?: string | null;
+};
+const BottomControlDockWithSlots =
+  BottomControlDock as ComponentType<BottomControlDockContractProps>;
 import { isMobileOrTabletDevice, useMobileWakeLock } from './hooks/useMobileWakeLock';
 import { FIRST_RUN_RADIO_INIT_KEY, useRadioDiscovery } from './hooks/useRadioDiscovery';
 import { useCloudSync } from './hooks/useCloudSync';
@@ -159,7 +285,6 @@ import {
 import type {
   AudioSettings,
   ColorPalette,
-  NavTab,
   PersistedPlaybackState,
   RadioStation,
   RecentPlaybackItem,
@@ -226,42 +351,94 @@ export default function App() {
       : 0;
   const restoredTrack = restoredQueue[restoredIndex] ?? IDLE_EMPTY_TRACK;
 
-  const [activeTab, setActiveTab] = useState<NavTab>(() => {
-    if (typeof window !== 'undefined') {
-      const p = window.location.pathname;
-      const viewParam = new URLSearchParams(window.location.search).get('view');
-      if (p === '/install' || p === '/install/' || viewParam === 'install') {
-        return 'install';
+  const initialNavRef = useRef(
+    typeof window !== 'undefined'
+      ? resolveInitialNavigationFromLocation(window.location.pathname, window.location.search)
+      : { tab: 'listen-now' as ActiveSectionId }
+  );
+
+  const [activeTab, setActiveTab] = useState<ActiveSectionId>(() => initialNavRef.current.tab);
+  const [libraryInitialTab, setLibraryInitialTab] = useState<LibrarySectionTab | undefined>(
+    () => initialNavRef.current.libraryTab
+  );
+  const [libraryInitialLocation, setLibraryInitialLocation] = useState<
+    LibraryLocationFilter | undefined
+  >(() => initialNavRef.current.libraryLocation);
+  const [spokenInitialTab, setSpokenInitialTab] = useState<SpokenWordSectionTab | undefined>(
+    () => initialNavRef.current.spokenTab
+  );
+  const [settingsInitialSection, setSettingsInitialSection] = useState<
+    SettingsSectionId | undefined
+  >(() => initialNavRef.current.settingsSection);
+
+  const navigateToTab = useCallback(
+    (
+      tab: AnyNavTab,
+      options?: {
+        libraryTab?: LibrarySectionTab;
+        libraryLocation?: LibraryLocationFilter;
+        spokenTab?: SpokenWordSectionTab;
+        settingsSection?: SettingsSectionId;
       }
-    }
-    return 'listen-now';
-  });
+    ) => {
+      const resolved = resolveNavigationTarget(tab);
+      const nextLibraryTab = options?.libraryTab ?? resolved.libraryTab;
+      const nextLibraryLocation = options?.libraryLocation ?? resolved.libraryLocation;
+      const nextSpokenTab = options?.spokenTab ?? resolved.spokenTab;
+      const nextSettingsSection = options?.settingsSection ?? resolved.settingsSection;
+
+      if (resolved.tab === 'library') {
+        setLibraryInitialTab(nextLibraryTab);
+        setLibraryInitialLocation(nextLibraryLocation);
+      } else if (resolved.tab === 'podcasts') {
+        setSpokenInitialTab(nextSpokenTab);
+      } else if (resolved.tab === 'settings') {
+        setSettingsInitialSection(nextSettingsSection);
+      } else {
+        setSettingsInitialSection(undefined);
+      }
+
+      setActiveTab(resolved.tab);
+    },
+    []
+  );
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const isInstallPath = window.location.pathname === '/install' || window.location.pathname === '/install/';
-    if (activeTab === 'install' && !isInstallPath) {
+    const isInstallPath =
+      window.location.pathname === '/install' || window.location.pathname === '/install/';
+    const isInstallView = activeTab === 'settings' && settingsInitialSection === 'install';
+    if (isInstallView && !isInstallPath) {
       window.history.pushState(null, '', '/install');
-    } else if (activeTab !== 'install' && isInstallPath) {
+    } else if (!isInstallView && isInstallPath) {
       window.history.pushState(null, '', '/');
     }
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
-  }, [activeTab]);
+  }, [activeTab, settingsInitialSection]);
 
   useEffect(() => {
     const onPopState = () => {
-      const p = window.location.pathname;
-      if (p === '/install' || p === '/install/') {
-        setActiveTab('install');
+      const resolved = resolveInitialNavigationFromLocation(
+        window.location.pathname,
+        window.location.search
+      );
+      if (resolved.redirectedFrom === 'install') {
+        navigateToTab('install');
       } else {
-        setActiveTab((prev) => (prev === 'install' ? 'listen-now' : prev));
+        setSettingsInitialSection((prevSection) => {
+          if (prevSection === 'install') {
+            setActiveTab('listen-now');
+            return undefined;
+          }
+          return prevSection;
+        });
       }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  }, [navigateToTab]);
   const [catalogTracks, setCatalogTracks] = useState<Track[]>([]);
   const [queue, setQueue] = useState<Track[]>(restoredQueue);
   const [currentIndex, setCurrentIndex] = useState<number>(restoredIndex);
@@ -549,17 +726,18 @@ export default function App() {
   currentTrackRef.current = currentTrack;
   const [ambientPalette, setAmbientPalette] = useState<ColorPalette>(currentTrack.palette);
   const [ambientLuminance, setAmbientLuminance] = useState<number>(0.32);
-  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.matchMedia('(max-width: 639px)').matches : false
-  );
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return resolveNavigationChrome(detectDeviceFormFactor(), window.innerWidth) === 'dock';
+  });
   const [isMobileNowPlayingOpen, setIsMobileNowPlayingOpen] = useState<boolean>(false);
-  const prevMobileTabRef = useRef<NavTab>('listen-now');
+  const prevMobileTabRef = useRef<ActiveSectionId>('listen-now');
   const miniYouTubeDockAnchorRef = useRef<HTMLDivElement | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [, setAudioGraphVersion] = useState<number>(0);
 
   useEffect(() => {
-    if (activeTab !== 'settings' && activeTab !== 'install') {
+    if (activeTab !== 'settings') {
       prevMobileTabRef.current = activeTab;
     }
   }, [activeTab]);
@@ -567,15 +745,23 @@ export default function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const mq = window.matchMedia('(max-width: 639px)');
-    const onChange = (e: MediaQueryListEvent) => {
-      setIsMobileViewport(e.matches);
-      if (!e.matches) {
+    const syncChromeLayout = () => {
+      const nextIsDock =
+        resolveNavigationChrome(detectDeviceFormFactor(), window.innerWidth) === 'dock';
+      setIsMobileViewport(nextIsDock);
+      if (!nextIsDock) {
         setIsMobileNowPlayingOpen(false);
       }
     };
-    setIsMobileViewport(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
+    syncChromeLayout();
+    mq.addEventListener('change', syncChromeLayout);
+    window.addEventListener('resize', syncChromeLayout, { passive: true });
+    window.addEventListener('orientationchange', syncChromeLayout, { passive: true });
+    return () => {
+      mq.removeEventListener('change', syncChromeLayout);
+      window.removeEventListener('resize', syncChromeLayout);
+      window.removeEventListener('orientationchange', syncChromeLayout);
+    };
   }, []);
 
   const showToast = useCallback((msg: string) => {
@@ -828,7 +1014,7 @@ export default function App() {
     initialPlaybackRef,
     restoredQueue,
     restoredIndex,
-    activeTab,
+    activeTab: activeTab === 'mixes' || activeTab === 'search' ? 'listen-now' : activeTab,
     queue,
     currentIndex,
     isPlaying,
@@ -2102,10 +2288,10 @@ export default function App() {
         codec: 'ALL',
         sortBy: pack.sortBy,
       });
-      setActiveTab('live-radio');
+      navigateToTab('live-radio');
       showToast(`Loaded "${pack.title}" curated radio pack`);
     },
-    [setCountryCode, setRadioFilters, showToast]
+    [navigateToTab, setCountryCode, setRadioFilters, showToast]
   );
 
   // Bridge native Electron desktop global media keys & system tray mini-player
@@ -2883,7 +3069,7 @@ export default function App() {
     (kind: ConnectionActionKind, source?: ManagedSourceBucket) => {
       if (kind === 'sign-in-spotify') {
         setIsMobileNowPlayingOpen(false);
-        setActiveTab('streaming');
+        navigateToTab('streaming');
         return;
       }
 
@@ -2892,23 +3078,23 @@ export default function App() {
           void handleRefreshSpotifyDevices();
         }
         setIsMobileNowPlayingOpen(false);
-        setActiveTab(source === 'spotify' ? 'streaming' : 'settings');
+        navigateToTab(source === 'spotify' ? 'streaming' : 'settings');
         showToast('Choose your playback speaker or open Spotify on a target device.');
         return;
       }
 
       if (kind === 'open-source') {
         setIsMobileNowPlayingOpen(false);
-        if (source === 'radio') setActiveTab('live-radio');
+        if (source === 'radio') navigateToTab('live-radio');
         else if (
           source === 'spotify' ||
           source === 'mixcloud' ||
           source === 'soundcloud' ||
           source === 'youtube-music'
         ) {
-          setActiveTab('streaming');
-        } else if (source === 'upnp') setActiveTab('upnp');
-        else setActiveTab('library');
+          navigateToTab('streaming');
+        } else if (source === 'upnp') navigateToTab('upnp');
+        else navigateToTab('library');
         return;
       }
 
@@ -3070,13 +3256,13 @@ export default function App() {
       if (status === 'needs-spotify-auth') {
         showToast('Connect your Spotify account to play saved Spotify tracks');
         setLibraryInitialFilter('spotify');
-        setActiveTab('library');
+        navigateToTab('streaming');
         return;
       }
 
       if (status === 'needs-abs-auth') {
-        showToast('Connect Audiobookshelf in Podcasts & Books to play this item');
-        setActiveTab('podcasts');
+        showToast('Connect Audiobookshelf in Spoken word to play this item');
+        navigateToTab('podcasts', { spokenTab: 'books' });
         return;
       }
 
@@ -3169,81 +3355,56 @@ export default function App() {
         </div>
       )}
 
-      <div className="relative z-10 flex flex-1 flex-col sm:flex-row">
-        <SidebarNav
-          activeTab={activeTab}
-          isExpanded={isSidebarExpanded}
-          isMobileOpen={isMobileSidebarOpen}
-          onSelectTab={(tab) => {
-            setActiveTab(tab);
-          }}
-          onToggleExpand={() => {
-            setIsSidebarExpanded((prev) => {
-              const next = !prev;
-              try {
-                window.localStorage.setItem('lyssnup_sidebar_expanded', String(next));
-              } catch {
-                // Ignore storage errors
-              }
-              return next;
-            });
-          }}
-          onOpenMobile={() => setIsMobileSidebarOpen(true)}
-          onCloseMobile={() => setIsMobileSidebarOpen(false)}
-          onOpenShortcuts={() => setIsShortcutsOpen(true)}
-          onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
-          onTriggerFilePicker={triggerFilePicker}
-        />
-
-        <div className="flex min-w-0 flex-1 flex-col sm:pt-[env(safe-area-inset-top,0px)]">
-          <MobileTopBar
+      <div className={`relative z-10 flex flex-1 ${isMobileViewport ? 'flex-col' : 'flex-row'}`}>
+        {!isMobileViewport && (
+          <SidebarNav
             activeTab={activeTab}
-            volume={volume}
-            muted={muted}
-            onUnmute={() => {
-              const audibleVol = volume > 0.05 ? volume : 0.8;
-              applyOutputVolume(audibleVol, false, true);
-              showToast(`Audio unmuted (${Math.round(audibleVol * 100)}%)`);
+            isExpanded={isSidebarExpanded}
+            isMobileOpen={isMobileSidebarOpen}
+            onSelectTab={(tab) => {
+              navigateToTab(tab);
             }}
-            onSelectTab={(tab) => setActiveTab(tab)}
-            onBackFromSettings={() => setActiveTab(prevMobileTabRef.current)}
-            onConnectionAction={handleConnectionAction}
+            onToggleExpand={() => {
+              setIsSidebarExpanded((prev) => {
+                const next = !prev;
+                try {
+                  window.localStorage.setItem('lyssnup_sidebar_expanded', String(next));
+                } catch {
+                  // Ignore storage errors
+                }
+                return next;
+              });
+            }}
+            onOpenMobile={() => setIsMobileSidebarOpen(true)}
+            onCloseMobile={() => setIsMobileSidebarOpen(false)}
+            onOpenShortcuts={() => setIsShortcutsOpen(true)}
+            onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+            onTriggerFilePicker={triggerFilePicker}
           />
+        )}
+
+        <div className={`flex min-w-0 flex-1 flex-col ${isMobileViewport ? '' : 'pt-[env(safe-area-inset-top,0px)]'}`}>
+          {isMobileViewport && (
+            <MobileTopBar
+              activeTab={activeTab}
+              volume={volume}
+              muted={muted}
+              onUnmute={() => {
+                const audibleVol = volume > 0.05 ? volume : 0.8;
+                applyOutputVolume(audibleVol, false, true);
+                showToast(`Audio unmuted (${Math.round(audibleVol * 100)}%)`);
+              }}
+              onSelectTab={(tab) => navigateToTab(tab)}
+              onBackFromSettings={() => navigateToTab(prevMobileTabRef.current)}
+              onConnectionAction={handleConnectionAction}
+            />
+          )}
 
           <main className={`flex-1 ${activeTab === 'listen-now' ? 'pb-4' : 'pb-6'}`}>
-            {isMobileViewport && (activeTab === 'streaming' || activeTab === 'upnp') && (
-              <div className="sm:hidden px-4 pt-3">
-                <div className="grid grid-cols-2 gap-1 rounded-full bg-white/[0.06] border border-white/10 p-1">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('streaming')}
-                    className={`rounded-full py-2 text-xs font-semibold transition-all ${
-                      activeTab === 'streaming'
-                        ? 'bg-white text-[#070709] shadow'
-                        : 'text-[#D1D5DB] hover:text-white'
-                    }`}
-                  >
-                    Streaming Services
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('upnp')}
-                    className={`rounded-full py-2 text-xs font-semibold transition-all ${
-                      activeTab === 'upnp'
-                        ? 'bg-white text-[#070709] shadow'
-                        : 'text-[#D1D5DB] hover:text-white'
-                    }`}
-                  >
-                    UPnP &amp; Local
-                  </button>
-                </div>
-              </div>
-            )}
-
             <div key={activeTab} className="verlune-tab-enter">
               {activeTab === 'listen-now' && (
                 isMobileViewport ? (
-                  <MobileHomeView
+                  <MobileHomeViewWithSlots
                     currentTrack={currentTrack}
                     isPlaying={isPlaying}
                     palette={ambientPalette}
@@ -3263,121 +3424,159 @@ export default function App() {
                     onResumeRecentItem={handleResumeRecentItem}
                     onRemoveRecentItem={handleRemoveRecentItem}
                     onPlayStation={handlePlayTrack}
+                    onPlayTrack={handlePlayTrack}
+                    onPlayAlbum={handlePlayAlbum}
                     onPlayFavoriteEntry={handlePlayFavoriteEntry}
                     onToggleFavoriteStation={(station) => void handleToggleFavoriteStation(station)}
                     onNavigateToFavourites={() => {
                       setLibraryInitialFilter('favourites');
-                      setActiveTab('library');
+                      navigateToTab('library');
                     }}
-                    onNavigateTab={(tab) => setActiveTab(tab)}
+                    onNavigateTab={(tab) => navigateToTab(tab)}
+                    onOpenSettings={() => navigateToTab('settings')}
+                    onOpenSourcesSettings={() => navigateToTab('streaming')}
+                    onOpenSearch={() => navigateToTab('search')}
+                    onOpenMixes={() => navigateToTab('library', { libraryTab: 'mixes' })}
                   />
-                ) : (
-                <NowPlayingStage
-                  currentTrack={currentTrack}
-                  isPlaying={isPlaying}
-                  isAudioActive={isPlaying && !isLeadInPending}
-                  duration={duration}
-                    volume={volume}
-                    muted={muted}
-                    shuffle={shuffle}
-                    repeat={repeat}
-                    queueCount={queue.length}
-                    isQueueOpen={isQueueOpen}
-                    outputDevices={allOutputDevices}
-                    activeOutputId={activeOutputId}
-                    isScanningOutputs={isScanningOutputs}
-                    castStatus={castStatus}
-                    onTriggerGoogleCast={() => void handleTriggerGoogleCast()}
-                    onDisconnectGoogleCast={handleDisconnectGoogleCast}
-                    analyser={managerRef.current?.getAnalyserNode() ?? null}
-                    useOrganicWaveFallback={managerRef.current?.isCorsWaveFallback() ?? false}
-                    canSyncLiveAudio={false}
-                    isLiveAudioSynced={spotifySdkStatus.tabCaptureActive}
-                    onToggleLiveAudioSync={() => void handleToggleSpotifyLiveEq()}
-                    visualizerBars={settings.visualizerBars}
-                    visualizerSensitivity={settings.visualizerSensitivity}
-                    visualizerMode={settings.visualizerMode}
-                    visualizerSurface={settings.visualizerSurface}
-                    visualizerColorMode={settings.visualizerColorMode}
-                    isLightSurface={(settings.theme ?? 'default') === 'silver-hifi'}
-                    onVisualizerModeChange={handleVisualizerModeChange}
-                    catalogTracks={catalogTracks}
-                    recentItems={recentItems}
-                    isFavoriteStation={isCurrentRadioSaved}
-                    isFavoriteTrack={isCurrentTrackFavorited}
-                    isEnrichingMetadata={isEnrichingMetadata}
-                    preferredStreamingQuality={settings.preferredStreamingQuality}
-                    deckModel={settings.deckModel ?? 'direct-drive'}
-                    deckFinish={settings.deckFinish ?? 'black'}
-                    tonearmMovementEnabled={settings.tonearmMovementEnabled ?? true}
-                    onTogglePlay={() => void handleTogglePlay()}
-                    onPrev={handlePrev}
-                    onNext={handleNext}
-                    onVolumeChange={handleVolumeChange}
-                    onToggleMute={handleToggleMute}
-                    onToggleShuffle={() => setShuffle((prev) => !prev)}
-                    onCycleRepeat={() =>
-                      setRepeat((prev) =>
-                        prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off'
-                      )
-                    }
-                    onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
-                    onSelectOutput={handleSelectOutput}
-                    onScanOutputs={(prompt) => void handleScanOutputDevices(prompt)}
-                    onRefreshSpotifyDevices={spotifyUser ? handleRefreshSpotifyDevices : undefined}
-                    onAddCustomOutput={handleAddCustomOutput}
-                    onRemoveCustomOutput={handleRemoveCustomOutput}
-                    onPlayTrack={handlePlayTrack}
-                    onResumeRecentItem={handleResumeRecentItem}
-                    onRemoveRecentItem={handleRemoveRecentItem}
-                    onAddToQueue={handleAddToQueue}
-                    onSeek={handleSeek}
-                    onUpdateTrackLrc={handleUpdateTrackLrc}
-                    onToggleFavoriteStation={() => {
-                      if (currentTrack.radioStation) {
-                        void handleToggleFavoriteStation(currentTrack.radioStation);
+                ) : (() => {
+                  const nowPlayingStageElement = (
+                    <NowPlayingStageWithSlots
+                      currentTrack={currentTrack}
+                      isPlaying={isPlaying}
+                      isAudioActive={isPlaying && !isLeadInPending}
+                      duration={duration}
+                      volume={volume}
+                      muted={muted}
+                      shuffle={shuffle}
+                      repeat={repeat}
+                      queueCount={queue.length}
+                      isQueueOpen={isQueueOpen}
+                      outputDevices={allOutputDevices}
+                      activeOutputId={activeOutputId}
+                      isScanningOutputs={isScanningOutputs}
+                      castStatus={castStatus}
+                      spotifyProduct={spotifyUser?.product ?? null}
+                      onTriggerGoogleCast={() => void handleTriggerGoogleCast()}
+                      onDisconnectGoogleCast={handleDisconnectGoogleCast}
+                      analyser={managerRef.current?.getAnalyserNode() ?? null}
+                      useOrganicWaveFallback={managerRef.current?.isCorsWaveFallback() ?? false}
+                      canSyncLiveAudio={false}
+                      isLiveAudioSynced={spotifySdkStatus.tabCaptureActive}
+                      onToggleLiveAudioSync={() => void handleToggleSpotifyLiveEq()}
+                      visualizerBars={settings.visualizerBars}
+                      visualizerSensitivity={settings.visualizerSensitivity}
+                      visualizerMode={settings.visualizerMode}
+                      visualizerSurface={settings.visualizerSurface}
+                      visualizerColorMode={settings.visualizerColorMode}
+                      isLightSurface={(settings.theme ?? 'default') === 'silver-hifi'}
+                      onVisualizerModeChange={handleVisualizerModeChange}
+                      catalogTracks={catalogTracks}
+                      recentItems={recentItems}
+                      isFavoriteStation={isCurrentRadioSaved}
+                      isFavoriteTrack={isCurrentTrackFavorited}
+                      isEnrichingMetadata={isEnrichingMetadata}
+                      preferredStreamingQuality={settings.preferredStreamingQuality}
+                      deckModel={settings.deckModel ?? 'direct-drive'}
+                      deckFinish={settings.deckFinish ?? 'black'}
+                      tonearmMovementEnabled={settings.tonearmMovementEnabled ?? true}
+                      onTogglePlay={() => void handleTogglePlay()}
+                      onPrev={handlePrev}
+                      onNext={handleNext}
+                      onVolumeChange={handleVolumeChange}
+                      onToggleMute={handleToggleMute}
+                      onToggleShuffle={() => setShuffle((prev) => !prev)}
+                      onCycleRepeat={() =>
+                        setRepeat((prev) =>
+                          prev === 'off' ? 'all' : prev === 'all' ? 'one' : 'off'
+                        )
                       }
-                    }}
-                    onToggleFavoriteTrack={() => handleToggleFavoriteTrack(currentTrack)}
-                    onRefreshRadioMetadata={() => void enrichActiveRadioOrTrack(currentTrack)}
-                    onSelectTrackQuality={handleSelectTrackQuality}
-                    onExploreRadioTag={(tag) => {
-                      const formatted =
-                        tag === 'All'
-                          ? 'All'
-                          : tag.replace(/\b\w/g, (ch) => ch.toUpperCase());
-                      setRadioFilters((prev) => ({ ...prev, tag: formatted }));
-                      setActiveTab('live-radio');
-                    }}
-                    onOpenSourceView={(source) => {
-                      if (source === 'radio') setActiveTab('live-radio');
-                      else if (source === 'podcast' || source === 'audiobook') setActiveTab('podcasts');
-                      else if (source === 'upnp') setActiveTab('upnp');
-                      else if (source === 'spotify') {
-                        setLibraryInitialFilter('spotify');
-                        setActiveTab('library');
-                      } else if (
-                        source === 'mixcloud' ||
-                        source === 'soundcloud' ||
-                        source === 'youtube-music' ||
-                        source === 'apple-music' ||
-                        source === 'deezer' ||
-                        source === 'amazon-music'
-                      ) {
-                        setActiveTab('streaming');
-                      } else {
-                        setLibraryInitialFilter('local');
-                        setActiveTab('library');
-                      }
-                    }}
-                    onOpenKiosk={() => setIsKioskOpen(true)}
-                    onOpenCarMode={() => setIsCarModeOpen(true)}
-                    onConnectionAction={handleConnectionAction}
-                    onAttachYouTubeStage={(el) => {
-                      managerRef.current?.attachYouTubeStageHost(el);
-                    }}
-                  />
-                )
+                      onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
+                      onSelectOutput={handleSelectOutput}
+                      onScanOutputs={(prompt) => void handleScanOutputDevices(prompt)}
+                      onRefreshSpotifyDevices={spotifyUser ? handleRefreshSpotifyDevices : undefined}
+                      onAddCustomOutput={handleAddCustomOutput}
+                      onRemoveCustomOutput={handleRemoveCustomOutput}
+                      onPlayTrack={handlePlayTrack}
+                      onResumeRecentItem={handleResumeRecentItem}
+                      onRemoveRecentItem={handleRemoveRecentItem}
+                      onAddToQueue={handleAddToQueue}
+                      onSeek={handleSeek}
+                      onUpdateTrackLrc={handleUpdateTrackLrc}
+                      onToggleFavoriteStation={() => {
+                        if (currentTrack.radioStation) {
+                          void handleToggleFavoriteStation(currentTrack.radioStation);
+                        }
+                      }}
+                      onToggleFavoriteTrack={() => handleToggleFavoriteTrack(currentTrack)}
+                      onRefreshRadioMetadata={() => void enrichActiveRadioOrTrack(currentTrack)}
+                      onSelectTrackQuality={handleSelectTrackQuality}
+                      onExploreRadioTag={(tag) => {
+                        const formatted =
+                          tag === 'All'
+                            ? 'All'
+                            : tag.replace(/\b\w/g, (ch) => ch.toUpperCase());
+                        setRadioFilters((prev) => ({ ...prev, tag: formatted }));
+                        navigateToTab('live-radio');
+                      }}
+                      onOpenSourceView={(source) => {
+                        if (source === 'radio') navigateToTab('live-radio');
+                        else if (source === 'podcast') navigateToTab('podcasts', { spokenTab: 'podcasts' });
+                        else if (source === 'audiobook') navigateToTab('podcasts', { spokenTab: 'books' });
+                        else if (source === 'upnp') navigateToTab('upnp');
+                        else if (source === 'spotify') {
+                          setLibraryInitialFilter('spotify');
+                          navigateToTab('library', { libraryLocation: 'streaming' });
+                        } else if (
+                          source === 'mixcloud' ||
+                          source === 'soundcloud' ||
+                          source === 'youtube-music' ||
+                          source === 'apple-music' ||
+                          source === 'deezer' ||
+                          source === 'amazon-music'
+                        ) {
+                          navigateToTab('streaming');
+                        } else {
+                          setLibraryInitialFilter('local');
+                          navigateToTab('library', { libraryLocation: 'local' });
+                        }
+                      }}
+                      onOpenKiosk={() => setIsKioskOpen(true)}
+                      onOpenCarMode={() => setIsCarModeOpen(true)}
+                      onConnectionAction={handleConnectionAction}
+                      onAttachYouTubeStage={(el) => {
+                        managerRef.current?.attachYouTubeStageHost(el);
+                      }}
+                    />
+                  );
+                  if (OptionalHomeView) {
+                    return (
+                      <Suspense fallback={nowPlayingStageElement}>
+                        <OptionalHomeView
+                          currentTrack={currentTrack}
+                          isPlaying={isPlaying}
+                          palette={ambientPalette}
+                          recentItems={recentItems}
+                          catalogTracks={catalogTracks}
+                          upnpServers={upnpServers}
+                          favoriteStations={favoriteStations}
+                          localStations={radioStations}
+                          countryCode={countryCode}
+                          preferredStreamingQuality={settings.preferredStreamingQuality}
+                          nowPlayingSlot={nowPlayingStageElement}
+                          onTogglePlay={() => void handleTogglePlay()}
+                          onPlayTrack={handlePlayTrack}
+                          onPlayAlbum={handlePlayAlbum}
+                          onAddToQueue={handleAddToQueue}
+                          onResumeRecentItem={handleResumeRecentItem}
+                          onRemoveRecentItem={handleRemoveRecentItem}
+                          onNavigateTab={(tab: AnyNavTab) => navigateToTab(tab)}
+                          onOpenSourcesSettings={() => navigateToTab('streaming')}
+                        />
+                      </Suspense>
+                    );
+                  }
+                  return nowPlayingStageElement;
+                })()
               )}
 
               {activeTab === 'listen-now' &&
@@ -3432,7 +3631,8 @@ export default function App() {
                 )}
 
                 {activeTab === 'podcasts' && (
-                  <SpokenWordHubView
+                  <SpokenWordHubViewWithSlots
+                    initialTab={spokenInitialTab}
                     currentTrack={currentTrack}
                     catalogTracks={catalogTracks}
                     playbackSpeed={playbackSpeed}
@@ -3457,69 +3657,66 @@ export default function App() {
                   />
                 )}
 
-                {activeTab === 'upnp' && (
-                  <UPnPNetworkView
-                    mode={upnpMode}
-                    wsUrl={settings.upnpBridgeUrl}
-                    socketStatus={upnpSocketStatus}
-                    statusMessage={upnpStatusMessage}
-                    servers={upnpServers}
-                    currentTrackId={currentTrack.id}
-                    folderImportSummary={folderImportSummary}
-                    isImportingFolder={isImportingFolder}
-                    isFavoriteTrack={isTrackSaved}
-                    onToggleFavoriteTrack={handleToggleFavoriteTrack}
-                    onModeChange={handleUpnpModeChange}
-                    onWsUrlChange={handleUpnpWsUrlChange}
-                    onRefresh={handleUpnpRefresh}
-                    onPlayTrack={handlePlayTrack}
-                    onPlayAlbum={handlePlayAlbum}
-                    onAddToQueue={handleAddToQueue}
-                    onQueueAlbum={handleQueueAlbum}
-                    onTriggerFolderPicker={() => void handleMountPersistentFolder()}
-                    onOpenLibrary={() => setActiveTab('library')}
-                  />
-                )}
-
-                {activeTab === 'streaming' && (
-                  <StreamingView
-                    providers={streamingProviders}
-                    currentTrackId={currentTrack.id}
-                    spotifyUser={spotifyUser}
-                    spotifyConfig={spotifyConfig}
-                    spotifySdkStatus={spotifySdkStatus}
-                    isSpotifyLoggingIn={isSpotifyLoggingIn}
-                    isSpotifyRestoring={isSpotifyRestoring}
-                    spotifyAuthError={spotifyAuthError}
-                    isFavoriteTrack={isTrackSaved}
-                    onToggleFavoriteTrack={handleToggleFavoriteTrack}
-                    onSpotifyLogin={handleSpotifyLogin}
-                    onSpotifyLogout={handleSpotifyLogout}
-                    onBrowseSpotifyLibrary={() => {
-                      setLibraryInitialFilter('spotify');
-                      setActiveTab('library');
-                    }}
-                    onPlayTrack={handlePlayTrack}
-                    onPlayAlbum={handlePlayAlbum}
-                    onAddToQueue={handleAddToQueue}
-                    onOpenLiveRadio={() => setActiveTab('live-radio')}
-                    onOpenLocalLibrary={() => {
-                      setLibraryInitialFilter('local');
-                      setActiveTab('library');
-                    }}
-                    onTriggerFilePicker={triggerFilePicker}
-                    onOpenUpnpSetup={() => setActiveTab('upnp')}
-                    onOpenBridgeInstall={() => setActiveTab('install')}
-                    onOpenOutputSettings={() => setActiveTab('settings')}
-                    onShowToast={showToast}
-                    onUpdateProvider={handleUpdateProvider}
-                    onChangeProviderQuality={handleChangeProviderQuality}
-                    showOtherStreamingServices={canAccessDiagnostics && !isOwnerPublicPreview}
-                  />
-                )}
-
                 {activeTab === 'library' && (
-                  <LibraryView
+                  <LibraryViewWithSlots
+                    initialTab={libraryInitialTab}
+                    initialLocation={libraryInitialLocation}
+                    upnpPanel={
+                      <UPnPNetworkViewWithSlots
+                        embedded={true}
+                        mode={upnpMode}
+                        wsUrl={settings.upnpBridgeUrl}
+                        socketStatus={upnpSocketStatus}
+                        statusMessage={upnpStatusMessage}
+                        servers={upnpServers}
+                        currentTrackId={currentTrack.id}
+                        folderImportSummary={folderImportSummary}
+                        isImportingFolder={isImportingFolder}
+                        isFavoriteTrack={isTrackSaved}
+                        onToggleFavoriteTrack={handleToggleFavoriteTrack}
+                        onModeChange={handleUpnpModeChange}
+                        onWsUrlChange={handleUpnpWsUrlChange}
+                        onRefresh={handleUpnpRefresh}
+                        onPlayTrack={handlePlayTrack}
+                        onPlayAlbum={handlePlayAlbum}
+                        onAddToQueue={handleAddToQueue}
+                        onQueueAlbum={handleQueueAlbum}
+                        onTriggerFolderPicker={() => void handleMountPersistentFolder()}
+                        onOpenLibrary={() => navigateToTab('library', { libraryLocation: 'all' })}
+                      />
+                    }
+                    mixesPanel={
+                      OptionalShowsAndMixesView ? (
+                        <OptionalShowsAndMixesView
+                          variant="embedded"
+                          currentTrackId={currentTrack.id}
+                          isPlaying={isPlaying}
+                          recentItems={recentItems}
+                          onPlayTrack={handlePlayTrack}
+                          onAddToQueue={handleAddToQueue}
+                          isFavoriteTrack={isTrackSaved}
+                          onToggleFavoriteTrack={handleToggleFavoriteTrack}
+                          onOpenSourcesSettings={() => navigateToTab('streaming')}
+                          onShowToast={showToast}
+                        />
+                      ) : (
+                        <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-6 text-center">
+                          <h3 className="font-display text-base font-semibold text-white">
+                            Shows &amp; Mixes
+                          </h3>
+                          <p className="mt-1.5 text-sm text-[#9CA3AF]">
+                            Connect Mixcloud or SoundCloud in Settings to browse shows and DJ mixes.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => navigateToTab('streaming')}
+                            className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-full bg-white px-5 text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors"
+                          >
+                            Manage sources
+                          </button>
+                        </div>
+                      )
+                    }
                     tracks={catalogTracks}
                     playlists={savedPlaylists}
                     history={listeningHistory}
@@ -3536,7 +3733,7 @@ export default function App() {
                     upnpServers={upnpServers}
                     absConnected={Boolean(absSession)}
                     preferredStreamingQuality={settings.preferredStreamingQuality}
-                    onOpenPodcastsTab={() => setActiveTab('podcasts')}
+                    onOpenPodcastsTab={() => navigateToTab('podcasts')}
                     spotifyUser={spotifyUser}
                     spotifyConfig={spotifyConfig}
                     spotifySdkStatus={spotifySdkStatus}
@@ -3577,16 +3774,112 @@ export default function App() {
                   />
                 )}
 
-                {activeTab === 'install' && (
-                  <DesktopAppInstallView
-                    onOpenPlayer={() => setActiveTab('listen-now')}
-                    onShowToast={showToast}
-                    onOpenWalkthrough={() => setIsWalkthroughOpen(true)}
-                  />
+                {activeTab === 'mixes' && (
+                  OptionalShowsAndMixesView ? (
+                    <OptionalShowsAndMixesView
+                      variant="standalone"
+                      currentTrackId={currentTrack.id}
+                      isPlaying={isPlaying}
+                      recentItems={recentItems}
+                      onPlayTrack={handlePlayTrack}
+                      onAddToQueue={handleAddToQueue}
+                      isFavoriteTrack={isTrackSaved}
+                      onToggleFavoriteTrack={handleToggleFavoriteTrack}
+                      onOpenSourcesSettings={() => navigateToTab('streaming')}
+                      onShowToast={showToast}
+                    />
+                  ) : (
+                    <section className="mx-auto max-w-[1120px] px-4 sm:px-6 pt-6 sm:pt-8">
+                      <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
+                        Shows &amp; Mixes
+                      </h1>
+                      <p className="mt-2 text-sm text-[#9CA3AF]">
+                        Connect Mixcloud or SoundCloud in Settings → Sources to browse followed shows and DJ mixes.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => navigateToTab('streaming')}
+                        className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-full bg-white px-5 text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors"
+                      >
+                        Open Sources in Settings
+                      </button>
+                    </section>
+                  )
+                )}
+
+                {activeTab === 'search' && (
+                  OptionalSearchView ? (
+                    <OptionalSearchView
+                      catalogTracks={catalogTracks}
+                      upnpServers={upnpServers}
+                      favoriteStations={favoriteStations}
+                      countryCode={countryCode}
+                      preferredStreamingQuality={settings.preferredStreamingQuality}
+                      spotifyConnected={Boolean(spotifyUser)}
+                      currentTrackId={currentTrack.id}
+                      onPlayTrack={handlePlayTrack}
+                      onPlayAlbum={handlePlayAlbum}
+                      onAddToQueue={handleAddToQueue}
+                      onToggleFavoriteStation={(station: RadioStation) =>
+                        void handleToggleFavoriteStation(station)
+                      }
+                      onOpenSourcesSettings={() => navigateToTab('streaming')}
+                      onNavigateTab={(tab: AnyNavTab) => navigateToTab(tab)}
+                    />
+                  ) : (
+                    <section className="mx-auto max-w-[1120px] px-4 sm:px-6 pt-6 sm:pt-8">
+                      <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
+                        Search
+                      </h1>
+                      <p className="mt-2 text-sm text-[#9CA3AF]">
+                        Search across your collection, live radio, spoken word, and connected sources.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setIsCommandPaletteOpen(true)}
+                        className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-full bg-white px-5 text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors"
+                      >
+                        Open Quick Jump
+                      </button>
+                    </section>
+                  )
                 )}
 
                 {activeTab === 'settings' && (
-                  <SettingsView
+                  <SettingsViewWithSlots
+                    initialSection={settingsInitialSection}
+                    streamingProviders={streamingProviders}
+                    spotifyUser={spotifyUser}
+                    spotifyConfig={spotifyConfig}
+                    spotifySdkStatus={spotifySdkStatus}
+                    isSpotifyLoggingIn={isSpotifyLoggingIn}
+                    isSpotifyRestoring={isSpotifyRestoring}
+                    spotifyAuthError={spotifyAuthError}
+                    onSpotifyLogin={handleSpotifyLogin}
+                    onSpotifyLogout={handleSpotifyLogout}
+                    onBrowseSpotifyLibrary={() => {
+                      setLibraryInitialFilter('spotify');
+                      navigateToTab('library', { libraryLocation: 'streaming' });
+                    }}
+                    onUpdateProvider={handleUpdateProvider}
+                    onChangeProviderQuality={handleChangeProviderQuality}
+                    upnpMode={upnpMode}
+                    upnpSocketStatus={upnpSocketStatus}
+                    upnpServerCount={upnpServers.length}
+                    onOpenUpnpSetup={() => navigateToTab('upnp')}
+                    onRefreshUpnp={handleUpnpRefresh}
+                    localFolderCount={connectedFolderIds.length}
+                    savedLocalFolderCount={savedFolderHandles.length}
+                    localTrackCount={
+                      catalogTracks.filter((t) => !t.isLiveRadio && t.source === 'local').length
+                    }
+                    onTriggerFolderPicker={() => void handleMountPersistentFolder()}
+                    onTriggerFilePicker={triggerFilePicker}
+                    onOpenLocalLibrary={() => {
+                      setLibraryInitialFilter('local');
+                      navigateToTab('library', { libraryLocation: 'local' });
+                    }}
+                    onOpenPlayer={() => navigateToTab('listen-now')}
                     settings={settings}
                     outputDevices={allOutputDevices}
                     activeOutputId={activeOutputId}
@@ -3644,11 +3937,11 @@ export default function App() {
                       canAccessDiagnostics
                         ? () => {
                             setIsOwnerPublicPreview(false);
-                            setActiveTab('streaming');
+                            navigateToTab('streaming');
                           }
                         : undefined
                     }
-                    onSelectTab={(tab) => setActiveTab(tab)}
+                    onSelectTab={(tab) => navigateToTab(tab)}
                     onOpenShortcuts={() => setIsShortcutsOpen(true)}
                     onOpenWalkthrough={() => setIsWalkthroughOpen(true)}
                     onShowToast={showToast}
@@ -3685,10 +3978,13 @@ export default function App() {
 
       {isMobileViewport && (
         <>
-          <MobileNowPlayingView
+          <MobileNowPlayingViewWithSlots
             isOpen={isMobileNowPlayingOpen}
             onClose={() => setIsMobileNowPlayingOpen(false)}
             track={currentTrack}
+            queue={queue}
+            currentQueueIndex={currentIndex}
+            spotifyProduct={spotifyUser?.product ?? null}
             palette={ambientPalette}
             luminance={ambientLuminance}
             theme={settings.theme}
@@ -3758,7 +4054,19 @@ export default function App() {
             duration={duration}
             hasTrack={queue.length > 0 && currentTrack.id !== IDLE_EMPTY_TRACK_ID}
             hideMiniPlayer={isMobileNowPlayingOpen}
-            onSelectTab={(tab) => setActiveTab(tab)}
+            sourceLine={
+              OptionalSourceLine ? (
+                <Suspense fallback={null}>
+                  <OptionalSourceLine
+                    track={currentTrack}
+                    isPlaying={isPlaying}
+                    spotifyProduct={spotifyUser?.product ?? null}
+                    variant="compact"
+                  />
+                </Suspense>
+              ) : undefined
+            }
+            onSelectTab={(tab) => navigateToTab(tab)}
             onTogglePlay={() => void handleTogglePlay()}
             onNext={handleMobileNext}
             onPrev={handleMobilePrev}
@@ -3782,7 +4090,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  setActiveTab('listen-now');
+                  navigateToTab('listen-now');
                   window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
                 }}
                 className="shrink-0 text-[10px] font-semibold text-[#FF4E45] hover:text-white transition-colors"
@@ -3800,8 +4108,9 @@ export default function App() {
       )}
 
       {activeTab !== 'listen-now' && queue.length > 0 && currentTrack.id !== IDLE_EMPTY_TRACK_ID && (
-        <BottomControlDock
+        <BottomControlDockWithSlots
           currentTrack={currentTrack}
+          spotifyProduct={spotifyUser?.product ?? null}
           isPlaying={isPlaying}
           duration={duration}
           volume={volume}
@@ -3838,7 +4147,7 @@ export default function App() {
           onRemoveCustomOutput={handleRemoveCustomOutput}
           onSelectTrackQuality={handleSelectTrackQuality}
           onOpenNowPlaying={() => {
-            setActiveTab('listen-now');
+            navigateToTab('listen-now');
             window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
           }}
         />
@@ -3906,7 +4215,7 @@ export default function App() {
             radioStations={radioStations}
             outputDevices={allOutputDevices}
             activeOutputId={activeOutputId}
-            onSelectTab={(tab) => setActiveTab(tab)}
+            onSelectTab={(tab) => navigateToTab(tab)}
             onTogglePlay={() => void handleTogglePlay()}
             onToggleQueue={() => setIsQueueOpen((prev) => !prev)}
             onOpenShortcuts={() => setIsShortcutsOpen(true)}
@@ -3919,7 +4228,7 @@ export default function App() {
             onSurpriseStation={() => void handleSurpriseStation()}
             onSearchLiveRadio={(q) => {
               setRadioFilters((prev) => ({ ...prev, query: q, tag: 'All' }));
-              setActiveTab('live-radio');
+              navigateToTab('live-radio');
             }}
             onTriggerFilePicker={triggerFilePicker}
             onPlayTrack={handlePlayTrack}
@@ -3964,7 +4273,7 @@ export default function App() {
           <LaunchWalkthroughModal
             isOpen={isWalkthroughOpen}
             onClose={() => setIsWalkthroughOpen(false)}
-            onSelectTab={(tab) => setActiveTab(tab)}
+            onSelectTab={(tab) => navigateToTab(tab)}
             onOpenKiosk={() => setIsKioskOpen(true)}
             onOpenCarMode={() => setIsCarModeOpen(true)}
             onApplyFeaturedPreset={handleApplyFeaturedPreset}

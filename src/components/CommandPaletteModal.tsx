@@ -10,27 +10,28 @@ import {
   FolderPlus,
   Heart,
   Keyboard,
-  Library,
   ListMusic,
   Maximize2,
+  MonitorDown,
   Palette,
   Pause,
   Play,
-  Podcast,
   Radio,
   Search,
-  Server,
-  Settings,
   Share2,
   Shuffle,
   Speaker,
   X,
 } from 'lucide-react';
+import {
+  NAVIGATION_SECTIONS,
+  type ActiveSectionId,
+  type AnyNavTab,
+} from '../navigation/sections';
 import { CURATED_RADIO_PACKS } from '../data/curatedRadioPacks';
 import { CURATED_DECK_PRESETS } from '../utils/presetSharing';
 import type {
   AudioSettings,
-  NavTab,
   OutputDevice,
   RadioStation,
   StreamingQualityTier,
@@ -51,7 +52,7 @@ export interface CommandPaletteModalProps {
   isCurrentSourceRadio: boolean;
   isKioskOpen: boolean;
   isCarModeOpen?: boolean;
-  activeTab: NavTab;
+  activeTab: ActiveSectionId;
   settings: AudioSettings;
   preferredStreamingQuality: StreamingQualityTier;
   catalogTracks: Track[];
@@ -60,7 +61,7 @@ export interface CommandPaletteModalProps {
   radioStations: RadioStation[];
   outputDevices: OutputDevice[];
   activeOutputId: string;
-  onSelectTab: (tab: NavTab) => void;
+  onSelectTab: (tab: AnyNavTab) => void;
   onTogglePlay: () => void;
   onToggleQueue: () => void;
   onOpenShortcuts: () => void;
@@ -310,27 +311,38 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
       }
     );
 
-    const navTargets: { id: NavTab; label: string; icon: typeof Disc3; keywords: string }[] = [
-      { id: 'listen-now', label: 'Go to Listen Now', icon: Disc3, keywords: 'home stage vinyl deck now playing' },
-      { id: 'live-radio', label: 'Go to Live Radio', icon: Radio, keywords: 'radio directory stations countries' },
-      { id: 'podcasts', label: 'Go to Podcasts & Audiobooks', icon: Podcast, keywords: 'podcasts audiobooks rss librivox archive audiobookshelf sleep timer speed' },
-      { id: 'library', label: 'Go to Library', icon: Library, keywords: 'library albums tracks folders local' },
-      { id: 'streaming', label: 'Go to Sources & Streaming', icon: AudioWaveform, keywords: 'spotify mixcloud soundcloud youtube music videos streaming services connect sources' },
-      { id: 'upnp', label: 'Go to UPnP Network', icon: Server, keywords: 'upnp dlna nas network servers' },
-      { id: 'settings', label: 'Go to Settings', icon: Settings, keywords: 'settings preferences audio theme dac' },
-    ];
-
-    navTargets.forEach((nav) => {
+    NAVIGATION_SECTIONS.forEach((section) => {
       items.push({
-        id: `nav-${nav.id}`,
+        id: `nav-${section.id}`,
         group: 'Quick Actions',
-        title: nav.label,
-        isActive: activeTab === nav.id,
-        icon: nav.icon,
-        keywords: `${nav.label} ${nav.keywords}`,
-        onSelect: runAndClose(() => onSelectTab(nav.id)),
+        title: `Go to ${section.label}`,
+        isActive: activeTab === section.id,
+        icon: section.icon,
+        keywords: `go to ${section.label} ${section.keywords}`,
+        onSelect: runAndClose(() => onSelectTab(section.id)),
       });
     });
+
+    items.push(
+      {
+        id: 'nav-settings-sources',
+        group: 'Quick Actions',
+        title: 'Manage Sources & Streaming',
+        subtitle: 'Connect Spotify, YouTube Music, SoundCloud, Mixcloud & network servers',
+        icon: AudioWaveform,
+        keywords: 'sources streaming spotify mixcloud soundcloud youtube music upnp dlna nas connect',
+        onSelect: runAndClose(() => onSelectTab('streaming')),
+      },
+      {
+        id: 'nav-settings-install',
+        group: 'Quick Actions',
+        title: 'Install App',
+        subtitle: 'Install Verlune on desktop or mobile',
+        icon: MonitorDown,
+        keywords: 'install app desktop pwa bridge download',
+        onSelect: runAndClose(() => onSelectTab('install')),
+      }
+    );
 
     // Saved Radio Stations
     favoriteStations.forEach((station) => {
