@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Activity,
   BookOpen,
@@ -67,6 +67,7 @@ import { AmbientMeshBackground } from './AmbientMeshBackground';
 import { AnalogVuMeter } from './AnalogVuMeter';
 import { DirectDriveVinylDeck } from './DirectDriveVinylDeck';
 import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
+import { SourceLine } from './SourceLine';
 import { SyncedLyricsPanel } from './SyncedLyricsPanel';
 import { TrackProgressScrubber } from './TrackProgressScrubber';
 import type { ConnectionActionKind, ManagedSourceBucket } from '../services/connectionStatusStore';
@@ -74,8 +75,8 @@ import { ConnectionStatusBadge } from './ConnectionStatusBadge';
 import { StudioVinylDeck } from './StudioVinylDeck';
 import { VolumeKnobPopover } from './VolumeKnobPopover';
 
-type MobileHeroStageMode = 'cover' | 'vinyl' | 'visualizer';
-type MobileDrawerTab = 'lyrics' | 'info' | 'quality' | 'speed' | 'sleep' | 'chapters' | null;
+type MobileHeroStageMode = 'cover' | 'vinyl' | 'visualizer' | 'lyrics' | 'queue';
+type MobileDrawerTab = 'lyrics' | 'queue' | 'info' | 'quality' | 'speed' | 'sleep' | 'chapters' | null;
 
 const MobileChaptersList: React.FC<{
   chapters: NonNullable<Track['chapters']>;
@@ -117,7 +118,6 @@ const MobileChaptersList: React.FC<{
 };
 
 const STAGE_MODE_STORAGE_KEY = 'verlune_mobile_hero_stage_mode';
-const STAGE_ORDER: MobileHeroStageMode[] = ['cover', 'vinyl', 'visualizer'];
 
 interface MobileNowPlayingViewProps {
   isOpen: boolean;
@@ -182,6 +182,12 @@ interface MobileNowPlayingViewProps {
   }) => void;
   onRemoveCustomOutput?: (id: string) => void;
   onConnectionAction?: (kind: ConnectionActionKind, source?: ManagedSourceBucket) => void;
+  /** Optional connected Spotify account tier (e.g. 'premium' | 'free') for source attribution */
+  spotifyProduct?: string | null;
+  /** Optional playback queue for inline swipeable / bottom-sheet queue view */
+  queue?: Track[];
+  /** Optional index of the currently playing track inside `queue` */
+  currentQueueIndex?: number;
 }
 
 export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
@@ -241,7 +247,11 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
   onAddCustomOutput,
   onRemoveCustomOutput,
   onConnectionAction,
+  spotifyProduct,
+  queue,
+  currentQueueIndex,
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const [showOutputMenu, setShowOutputMenu] = useState(false);
   const [drawerTab, setDrawerTab] = useState<MobileDrawerTab>(null);
   const [isWalkFocusMode, setIsWalkFocusMode] = useState(false);
@@ -271,10 +281,12 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
 
   const handleSetStageMode = (next: MobileHeroStageMode) => {
     setStageMode(next);
-    try {
-      window.localStorage.setItem(STAGE_MODE_STORAGE_KEY, next);
-    } catch {
-      // Ignore storage errors
+    if (next === 'cover' || next === 'vinyl' || next === 'visualizer') {
+      try {
+        window.localStorage.setItem(STAGE_MODE_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage errors
+      }
     }
   };
 
@@ -380,6 +392,24 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
   const isSpokenWord = Boolean(
     track.source === 'podcast' || track.source === 'audiobook' || track.isSpokenWord
   );
+  const canShowLyricsStage = !isRadioStation && (!isSpokenWord || hasLyrics);
+  const canShowQueueStage = !isRadioStation && Boolean(onOpenQueue || (queue && queue.length > 0));
+  const availableStageModes: MobileHeroStageMode[] = [
+    'cover',
+    'vinyl',
+    'visualizer',
+    ...(canShowLyricsStage ? (['lyrics'] as const) : []),
+    ...(canShowQueueStage ? (['queue'] as const) : []),
+  ];
+  const activeStageMode: MobileHeroStageMode = availableStageModes.includes(stageMode)
+    ? stageMode
+    : 'vinyl';
+  const upcomingQueueTracks =
+    queue && queue.length > 0
+      ? typeof currentQueueIndex === 'number' && currentQueueIndex >= 0
+        ? queue.slice(currentQueueIndex)
+        : queue
+      : [];
   const chapters = track.chapters ?? [];
   const showSpokenWordRow = isSpokenWord || sleepTimerMode !== 'off';
   const formattedSpeed = `${playbackSpeed.toFixed(playbackSpeed % 1 === 0 ? 1 : 2).replace(/0$/, '')}×`;
@@ -455,9 +485,12 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
     const dx = t.clientX - start.startX;
     const dy = t.clientY - start.startY;
     if (Math.abs(dx) > 46 && Math.abs(dx) > Math.abs(dy) * 1.35) {
-      const idx = STAGE_ORDER.indexOf(stageMode);
-      const nextIdx = dx < 0 ? (idx + 1) % STAGE_ORDER.length : (idx - 1 + STAGE_ORDER.length) % STAGE_ORDER.length;
-      handleSetStageMode(STAGE_ORDER[nextIdx]);
+      const idx = availableStageModes.indexOf(activeStageMode);
+      const nextIdx =
+        dx < 0
+          ? (idx + 1) % availableStageModes.length
+          : (idx - 1 + availableStageModes.length) % availableStageModes.length;
+      handleSetStageMode(availableStageModes[nextIdx]);
     }
   };
 
@@ -472,7 +505,10 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
         paddingBottom: 'calc(0.875rem + env(safe-area-inset-bottom, 0px))',
         transform: dragOffsetY > 0 ? `translateY(${dragOffsetY}px)` : undefined,
         opacity: dragOffsetY > 0 ? Math.max(0.55, 1 - dragOffsetY / 380) : 1,
-        transition: dragOffsetY > 0 ? 'none' : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms ease',
+        transition:
+          dragOffsetY > 0 || prefersReducedMotion
+            ? 'none'
+            : 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms ease',
       }}
     >
       {/* Unified theme-aware ambient fluid mesh backdrop */}
@@ -565,6 +601,14 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                 {title}
               </h2>
               <p className="text-base font-medium text-[#D1D5DB] truncate">{subtitle}</p>
+              <div className="flex justify-center pt-0.5">
+                <SourceLine
+                  track={track}
+                  isPlaying={isPlaying}
+                  spotifyProduct={spotifyProduct}
+                  showDetail
+                />
+              </div>
             </div>
           </div>
 
@@ -691,7 +735,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
             className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-5 py-1.5 gap-3"
           >
             <div className="flex w-full flex-1 min-h-0 items-center justify-center">
-              {stageMode === 'cover' && (
+              {activeStageMode === 'cover' && (
                 <div className="verlune-mobile-np-artwork aspect-square w-[min(100%,300px,36dvh)] overflow-hidden rounded-2xl">
                   {track.coverUrl ? (
                     <img
@@ -727,7 +771,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                 </div>
               )}
 
-              {stageMode === 'vinyl' && (
+              {activeStageMode === 'vinyl' && (
                 deckModel === 'direct-drive' ? (
                   <div
                     className={`lyssn-vinyl-deck @container/deck relative w-[min(100%,360px,45dvh)] aspect-[1689/1325] overflow-hidden rounded-[6px] border ${
@@ -768,7 +812,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                 )
               )}
 
-              {stageMode === 'visualizer' && (
+              {activeStageMode === 'visualizer' && (
                 <div className="w-[min(100%,360px)] overflow-hidden rounded-2xl border border-white/15 bg-[#0b0c10]/90 shadow-[0_24px_56px_-12px_rgba(0,0,0,0.85)]">
                   <AnalogVuMeter
                     analyser={analyser}
@@ -781,23 +825,124 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                   />
                 </div>
               )}
+
+              {activeStageMode === 'lyrics' && (
+                <div className="w-full max-w-[400px] h-full max-h-[38dvh] overflow-y-auto rounded-2xl border border-white/15 bg-[#0b0c10]/75 p-3 backdrop-blur-xl">
+                  <SyncedLyricsPanel
+                    track={track}
+                    currentTime={currentTime}
+                    onSeek={onSeek ?? (() => {})}
+                    onUpdateLrc={
+                      onUpdateTrackLrc ? (lrc) => onUpdateTrackLrc(track.id, lrc) : undefined
+                    }
+                  />
+                </div>
+              )}
+
+              {activeStageMode === 'queue' && (
+                <div className="flex w-full max-w-[400px] h-full max-h-[38dvh] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0b0c10]/75 backdrop-blur-xl">
+                  <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5 shrink-0">
+                    <span className="font-display text-xs font-semibold uppercase tracking-wider text-white/80">
+                      Up Next
+                    </span>
+                    {onOpenQueue && (
+                      <button
+                        type="button"
+                        onClick={onOpenQueue}
+                        className="inline-flex min-h-[44px] items-center rounded-full px-3 text-xs font-medium text-white/85 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+                      >
+                        Manage queue
+                      </button>
+                    )}
+                  </div>
+                  {upcomingQueueTracks.length > 0 ? (
+                    <div className="flex-1 overflow-y-auto divide-y divide-white/8 px-2 py-1">
+                      {upcomingQueueTracks.slice(0, 12).map((qTrack, idx) => {
+                        const isCurrent = qTrack.id === track.id && idx === 0;
+                        return (
+                          <button
+                            key={`${qTrack.id}-${idx}`}
+                            type="button"
+                            onClick={() => onPlayTrack?.(qTrack)}
+                            className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors ${
+                              isCurrent
+                                ? 'bg-white/12 text-white'
+                                : 'text-white/85 hover:bg-white/[0.06]'
+                            }`}
+                          >
+                            <div className="h-9 w-9 shrink-0 overflow-hidden rounded-lg bg-black/40">
+                              {qTrack.coverUrl ? (
+                                <img
+                                  src={qTrack.coverUrl}
+                                  alt=""
+                                  referrerPolicy="no-referrer"
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <div className="flex h-full w-full items-center justify-center">
+                                  <Disc3 className="h-4 w-4 text-white/45" />
+                                </div>
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-xs font-semibold text-white">
+                                {qTrack.title}
+                              </p>
+                              <p className="truncate text-[11px] text-[#9CA3AF]">
+                                {qTrack.artist}
+                              </p>
+                            </div>
+                            {isCurrent && (
+                              <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white">
+                                Playing
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="flex flex-1 flex-col items-center justify-center gap-3 px-5 text-center">
+                      <ListMusic className="h-7 w-7 text-white/45" />
+                      <p className="text-xs text-[#9CA3AF]">
+                        View and reorder upcoming tracks in your queue.
+                      </p>
+                      {onOpenQueue && (
+                        <button
+                          type="button"
+                          onClick={onOpenQueue}
+                          className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-white px-5 text-xs font-semibold text-[#070709] active:scale-95 transition-transform motion-reduce:transition-none"
+                        >
+                          Open Up Next Queue
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
-            {/* Compact 3-Mode Stage Switcher */}
+            {/* Swipeable Stage Switcher (Accessible button fallbacks >= 44pt) */}
             <div
               role="tablist"
               aria-label="Player display mode"
-              className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.06] p-1 backdrop-blur-xl"
+              className="inline-flex max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-full border border-white/12 bg-white/[0.06] p-1 backdrop-blur-xl"
             >
               {(
                 [
                   { id: 'cover' as const, label: 'Cover', icon: ImageIcon },
                   { id: 'vinyl' as const, label: 'Vinyl', icon: Disc3 },
                   { id: 'visualizer' as const, label: 'VU Meter', icon: Activity },
+                  ...(canShowLyricsStage
+                    ? [{ id: 'lyrics' as const, label: 'Lyrics', icon: MessageSquareQuote }]
+                    : []),
+                  ...(canShowQueueStage
+                    ? [{ id: 'queue' as const, label: 'Queue', icon: ListMusic }]
+                    : []),
                 ]
               ).map((item) => {
                 const Icon = item.icon;
-                const active = stageMode === item.id;
+                const active = activeStageMode === item.id;
                 return (
                   <button
                     key={item.id}
@@ -805,7 +950,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                     role="tab"
                     aria-selected={active}
                     onClick={() => handleSetStageMode(item.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium transition-colors ${
+                    className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3 text-[11px] font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
                       active
                         ? 'bg-white text-[#070709] font-semibold shadow-sm'
                         : 'text-white/75 hover:text-white'
@@ -821,13 +966,20 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
 
           {/* Metadata, Scrubber, Transport & Bottom Utility Row */}
           <div className={`relative z-10 shrink-0 px-6 ${showSpokenWordRow ? 'space-y-3' : 'space-y-4'}`}>
-            {/* 2-Line Title/Artist + Heart */}
+            {/* 2-Line Title/Artist + Source Line + Heart */}
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <h2 className="truncate font-display text-lg font-bold tracking-tight text-white">
                   {title}
                 </h2>
                 <p className="truncate text-sm font-medium text-[#D1D5DB]">{subtitle}</p>
+                <SourceLine
+                  track={track}
+                  isPlaying={isPlaying}
+                  spotifyProduct={spotifyProduct}
+                  showDetail
+                  className="mt-0.5"
+                />
               </div>
               {onToggleFavourite && (
                 <button
@@ -856,7 +1008,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                     onClick={() => setDrawerTab(drawerTab === 'speed' ? null : 'speed')}
                     aria-label={`Playback speed ${formattedSpeed}`}
                     aria-expanded={drawerTab === 'speed'}
-                    className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono-tabular text-xs font-semibold transition-colors whitespace-nowrap ${
+                    className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-mono-tabular text-xs font-semibold transition-colors whitespace-nowrap ${
                       playbackSpeed !== 1 || drawerTab === 'speed'
                         ? 'border-white bg-white text-[#070709]'
                         : 'border-white/15 bg-white/[0.07] text-white hover:bg-white/15'
@@ -873,7 +1025,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                     onClick={() => setDrawerTab(drawerTab === 'sleep' ? null : 'sleep')}
                     aria-label="Sleep Timer"
                     aria-expanded={drawerTab === 'sleep'}
-                    className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono-tabular text-xs font-semibold transition-colors whitespace-nowrap ${
+                    className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-mono-tabular text-xs font-semibold transition-colors whitespace-nowrap ${
                       sleepTimerMode !== 'off' || drawerTab === 'sleep'
                         ? 'border-white bg-white text-[#070709]'
                         : 'border-white/15 bg-white/[0.07] text-white hover:bg-white/15'
@@ -890,7 +1042,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                     onClick={() => setDrawerTab(drawerTab === 'chapters' ? null : 'chapters')}
                     aria-label="Audiobook Chapters"
                     aria-expanded={drawerTab === 'chapters'}
-                    className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                       drawerTab === 'chapters'
                         ? 'border-white bg-white text-[#070709]'
                         : 'border-white/15 bg-white/[0.07] text-white hover:bg-white/15'
@@ -914,7 +1066,7 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setDrawerTab(drawerTab === 'quality' ? null : 'quality')}
-                      className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/[0.08] px-2.5 py-0.5 font-mono-tabular text-[11px] text-white"
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3 py-1 font-mono-tabular text-[11px] text-white"
                     >
                       <Sliders className="h-3 w-3" />
                       <span>{formatTechnicalSpecOnly(track) || track.format || 'Stream'}</span>
@@ -1108,16 +1260,23 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                 <Info className="h-5 w-5" />
               </button>
 
-              {!isRadioStation && onOpenQueue && (
+              {!isRadioStation && (onOpenQueue || upcomingQueueTracks.length > 0) && (
                 <button
                   type="button"
                   onClick={() => {
-                    setDrawerTab(null);
-                    onOpenQueue();
+                    if (upcomingQueueTracks.length > 0) {
+                      setDrawerTab(drawerTab === 'queue' ? null : 'queue');
+                    } else {
+                      setDrawerTab(null);
+                      onOpenQueue?.();
+                    }
                   }}
                   aria-label="Up Next Queue"
+                  aria-pressed={drawerTab === 'queue'}
                   data-tap-feedback="true"
-                  className="verlune-dock-plain-icon inline-flex h-11 w-11 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white active:scale-95 transition-colors"
+                  className={`verlune-dock-plain-icon inline-flex h-11 w-11 items-center justify-center rounded-full active:scale-95 transition-colors motion-reduce:transition-none ${
+                    drawerTab === 'queue' ? 'text-white' : 'text-[#9CA3AF] hover:text-white'
+                  }`}
                 >
                   <ListMusic className="h-5 w-5" />
                 </button>
@@ -1145,20 +1304,26 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
               aria-label={
                 drawerTab === 'lyrics'
                   ? 'Synced Lyrics'
-                  : drawerTab === 'quality'
-                    ? 'Streaming Quality'
-                    : drawerTab === 'speed'
-                      ? 'Playback Speed'
-                      : drawerTab === 'sleep'
-                        ? 'Sleep Timer'
-                        : drawerTab === 'chapters'
-                          ? 'Chapters'
-                          : 'Track & Station Info'
+                  : drawerTab === 'queue'
+                    ? 'Up Next Queue'
+                    : drawerTab === 'quality'
+                      ? 'Streaming Quality'
+                      : drawerTab === 'speed'
+                        ? 'Playback Speed'
+                        : drawerTab === 'sleep'
+                          ? 'Sleep Timer'
+                          : drawerTab === 'chapters'
+                            ? 'Chapters'
+                            : 'Track & Station Info'
               }
-              initial={{ y: '100%' }}
-              animate={{ y: 0 }}
-              exit={{ y: '100%' }}
-              transition={{ type: 'spring', stiffness: 360, damping: 34 }}
+              initial={prefersReducedMotion ? { opacity: 0 } : { y: '100%' }}
+              animate={prefersReducedMotion ? { opacity: 1 } : { y: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { y: '100%' }}
+              transition={
+                prefersReducedMotion
+                  ? { duration: 0.01 }
+                  : { type: 'spring', stiffness: 360, damping: 34 }
+              }
               className="verlune-mobile-peek-sheet tvos-glass-elevated relative z-10 flex max-h-[78dvh] w-full flex-col rounded-t-3xl border-t border-white/15 bg-[#0a0b0f]/96 shadow-2xl"
               style={{
                 paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
@@ -1172,23 +1337,25 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                 <h3 className="font-display text-base font-bold text-white">
                   {drawerTab === 'lyrics'
                     ? 'Synced Lyrics'
-                    : drawerTab === 'quality'
-                      ? 'Streaming Quality'
-                      : drawerTab === 'speed'
-                        ? 'Playback Speed'
-                        : drawerTab === 'sleep'
-                          ? 'Sleep Timer'
-                          : drawerTab === 'chapters'
-                            ? `Chapters (${chapters.length})`
-                            : isRadioStation
-                              ? 'Broadcast & Similar Stations'
-                              : 'Track & Artist Info'}
+                    : drawerTab === 'queue'
+                      ? 'Up Next'
+                      : drawerTab === 'quality'
+                        ? 'Streaming Quality'
+                        : drawerTab === 'speed'
+                          ? 'Playback Speed'
+                          : drawerTab === 'sleep'
+                            ? 'Sleep Timer'
+                            : drawerTab === 'chapters'
+                              ? `Chapters (${chapters.length})`
+                              : isRadioStation
+                                ? 'Broadcast & Similar Stations'
+                                : 'Track & Artist Info'}
                 </h3>
                 <button
                   type="button"
                   onClick={() => setDrawerTab(null)}
                   aria-label="Close panel"
-                  className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white/85"
+                  className="flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -1293,6 +1460,69 @@ export const MobileNowPlayingView: React.FC<MobileNowPlayingViewProps> = ({
                       onUpdateTrackLrc ? (lrc) => onUpdateTrackLrc(track.id, lrc) : undefined
                     }
                   />
+                )}
+
+                {drawerTab === 'queue' && (
+                  <div className="space-y-2">
+                    {upcomingQueueTracks.map((qTrack, idx) => {
+                      const isCurrent = qTrack.id === track.id && idx === 0;
+                      return (
+                        <button
+                          key={`${qTrack.id}-${idx}`}
+                          type="button"
+                          onClick={() => {
+                            onPlayTrack?.(qTrack);
+                            setDrawerTab(null);
+                          }}
+                          className={`flex min-h-[44px] w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition-colors ${
+                            isCurrent
+                              ? 'border-white/25 bg-white/15 text-white'
+                              : 'border-white/10 bg-white/[0.04] text-[#D1D5DB] hover:bg-white/10'
+                          }`}
+                        >
+                          <div className="h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-black/40">
+                            {qTrack.coverUrl ? (
+                              <img
+                                src={qTrack.coverUrl}
+                                alt=""
+                                referrerPolicy="no-referrer"
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center">
+                                <Disc3 className="h-4 w-4 text-white/50" />
+                              </div>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-white">
+                              {qTrack.title}
+                            </p>
+                            <p className="truncate text-xs text-[#9CA3AF]">
+                              {qTrack.artist}
+                            </p>
+                          </div>
+                          {isCurrent && (
+                            <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                              Playing
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                    {onOpenQueue && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDrawerTab(null);
+                          onOpenQueue();
+                        }}
+                        className="mt-2 flex min-h-[44px] w-full items-center justify-center rounded-2xl border border-white/15 bg-white/[0.08] px-4 py-3 text-sm font-semibold text-white hover:bg-white/15 transition-colors"
+                      >
+                        Manage Full Queue
+                      </button>
+                    )}
+                  </div>
                 )}
 
                 {drawerTab === 'quality' && hasMultipleQualities && onSelectTrackQuality && (

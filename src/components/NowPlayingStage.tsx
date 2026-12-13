@@ -64,6 +64,7 @@ import { ConnectionStatusBadge } from './ConnectionStatusBadge';
 import { DirectDriveVinylDeck } from './DirectDriveVinylDeck';
 import { FrequencyVisualizer, type VisualizerMode } from './FrequencyVisualizer';
 import { HeroTransportControls } from './HeroTransportControls';
+import { SourceLine } from './SourceLine';
 import { StudioVinylDeck } from './StudioVinylDeck';
 
 const SyncedLyricsPanel = lazy(() =>
@@ -146,6 +147,8 @@ interface NowPlayingStageProps {
   onOpenCarMode?: () => void;
   onConnectionAction?: (kind: ConnectionActionKind, source?: ManagedSourceBucket) => void;
   onAttachYouTubeStage?: (el: HTMLElement | null) => void;
+  /** Optional connected Spotify account tier (e.g. 'premium' | 'free') for source attribution */
+  spotifyProduct?: string | null;
 }
 
 function formatSourceLabel(source: AudioSourceType): string {
@@ -153,7 +156,11 @@ function formatSourceLabel(source: AudioSourceType): string {
     case 'radio':
       return 'Live Radio';
     case 'upnp':
-      return 'UPnP Network';
+      return 'Network server';
+    case 'podcast':
+      return 'Podcast';
+    case 'audiobook':
+      return 'Audiobook';
     case 'spotify':
       return 'Spotify';
     case 'mixcloud':
@@ -169,7 +176,7 @@ function formatSourceLabel(source: AudioSourceType): string {
     case 'youtube-music':
       return 'YouTube Music';
     default:
-      return 'Local Audio';
+      return 'This device';
   }
 }
 
@@ -283,6 +290,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   onOpenCarMode,
   onConnectionAction,
   onAttachYouTubeStage,
+  spotifyProduct,
 }: NowPlayingStageProps) {
 
   const [artworkDisplayMode, setArtworkDisplayMode] = useState<ArtworkDisplayMode>(() => {
@@ -715,7 +723,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
             >
               <Disc3
                 className={`h-3.5 w-3.5 ${
-                  isVinylDeckEnabled && isPlaying ? 'animate-spin' : ''
+                  isVinylDeckEnabled && isPlaying ? 'animate-spin motion-reduce:animate-none' : ''
                 }`}
                 style={
                   isVinylDeckEnabled && isPlaying
@@ -1221,6 +1229,13 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                       {stationSubLine}
                     </p>
                   )}
+
+                  <SourceLine
+                    track={currentTrack}
+                    isPlaying={isPlaying}
+                    spotifyProduct={spotifyProduct}
+                    className="pt-0.5"
+                  />
                 </div>
               ) : (
                 <div className="space-y-1 sm:space-y-2">
@@ -1244,6 +1259,13 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                     </span>
                     <span className="text-[#9CA3AF]">{currentTrack.album}</span>
                   </p>
+                  <SourceLine
+                    track={currentTrack}
+                    isPlaying={isPlaying}
+                    spotifyProduct={spotifyProduct}
+                    showDetail
+                    className="pt-0.5"
+                  />
                 </div>
               )}
             </div>
