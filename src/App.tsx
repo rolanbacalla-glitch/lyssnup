@@ -9,7 +9,6 @@ import {
   type ComponentType,
   type ReactNode,
 } from 'react';
-import { Analytics } from '@vercel/analytics/react';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import { detectDeviceFormFactor } from './utils/deviceFormFactor';
 import {
@@ -4358,7 +4357,6 @@ export default function App() {
           setIsWalkthroughOpen(true);
         }}
       />
-      <Analytics />
     </div>
   );
 }
