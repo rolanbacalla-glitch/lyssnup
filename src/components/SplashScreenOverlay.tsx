@@ -8,6 +8,8 @@ import type { Track } from '../types/media';
 
 export const SPLASH_HIDE_STORAGE_KEY = 'verlune_hide_splash_v1';
 export const SPLASH_SESSION_SEEN_KEY = 'verlune_splash_seen_session_v1';
+export const SPLASH_SEEN_STORAGE_KEY = 'verlune_splash_seen_v1';
+export const SPLASH_DEV_MODE_STORAGE_KEY = 'verlune_dev_splash_v1';
 
 export function readSplashHiddenPreference(): boolean {
   if (typeof window === 'undefined') return false;
@@ -66,6 +68,88 @@ export function markSplashSeenThisSession(): void {
   }
 }
 
+/** Returns true if this browser has already displayed the splash screen before. */
+export function hasSeenSplashEver(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(SPLASH_SEEN_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/** Persists that the user has seen the splash screen (both permanently and for this session). */
+export function markSplashSeen(): void {
+  markSplashSeenThisSession();
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SPLASH_SEEN_STORAGE_KEY, 'true');
+  } catch {
+    // ignore storage errors in restricted contexts
+  }
+}
+
+/**
+ * Returns true when running in a developer context (Vite dev server, localhost,
+ * or persistent `?devSplash=1` opt-in stored in localStorage) so the developer
+ * sees the splash screen frequently whilst regular users only see it once.
+ */
+export function isDeveloperSplashMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (import.meta.env.DEV) return true;
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return true;
+    return window.localStorage.getItem(SPLASH_DEV_MODE_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/** Synchronises persistent developer splash mode from `?devSplash=1` / `?devSplash=0`. */
+export function syncDeveloperSplashFlagFromUrl(search: string): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const devSplash = new URLSearchParams(search).get('devSplash');
+    if (devSplash === '1') {
+      window.localStorage.setItem(SPLASH_DEV_MODE_STORAGE_KEY, 'true');
+      return true;
+    }
+    if (devSplash === '0') {
+      window.localStorage.removeItem(SPLASH_DEV_MODE_STORAGE_KEY);
+      return false;
+    }
+  } catch {
+    // ignore storage errors in restricted contexts
+  }
+  return isDeveloperSplashMode();
+}
+
+/**
+ * Determines whether the welcome splash screen should open on initial load:
+ * - Regular users: displayed once per user (persisted in localStorage).
+ * - Developer mode (`localhost`, `vite dev`, or `?devSplash=1`): displayed on every visit/reload
+ *   unless explicitly muted via "Do not display this message again" or `?skipSplash=1`.
+ * - `?showSplash=1`: always forces the splash screen open for a one-off preview.
+ */
+export function shouldOpenSplashOnLoad(pathname: string, search: string): boolean {
+  if (typeof window === 'undefined') return false;
+  if (pathname === '/install' || pathname === '/install/') return false;
+  const params = new URLSearchParams(search);
+  if (params.get('view') === 'install') return false;
+  if (params.get('skipSplash') === '1') return false;
+  if (params.get('showSplash') === '1') return true;
+
+  syncDeveloperSplashFlagFromUrl(search);
+
+  if (readSplashHiddenPreference()) return false;
+  if (isDeveloperSplashMode()) return true;
+  if (hasSeenSplashEver() || hasSeenSplashThisSession()) return false;
+
+  markSplashSeen();
+  return true;
+}
+
 export interface SplashScreenOverlayProps {
   isOpen: boolean;
   onContinue: () => void;
@@ -102,25 +186,25 @@ const CAPABILITY_PILLARS: {
     index: '01.',
     title: 'Tactile Hi-Fi Stage',
     description:
-      'Switch between Direct-Drive and Studio vinyl plinths, 16 real-time visualisers, synced LRC lyrics, and hearing-safe rotary output metering.',
+      'Switch between Direct-Drive and Studio vinyl plinths, 16 real-time visualisers, synced LRC lyrics, adaptive brand palettes, and hearing-safe rotary metering.',
   },
   {
     index: '02.',
-    title: 'Local & NAS Sovereignty',
+    title: 'Local, NAS & Streaming',
     description:
-      'Mount lossless FLAC, WAV, and ALAC folders with one-tap reconnection, browse UPnP/DLNA servers, and pin favourites offline.',
+      'Mount lossless FLAC, WAV, and ALAC folders, browse UPnP/DLNA servers, or tune straight into YouTube, Spotify quick access, and Mixcloud public profile sync.',
   },
   {
     index: '03.',
     title: 'Global Radio & Spoken Word',
     description:
-      'Explore 40,000+ live stations and curated packs with track identification, alongside RSS podcasts, chaptered M4B books, and Audiobookshelf.',
+      'Explore 40,000+ live stations with high-res progressive artwork and track identification, alongside RSS podcasts, chaptered M4B books, and Audiobookshelf.',
   },
   {
     index: '04.',
-    title: 'Every Room & Screen',
+    title: 'Unified Search & Every Screen',
     description:
-      'Move effortlessly between the desktop studio, full-screen Living-Room Kiosk, oversized Car Mode, Google Cast, and AirPlay 2.',
+      'Find anything with top-level cross-source Search and move effortlessly between the desktop studio, Living-Room Kiosk, Car Mode, Google Cast, and AirPlay 2.',
   },
 ];
 
@@ -258,9 +342,9 @@ export const SplashScreenOverlay = memo(function SplashScreenOverlay({
                   <span aria-hidden="true" className="text-white/35">·</span>
                   <span>Lossless Local</span>
                   <span aria-hidden="true" className="text-white/35">·</span>
-                  <span>Global Radio</span>
+                  <span>Streaming &amp; Video</span>
                   <span aria-hidden="true" className="text-white/35">·</span>
-                  <span>Spoken Word</span>
+                  <span>Global Radio</span>
                 </div>
 
                 <h1
@@ -275,9 +359,10 @@ export const SplashScreenOverlay = memo(function SplashScreenOverlay({
                   className="max-w-[58ch] text-sm sm:text-[15px] leading-relaxed text-[#D1D5DB]"
                 >
                   Verlune unites your high-resolution local FLAC and ALAC folders, 40,000+ live
-                  global broadcasts, Mixcloud DJ mixes, SoundCloud streams, RSS podcasts, chaptered
-                  audiobooks, and Spotify into one tactile room—complete with calibrated analog VU
-                  metering, 10-band parametric EQ, and bit-perfect network routing.
+                  global broadcasts with high-res station artwork, YouTube, Spotify, Mixcloud
+                  public profiles, SoundCloud streams, RSS podcasts, and chaptered audiobooks into
+                  one tactile room—complete with calibrated analogue VU metering, 10-band
+                  parametric EQ, and bit-perfect network routing.
                 </p>
 
                 {/* Desktop & Tablet Actions */}

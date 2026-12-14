@@ -45,9 +45,8 @@ import { NowPlayingStage } from './components/NowPlayingStage';
 import { MobileNowPlayingView } from './components/MobileNowPlayingView';
 import { SidebarNav } from './components/SidebarNav';
 import {
-  hasSeenSplashThisSession,
-  markSplashSeenThisSession,
-  readSplashHiddenPreference,
+  markSplashSeen,
+  shouldOpenSplashOnLoad,
   SplashScreenOverlay,
 } from './components/SplashScreenOverlay';
 import { SpokenWordControlBar } from './components/SpokenWordControlBar';
@@ -466,16 +465,8 @@ export default function App() {
   const [hasOpenedWalkthrough, setHasOpenedWalkthrough] = useState<boolean>(false);
   const [isSplashOpen, setIsSplashOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    const p = window.location.pathname;
-    if (p === '/install' || p === '/install/') return false;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('view') === 'install') return false;
-    if (params.get('skipSplash') === '1') return false;
     if (parsePresetFromUrl(window.location.search)) return false;
-    if (readSplashHiddenPreference()) return false;
-    if (hasSeenSplashThisSession()) return false;
-    markSplashSeenThisSession();
-    return true;
+    return shouldOpenSplashOnLoad(window.location.pathname, window.location.search);
   });
   const scrobbledTrackIdRef = useRef<string | null>(null);
   const [isLeadInPending, setIsLeadInPending] = useState<boolean>(false);
@@ -4341,7 +4332,7 @@ export default function App() {
       <SplashScreenOverlay
         isOpen={isSplashOpen}
         onContinue={() => {
-          markSplashSeenThisSession();
+          markSplashSeen();
           setIsSplashOpen(false);
           const pending = pendingAutoplayUnlockRef.current;
           if (pending && !hasUserInitiatedPlaybackRef.current) {
@@ -4361,7 +4352,7 @@ export default function App() {
           }
         }}
         onExploreTour={() => {
-          markSplashSeenThisSession();
+          markSplashSeen();
           setIsSplashOpen(false);
           setIsWalkthroughOpen(true);
         }}
