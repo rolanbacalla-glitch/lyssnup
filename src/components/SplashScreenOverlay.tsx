@@ -8,7 +8,8 @@ import type { Track } from '../types/media';
 
 export const SPLASH_HIDE_STORAGE_KEY = 'verlune_hide_splash_v1';
 export const SPLASH_SESSION_SEEN_KEY = 'verlune_splash_seen_session_v1';
-export const SPLASH_SEEN_STORAGE_KEY = 'verlune_splash_seen_v1';
+export const SPLASH_LAST_SEEN_AT_KEY = 'verlune_splash_last_seen_at_v1';
+export const SPLASH_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 export const SPLASH_DEV_MODE_STORAGE_KEY = 'verlune_dev_splash_v1';
 
 export function readSplashHiddenPreference(): boolean {
@@ -68,22 +69,25 @@ export function markSplashSeenThisSession(): void {
   }
 }
 
-/** Returns true if this browser has already displayed the splash screen before. */
-export function hasSeenSplashEver(): boolean {
+/** Returns true if this browser has already displayed the splash screen within the last 24 hours. */
+export function hasSeenSplashWithinCooldown(now: number = Date.now()): boolean {
   if (typeof window === 'undefined') return false;
   try {
-    return window.localStorage.getItem(SPLASH_SEEN_STORAGE_KEY) === 'true';
+    const raw = window.localStorage.getItem(SPLASH_LAST_SEEN_AT_KEY);
+    if (!raw) return false;
+    const lastSeen = Number.parseInt(raw, 10);
+    return Number.isFinite(lastSeen) && lastSeen > 0 && now >= lastSeen && now - lastSeen < SPLASH_COOLDOWN_MS;
   } catch {
     return false;
   }
 }
 
-/** Persists that the user has seen the splash screen (both permanently and for this session). */
-export function markSplashSeen(): void {
+/** Records the current timestamp so regular users won't see the splash screen again for 24 hours. */
+export function markSplashSeen(now: number = Date.now()): void {
   markSplashSeenThisSession();
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(SPLASH_SEEN_STORAGE_KEY, 'true');
+    window.localStorage.setItem(SPLASH_LAST_SEEN_AT_KEY, String(now));
   } catch {
     // ignore storage errors in restricted contexts
   }
@@ -127,7 +131,8 @@ export function syncDeveloperSplashFlagFromUrl(search: string): boolean {
 
 /**
  * Determines whether the welcome splash screen should open on initial load:
- * - Regular users: displayed once per user (persisted in localStorage).
+ * - Regular users: displayed at most once every 24 hours unless they tick
+ *   "Do not display this message again" (permanent opt-out).
  * - Developer mode (`localhost`, `vite dev`, or `?devSplash=1`): displayed on every visit/reload
  *   unless explicitly muted via "Do not display this message again" or `?skipSplash=1`.
  * - `?showSplash=1`: always forces the splash screen open for a one-off preview.
@@ -144,7 +149,7 @@ export function shouldOpenSplashOnLoad(pathname: string, search: string): boolea
 
   if (readSplashHiddenPreference()) return false;
   if (isDeveloperSplashMode()) return true;
-  if (hasSeenSplashEver() || hasSeenSplashThisSession()) return false;
+  if (hasSeenSplashWithinCooldown() || hasSeenSplashThisSession()) return false;
 
   markSplashSeen();
   return true;
