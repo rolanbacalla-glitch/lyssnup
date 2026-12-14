@@ -5,7 +5,7 @@ export const DIAGNOSTICS_OWNER_EMAIL = String(
   .toLowerCase();
 
 const DEFAULT_POCKETBASE_URL =
-  import.meta.env.VITE_POCKETBASE_URL || 'https://pb.rolanbacalla.online';
+  import.meta.env.VITE_POCKETBASE_URL || 'https://pb.verlune.stream';
 
 interface ActiveDiagnosticsSession {
   token: string;

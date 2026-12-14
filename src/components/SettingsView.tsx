@@ -1391,7 +1391,7 @@ export const SettingsView = memo(function SettingsView({
               aria-label="PocketBase server URL"
               value={settings.pocketbaseUrl}
               onChange={(e) => onUpdateSettings({ pocketbaseUrl: e.target.value })}
-              placeholder="https://pb.rolanbacalla.online"
+              placeholder="https://pb.verlune.stream"
               className="flex-1 rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 font-mono-tabular text-xs text-white focus:border-white/40 focus:outline-none"
             />
             <button

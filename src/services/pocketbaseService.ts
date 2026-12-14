@@ -130,7 +130,7 @@ export class PocketBaseRepository {
     this.url =
       initialUrl ||
       import.meta.env.VITE_POCKETBASE_URL ||
-      'https://pb.rolanbacalla.online';
+      'https://pb.verlune.stream';
     this.pb = new PocketBase(this.url);
     this.pb.autoCancellation(false);
   }
@@ -155,7 +155,7 @@ export class PocketBaseRepository {
   }
 
   setUrl(nextUrl: string): void {
-    const clean = nextUrl.trim() || 'https://pb.rolanbacalla.online';
+    const clean = nextUrl.trim() || 'https://pb.verlune.stream';
     if (clean === this.url) return;
     this.url = clean;
     this.pb = new PocketBase(clean);

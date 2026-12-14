@@ -147,29 +147,46 @@ function isHttpsRequest(req: Request): boolean {
   );
 }
 
-export function getAppBaseUrl(): string {
+export function getAppBaseUrl(req?: Request): string {
+  if (req) {
+    const reqHost =
+      firstHeaderValue(req.headers['x-forwarded-host']) ||
+      firstHeaderValue(req.headers.host);
+    if (reqHost && !isLoopbackHost(reqHost)) {
+      const proto = isHttpsRequest(req) ? 'https' : 'http';
+      return `${proto}://${reqHost}`.replace(/\/+$/, '');
+    }
+  }
   const raw = (process.env['APP_URL'] || '').trim().replace(/\/+$/, '');
   if (raw) return raw;
   const port = Number(process.env['PORT']) || 3000;
   return `http://localhost:${port}`;
 }
 
-export function getExpectedAppOrigin(): string {
+export function getExpectedAppOrigin(req?: Request): string {
   try {
-    return new URL(getAppBaseUrl()).origin;
+    return new URL(getAppBaseUrl(req)).origin;
   } catch {
     return 'http://localhost:3000';
   }
 }
 
-export function getExternalRedirectUri(provider: ExternalAuthProvider): string {
-  return `${getAppBaseUrl()}/api/sources/auth/${provider}/callback`;
+export function getExternalRedirectUri(provider: ExternalAuthProvider, req?: Request): string {
+  return `${getAppBaseUrl(req)}/api/sources/auth/${provider}/callback`;
 }
 
 export function isAllowedMutationOrigin(req: Request): boolean {
   const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
   if (!originHeader) return false;
   if (originHeader === getExpectedAppOrigin()) return true;
+  if (originHeader === getExpectedAppOrigin(req)) {
+    const reqHost =
+      firstHeaderValue(req.headers['x-forwarded-host']) ||
+      firstHeaderValue(req.headers.host);
+    if (reqHost && !isLoopbackHost(reqHost)) {
+      return true;
+    }
+  }
 
   // Allow direct loopback origins on the active server port only when the request did NOT traverse a non-loopback proxy host
   const forwardedHost = firstHeaderValue(req.headers['x-forwarded-host']);
@@ -739,19 +756,19 @@ export function createExternalAuthRouter(): Router {
   });
 
   // Public provider configuration & redirect URIs (no secrets exposed)
-  router.get('/config', (_req, res) => {
+  router.get('/config', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const mc = getProviderCredentials('mixcloud');
     const sc = getProviderCredentials('soundcloud');
     res.status(200).json({
       mixcloud: {
         configured: mc.configured,
-        redirectUri: getExternalRedirectUri('mixcloud'),
+        redirectUri: getExternalRedirectUri('mixcloud', req),
         developerPortalUrl: 'https://www.mixcloud.com/developers/',
       },
       soundcloud: {
         configured: sc.configured,
-        redirectUri: getExternalRedirectUri('soundcloud'),
+        redirectUri: getExternalRedirectUri('soundcloud', req),
         developerPortalUrl: 'https://soundcloud.com/you/apps',
       },
     });
@@ -776,7 +793,7 @@ export function createExternalAuthRouter(): Router {
     res.status(200).json({
       mixcloud: {
         configured: mcCreds.configured,
-        redirectUri: getExternalRedirectUri('mixcloud'),
+        redirectUri: getExternalRedirectUri('mixcloud', req),
         developerPortalUrl: 'https://www.mixcloud.com/developers/',
         connected: Boolean(mcSession),
         sessionToken: mcSession?.sessionId ?? null,
@@ -784,7 +801,7 @@ export function createExternalAuthRouter(): Router {
       },
       soundcloud: {
         configured: scCreds.configured,
-        redirectUri: getExternalRedirectUri('soundcloud'),
+        redirectUri: getExternalRedirectUri('soundcloud', req),
         developerPortalUrl: 'https://soundcloud.com/you/apps',
         connected: Boolean(scSession),
         sessionToken: scSession?.sessionId ?? null,
@@ -808,13 +825,13 @@ export function createExternalAuthRouter(): Router {
       res.status(400).json({
         error: `${rawProvider === 'mixcloud' ? 'Mixcloud' : 'SoundCloud'} OAuth credentials (${envPrefix}_CLIENT_ID and ${envPrefix}_CLIENT_SECRET) are not configured on the server.`,
         notConfigured: true,
-        redirectUri: getExternalRedirectUri(rawProvider),
+        redirectUri: getExternalRedirectUri(rawProvider, req),
       });
       return;
     }
 
-    const redirectUri = getExternalRedirectUri(rawProvider);
-    let openerOrigin = getExpectedAppOrigin();
+    const redirectUri = getExternalRedirectUri(rawProvider, req);
+    let openerOrigin = getExpectedAppOrigin(req);
     if (!(process.env['APP_URL'] || '').trim() && typeof req.headers.origin === 'string') {
       try {
         const parsedOrigin = new URL(req.headers.origin.trim());
@@ -924,7 +941,7 @@ export function createExternalAuthRouter(): Router {
     }
 
     const providerLabel = rawProvider === 'mixcloud' ? 'Mixcloud' : 'SoundCloud';
-    const targetOrigin = getExpectedAppOrigin();
+    const targetOrigin = getExpectedAppOrigin(req);
     const cookies = parseCookies(req.headers.cookie);
     const cookieNonce = cookies[OAUTH_STATE_NONCE_COOKIE];
 

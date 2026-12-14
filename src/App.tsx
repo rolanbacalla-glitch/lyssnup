@@ -692,7 +692,7 @@ export default function App() {
           : 1.1,
       targetSampleRate: '96 kHz',
       upnpBridgeUrl: 'ws://localhost:8080/upnp',
-      pocketbaseUrl: import.meta.env.VITE_POCKETBASE_URL || 'https://pb.rolanbacalla.online',
+      pocketbaseUrl: import.meta.env.VITE_POCKETBASE_URL || 'https://pb.verlune.stream',
     };
   });
 

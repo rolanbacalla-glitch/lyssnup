@@ -184,7 +184,7 @@ async function createAppServer() {
   const DIAGNOSTICS_PB_BASE = (
     process.env.POCKETBASE_URL ||
     process.env.VITE_POCKETBASE_URL ||
-    'https://pb.rolanbacalla.online'
+    'https://pb.verlune.stream'
   )
     .trim()
     .replace(/\/+$/, '');
