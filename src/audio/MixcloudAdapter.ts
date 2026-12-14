@@ -391,13 +391,28 @@ export class MixcloudAdapter implements PlaybackAdapter {
 
   seek(seconds: number): void {
     const clamped = Math.max(0, Number.isFinite(seconds) ? seconds : 0);
-    this.currentTime = clamped;
     if (!this.widget) {
+      this.currentTime = clamped;
       this.pendingSeekSeconds = clamped;
       return;
     }
+    const previousTime = this.currentTime;
+    this.currentTime = clamped;
     try {
-      void this.widget.seek(clamped);
+      void Promise.resolve(this.widget.seek(clamped)).then((allowed) => {
+        if (allowed === false) {
+          // Mixcloud Basic tier may restrict seeking on certain shows; resync to actual position.
+          this.currentTime = previousTime;
+          void Promise.resolve(this.widget?.getPosition?.()).then((actual) => {
+            const synced =
+              typeof actual === 'number' && Number.isFinite(actual) && actual >= 0
+                ? actual
+                : previousTime;
+            this.currentTime = synced;
+            this.callbacks?.onTimeUpdate(synced);
+          });
+        }
+      });
     } catch {
       this.pendingSeekSeconds = clamped;
     }

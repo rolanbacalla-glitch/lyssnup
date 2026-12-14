@@ -245,26 +245,219 @@ export function youtubeItemToTrack(item: YouTubeSourceItem): Track {
   };
 }
 
+export interface MixcloudPublicProfile {
+  username: string;
+  name: string;
+  url: string;
+  avatarUrl: string;
+  favoriteCount: number;
+  followingCount: number;
+  cloudcastCount: number;
+}
+
+const MIXCLOUD_PUBLIC_USERNAME_KEY = 'lyssnup_mixcloud_public_username';
+
+export function getSavedMixcloudUsername(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return (window.localStorage.getItem(MIXCLOUD_PUBLIC_USERNAME_KEY) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function saveMixcloudUsername(username: string): string {
+  const cleaned = username
+    .trim()
+    .replace(/^https?:\/\/(?:www\.|m\.)?mixcloud\.com\//i, '')
+    .replace(/^@/, '')
+    .split('/')[0]
+    .trim();
+  if (typeof window !== 'undefined') {
+    try {
+      if (cleaned) {
+        window.localStorage.setItem(MIXCLOUD_PUBLIC_USERNAME_KEY, cleaned);
+      } else {
+        window.localStorage.removeItem(MIXCLOUD_PUBLIC_USERNAME_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return cleaned;
+}
+
+interface RawMixcloudCloudcast {
+  key?: string;
+  url?: string;
+  name?: string;
+  audio_length?: number;
+  play_count?: number;
+  listener_count?: number;
+  created_time?: string;
+  tags?: Array<{ name?: string }>;
+  pictures?: Record<string, string>;
+  user?: {
+    name?: string;
+    username?: string;
+    url?: string;
+  };
+  cloudcasts?: RawMixcloudCloudcast[];
+}
+
+function mapRawMixcloudCloudcast(raw: RawMixcloudCloudcast): MixcloudShowItem | null {
+  const key = raw.key || '';
+  const url = raw.url || (key ? `https://www.mixcloud.com${key}` : '');
+  const name = raw.name || '';
+  if (!key || !name) return null;
+  const pics = raw.pictures || {};
+  const coverUrl =
+    pics['640wx640h'] ||
+    pics.extra_large ||
+    pics.large ||
+    pics['320wx320h'] ||
+    pics.medium ||
+    '';
+  const tags = Array.isArray(raw.tags)
+    ? raw.tags.map((t) => t?.name || '').filter(Boolean)
+    : [];
+  return {
+    id: `mixcloud:${key}`,
+    key,
+    url,
+    name,
+    artist: raw.user?.name || raw.user?.username || 'Mixcloud',
+    artistUsername: raw.user?.username || '',
+    artistUrl: raw.user?.url || '',
+    coverUrl,
+    durationSeconds: typeof raw.audio_length === 'number' ? raw.audio_length : 0,
+    playCount: typeof raw.play_count === 'number' ? raw.play_count : 0,
+    listenerCount: typeof raw.listener_count === 'number' ? raw.listener_count : 0,
+    tags,
+    createdTime: raw.created_time || '',
+  };
+}
+
+export async function fetchMixcloudPublicProfile(
+  username: string,
+  signal?: AbortSignal
+): Promise<MixcloudPublicProfile> {
+  const cleaned = username
+    .trim()
+    .replace(/^https?:\/\/(?:www\.|m\.)?mixcloud\.com\//i, '')
+    .replace(/^@/, '')
+    .split('/')[0]
+    .trim();
+  if (!cleaned) {
+    throw new Error('Enter a Mixcloud username to connect.');
+  }
+  const res = await fetch(`https://api.mixcloud.com/${encodeURIComponent(cleaned)}/`, {
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(
+      res.status === 404
+        ? `Mixcloud user "${cleaned}" was not found.`
+        : 'Unable to load Mixcloud profile.'
+    );
+  }
+  const data = (await res.json()) as {
+    username?: string;
+    name?: string;
+    url?: string;
+    pictures?: Record<string, string>;
+    favorite_count?: number;
+    following_count?: number;
+    cloudcast_count?: number;
+  };
+  const pics = data.pictures || {};
+  return {
+    username: data.username || cleaned,
+    name: data.name || data.username || cleaned,
+    url: data.url || `https://www.mixcloud.com/${cleaned}/`,
+    avatarUrl: pics['320wx320h'] || pics.large || pics.medium || '',
+    favoriteCount: typeof data.favorite_count === 'number' ? data.favorite_count : 0,
+    followingCount: typeof data.following_count === 'number' ? data.following_count : 0,
+    cloudcastCount: typeof data.cloudcast_count === 'number' ? data.cloudcast_count : 0,
+  };
+}
+
+export async function fetchMixcloudPublicCollection(
+  username: string,
+  collection: 'favorites' | 'listens' | 'feed' | 'cloudcasts',
+  limit = 16,
+  signal?: AbortSignal
+): Promise<MixcloudShowItem[]> {
+  const cleaned = username.trim();
+  if (!cleaned) return [];
+  const res = await fetch(
+    `https://api.mixcloud.com/${encodeURIComponent(cleaned)}/${collection}/?limit=${limit}`,
+    { signal }
+  );
+  if (!res.ok) {
+    throw new Error(`Unable to load Mixcloud ${collection} for ${cleaned}.`);
+  }
+  const body = (await res.json()) as { data?: RawMixcloudCloudcast[] };
+  const items = Array.isArray(body.data) ? body.data : [];
+  const flattened: RawMixcloudCloudcast[] = [];
+  for (const entry of items) {
+    if (Array.isArray(entry.cloudcasts) && entry.cloudcasts.length > 0) {
+      flattened.push(...entry.cloudcasts);
+    } else {
+      flattened.push(entry);
+    }
+  }
+  const seen = new Set<string>();
+  const mapped: MixcloudShowItem[] = [];
+  for (const raw of flattened) {
+    const show = mapRawMixcloudCloudcast(raw);
+    if (show && !seen.has(show.id)) {
+      seen.add(show.id);
+      mapped.push(show);
+    }
+  }
+  return mapped;
+}
+
 export async function fetchMixcloudDiscover(
   genre: string,
   limit = 12,
   signal?: AbortSignal
 ): Promise<{ shows: MixcloudShowItem[]; genres: MixcloudGenreOption[] }> {
-  const res = await fetch(
-    `/api/sources/mixcloud/discover?genre=${encodeURIComponent(genre)}&limit=${limit}`,
-    { signal }
-  );
-  const body = (await res.json()) as {
-    shows?: MixcloudShowItem[];
-    genres?: MixcloudGenreOption[];
-    error?: string;
-  };
-  if (!res.ok) {
-    throw new Error(body.error || 'Unable to load Mixcloud shows');
+  try {
+    const res = await fetch(
+      `/api/sources/mixcloud/discover?genre=${encodeURIComponent(genre)}&limit=${limit}`,
+      { signal }
+    );
+    const body = (await res.json()) as {
+      shows?: MixcloudShowItem[];
+      genres?: MixcloudGenreOption[];
+      error?: string;
+    };
+    if (res.ok && Array.isArray(body.shows) && body.shows.length > 0) {
+      return {
+        shows: body.shows,
+        genres: Array.isArray(body.genres) ? body.genres : MIXCLOUD_FALLBACK_GENRES,
+      };
+    }
+  } catch {
+    // Fall back to direct free Mixcloud public API below
   }
+
+  const directUrl = genre
+    ? `https://api.mixcloud.com/discover/${encodeURIComponent(genre)}/?limit=${limit}`
+    : `https://api.mixcloud.com/popular/?limit=${limit}`;
+  const directRes = await fetch(directUrl, { signal });
+  if (!directRes.ok) {
+    throw new Error('Unable to load Mixcloud shows');
+  }
+  const directBody = (await directRes.json()) as { data?: RawMixcloudCloudcast[] };
+  const shows = (Array.isArray(directBody.data) ? directBody.data : [])
+    .map(mapRawMixcloudCloudcast)
+    .filter((item): item is MixcloudShowItem => item !== null);
   return {
-    shows: Array.isArray(body.shows) ? body.shows : [],
-    genres: Array.isArray(body.genres) ? body.genres : MIXCLOUD_FALLBACK_GENRES,
+    shows,
+    genres: MIXCLOUD_FALLBACK_GENRES,
   };
 }
 

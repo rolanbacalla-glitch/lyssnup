@@ -18,19 +18,24 @@ import {
   fetchCuratedSoundCloud,
   fetchExternalAuthStatus,
   fetchMixcloudDiscover,
+  fetchMixcloudPublicCollection,
+  fetchMixcloudPublicProfile,
   fetchMixcloudUserLibrary,
   fetchSoundCloudUserLibrary,
+  getSavedMixcloudUsername,
   isLikelyMixcloudUrl,
   isLikelySoundCloudUrl,
   MIXCLOUD_FALLBACK_GENRES,
   mixcloudShowToTrack,
   resolveMixcloudUrl,
   resolveSoundCloudUrl,
+  saveMixcloudUsername,
   searchMixcloudShows,
   searchSoundCloudCatalog,
   soundCloudItemToTrack,
   type ExternalAuthStatusBundle,
   type MixcloudGenreOption,
+  type MixcloudPublicProfile,
   type MixcloudShowItem,
   type SoundCloudSourceItem,
 } from '../services/externalSourcesService';
@@ -127,8 +132,53 @@ export const ShowsAndMixesView = memo(function ShowsAndMixesView({
   const [queryInput, setQueryInput] = useState('');
   const [isResolvingQuery, setIsResolvingQuery] = useState(false);
 
+  // Free public Mixcloud profile sync (no OAuth required)
+  const [publicMixcloudUsername, setPublicMixcloudUsername] = useState<string>(() =>
+    getSavedMixcloudUsername()
+  );
+  const [publicMixcloudProfile, setPublicMixcloudProfile] = useState<MixcloudPublicProfile | null>(
+    null
+  );
+  const [usernameInput, setUsernameInput] = useState<string>(() => getSavedMixcloudUsername());
+  const [isConnectingPublic, setIsConnectingPublic] = useState<boolean>(false);
+
   const mixcloudConnected = Boolean(externalAuth?.mixcloud.connected);
+  const mixcloudHasPublicProfile = Boolean(publicMixcloudUsername);
+  const mixcloudReady = mixcloudConnected || mixcloudHasPublicProfile;
   const soundCloudConnected = Boolean(externalAuth?.soundcloud.connected);
+
+  const handleConnectPublicMixcloud = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      const candidate = usernameInput.trim();
+      if (!candidate) return;
+      setIsConnectingPublic(true);
+      setErrorMessage(null);
+      try {
+        const profile = await fetchMixcloudPublicProfile(candidate);
+        const saved = saveMixcloudUsername(profile.username);
+        setPublicMixcloudUsername(saved);
+        setPublicMixcloudProfile(profile);
+        setUsernameInput(saved);
+        onShowToast?.(`Connected Mixcloud profile @${profile.username}`);
+      } catch (err) {
+        setErrorMessage(
+          err instanceof Error ? err.message : 'Unable to connect Mixcloud profile.'
+        );
+      } finally {
+        setIsConnectingPublic(false);
+      }
+    },
+    [onShowToast, usernameInput]
+  );
+
+  const handleDisconnectPublicMixcloud = useCallback(() => {
+    saveMixcloudUsername('');
+    setPublicMixcloudUsername('');
+    setPublicMixcloudProfile(null);
+    setUsernameInput('');
+    onShowToast?.('Disconnected public Mixcloud profile');
+  }, [onShowToast]);
 
   // Fetch auth status once on mount
   useEffect(() => {
@@ -159,6 +209,24 @@ export const ShowsAndMixesView = memo(function ShowsAndMixesView({
             const shows = await fetchMixcloudUserLibrary('feed', controller.signal);
             return shows.map(mapMixcloudToCard);
           }
+          if (publicMixcloudUsername) {
+            const collection = activeSection === 'following' ? 'listens' : 'feed';
+            let shows = await fetchMixcloudPublicCollection(
+              publicMixcloudUsername,
+              collection,
+              16,
+              controller.signal
+            );
+            if (shows.length === 0 && collection === 'feed') {
+              shows = await fetchMixcloudPublicCollection(
+                publicMixcloudUsername,
+                'listens',
+                16,
+                controller.signal
+              );
+            }
+            return shows.map(mapMixcloudToCard);
+          }
           if (activeSection === 'following') return [];
           const discovered = await fetchMixcloudDiscover(activeGenre, 10, controller.signal);
           if (discovered.genres.length > 0) setMixcloudGenres(discovered.genres);
@@ -166,9 +234,20 @@ export const ShowsAndMixesView = memo(function ShowsAndMixesView({
         }
 
         if (activeSection === 'favourites') {
-          if (!mixcloudConnected) return [];
-          const shows = await fetchMixcloudUserLibrary('favorites', controller.signal);
-          return shows.map(mapMixcloudToCard);
+          if (mixcloudConnected) {
+            const shows = await fetchMixcloudUserLibrary('favorites', controller.signal);
+            return shows.map(mapMixcloudToCard);
+          }
+          if (publicMixcloudUsername) {
+            const shows = await fetchMixcloudPublicCollection(
+              publicMixcloudUsername,
+              'favorites',
+              16,
+              controller.signal
+            );
+            return shows.map(mapMixcloudToCard);
+          }
+          return [];
         }
 
         const discovered = await fetchMixcloudDiscover(activeGenre, 12, controller.signal);
@@ -231,7 +310,14 @@ export const ShowsAndMixesView = memo(function ShowsAndMixesView({
       });
 
     return () => controller.abort();
-  }, [activeGenre, activeSection, mixcloudConnected, providerFilter, soundCloudConnected]);
+  }, [
+    activeGenre,
+    activeSection,
+    mixcloudConnected,
+    providerFilter,
+    publicMixcloudUsername,
+    soundCloudConnected,
+  ]);
 
   const handleSearchOrResolve = useCallback(
     async (e: React.FormEvent) => {
@@ -296,8 +382,8 @@ export const ShowsAndMixesView = memo(function ShowsAndMixesView({
 
   const needsAccountForTab =
     (activeSection === 'following' || activeSection === 'favourites') &&
-    ((providerFilter === 'all' && !mixcloudConnected && !soundCloudConnected) ||
-      (providerFilter === 'mixcloud' && !mixcloudConnected) ||
+    ((providerFilter === 'all' && !mixcloudReady && !soundCloudConnected) ||
+      (providerFilter === 'mixcloud' && !mixcloudReady) ||
       (providerFilter === 'soundcloud' && !soundCloudConnected));
 
   const isEmbedded = variant === 'embedded';
@@ -448,30 +534,81 @@ export const ShowsAndMixesView = memo(function ShowsAndMixesView({
         </div>
       )}
 
+      {/* Public Mixcloud Profile Status Pill (when connected via free username) */}
+      {!mixcloudConnected && publicMixcloudUsername && providerFilter !== 'soundcloud' && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-400/25 bg-indigo-500/10 px-4 py-2.5 text-xs">
+          <div className="flex items-center gap-2 text-indigo-100">
+            <AudioWaveform className="h-4 w-4 text-indigo-300" />
+            <span>
+              Mixcloud profile{' '}
+              <strong className="font-semibold text-white">
+                @{publicMixcloudProfile?.username || publicMixcloudUsername}
+              </strong>{' '}
+              connected (free public API)
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleDisconnectPublicMixcloud}
+            className="min-h-[36px] rounded-full border border-white/15 bg-white/[0.06] px-3 text-xs font-medium text-white/85 hover:bg-white/[0.12] transition-colors"
+          >
+            Disconnect
+          </button>
+        </div>
+      )}
+
       {/* Connection Banner if neither service is signed in on Feed */}
       {!isLoading &&
         activeSection === 'feed' &&
-        !mixcloudConnected &&
-        !soundCloudConnected &&
-        onOpenSourcesSettings && (
-          <div className="flex flex-col gap-3 rounded-2xl border border-white/12 bg-white/[0.04] p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <AudioWaveform className="mt-0.5 h-5 w-5 shrink-0 text-indigo-300" />
-              <div className="text-xs leading-relaxed text-[#D1D5DB]">
-                <p className="font-semibold text-white">Showing curated shows and mixes</p>
-                <p className="mt-0.5 text-[#9CA3AF]">
-                  Connect your Mixcloud or SoundCloud account in Settings → Sources to see your personal feed, following list, and favourites.
-                </p>
+        !mixcloudReady &&
+        !soundCloudConnected && (
+          <div className="flex flex-col gap-3 rounded-2xl border border-white/12 bg-white/[0.04] p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-3">
+                <AudioWaveform className="mt-0.5 h-5 w-5 shrink-0 text-indigo-300" />
+                <div className="text-xs leading-relaxed text-[#D1D5DB]">
+                  <p className="font-semibold text-white">Showing curated shows and mixes</p>
+                  <p className="mt-0.5 text-[#9CA3AF]">
+                    Enter your Mixcloud username below to load your favourites and listening history for free, or connect via Settings → Sources.
+                  </p>
+                </div>
               </div>
+              {onOpenSourcesSettings && (
+                <button
+                  type="button"
+                  onClick={onOpenSourcesSettings}
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-4 text-xs font-semibold text-white hover:bg-white/[0.12] transition-colors"
+                >
+                  <Settings className="h-3.5 w-3.5" />
+                  <span>Settings → Sources</span>
+                </button>
+              )}
             </div>
-            <button
-              type="button"
-              onClick={onOpenSourcesSettings}
-              className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-4 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors"
+            <form
+              onSubmit={handleConnectPublicMixcloud}
+              className="flex flex-col gap-2 sm:flex-row sm:items-center"
             >
-              <Settings className="h-3.5 w-3.5" />
-              <span>Settings → Sources</span>
-            </button>
+              <input
+                type="text"
+                value={usernameInput}
+                onChange={(e) => setUsernameInput(e.target.value)}
+                placeholder="Mixcloud username (e.g. sirxcaliburuk)"
+                aria-label="Mixcloud username"
+                className="min-h-[44px] flex-1 rounded-full border border-white/12 bg-black/30 px-4 text-xs text-white placeholder:text-[#6B7280] focus:border-indigo-400/50 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={isConnectingPublic || !usernameInput.trim()}
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-5 text-xs font-semibold text-[#070709] hover:bg-white/90 disabled:opacity-50 transition-colors"
+              >
+                {isConnectingPublic ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Link2 className="h-3.5 w-3.5" />
+                )}
+                <span>Connect Mixcloud</span>
+              </button>
+            </form>
           </div>
         )}
 
@@ -505,10 +642,37 @@ export const ShowsAndMixesView = memo(function ShowsAndMixesView({
               Connect Mixcloud or SoundCloud
             </h2>
             <p className="text-sm text-[#9CA3AF]">
-              Sign in to see the shows and creators you follow and your saved favourites here. Go to{' '}
-              <span className="text-white font-medium">Settings → Sources</span> to connect an account.
+              Enter your Mixcloud username below to browse your favourites and listening history for free, or connect an account in{' '}
+              <span className="text-white font-medium">Settings → Sources</span>.
             </p>
           </div>
+          {providerFilter !== 'soundcloud' && (
+            <form
+              onSubmit={handleConnectPublicMixcloud}
+              className="mx-auto flex max-w-md flex-col gap-2 sm:flex-row sm:items-center"
+            >
+              <input
+                type="text"
+                value={usernameInput}
+                onChange={(e) => setUsernameInput(e.target.value)}
+                placeholder="Mixcloud username (e.g. sirxcaliburuk)"
+                aria-label="Mixcloud username"
+                className="min-h-[44px] flex-1 rounded-full border border-white/12 bg-black/30 px-4 text-xs text-white placeholder:text-[#6B7280] focus:border-indigo-400/50 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={isConnectingPublic || !usernameInput.trim()}
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-5 text-xs font-semibold text-[#070709] hover:bg-white/90 disabled:opacity-50 transition-colors"
+              >
+                {isConnectingPublic ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Link2 className="h-3.5 w-3.5" />
+                )}
+                <span>Connect</span>
+              </button>
+            </form>
+          )}
           <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
             {onOpenSourcesSettings && (
               <button
