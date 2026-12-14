@@ -1,10 +1,8 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ChevronDown,
-  ChevronUp,
   Globe,
-  Heart,
   Play,
   Radio,
   RefreshCw,
@@ -15,18 +13,28 @@ import {
   X,
 } from 'lucide-react';
 import {
-  COUNTRY_OPTIONS,
   getCountryName,
-  RADIO_GENRES,
+  getCountryOptionsWithCode,
 } from '../services/localeService';
 import {
   stationToTrack,
   type RadioCodecFilter,
   type RadioSortBy,
 } from '../services/radioBrowserService';
+import { CURATED_RADIO_PACKS, type CuratedRadioPack } from '../data/curatedRadioPacks';
 import type { RadioStation, StreamingQualityTier, Track } from '../types/media';
-import { resolveStationProgressiveArtwork } from '../utils/stationArtwork';
-import { ProgressiveArtwork } from './ProgressiveArtwork';
+import { HorizontalShelf } from './radio/HorizontalShelf';
+import { RadioStationTile } from './radio/RadioStationTile';
+import {
+  buildCountryShelfItems,
+  buildFavouritesShelf,
+  buildGenreShelfItems,
+  buildNearYouShelf,
+  buildRadioShelfOrder,
+  filterRadioStations,
+  matchActiveCuratedPack,
+  RADIO_LANGUAGE_OPTIONS,
+} from './radio/radioShelves';
 
 export interface RadioBrowserFilters {
   query: string;
@@ -36,7 +44,7 @@ export interface RadioBrowserFilters {
   sortBy: RadioSortBy;
 }
 
-interface LiveRadioViewProps {
+export interface LiveRadioViewProps {
   countryCode: string;
   stations: RadioStation[];
   favoriteStations: RadioStation[];
@@ -55,175 +63,32 @@ interface LiveRadioViewProps {
   onPlayStation: (track: Track) => void;
   onAddToQueue: (track: Track) => void;
   onToggleFavorite: (station: RadioStation) => void;
+  onShowToast?: (msg: string) => void;
+  currentTrack?: Track | null;
 }
 
 const SORT_OPTIONS: { id: RadioSortBy; label: string }[] = [
-  { id: 'clickcount', label: 'Most Popular' },
+  { id: 'clickcount', label: 'Most popular' },
   { id: 'clicktimestamp', label: 'Trending' },
-  { id: 'votes', label: 'Top Voted' },
-  { id: 'bitrate', label: 'Highest Bitrate' },
+  { id: 'votes', label: 'Top voted' },
+  { id: 'bitrate', label: 'Highest bitrate' },
   { id: 'name', label: 'A – Z' },
 ];
 
 const BITRATE_OPTIONS: { value: number; label: string }[] = [
-  { value: 0, label: 'Any Bitrate' },
+  { value: 0, label: 'Any bitrate' },
   { value: 128, label: '128+ kbps' },
   { value: 192, label: '192+ kbps' },
   { value: 320, label: '320+ kbps' },
 ];
 
 const CODEC_OPTIONS: { id: RadioCodecFilter; label: string }[] = [
-  { id: 'ALL', label: 'All Codecs' },
+  { id: 'ALL', label: 'All codecs' },
   { id: 'MP3', label: 'MP3' },
   { id: 'AAC', label: 'AAC' },
   { id: 'FLAC', label: 'FLAC' },
   { id: 'OGG', label: 'OGG' },
 ];
-
-interface RadioStationCardProps {
-  station: RadioStation;
-  isPlayingNow: boolean;
-  isFav: boolean;
-  preferredStreamingQuality: StreamingQualityTier;
-  onPlayStation: (track: Track) => void;
-  onToggleFavorite: (station: RadioStation) => void;
-  onFilterByTag: (formattedTag: string) => void;
-}
-
-const RadioStationCard = memo(function RadioStationCard({
-  station,
-  isPlayingNow,
-  isFav,
-  preferredStreamingQuality,
-  onPlayStation,
-  onToggleFavorite,
-  onFilterByTag,
-}: RadioStationCardProps) {
-  const track = useMemo(
-    () => stationToTrack(station, preferredStreamingQuality),
-    [station, preferredStreamingQuality]
-  );
-
-  const stationProgressive = useMemo(
-    () =>
-      resolveStationProgressiveArtwork({
-        name: station.name,
-        stationuuid: station.stationuuid,
-        favicon: station.favicon,
-        homepage: station.homepage,
-        countrycode: station.countrycode,
-        tags: station.tags,
-      }),
-    [station]
-  );
-
-  return (
-    <div
-      className={`tvos-glass verlune-browse-card group relative flex items-center gap-3.5 sm:gap-4 overflow-hidden rounded-2xl p-3.5 sm:p-4 transition-[transform,border-color,background-color] duration-200 hover:-translate-y-0.5 hover:scale-[1.015] active:scale-[0.985] ${
-        isPlayingNow
-          ? 'border-rose-400/50 bg-white/[0.11] z-10 -translate-y-0.5 scale-[1.02]'
-          : 'hover:border-white/20'
-      }`}
-      style={{
-        boxShadow: isPlayingNow
-          ? '0 24px 52px -12px rgba(225, 29, 72, 0.5)'
-          : undefined,
-      }}
-    >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/[0.08] via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200"
-      />
-
-      <button
-        type="button"
-        onClick={() => onPlayStation(track)}
-        aria-label={`Play ${station.name}`}
-        className="relative h-12 w-12 sm:h-16 sm:w-16 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-      >
-        <ProgressiveArtwork
-          src={stationProgressive.highResUrl}
-          lowResSrc={stationProgressive.lowResUrl}
-          fallbackSvg={stationProgressive.fallbackSvg}
-          alt={station.name}
-          shape="none"
-          loading="lazy"
-          className="h-full w-full"
-          imgClassName={`h-full w-full object-cover transition-transform duration-300 ${
-            isPlayingNow ? 'scale-105' : 'group-hover:scale-105'
-          }`}
-        />
-        <div
-          className={`absolute inset-0 flex items-center justify-center transition-opacity ${
-            isPlayingNow
-              ? 'bg-black/35 opacity-100'
-              : 'bg-black/50 opacity-0 group-hover:opacity-100'
-          }`}
-        >
-          <Play className="h-5 w-5 fill-white text-white translate-x-[1px]" />
-        </div>
-      </button>
-
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onPlayStation(track)}
-            className="min-w-0 flex-1 text-left focus-visible:outline-none"
-          >
-            <p className="font-display text-sm font-semibold text-white truncate">
-              {station.name}
-            </p>
-          </button>
-          {isPlayingNow && (
-            <span className="inline-flex items-center gap-1.5 font-mono-tabular text-[10px] font-semibold tracking-wider text-rose-300 uppercase shrink-0">
-              <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
-              <span>On Air</span>
-            </span>
-          )}
-        </div>
-
-        {/* Interactive Tag Quick-Filter Links */}
-        <div className="mt-1 flex items-center gap-1.5 overflow-hidden text-xs text-white">
-          {station.tags.length > 0 ? (
-            station.tags.slice(0, 3).map((tag, tIdx) => (
-              <span key={`${station.stationuuid}-${tag}-${tIdx}`} className="inline-flex items-center gap-1.5 truncate">
-                {tIdx > 0 && <span aria-hidden="true">·</span>}
-                <button
-                  type="button"
-                  onClick={() =>
-                    onFilterByTag(tag.replace(/\b\w/g, (ch) => ch.toUpperCase()))
-                  }
-                  className="capitalize hover:text-white transition-colors truncate"
-                  title={`Filter by ${tag}`}
-                >
-                  {tag}
-                </button>
-              </span>
-            ))
-          ) : (
-            <span className="truncate">Radio Station</span>
-          )}
-        </div>
-      </div>
-
-      <div className="relative z-10 flex items-center gap-1.5 shrink-0">
-        <button
-          type="button"
-          onClick={() => onToggleFavorite(station)}
-          aria-label={isFav ? `Remove ${station.name} from favourites` : `Save ${station.name}`}
-          className={`flex h-9 w-9 items-center justify-center rounded-full border transition-all duration-150 active:scale-90 ${
-            isFav
-              ? 'scale-105 bg-rose-500/20 border-rose-400/45 text-rose-300 shadow-[0_0_14px_rgba(244,63,94,0.3)]'
-              : 'bg-white/[0.06] border-white/10 text-[#9CA3AF] hover:text-white hover:scale-105'
-          }`}
-        >
-          <Heart className={`h-4 w-4 ${isFav ? 'fill-rose-400 text-rose-400' : ''}`} />
-        </button>
-      </div>
-    </div>
-  );
-});
 
 export const LiveRadioView = memo(function LiveRadioView({
   countryCode,
@@ -244,13 +109,18 @@ export const LiveRadioView = memo(function LiveRadioView({
   onPlayStation,
   onAddToQueue: _onAddToQueue,
   onToggleFavorite,
+  onShowToast,
+  currentTrack,
 }: LiveRadioViewProps) {
   const [draftQuery, setDraftQuery] = useState(filters.query);
-  const [showFilterBrowser, setShowFilterBrowser] = useState(false);
-  const [showAllTags, setShowAllTags] = useState(false);
-  const [showAllHighlights, setShowAllHighlights] = useState(false);
-  const [showAllFavorites, setShowAllFavorites] = useState(false);
+  const [showFilterPanel, setShowFilterPanel] = useState(false);
+  const [languageFilter, setLanguageFilter] = useState<string>('ALL');
   const [savedOnly, setSavedOnly] = useState(false);
+  const nearYouAnchorRef = useRef<HTMLDivElement>(null);
+  const prePackStateRef = useRef<{
+    countryCode: string;
+    filters: RadioBrowserFilters;
+  } | null>(null);
 
   useEffect(() => {
     setDraftQuery(filters.query);
@@ -290,79 +160,74 @@ export const LiveRadioView = memo(function LiveRadioView({
     [favoriteStations]
   );
 
-  // Extract popular micro-tags dynamically from loaded stations
-  const genreBrowserTags = useMemo(() => {
-    const base = [...RADIO_GENRES] as string[];
-    const lowerSet = new Set(base.map((g) => g.toLowerCase()));
-    const tagCounts = new Map<string, number>();
-
-    stations.forEach((st) => {
-      st.tags.forEach((rawTag) => {
-        const clean = rawTag.trim().toLowerCase();
-        if (!clean || clean.length < 2 || clean.length > 22 || lowerSet.has(clean)) return;
-        tagCounts.set(clean, (tagCounts.get(clean) ?? 0) + 1);
-      });
-    });
-
-    const dynamic = Array.from(tagCounts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 12)
-      .map(([tag]) => tag.replace(/\b\w/g, (ch) => ch.toUpperCase()));
-
-    if (
-      filters.tag &&
-      filters.tag.toLowerCase() !== 'all' &&
-      !lowerSet.has(filters.tag.toLowerCase()) &&
-      !dynamic.some((t) => t.toLowerCase() === filters.tag.toLowerCase())
-    ) {
-      dynamic.unshift(filters.tag);
-    }
-
-    return [...base, ...dynamic];
-  }, [stations, filters.tag]);
-
-  const visibleTags = showAllTags ? genreBrowserTags : genreBrowserTags.slice(0, 10);
-
-  // Respect server-side multi-strategy search results without discarding tag/country matches
-  const locallyFilteredStations = useMemo(() => {
-    const tag = filters.tag.trim().toLowerCase();
-    return stations.filter((station) => {
-      if (savedOnly && !favoriteIds.has(station.stationuuid)) return false;
-      if (filters.minBitrate > 0 && station.bitrate < filters.minBitrate) return false;
-      if (
-        filters.codec !== 'ALL' &&
-        !station.codec.toUpperCase().includes(filters.codec)
-      ) {
-        return false;
-      }
-      if (!isSearchActive && tag && tag !== 'all') {
-        const hasTag =
-          station.tags.some((t) => t.includes(tag)) ||
-          station.name.toLowerCase().includes(tag);
-        if (!hasTag) return false;
-      }
-      return true;
-    });
-  }, [stations, filters, savedOnly, favoriteIds, isSearchActive]);
-
-  const ukFlagships = useMemo(
+  const filteredStations = useMemo(
     () =>
-      countryCode === 'GB' && !savedOnly && !isSearchActive
-        ? locallyFilteredStations.filter((s) => s.isHighlightedUK)
-        : [],
-    [countryCode, locallyFilteredStations, savedOnly, isSearchActive]
+      filterRadioStations(
+        stations,
+        {
+          ...filters,
+          language: languageFilter,
+          savedOnly,
+        },
+        {
+          favoriteIds,
+          isSearchActive,
+        }
+      ),
+    [stations, filters, languageFilter, savedOnly, favoriteIds, isSearchActive]
   );
 
-  const visibleUkFlagships = showAllHighlights
-    ? ukFlagships
-    : ukFlagships.slice(0, 6);
-
-  const directoryStations = useMemo(
+  const favouritesShelfStations = useMemo(
     () =>
-      countryCode === 'GB' && !savedOnly && !isSearchActive
-        ? locallyFilteredStations.filter((s) => !s.isHighlightedUK)
-        : locallyFilteredStations,
-    [countryCode, locallyFilteredStations, savedOnly, isSearchActive]
+      buildFavouritesShelf(
+        favoriteStations,
+        isSearchActive ||
+          filters.tag !== 'All' ||
+          filters.minBitrate > 0 ||
+          filters.codec !== 'ALL' ||
+          languageFilter !== 'ALL'
+          ? {
+              ...filters,
+              query: draftQuery,
+              language: languageFilter,
+            }
+          : undefined
+      ),
+    [favoriteStations, isSearchActive, filters, languageFilter, draftQuery]
+  );
+
+  const nearYouStations = useMemo(
+    () => buildNearYouShelf(filteredStations, countryCode),
+    [filteredStations, countryCode]
+  );
+
+  const genreShelfItems = useMemo(
+    () => buildGenreShelfItems(stations, filters.tag),
+    [stations, filters.tag]
+  );
+
+  const countryShelfItems = useMemo(
+    () => buildCountryShelfItems(stations, countryCode),
+    [stations, countryCode]
+  );
+
+  const shelfOrder = useMemo(
+    () =>
+      buildRadioShelfOrder({
+        favouritesCount: favouritesShelfStations.length,
+        nearYouCount: nearYouStations.length,
+        countryCode,
+        curatedPacksCount: CURATED_RADIO_PACKS.length,
+        genresCount: genreShelfItems.length,
+        countriesCount: countryShelfItems.length,
+      }),
+    [
+      favouritesShelfStations.length,
+      nearYouStations.length,
+      countryCode,
+      genreShelfItems.length,
+      countryShelfItems.length,
+    ]
   );
 
   const activeFilterCount =
@@ -370,12 +235,38 @@ export const LiveRadioView = memo(function LiveRadioView({
     (filters.minBitrate > 0 ? 1 : 0) +
     (filters.codec !== 'ALL' ? 1 : 0) +
     (filters.sortBy !== 'clickcount' ? 1 : 0) +
+    (languageFilter !== 'ALL' ? 1 : 0) +
     (savedOnly ? 1 : 0);
 
-  const hasAnyActiveFilter = activeFilterCount > 0 || draftQuery.trim().length > 0;
+  const hasAnyActiveFilter =
+    activeFilterCount > 0 || draftQuery.trim().length > 0;
+
+  const activePack = useMemo(
+    () =>
+      matchActiveCuratedPack({
+        countryCode,
+        tag: filters.tag,
+        minBitrate: filters.minBitrate,
+        codec: filters.codec,
+        isSearchActive,
+        savedOnly,
+        language: languageFilter,
+      }),
+    [
+      countryCode,
+      filters.tag,
+      filters.minBitrate,
+      filters.codec,
+      isSearchActive,
+      savedOnly,
+      languageFilter,
+    ]
+  );
 
   const resetAllFilters = () => {
+    prePackStateRef.current = null;
     setDraftQuery('');
+    setLanguageFilter('ALL');
     setSavedOnly(false);
     onFiltersChange({
       query: '',
@@ -386,139 +277,318 @@ export const LiveRadioView = memo(function LiveRadioView({
     });
   };
 
-  const renderStationCard = (station: RadioStation) => (
-    <RadioStationCard
+  const scrollToStationsShelf = () => {
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    window.requestAnimationFrame(() => {
+      nearYouAnchorRef.current?.scrollIntoView({
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        block: 'start',
+      });
+    });
+  };
+
+  const handleSelectPack = (pack: CuratedRadioPack) => {
+    if (!activePack) {
+      prePackStateRef.current = {
+        countryCode,
+        filters: { ...filters },
+      };
+    }
+    setDraftQuery(pack.query);
+    setLanguageFilter('ALL');
+    setSavedOnly(false);
+    onCountryChange(pack.countryCode);
+    onFiltersChange({
+      query: pack.query,
+      tag: pack.tag,
+      minBitrate: pack.minBitrate,
+      codec: 'ALL',
+      sortBy: pack.sortBy,
+    });
+    onShowToast?.(`Filtered stations to "${pack.title}" (${pack.metaLine})`);
+    scrollToStationsShelf();
+  };
+
+  const handleClearActivePack = () => {
+    const prev = prePackStateRef.current;
+    prePackStateRef.current = null;
+    setDraftQuery(prev?.filters.query ?? '');
+    setLanguageFilter('ALL');
+    setSavedOnly(false);
+    if (prev) {
+      onCountryChange(prev.countryCode);
+      onFiltersChange(prev.filters);
+    } else {
+      onFiltersChange({
+        query: '',
+        tag: 'All',
+        minBitrate: 0,
+        codec: 'ALL',
+        sortBy: 'clickcount',
+      });
+    }
+    onShowToast?.('Cleared curated radio pack filter');
+  };
+
+  const handlePlayPackStation = (random: boolean) => {
+    if (nearYouStations.length === 0) return;
+    let chosen = nearYouStations[0];
+    if (random && nearYouStations.length > 1) {
+      const candidates = nearYouStations.filter(
+        (s) => `radio-${s.stationuuid}` !== currentTrackId
+      );
+      const pool = candidates.length > 0 ? candidates : nearYouStations;
+      chosen = pool[Math.floor(Math.random() * pool.length)];
+    }
+    onPlayStation(stationToTrack(chosen, preferredStreamingQuality));
+    if (activePack) {
+      onShowToast?.(`Tuned into ${chosen.name} (${activePack.title})`);
+    }
+  };
+
+  const handleSelectGenre = (genreLabel: string) => {
+    const isSame = filters.tag.toLowerCase() === genreLabel.toLowerCase();
+    onFiltersChange({
+      ...filters,
+      tag: isSame ? 'All' : genreLabel,
+    });
+    scrollToStationsShelf();
+  };
+
+  const handleSelectCountry = (code: string) => {
+    onCountryChange(code);
+    scrollToStationsShelf();
+  };
+
+  const renderStationTile = (station: RadioStation) => (
+    <RadioStationTile
       key={station.stationuuid}
       station={station}
       isPlayingNow={`radio-${station.stationuuid}` === currentTrackId}
-      isFav={favoriteIds.has(station.stationuuid)}
+      isFavourite={favoriteIds.has(station.stationuuid)}
       preferredStreamingQuality={preferredStreamingQuality}
+      currentTrack={currentTrack}
       onPlayStation={onPlayStation}
-      onToggleFavorite={onToggleFavorite}
-      onFilterByTag={(tag) => onFiltersChange({ ...filters, tag })}
+      onToggleFavourite={onToggleFavorite}
+      layout="shelf"
     />
   );
 
+  const nearYouTitle = draftQuery.trim()
+    ? `Results for "${draftQuery.trim()}"`
+    : activePack
+      ? activePack.title
+      : filters.tag !== 'All'
+        ? `${filters.tag} · ${getCountryName(countryCode)}`
+        : 'Near you';
+
+  const nearYouSubtitle = draftQuery.trim()
+    ? 'Tap any station to start playing straight away'
+    : activePack
+      ? activePack.curatorNote
+      : countryCode === 'GB'
+        ? 'United Kingdom · BBC live track info enabled on flagship stations'
+        : countryCode === 'ALL'
+          ? 'Popular live streams worldwide'
+          : `Live broadcasts in ${getCountryName(countryCode)}`;
+
+  const activeLanguageLabel =
+    RADIO_LANGUAGE_OPTIONS.find((opt) => opt.id === languageFilter)?.label || '';
+
   return (
-    <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8">
-      {/* Header & Primary Discovery Controls */}
-      <div className="tvos-glass flex flex-col gap-4 sm:gap-5 rounded-2xl sm:rounded-3xl p-5 sm:p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="space-y-1.5 pr-12 md:pr-0 min-w-0">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.02em] text-white">
-                Live Radio · {getCountryName(countryCode)}
-              </h1>
-              <span className="inline-flex items-center gap-1.5 font-mono-tabular text-xs font-semibold text-rose-300">
-                <Radio className="h-3.5 w-3.5 text-rose-400" />
-                <span>{locallyFilteredStations.length} LIVE HTTPS STREAMS</span>
-              </span>
-            </div>
-            <p className="text-sm text-[#9CA3AF]">
-              Search 40,000+ global stations by genre, audio codec, bitrate, or popularity with live BBC &amp; MusicBrainz metadata.
-            </p>
+    <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-12 space-y-7 sm:space-y-8">
+      {/* Compact Header & Discovery Controls */}
+      <div className="tvos-glass flex flex-col gap-3.5 sm:gap-4 rounded-2xl sm:rounded-3xl p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
+            <h1 className="font-display text-xl sm:text-3xl font-bold tracking-[-0.02em] text-white text-balance">
+              Radio · {getCountryName(countryCode)}
+            </h1>
+            <span className="inline-flex items-center gap-1.5 font-mono-tabular text-[11px] sm:text-xs font-semibold text-rose-300 whitespace-nowrap">
+              <Radio className="h-3.5 w-3.5 text-rose-400" />
+              <span>{nearYouStations.length} LIVE</span>
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap items-stretch sm:items-center gap-2.5 min-w-0">
+          <form
+            onSubmit={handleImmediateSearchSubmit}
+            className="relative w-full sm:flex-1 sm:min-w-[200px] lg:max-w-sm"
+          >
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
+            <input
+              type="search"
+              value={draftQuery}
+              onChange={(e) => setDraftQuery(e.target.value)}
+              placeholder="Search stations, genres, countries..."
+              className="min-h-[44px] w-full rounded-full bg-black/45 border border-white/15 pl-10 pr-10 py-2 text-sm text-white placeholder-[#9CA3AF] focus:border-white/35 focus:outline-none"
+            />
+            {draftQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftQuery('');
+                  onFiltersChange({ ...filters, query: '' });
+                }}
+                aria-label="Clear station search"
+                className="absolute right-1 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </form>
+
+          <div className="relative flex items-center sm:w-auto sm:max-w-[220px] shrink-0">
+            <Globe className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#9CA3AF]" />
+            <select
+              aria-label="Select country or region"
+              value={countryCode}
+              onChange={(e) => onCountryChange(e.target.value)}
+              className="min-h-[44px] w-full appearance-none rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm font-medium text-white focus:border-white/35 focus:outline-none cursor-pointer truncate"
+            >
+              {getCountryOptionsWithCode(countryCode).map((c) => (
+                <option key={c.code} value={c.code} className="bg-[#0b0c10] text-white">
+                  {c.name} ({c.code === 'ALL' ? 'Global' : c.code})
+                </option>
+              ))}
+            </select>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-            <form onSubmit={handleImmediateSearchSubmit} className="relative w-full sm:w-auto max-w-full">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9CA3AF]" />
-              <input
-                type="search"
-                value={draftQuery}
-                onChange={(e) => setDraftQuery(e.target.value)}
-                placeholder="Search any station, genre, country..."
-                className="w-full sm:w-72 rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm text-white placeholder-[#9CA3AF] focus:border-white/35 focus:outline-none"
-              />
-              {draftQuery && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraftQuery('');
-                    onFiltersChange({ ...filters, query: '' });
-                  }}
-                  aria-label="Clear station search"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-[#9CA3AF] hover:text-white"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </form>
-
-            <div className="relative flex items-center max-w-full">
-              <Globe className="pointer-events-none absolute left-3.5 h-4 w-4 text-[#9CA3AF]" />
-              <select
-                aria-label="Select country or region"
-                value={countryCode}
-                onChange={(e) => onCountryChange(e.target.value)}
-                className="max-w-full appearance-none rounded-full bg-black/45 border border-white/15 pl-10 pr-8 py-2 text-sm font-medium text-white focus:border-white/35 focus:outline-none cursor-pointer"
-              >
-                {COUNTRY_OPTIONS.map((c) => (
-                  <option key={c.code} value={c.code} className="bg-[#0b0c10] text-white">
-                    {c.name} ({c.code === 'ALL' ? 'Global' : c.code})
-                  </option>
-                ))}
-              </select>
-            </div>
-
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0 lg:ml-auto">
             <motion.button
               type="button"
-              whileTap={{ scale: 0.94 }}
-              onClick={() => setShowFilterBrowser((prev) => !prev)}
-              aria-expanded={showFilterBrowser}
-              className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                showFilterBrowser || activeFilterCount > 0
+              whileTap={{ scale: 0.95 }}
+              onClick={() => setShowFilterPanel((prev) => !prev)}
+              aria-expanded={showFilterPanel}
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                showFilterPanel || activeFilterCount > 0
                   ? 'bg-white text-[#070709] border-white'
                   : 'bg-white/[0.08] border-white/15 text-white hover:bg-white/15'
               }`}
             >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <SlidersHorizontal className="h-4 w-4" />
               <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
             </motion.button>
 
             <motion.button
               type="button"
-              whileTap={{ scale: 0.94 }}
+              whileTap={{ scale: 0.95 }}
               onClick={onSurpriseStation}
               disabled={isSurprising}
               title="Tune into a random live station"
-              className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
             >
-              <Shuffle className={`h-3.5 w-3.5 ${isSurprising ? 'animate-spin' : ''}`} />
-              <span>Surprise Me</span>
+              <Shuffle
+                className={`h-4 w-4 ${
+                  isSurprising ? 'animate-spin motion-reduce:animate-none' : ''
+                }`}
+              />
+              <span>Surprise me</span>
             </motion.button>
 
             <motion.button
               type="button"
-              whileTap={{ scale: 0.94 }}
+              whileTap={{ scale: 0.95 }}
               onClick={onRefreshStations}
               aria-label="Refresh stations"
-              className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 px-3.5 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white/[0.08] border border-white/15 px-4 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                className={`h-4 w-4 ${
+                  isLoading ? 'animate-spin motion-reduce:animate-none' : ''
+                }`}
+              />
               <span>Refresh</span>
             </motion.button>
           </div>
         </div>
 
-        {/* Collapsible Faceted Filter Browser (Sort, Minimum Bitrate, Codec, Saved Only) */}
-        {showFilterBrowser && (
-          <div className="border-t border-white/10 pt-5 space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
-              {/* Sort Order */}
+        {/* Active filter summary chips */}
+        {hasAnyActiveFilter && !showFilterPanel && (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {filters.tag !== 'All' && (
+              <button
+                type="button"
+                onClick={() => onFiltersChange({ ...filters, tag: 'All' })}
+                className="inline-flex min-h-[44px] sm:min-h-[34px] items-center gap-1.5 rounded-full bg-white/12 border border-white/20 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-white/20"
+              >
+                <span>Genre: {filters.tag}</span>
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {languageFilter !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => setLanguageFilter('ALL')}
+                className="inline-flex min-h-[44px] sm:min-h-[34px] items-center gap-1.5 rounded-full bg-white/12 border border-white/20 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-white/20"
+              >
+                <span>Language: {activeLanguageLabel}</span>
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {filters.minBitrate > 0 && (
+              <button
+                type="button"
+                onClick={() => onFiltersChange({ ...filters, minBitrate: 0 })}
+                className="inline-flex min-h-[44px] sm:min-h-[34px] items-center gap-1.5 rounded-full bg-white/12 border border-white/20 px-3.5 py-1.5 text-xs font-medium font-mono-tabular text-white hover:bg-white/20"
+              >
+                <span>{filters.minBitrate}+ kbps</span>
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {filters.codec !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => onFiltersChange({ ...filters, codec: 'ALL' })}
+                className="inline-flex min-h-[44px] sm:min-h-[34px] items-center gap-1.5 rounded-full bg-white/12 border border-white/20 px-3.5 py-1.5 text-xs font-medium font-mono-tabular text-white hover:bg-white/20"
+              >
+                <span>{filters.codec}</span>
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {savedOnly && (
+              <button
+                type="button"
+                onClick={() => setSavedOnly(false)}
+                className="inline-flex min-h-[44px] sm:min-h-[34px] items-center gap-1.5 rounded-full bg-rose-500/25 border border-rose-400/45 px-3.5 py-1.5 text-xs font-medium text-white"
+              >
+                <span>Favourites only</span>
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="inline-flex min-h-[44px] sm:min-h-[34px] items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/10 px-3.5 py-1.5 text-xs font-medium text-[#D1D5DB] hover:bg-white/15 hover:text-white"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Reset</span>
+            </button>
+          </div>
+        )}
+
+        {/* Faceted Filters Panel: Genre, Country/Language, Bitrate, Codec, Sort */}
+        {showFilterPanel && (
+          <div className="border-t border-white/10 pt-4 space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* Language */}
               <div className="space-y-2">
-                <p className="text-xs font-medium text-[#9CA3AF]">Sort Directory By</p>
+                <p className="text-xs font-medium text-[#9CA3AF]">Language</p>
                 <div className="flex flex-wrap gap-1.5">
-                  {SORT_OPTIONS.map((opt) => {
-                    const active = filters.sortBy === opt.id;
+                  {RADIO_LANGUAGE_OPTIONS.map((opt) => {
+                    const active = languageFilter === opt.id;
                     return (
                       <button
                         key={opt.id}
                         type="button"
-                        onClick={() => onFiltersChange({ ...filters, sortBy: opt.id })}
-                        className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                        onClick={() => setLanguageFilter(opt.id)}
+                        className={`min-h-[44px] sm:min-h-[34px] rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                           active
                             ? 'bg-white text-[#070709]'
-                            : 'bg-white/[0.05] border border-white/10 text-[#9CA3AF] hover:text-white'
+                            : 'bg-white/[0.05] border border-white/10 text-[#D1D5DB] hover:text-white'
                         }`}
                       >
                         {opt.label}
@@ -530,7 +600,7 @@ export const LiveRadioView = memo(function LiveRadioView({
 
               {/* Minimum Bitrate */}
               <div className="space-y-2">
-                <p className="text-xs font-medium text-[#9CA3AF]">Minimum Audio Quality</p>
+                <p className="text-xs font-medium text-[#9CA3AF]">Minimum bitrate</p>
                 <div className="flex flex-wrap gap-1.5">
                   {BITRATE_OPTIONS.map((opt) => {
                     const active = filters.minBitrate === opt.value;
@@ -541,10 +611,10 @@ export const LiveRadioView = memo(function LiveRadioView({
                         onClick={() =>
                           onFiltersChange({ ...filters, minBitrate: opt.value })
                         }
-                        className={`rounded-full px-3 py-1.5 text-xs font-medium font-mono-tabular transition-colors whitespace-nowrap ${
+                        className={`min-h-[44px] sm:min-h-[34px] rounded-full px-3.5 py-1.5 text-xs font-medium font-mono-tabular transition-colors whitespace-nowrap ${
                           active
                             ? 'bg-white text-[#070709]'
-                            : 'bg-white/[0.05] border border-white/10 text-[#9CA3AF] hover:text-white'
+                            : 'bg-white/[0.05] border border-white/10 text-[#D1D5DB] hover:text-white'
                         }`}
                       >
                         {opt.label}
@@ -554,10 +624,10 @@ export const LiveRadioView = memo(function LiveRadioView({
                 </div>
               </div>
 
-              {/* Codec + Saved Only */}
+              {/* Codec & Favourites */}
               <div className="space-y-2">
-                <p className="text-xs font-medium text-[#9CA3AF]">Stream Codec &amp; Scope</p>
-                <div className="flex flex-wrap items-center gap-1.5">
+                <p className="text-xs font-medium text-[#9CA3AF]">Codec &amp; scope</p>
+                <div className="flex flex-wrap gap-1.5">
                   {CODEC_OPTIONS.map((opt) => {
                     const active = filters.codec === opt.id;
                     return (
@@ -565,10 +635,10 @@ export const LiveRadioView = memo(function LiveRadioView({
                         key={opt.id}
                         type="button"
                         onClick={() => onFiltersChange({ ...filters, codec: opt.id })}
-                        className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                        className={`min-h-[44px] sm:min-h-[34px] rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                           active
                             ? 'bg-white text-[#070709]'
-                            : 'bg-white/[0.05] border border-white/10 text-[#9CA3AF] hover:text-white'
+                            : 'bg-white/[0.05] border border-white/10 text-[#D1D5DB] hover:text-white'
                         }`}
                       >
                         {opt.label}
@@ -579,14 +649,39 @@ export const LiveRadioView = memo(function LiveRadioView({
                   <button
                     type="button"
                     onClick={() => setSavedOnly((prev) => !prev)}
-                    className={`rounded-full px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                    aria-pressed={savedOnly}
+                    className={`min-h-[44px] sm:min-h-[34px] rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                       savedOnly
                         ? 'bg-rose-500/25 border border-rose-400/45 text-white'
-                        : 'bg-white/[0.05] border border-white/10 text-[#9CA3AF] hover:text-white'
+                        : 'bg-white/[0.05] border border-white/10 text-[#D1D5DB] hover:text-white'
                     }`}
                   >
-                    Saved Only
+                    Favourites only
                   </button>
+                </div>
+              </div>
+
+              {/* Sort Order */}
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-[#9CA3AF]">Sort by</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {SORT_OPTIONS.map((opt) => {
+                    const active = filters.sortBy === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onFiltersChange({ ...filters, sortBy: opt.id })}
+                        className={`min-h-[44px] sm:min-h-[34px] rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-white text-[#070709]'
+                            : 'bg-white/[0.05] border border-white/10 text-[#D1D5DB] hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -596,10 +691,10 @@ export const LiveRadioView = memo(function LiveRadioView({
                 <button
                   type="button"
                   onClick={resetAllFilters}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/10 px-3.5 py-1.5 text-xs font-medium text-[#D1D5DB] hover:bg-white/15 hover:text-white transition-colors"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white/[0.06] border border-white/10 px-4 py-2 text-xs font-medium text-[#D1D5DB] hover:bg-white/15 hover:text-white transition-colors"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Reset All Filters</span>
+                  <span>Reset all filters</span>
                 </button>
               </div>
             )}
@@ -607,198 +702,310 @@ export const LiveRadioView = memo(function LiveRadioView({
         )}
       </div>
 
-      {/* Dynamic Genre & Micro-Tag Filter Browser */}
-      <div className="flex flex-wrap items-center gap-2">
-        {visibleTags.map((genre) => {
-          const active = filters.tag.toLowerCase() === genre.toLowerCase();
+      {/* Ordered Horizontal Shelves: Favourites -> Near you -> Curated packs -> Genres -> Countries */}
+      {shelfOrder.map((shelf) => {
+        if (shelf.id === 'favourites') {
           return (
-            <motion.button
-              key={genre}
-              type="button"
-              whileTap={{ scale: 0.95 }}
-              onClick={() => onFiltersChange({ ...filters, tag: genre })}
-              className={`whitespace-nowrap shrink-0 rounded-full px-4 py-1.5 text-xs font-medium transition-colors border ${
-                active
-                  ? 'bg-white text-[#070709] border-white'
-                  : 'bg-white/[0.04] text-white border-white/20 hover:bg-white/[0.12]'
-              }`}
+            <HorizontalShelf
+              key="favourites"
+              id="radio-shelf-favourites"
+              title="Favourites"
+              subtitle="Your saved live stations — tap any tile to play"
+              badgeText={`${favouritesShelfStations.length} saved`}
             >
-              {genre}
-            </motion.button>
+              {favouritesShelfStations.map((station) => renderStationTile(station))}
+            </HorizontalShelf>
           );
-        })}
+        }
 
-        {genreBrowserTags.length > 10 && (
-          <button
-            type="button"
-            onClick={() => setShowAllTags((prev) => !prev)}
-            className="inline-flex items-center gap-1 rounded-full bg-white/[0.04] border border-white/10 px-3.5 py-1.5 text-xs font-medium text-white/80 hover:bg-white/10 hover:text-white transition-colors whitespace-nowrap"
-          >
-            <span>{showAllTags ? 'Less Genres' : `More Genres (+${genreBrowserTags.length - 10})`}</span>
-            {showAllTags ? (
-              <ChevronUp className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
-            )}
-          </button>
-        )}
-      </div>
-
-      {/* Saved Favourite Stations */}
-      {favoriteStations.length > 0 && (
-        <section aria-label="Favourite Stations" className="space-y-4">
-          <div className="flex items-center justify-between gap-4">
-            <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-white">
-              Saved Stations
-            </h2>
-            <div className="flex items-center gap-3">
-              <span className="font-mono-tabular text-xs text-[#9CA3AF]">
-                {favoriteStations.length} saved
-              </span>
-              {favoriteStations.length > 6 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllFavorites((prev) => !prev)}
-                  className="text-xs font-medium text-white/80 hover:text-white transition-colors"
+        if (shelf.id === 'near-you') {
+          return (
+            <div
+              key="near-you"
+              ref={nearYouAnchorRef}
+              className="scroll-mt-20 sm:scroll-mt-24 space-y-4"
+            >
+              {activePack && (
+                <div
+                  role="region"
+                  aria-label={`Active curated pack: ${activePack.title}`}
+                  style={{
+                    backgroundImage: `linear-gradient(135deg, ${activePack.accentFrom}42 0%, ${activePack.accentTo}85 100%)`,
+                  }}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-white/20 p-4 sm:p-5"
                 >
-                  {showAllFavorites ? 'Show less' : `Show all (${favoriteStations.length})`}
-                </button>
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                      <h2 className="font-display text-base sm:text-lg font-semibold text-white">
+                        {activePack.title}
+                      </h2>
+                      <span className="text-xs font-mono-tabular text-[#D1D5DB]">
+                        {isSearchSettling
+                          ? 'Loading stations…'
+                          : `${nearYouStations.length} ${
+                              nearYouStations.length === 1 ? 'station' : 'stations'
+                            }`}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#E5E7EB]/85">{activePack.curatorNote}</p>
+                    <p className="text-[11px] font-mono-tabular text-[#D1D5DB]/80">
+                      {activePack.metaLine}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handlePlayPackStation(false)}
+                      disabled={isSearchSettling || nearYouStations.length === 0}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors disabled:opacity-50 whitespace-nowrap"
+                    >
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                      <span>Play top station</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handlePlayPackStation(true)}
+                      disabled={isSearchSettling || nearYouStations.length === 0}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white/10 border border-white/20 px-4 py-2 text-xs font-medium text-white hover:bg-white/15 transition-colors disabled:opacity-50 whitespace-nowrap"
+                    >
+                      <Shuffle className="h-3.5 w-3.5" />
+                      <span>Shuffle</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearActivePack}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-black/30 border border-white/15 px-3.5 py-2 text-xs font-medium text-white/85 hover:bg-black/45 hover:text-white transition-colors whitespace-nowrap"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      <span>Clear</span>
+                    </button>
+                  </div>
+                </div>
               )}
-            </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
-            {(showAllFavorites ? favoriteStations : favoriteStations.slice(0, 6)).map(
-              (st) => renderStationCard(st)
-            )}
-          </div>
-        </section>
-      )}
 
-      {/* UK Highlighted Stations when in GB */}
-      {countryCode === 'GB' && ukFlagships.length > 0 && (
-        <section aria-label="UK Flagship Broadcasts" className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-white">
-                United Kingdom Highlights
-              </h2>
-              <p className="text-xs text-[#9CA3AF]">
-                BBC live track polling enabled for BBC Radio 6 Music, Radio 1, Radio 2 &amp; 1Xtra
-              </p>
-            </div>
-            {ukFlagships.length > 6 && (
-              <button
-                type="button"
-                onClick={() => setShowAllHighlights((prev) => !prev)}
-                className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] border border-white/10 px-3.5 py-1.5 text-xs font-medium text-white/85 hover:bg-white/15 transition-colors whitespace-nowrap"
+              <HorizontalShelf
+                id="radio-shelf-near-you"
+                title={nearYouTitle}
+                subtitle={nearYouSubtitle}
+                badgeText={
+                  isSearchSettling
+                    ? 'Searching…'
+                    : `${nearYouStations.length} ${
+                        nearYouStations.length === 1 ? 'station' : 'stations'
+                      }`
+                }
               >
-                <span>
-                  {showAllHighlights
-                    ? 'Show Fewer'
-                    : `Show All (${ukFlagships.length})`}
-                </span>
-                {showAllHighlights ? (
-                  <ChevronUp className="h-3.5 w-3.5" />
+                {isSearchSettling ? (
+                  Array.from({ length: 6 }).map((_, idx) => (
+                    <div
+                      key={idx}
+                      className="tvos-glass w-[176px] sm:w-[204px] shrink-0 snap-start aspect-[4/5] rounded-2xl animate-pulse motion-reduce:animate-none bg-white/[0.04]"
+                    />
+                  ))
+                ) : nearYouStations.length === 0 ? (
+                  <div className="tvos-glass w-full rounded-2xl p-6 sm:p-8 text-center space-y-3">
+                    <p className="font-display text-base sm:text-lg font-semibold text-white">
+                      No stations match your filters
+                    </p>
+                    <p className="text-xs sm:text-sm text-[#9CA3AF]">
+                      Try lowering the minimum bitrate, switching to Worldwide, or clearing your search.
+                    </p>
+                    {hasAnyActiveFilter && (
+                      <button
+                        type="button"
+                        onClick={resetAllFilters}
+                        className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        <span>Reset filters</span>
+                      </button>
+                    )}
+                  </div>
                 ) : (
-                  <ChevronDown className="h-3.5 w-3.5" />
+                  <>
+                    {nearYouStations.map((station) => renderStationTile(station))}
+
+                    {hasMore && !savedOnly && (
+                      <button
+                        type="button"
+                        onClick={onLoadMoreStations}
+                        disabled={isLoadingMore}
+                        className="tvos-glass flex w-[160px] sm:w-[184px] shrink-0 snap-start flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-white/20 p-5 text-center text-white/85 hover:border-white/40 hover:bg-white/[0.08] hover:text-white transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+                      >
+                        {isLoadingMore ? (
+                          <>
+                            <RefreshCw className="h-6 w-6 animate-spin motion-reduce:animate-none" />
+                            <span className="text-xs font-semibold">Loading more…</span>
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="h-6 w-6 -rotate-90" />
+                            <span className="text-sm font-semibold">Load more</span>
+                            <span className="text-[11px] text-[#9CA3AF]">
+                              More live stations
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </>
                 )}
-              </button>
-            )}
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
-            {visibleUkFlagships.map((st) => renderStationCard(st))}
-          </div>
-        </section>
-      )}
-
-      {/* Full Country / Global Radio Directory with Show More Pagination */}
-      <section aria-label="Radio Directory" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-white">
-              {draftQuery.trim()
-                ? `Search Results for "${draftQuery.trim()}"`
-                : countryCode === 'GB' && !savedOnly
-                  ? 'More UK Stations'
-                  : countryCode === 'ALL'
-                    ? 'Worldwide Radio Directory'
-                    : `${getCountryName(countryCode)} Stations`}
-            </h2>
-            {draftQuery.trim() && (
-              <p className="mt-0.5 text-xs text-[#9CA3AF]">
-                Matched across global &amp; regional station names, genre tags, and countries
-              </p>
-            )}
-          </div>
-          <span className="font-mono-tabular text-xs text-[#9CA3AF]">
-            {isSearchSettling
-              ? 'Searching...'
-              : `Showing ${directoryStations.length} ${
-                  directoryStations.length === 1 ? 'station' : 'stations'
-                }`}
-          </span>
-        </div>
-
-        {isSearchSettling ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
-            {Array.from({ length: 6 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="tvos-glass h-20 sm:h-24 rounded-2xl sm:rounded-3xl animate-pulse bg-white/[0.04]"
-              />
-            ))}
-          </div>
-        ) : directoryStations.length === 0 ? (
-          <div className="tvos-glass rounded-3xl p-10 text-center space-y-4">
-            <p className="font-display text-lg font-semibold text-white">
-              No Stations Match Current Filters
-            </p>
-            <p className="text-sm text-[#9CA3AF]">
-              Try lowering the minimum bitrate, switching to Worldwide, or clearing your search query.
-            </p>
-            {hasAnyActiveFilter && (
-              <button
-                type="button"
-                onClick={resetAllFilters}
-                className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>Reset Filters</span>
-              </button>
-            )}
-          </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
-              {directoryStations.map((st) => renderStationCard(st))}
+              </HorizontalShelf>
             </div>
+          );
+        }
 
-            {hasMore && !savedOnly && (
-              <div className="flex justify-center pt-4">
-                <motion.button
+        if (shelf.id === 'curated-packs') {
+          return (
+            <HorizontalShelf
+              key="curated-packs"
+              id="radio-shelf-curated-packs"
+              title="Curated packs"
+              subtitle="Hand-picked moods, bitrates, and regions"
+              badgeText={`${CURATED_RADIO_PACKS.length} packs`}
+            >
+              {CURATED_RADIO_PACKS.map((pack: CuratedRadioPack) => {
+                const isPackActive = activePack?.id === pack.id;
+                return (
+                  <button
+                    key={pack.id}
+                    type="button"
+                    aria-pressed={isPackActive}
+                    onClick={() => handleSelectPack(pack)}
+                    style={{
+                      backgroundImage: `linear-gradient(135deg, ${pack.accentFrom}55 0%, ${pack.accentTo}99 100%)`,
+                    }}
+                    className={`group relative flex min-h-[124px] w-[256px] sm:w-[280px] shrink-0 snap-start flex-col justify-between gap-2.5 rounded-2xl border p-4 text-left transition-all motion-reduce:transition-none hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                      isPackActive
+                        ? 'border-white/70 shadow-lg'
+                        : 'border-white/15 hover:border-white/35'
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-sm sm:text-base font-semibold text-white truncate">
+                          {pack.title}
+                        </span>
+                        <span
+                          className={`text-[11px] font-semibold whitespace-nowrap shrink-0 ${
+                            isPackActive ? 'text-white' : 'text-white/75'
+                          }`}
+                        >
+                          {isPackActive ? 'Active' : 'Explore'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#E5E7EB]/85 line-clamp-2">
+                        {pack.subtitle}
+                      </p>
+                    </div>
+                    <p className="text-[11px] text-[#D1D5DB]/80 font-mono-tabular truncate">
+                      {pack.metaLine}
+                    </p>
+                  </button>
+                );
+              })}
+            </HorizontalShelf>
+          );
+        }
+
+        if (shelf.id === 'genres') {
+          return (
+            <HorizontalShelf
+              key="genres"
+              id="radio-shelf-genres"
+              title="Genres"
+              subtitle="Swipe sideways and tap a genre to tune the directory"
+              actionSlot={
+                filters.tag !== 'All' ? (
+                  <button
+                    type="button"
+                    onClick={() => onFiltersChange({ ...filters, tag: 'All' })}
+                    className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-white/[0.08] border border-white/15 px-3.5 text-xs font-medium text-white hover:bg-white/15 whitespace-nowrap"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    <span>All genres</span>
+                  </button>
+                ) : undefined
+              }
+            >
+              {genreShelfItems.map((genre) => (
+                <button
+                  key={genre.id}
                   type="button"
-                  whileTap={{ scale: 0.96 }}
-                  onClick={onLoadMoreStations}
-                  disabled={isLoadingMore}
-                  className="inline-flex items-center gap-2 rounded-full bg-white/[0.08] border border-white/15 px-6 py-2.5 text-sm font-medium text-white hover:bg-white/15 transition-colors disabled:opacity-60 whitespace-nowrap"
+                  aria-pressed={genre.active}
+                  onClick={() => handleSelectGenre(genre.label)}
+                  style={{
+                    backgroundImage: `linear-gradient(135deg, ${genre.accentFrom}52 0%, ${genre.accentTo}99 100%)`,
+                  }}
+                  className={`flex min-h-[84px] w-[152px] sm:w-[172px] shrink-0 snap-start flex-col justify-between rounded-2xl border p-3.5 text-left transition-all motion-reduce:transition-none hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                    genre.active
+                      ? 'border-white shadow-lg ring-1 ring-white/40'
+                      : 'border-white/15 hover:border-white/35'
+                  }`}
                 >
-                  {isLoadingMore ? (
-                    <>
-                      <RefreshCw className="h-4 w-4 animate-spin" />
-                      <span>Loading more stations...</span>
-                    </>
-                  ) : (
-                    <>
-                      <ChevronDown className="h-4 w-4" />
-                      <span>Show More Stations</span>
-                    </>
-                  )}
-                </motion.button>
-              </div>
-            )}
-          </>
-        )}
-      </section>
+                  <span className="font-display text-sm sm:text-base font-semibold text-white truncate">
+                    {genre.label}
+                  </span>
+                  <span className="font-mono-tabular text-[11px] text-white/75 truncate">
+                    {genre.active
+                      ? 'Selected'
+                      : genre.stationCount > 0
+                        ? `${genre.stationCount} live`
+                        : 'Browse'}
+                  </span>
+                </button>
+              ))}
+            </HorizontalShelf>
+          );
+        }
+
+        if (shelf.id === 'countries') {
+          return (
+            <HorizontalShelf
+              key="countries"
+              id="radio-shelf-countries"
+              title="Countries"
+              subtitle="Switch region or browse worldwide broadcasts"
+            >
+              {countryShelfItems.map((country) => (
+                <button
+                  key={country.code}
+                  type="button"
+                  aria-pressed={country.active}
+                  onClick={() => handleSelectCountry(country.code)}
+                  className={`tvos-glass flex min-h-[84px] w-[164px] sm:w-[184px] shrink-0 snap-start flex-col justify-between rounded-2xl border p-3.5 text-left transition-all motion-reduce:transition-none hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                    country.active
+                      ? 'border-white bg-white/[0.14] text-white'
+                      : 'border-white/12 text-white hover:border-white/30'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono-tabular text-xs font-bold tracking-wider text-rose-300">
+                      {country.code === 'ALL' ? 'GLOBAL' : country.code}
+                    </span>
+                    {country.active && (
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-white/90">
+                        Active
+                      </span>
+                    )}
+                  </div>
+                  <div className="space-y-0.5 min-w-0">
+                    <p className="font-display text-sm font-semibold text-white truncate">
+                      {country.name}
+                    </p>
+                    <p className="text-[11px] text-[#9CA3AF] truncate">
+                      {country.languageLabel}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </HorizontalShelf>
+          );
+        }
+
+        return null;
+      })}
     </div>
   );
 });

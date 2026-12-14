@@ -21,8 +21,15 @@ export default async function handler(request: Request): Promise<Response> {
     return Response.json({ error: 'Missing url parameter' }, { status: 400, headers: CORS_HEADERS });
   }
 
+  const connectController = new AbortController();
+  const connectTimeout = setTimeout(() => connectController.abort(), 15_000);
+  const onClientAbort = () => connectController.abort();
+  request.signal.addEventListener('abort', onClientAbort, { once: true });
+
   try {
-    const upstream = await fetchValidatedEdgeStream(rawUrl, request.signal, true);
+    const upstream = await fetchValidatedEdgeStream(rawUrl, connectController.signal, true);
+    clearTimeout(connectTimeout);
+    request.signal.removeEventListener('abort', onClientAbort);
 
     if (typeof upstream.playlistText === 'string') {
       const rewritten = rewriteHlsPlaylist(upstream.playlistText, upstream.finalUrl);
@@ -50,6 +57,8 @@ export default async function handler(request: Request): Promise<Response> {
       },
     });
   } catch {
+    clearTimeout(connectTimeout);
+    request.signal.removeEventListener('abort', onClientAbort);
     return Response.json(
       { error: 'Unable to relay HLS audio stream' },
       { status: 502, headers: CORS_HEADERS }

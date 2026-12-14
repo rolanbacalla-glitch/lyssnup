@@ -12,10 +12,9 @@ import {
   Speaker,
 } from 'lucide-react';
 import type { GoogleCastStatus } from '../services/googleCastService';
-import { usePlaybackTime } from '../services/playbackTimeStore';
 import type { OutputDevice, OutputProtocolType, Track } from '../types/media';
-import { formatTime } from '../utils/lrcParser';
 import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
+import { TrackProgressScrubber } from './TrackProgressScrubber';
 
 interface HeroTransportControlsProps {
   currentTrack: Track;
@@ -46,6 +45,7 @@ interface HeroTransportControlsProps {
   onToggleQueue: () => void;
   onSelectOutput: (id: string) => void;
   onScanOutputs?: (requestBrowserPrompt?: boolean) => void;
+  onRefreshSpotifyDevices?: () => Promise<void> | void;
   onAddCustomOutput?: (params: {
     name: string;
     protocol: OutputProtocolType;
@@ -56,78 +56,7 @@ interface HeroTransportControlsProps {
   onRemoveCustomOutput?: (id: string) => void;
 }
 
-const HeroProgressScrubber = memo(function HeroProgressScrubber({
-  duration,
-  fallbackDuration,
-  externalTime,
-  onSeek,
-}: {
-  duration: number;
-  fallbackDuration: number;
-  externalTime?: number;
-  onSeek: (seconds: number) => void;
-}) {
-  const storeTime = usePlaybackTime();
-  const [dragValue, setDragValue] = useState<number | null>(null);
-  const isPointerDraggingRef = useRef(false);
-  const liveTime = externalTime ?? storeTime;
-  const currentTime = dragValue ?? liveTime;
-  const safeDuration = Math.max(1, duration || fallbackDuration);
-  const progressPct = Math.min(100, Math.max(0, (currentTime / safeDuration) * 100));
-  const remaining = Math.max(0, safeDuration - currentTime);
 
-  const commitDrag = (targetVal?: number) => {
-    isPointerDraggingRef.current = false;
-    const finalTime = targetVal ?? dragValue;
-    setDragValue(null);
-    if (finalTime !== null) {
-      onSeek(finalTime);
-    }
-  };
-
-  return (
-    <div className="space-y-1">
-      <div className="relative flex items-center h-7 sm:h-5 group">
-        <div className="verlune-scrub-track h-1.5 w-full rounded-full bg-white/15 overflow-hidden group-hover:h-2 transition-all">
-          <div
-            className="verlune-scrub-fill h-full rounded-full bg-white transition-[width] duration-100"
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
-        <input
-          type="range"
-          aria-label="Seek track position"
-          min={0}
-          max={safeDuration}
-          step={0.1}
-          value={Math.min(currentTime, safeDuration)}
-          onPointerDown={() => {
-            isPointerDraggingRef.current = true;
-          }}
-          onPointerUp={(e) => {
-            commitDrag(Number.parseFloat(e.currentTarget.value));
-          }}
-          onPointerCancel={() => {
-            commitDrag();
-          }}
-          onChange={(e) => {
-            const val = Number.parseFloat(e.target.value);
-            if (isPointerDraggingRef.current) {
-              setDragValue(val);
-            } else {
-              onSeek(val);
-            }
-          }}
-          className="lyssnup-slider absolute inset-0 w-full h-full"
-        />
-      </div>
-      <div className="flex items-center justify-between font-mono-tabular text-[11px] text-[#9CA3AF]">
-        <span>{formatTime(currentTime)}</span>
-        <span>-{formatTime(remaining)}</span>
-      </div>
-    </div>
-  );
-});
 
 export const HeroTransportControls = memo(function HeroTransportControls({
   currentTrack,
@@ -158,23 +87,25 @@ export const HeroTransportControls = memo(function HeroTransportControls({
   onToggleQueue,
   onSelectOutput,
   onScanOutputs,
+  onRefreshSpotifyDevices,
   onAddCustomOutput,
   onRemoveCustomOutput,
 }: HeroTransportControlsProps) {
   const [showOutputMenu, setShowOutputMenu] = useState(false);
   const outputButtonRef = useRef<HTMLButtonElement>(null);
 
-  const isLiveRadio = Boolean(currentTrack.isLiveRadio);
+  const isLiveRadio = Boolean(currentTrack.isLiveRadio || currentTrack.source === 'radio');
 
   return (
     <div className="relative space-y-3.5 pt-1">
       {/* Timeline Scrubber directly above transport buttons for seekable audio */}
       {!isLiveRadio && (
-        <HeroProgressScrubber
+        <TrackProgressScrubber
           duration={duration}
           fallbackDuration={currentTrack.duration}
           externalTime={currentTime}
           onSeek={onSeek}
+          variant="hero"
         />
       )}
 
@@ -187,18 +118,18 @@ export const HeroTransportControls = memo(function HeroTransportControls({
         }`}
       >
         {/* Primary Playback Cluster (>= 44px touch targets on mobile) */}
-        {/* When listening to Live Radio, only Play/Stop is valid; Shuffle, Previous, Next & Repeat remain visible as greyed-out outline icons and cannot be enabled */}
+        {/* Shuffle, Previous, Next & Repeat render as bare icons across all themes; Play/Pause remains the focal primary button */}
         <div className="flex w-full sm:w-auto items-center justify-between sm:justify-start gap-1 sm:gap-2.5 shrink-0">
           <motion.button
             type="button"
             disabled={isLiveRadio}
             aria-disabled={isLiveRadio}
             animate={{
-              scale: !isLiveRadio && shuffle ? 1.12 : 1,
+              scale: !isLiveRadio && shuffle ? 1.1 : 1,
               opacity: 1,
             }}
             whileHover={
-              isLiveRadio ? undefined : { scale: shuffle ? 1.15 : 1.06 }
+              isLiveRadio ? undefined : { scale: shuffle ? 1.14 : 1.08 }
             }
             whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
             transition={{ type: 'spring', stiffness: 420, damping: 24 }}
@@ -212,12 +143,12 @@ export const HeroTransportControls = memo(function HeroTransportControls({
             }
             aria-label="Toggle shuffle"
             aria-pressed={!isLiveRadio && shuffle}
-            className={`flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+            className={`verlune-dock-plain-icon flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
               isLiveRadio
-                ? 'border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
+                ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
                 : shuffle
-                  ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
-                  : 'border-transparent text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
+                  ? 'verlune-dock-plain-icon-active text-white'
+                  : 'text-[#9CA3AF] hover:text-white'
             }`}
           >
             <Shuffle className="h-4 w-4 stroke-[1.75]" />
@@ -231,7 +162,7 @@ export const HeroTransportControls = memo(function HeroTransportControls({
               scale: 1,
               opacity: 1,
             }}
-            whileHover={isLiveRadio ? undefined : { scale: 1.06 }}
+            whileHover={isLiveRadio ? undefined : { scale: 1.08 }}
             whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
             transition={{ type: 'spring', stiffness: 420, damping: 24 }}
             onClick={() => {
@@ -243,10 +174,10 @@ export const HeroTransportControls = memo(function HeroTransportControls({
                 : 'Previous track'
             }
             aria-label="Previous track"
-            className={`flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+            className={`verlune-dock-plain-icon flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
               isLiveRadio
-                ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
-                : 'text-white/90 hover:bg-white/[0.08] hover:text-white'
+                ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
+                : 'text-white/90 hover:text-white'
             }`}
           >
             <SkipBack
@@ -286,7 +217,7 @@ export const HeroTransportControls = memo(function HeroTransportControls({
               scale: 1,
               opacity: 1,
             }}
-            whileHover={isLiveRadio ? undefined : { scale: 1.06 }}
+            whileHover={isLiveRadio ? undefined : { scale: 1.08 }}
             whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
             transition={{ type: 'spring', stiffness: 420, damping: 24 }}
             onClick={() => {
@@ -298,10 +229,10 @@ export const HeroTransportControls = memo(function HeroTransportControls({
                 : 'Next track'
             }
             aria-label="Next track"
-            className={`flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+            className={`verlune-dock-plain-icon flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
               isLiveRadio
-                ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
-                : 'text-white/90 hover:bg-white/[0.08] hover:text-white'
+                ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
+                : 'text-white/90 hover:text-white'
             }`}
           >
             <SkipForward
@@ -316,11 +247,11 @@ export const HeroTransportControls = memo(function HeroTransportControls({
             disabled={isLiveRadio}
             aria-disabled={isLiveRadio}
             animate={{
-              scale: !isLiveRadio && repeat !== 'off' ? 1.12 : 1,
+              scale: !isLiveRadio && repeat !== 'off' ? 1.1 : 1,
               opacity: 1,
             }}
             whileHover={
-              isLiveRadio ? undefined : { scale: repeat !== 'off' ? 1.15 : 1.06 }
+              isLiveRadio ? undefined : { scale: repeat !== 'off' ? 1.14 : 1.08 }
             }
             whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
             transition={{ type: 'spring', stiffness: 420, damping: 24 }}
@@ -333,12 +264,12 @@ export const HeroTransportControls = memo(function HeroTransportControls({
                 : `Repeat mode: ${repeat}`
             }
             aria-label={`Repeat mode: ${repeat}`}
-            className={`relative flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+            className={`verlune-dock-plain-icon relative flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
               isLiveRadio
-                ? 'border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
+                ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
                 : repeat !== 'off'
-                  ? 'bg-white text-[#070709] border-white shadow-[0_6px_18px_rgba(255,255,255,0.28)]'
-                  : 'border-transparent text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
+                  ? 'verlune-dock-plain-icon-active text-white'
+                  : 'text-[#9CA3AF] hover:text-white'
             }`}
           >
             <Repeat className="h-4 w-4 stroke-[1.75]" />
@@ -401,25 +332,27 @@ export const HeroTransportControls = memo(function HeroTransportControls({
               <Speaker className="h-4 w-4" />
             </motion.button>
 
-            <motion.button
-              type="button"
-              animate={{ scale: isQueueOpen ? 1.06 : 1 }}
-              whileHover={{ scale: isQueueOpen ? 1.08 : 1.04 }}
-              whileTap={{ scale: 0.94 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-              onClick={onToggleQueue}
-              aria-label="Toggle Up Next queue"
-              aria-expanded={isQueueOpen}
-              data-tap-feedback="true"
-              className={`verlune-hero-ghost-pill hidden sm:inline-flex h-11 sm:h-10 items-center gap-1.5 rounded-full border px-4 sm:px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-                isQueueOpen
-                  ? 'verlune-hero-ghost-pill-active text-white font-semibold'
-                  : 'text-white/90 hover:text-white'
-              }`}
-            >
-              <ListMusic className="h-4 w-4" />
-              <span className="font-mono-tabular">{queueCount}</span>
-            </motion.button>
+            {!isLiveRadio && (
+              <motion.button
+                type="button"
+                animate={{ scale: isQueueOpen ? 1.06 : 1 }}
+                whileHover={{ scale: isQueueOpen ? 1.08 : 1.04 }}
+                whileTap={{ scale: 0.94 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                onClick={onToggleQueue}
+                aria-label="Toggle Up Next queue"
+                aria-expanded={isQueueOpen}
+                data-tap-feedback="true"
+                className={`verlune-hero-ghost-pill hidden sm:inline-flex h-11 sm:h-10 items-center gap-1.5 rounded-full border px-4 sm:px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                  isQueueOpen
+                    ? 'verlune-hero-ghost-pill-active text-white font-semibold'
+                    : 'text-white/90 hover:text-white'
+                }`}
+              >
+                <ListMusic className="h-4 w-4" />
+                <span className="font-mono-tabular">{queueCount}</span>
+              </motion.button>
+            )}
           </div>
 
           <AnimatePresence>
@@ -434,6 +367,7 @@ export const HeroTransportControls = memo(function HeroTransportControls({
                 onDisconnectGoogleCast={onDisconnectGoogleCast}
                 onSelectOutput={onSelectOutput}
                 onScanDevices={onScanOutputs}
+                onRefreshSpotifyDevices={onRefreshSpotifyDevices}
                 onAddCustomEndpoint={onAddCustomOutput}
                 onRemoveCustomEndpoint={onRemoveCustomOutput}
                 onClose={() => setShowOutputMenu(false)}

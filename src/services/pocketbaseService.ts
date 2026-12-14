@@ -1,5 +1,6 @@
 import PocketBase from 'pocketbase';
 import { debugLogger, sanitizeUrlForLog } from './debugLogger';
+import { setActiveDiagnosticsSession } from './diagnosticsAccess';
 import type {
   ListeningHistoryEntry,
   PersistedPlaybackState,
@@ -11,10 +12,16 @@ import type {
 } from '../types/media';
 import {
   isDemoAlbumArtworkUrl,
+  isSynthesizedStationArtworkUrl,
   normalizePersistedRadioStation,
   normalizePersistedRadioTrack,
   resolveStationArtworkUrl,
 } from '../utils/stationArtwork';
+import {
+  compactTrackForRecentStorage,
+  extractCollectionTracksForStorage,
+  resolveTrackCollection,
+} from '../utils/playbackCollection';
 
 const STORAGE_KEYS = {
   favorites: 'lyssnup_favorite_stations',
@@ -100,6 +107,12 @@ function dedupeFavoriteStations(stations: RadioStation[]): RadioStation[] {
     if (urlKey) seenUrls.add(urlKey);
     result.push(s);
   }
+  result.sort((a, b) =>
+    (a.name || '').trim().localeCompare((b.name || '').trim(), undefined, {
+      sensitivity: 'base',
+      numeric: true,
+    })
+  );
   return result;
 }
 
@@ -107,6 +120,11 @@ export class PocketBaseRepository {
   private pb: PocketBase;
   private url: string;
   private isOnline = false;
+  private healthEpoch = 0;
+  private healthCheckPromise: Promise<boolean> | null = null;
+  private favoritesSyncPromise: Promise<RadioStation[]> | null = null;
+  private favoritesSupportsCreatedSort = true;
+  private lastRemoteFavoritesSyncedUserId: string | null = null;
 
   constructor(initialUrl?: string) {
     this.url =
@@ -125,6 +143,17 @@ export class PocketBaseRepository {
     return this.isOnline;
   }
 
+  hasSyncedRemoteFavoritesForCurrentUser(): boolean {
+    const user = this.getAuthenticatedUser();
+    if (!user) return false;
+    return this.lastRemoteFavoritesSyncedUserId === user.id;
+  }
+
+  private markOnline(): void {
+    this.isOnline = true;
+    this.healthEpoch += 1;
+  }
+
   setUrl(nextUrl: string): void {
     const clean = nextUrl.trim() || 'https://pb.rolanbacalla.online';
     if (clean === this.url) return;
@@ -132,72 +161,176 @@ export class PocketBaseRepository {
     this.pb = new PocketBase(clean);
     this.pb.autoCancellation(false);
     this.isOnline = false;
+    this.healthEpoch += 1;
+    this.healthCheckPromise = null;
+    this.favoritesSyncPromise = null;
+    this.favoritesSupportsCreatedSort = true;
+    this.lastRemoteFavoritesSyncedUserId = null;
   }
 
-  async checkHealth(): Promise<boolean> {
-    try {
+  async checkHealth(timeoutMs = 5000): Promise<boolean> {
+    if (this.healthCheckPromise) {
+      return this.healthCheckPromise;
+    }
+
+    const startEpoch = this.healthEpoch;
+    const run = (async () => {
       const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 1600);
-      await this.pb.health.check({ signal: controller.signal });
-      window.clearTimeout(timeout);
-      this.isOnline = true;
-      debugLogger.implementation('PocketBase', `Connected to ${sanitizeUrlForLog(this.url)}`);
-      return true;
-    } catch (err) {
-      this.isOnline = false;
-      debugLogger.warn('integration', 'PocketBase', `PocketBase offline at ${sanitizeUrlForLog(this.url)}; using localStorage fallback`, {
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return false;
+      const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        await this.pb.health.check({ signal: controller.signal });
+        this.markOnline();
+        debugLogger.implementation('PocketBase', `Connected to ${sanitizeUrlForLog(this.url)}`);
+        return true;
+      } catch (err) {
+        // Never overwrite a fresher online state (e.g. from a completed Google OAuth sign-in)
+        if (this.healthEpoch === startEpoch) {
+          this.isOnline = false;
+        }
+        debugLogger.warn(
+          'integration',
+          'PocketBase',
+          `PocketBase health check failed at ${sanitizeUrlForLog(this.url)}; using localStorage fallback`,
+          {
+            error: err instanceof Error ? err.message : String(err),
+          }
+        );
+        return this.isOnline;
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    })();
+
+    this.healthCheckPromise = run;
+    try {
+      return await run;
+    } finally {
+      if (this.healthCheckPromise === run) {
+        this.healthCheckPromise = null;
+      }
     }
   }
 
-  private getPlaybackContextKey(track: Track): string {
-  if (track.isLiveRadio) {
-    return track.radioStation?.stationuuid ? `radio:${track.radioStation.stationuuid}` : track.id;
-  }
-  if (track.spotifyContextUri) {
-    return `spotify:${track.spotifyContextUri}`;
-  }
-  if (track.folderName) {
-    return `folder:${track.folderName}`;
-  }
-  if (track.upnpServerName && track.album && track.album !== 'Unknown Album') {
-    return `upnp:${track.upnpServerName}:${track.album}`;
-  }
-  if (track.album && track.album !== 'Unknown Album' && track.album !== 'Single') {
-    return `album:${track.artist || 'unknown'}::${track.album}`;
-  }
-  return track.id;
-}
+  private normalizeRecentPlaybackList(items: RecentPlaybackItem[]): {
+    normalized: RecentPlaybackItem[];
+    changed: boolean;
+  } {
+    const seenKeys = new Set<string>();
+    const normalized: RecentPlaybackItem[] = [];
+    let changed = false;
 
-  // --- recent_playback ("Listening to last") ---
+    for (const rawItem of items) {
+      if (!rawItem?.track || !isPersistentTrack(rawItem.track)) {
+        changed = true;
+        continue;
+      }
+
+      const normalizedTrack = normalizePersistedRadioTrack(rawItem.track);
+      const collection = resolveTrackCollection(normalizedTrack, rawItem);
+      if (!collection) {
+        // Drop standalone tracks that do not belong to an album, playlist, artist mix, folder, UPnP album, or radio station.
+        changed = true;
+        continue;
+      }
+
+      if (seenKeys.has(collection.key)) {
+        // Collapse legacy duplicates belonging to the same collection into the most recent entry.
+        changed = true;
+        continue;
+      }
+      seenKeys.add(collection.key);
+
+      const cleanTracks = Array.isArray(rawItem.collectionTracks)
+        ? rawItem.collectionTracks.filter(isPersistentTrack)
+        : undefined;
+
+      const nextItem: RecentPlaybackItem = {
+        ...rawItem,
+        track: normalizedTrack,
+        collectionKey: collection.key,
+        collectionType: collection.type,
+        collectionTitle: collection.title,
+        collectionSubtitle: collection.subtitle,
+        collectionCoverUrl: collection.coverUrl || normalizedTrack.coverUrl,
+        collectionTrackCount:
+          collection.trackCount ?? (cleanTracks && cleanTracks.length > 0 ? cleanTracks.length : undefined),
+        collectionTracks: cleanTracks && cleanTracks.length > 0 ? cleanTracks : undefined,
+      };
+
+      if (
+        rawItem.collectionKey !== nextItem.collectionKey ||
+        rawItem.collectionType !== nextItem.collectionType ||
+        rawItem.collectionTitle !== nextItem.collectionTitle
+      ) {
+        changed = true;
+      }
+
+      normalized.push(nextItem);
+    }
+
+    return { normalized: normalized.slice(0, 12), changed };
+  }
+
+  // --- recent_playback ("Listening to last" — Collections & Stations Only) ---
   getCachedRecentPlayback(): RecentPlaybackItem[] {
     const items = readLocal<RecentPlaybackItem[]>(STORAGE_KEYS.recentPlayback, []);
     if (!Array.isArray(items)) return [];
-    return items
-      .filter((item) => item?.track && isPersistentTrack(item.track))
-      .map((item) => ({
-        ...item,
-        track: normalizePersistedRadioTrack(item.track),
-      }));
+    const { normalized, changed } = this.normalizeRecentPlaybackList(items);
+    if (changed) {
+      writeLocal(STORAGE_KEYS.recentPlayback, normalized);
+    }
+    return normalized;
   }
 
-  recordRecentPlayback(track: Track, progressSeconds = 0): RecentPlaybackItem[] {
-    if (!isPersistentTrack(track)) {
-      return this.getCachedRecentPlayback();
-    }
+  recordRecentPlayback(
+    track: Track,
+    progressSeconds = 0,
+    sourceQueue?: Track[]
+  ): RecentPlaybackItem[] {
     const current = this.getCachedRecentPlayback();
+    if (!isPersistentTrack(track)) {
+      return current;
+    }
+
+    const collection = resolveTrackCollection(track);
+    if (!collection) {
+      // Never record raw standalone tracks without a collection.
+      return current;
+    }
+
     const cleanProgress = track.isLiveRadio
       ? 0
       : Math.max(0, Math.min(track.duration || 0, progressSeconds));
+
+    const existing = current.find(
+      (item) =>
+        (item.collectionKey || resolveTrackCollection(item.track, item)?.key) === collection.key
+    );
+
+    const nextCollectionTracks =
+      extractCollectionTracksForStorage(track, sourceQueue) ?? existing?.collectionTracks;
+
     const nextItem: RecentPlaybackItem = {
-      track,
+      track: compactTrackForRecentStorage(track),
       playedAt: new Date().toISOString(),
       progressSeconds: cleanProgress,
+      collectionKey: collection.key,
+      collectionType: collection.type,
+      collectionTitle: collection.title,
+      collectionSubtitle: collection.subtitle || existing?.collectionSubtitle,
+      collectionCoverUrl:
+        collection.coverUrl || existing?.collectionCoverUrl || track.coverUrl,
+      collectionTrackCount:
+        collection.trackCount ??
+        nextCollectionTracks?.length ??
+        existing?.collectionTrackCount,
+      collectionTracks: nextCollectionTracks,
     };
-    const targetKey = this.getPlaybackContextKey(track);
-    const deduped = current.filter((item) => this.getPlaybackContextKey(item.track) !== targetKey);
+
+    const deduped = current.filter(
+      (item) =>
+        (item.collectionKey || resolveTrackCollection(item.track, item)?.key) !== collection.key
+    );
     const updated = [nextItem, ...deduped].slice(0, 12);
     writeLocal(STORAGE_KEYS.recentPlayback, updated);
     return updated;
@@ -205,24 +338,50 @@ export class PocketBaseRepository {
 
   updateRecentProgress(trackId: string, progressSeconds: number, trackPatch?: Track): void {
     const current = this.getCachedRecentPlayback();
-    const idx = current.findIndex((item) => item.track.id === trackId);
+    const patchCollection = trackPatch ? resolveTrackCollection(trackPatch) : null;
+    const idx = current.findIndex((item) => {
+      if (patchCollection) {
+        const itemKey = item.collectionKey || resolveTrackCollection(item.track, item)?.key;
+        if (itemKey === patchCollection.key) return true;
+      }
+      return item.track.id === trackId;
+    });
     if (idx < 0) return;
+
     const item = current[idx];
-    const nextTrack = trackPatch && isPersistentTrack(trackPatch) ? trackPatch : item.track;
+    const nextTrack =
+      trackPatch && isPersistentTrack(trackPatch)
+        ? compactTrackForRecentStorage(trackPatch)
+        : item.track;
     const cleanProgress = nextTrack.isLiveRadio
       ? 0
       : Math.max(0, Math.min(nextTrack.duration || 0, progressSeconds));
+    const nextCollection = resolveTrackCollection(nextTrack, item);
+
     const updated = current.map((entry, i) =>
       i === idx
-        ? { ...entry, track: nextTrack, progressSeconds: cleanProgress }
+        ? {
+            ...entry,
+            track: nextTrack,
+            progressSeconds: cleanProgress,
+            collectionKey: nextCollection?.key || entry.collectionKey,
+            collectionType: nextCollection?.type || entry.collectionType,
+            collectionTitle: nextCollection?.title || entry.collectionTitle,
+            collectionSubtitle: nextCollection?.subtitle || entry.collectionSubtitle,
+            collectionCoverUrl:
+              entry.collectionCoverUrl || nextCollection?.coverUrl || nextTrack.coverUrl,
+          }
         : entry
     );
     writeLocal(STORAGE_KEYS.recentPlayback, updated);
   }
 
-  removeRecentPlayback(trackId: string): RecentPlaybackItem[] {
+  removeRecentPlayback(keyOrTrackId: string): RecentPlaybackItem[] {
     const current = this.getCachedRecentPlayback();
-    const updated = current.filter((item) => item.track.id !== trackId);
+    const updated = current.filter((item) => {
+      const itemKey = item.collectionKey || resolveTrackCollection(item.track, item)?.key;
+      return itemKey !== keyOrTrackId && item.track.id !== keyOrTrackId;
+    });
     writeLocal(STORAGE_KEYS.recentPlayback, updated);
     return updated;
   }
@@ -295,9 +454,12 @@ export class PocketBaseRepository {
         country_code: sanitized.countryCode ?? '',
         updated_at: sanitized.updatedAt,
       };
-      const existing = await this.pb
-        .collection('playback_state')
-        .getList(1, 1, { filter: `state_key="default" && user="${user.id}"` });
+      const existing = await this.pb.collection('playback_state').getList(1, 1, {
+        filter: this.pb.filter('state_key = {:key} && user = {:user}', {
+          key: 'default',
+          user: user.id,
+        }),
+      });
       if (existing.items.length > 0) {
         await this.pb.collection('playback_state').update(existing.items[0].id, payload);
       } else {
@@ -309,16 +471,91 @@ export class PocketBaseRepository {
   }
 
   // --- favorite_stations ---
-  async getFavoriteStations(): Promise<RadioStation[]> {
-    const local = readLocal<RadioStation[]>(STORAGE_KEYS.favorites, []).map(
-      normalizePersistedRadioStation
+  getCachedFavoriteStations(): RadioStation[] {
+    return dedupeFavoriteStations(
+      readLocal<RadioStation[]>(STORAGE_KEYS.favorites, []).map(normalizePersistedRadioStation)
     );
-    const user = this.getAuthenticatedUser();
-    if (!this.isOnline || !user) return local;
+  }
+
+  private getErrorStatus(err: unknown): number {
+    if (err && typeof err === 'object' && 'status' in err) {
+      const status = Number((err as { status?: unknown }).status);
+      return Number.isFinite(status) ? status : 0;
+    }
+    return 0;
+  }
+
+  private async fetchRemoteFavoriteRecords(userId: string): Promise<Record<string, unknown>[]> {
+    const filter = `user="${userId}"`;
+    if (this.favoritesSupportsCreatedSort) {
+      try {
+        return await this.pb.collection('favorite_stations').getFullList({
+          filter,
+          sort: '-created',
+        });
+      } catch (err) {
+        if (this.getErrorStatus(err) === 400) {
+          this.favoritesSupportsCreatedSort = false;
+        }
+        // Fall through to unsorted filtered query
+      }
+    }
+
     try {
-      const records = await this.pb.collection('favorite_stations').getFullList({ filter: `user="${user.id}"`, sort: '-created' }).catch(() =>
-        this.pb.collection('favorite_stations').getFullList({ filter: `user="${user.id}"` })
-      );
+      return await this.pb.collection('favorite_stations').getFullList({ filter });
+    } catch (err) {
+      // If the server rejects the explicit filter expression with HTTP 400, rely on the
+      // collection's listRule and filter client-side so we never expose other users' records.
+      if (this.getErrorStatus(err) === 400) {
+        const allAllowed = await this.pb.collection('favorite_stations').getFullList();
+        return allAllowed.filter((r) => !r.user || String(r.user) === userId);
+      }
+      throw err;
+    }
+  }
+
+  async getFavoriteStations(options?: { forceRemote?: boolean }): Promise<RadioStation[]> {
+    const local = this.getCachedFavoriteStations();
+    const user = this.getAuthenticatedUser();
+    if (!user) return local;
+    if (!this.isOnline && !options?.forceRemote) return local;
+
+    if (this.favoritesSyncPromise) {
+      return this.favoritesSyncPromise;
+    }
+
+    const syncTask = (async (): Promise<RadioStation[]> => {
+      let records: Record<string, unknown>[] | null = null;
+      let lastErr: unknown = null;
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          records = await this.fetchRemoteFavoriteRecords(user.id);
+          break;
+        } catch (err) {
+          lastErr = err;
+          const status = this.getErrorStatus(err);
+          // On 401/403 try refreshing the auth token once before retrying
+          if ((status === 401 || status === 403) && attempt === 0) {
+            const refreshed = await this.refreshAuth();
+            if (!refreshed) break;
+          } else if (attempt === 0) {
+            await new Promise((resolve) => window.setTimeout(resolve, 450));
+          }
+        }
+      }
+
+      if (!records) {
+        console.warn('[PocketBase] getFavoriteStations failed:', lastErr);
+        debugLogger.warn('integration', 'PocketBase', 'getFavoriteStations failed; keeping cached stations', {
+          error: lastErr instanceof Error ? lastErr.message : String(lastErr),
+        });
+        return dedupeFavoriteStations(local);
+      }
+
+      this.markOnline();
+      this.lastRemoteFavoritesSyncedUserId = user.id;
+
       const mapped = records.map((r) =>
         normalizePersistedRadioStation({
           stationuuid: String(r.stationuuid || r.id),
@@ -337,9 +574,9 @@ export class PocketBaseRepository {
         })
       );
 
-      // Push any locally saved favourites that aren't in PocketBase yet
+      // Push any locally saved favourites that aren't in PocketBase yet (capped to protect quota)
       const remoteIds = new Set(mapped.map((s) => s.stationuuid));
-      const missingRemote = local.filter((s) => !remoteIds.has(s.stationuuid));
+      const missingRemote = local.filter((s) => !remoteIds.has(s.stationuuid)).slice(0, 100);
       if (missingRemote.length > 0) {
         await Promise.allSettled(
           missingRemote.map((station) =>
@@ -366,9 +603,15 @@ export class PocketBaseRepository {
       const merged = dedupeFavoriteStations([...missingRemote, ...mapped]);
       writeLocal(STORAGE_KEYS.favorites, merged);
       return merged;
-    } catch (err) {
-      console.warn('[PocketBase] getFavoriteStations failed:', err);
-      return dedupeFavoriteStations(local);
+    })();
+
+    this.favoritesSyncPromise = syncTask;
+    try {
+      return await syncTask;
+    } finally {
+      if (this.favoritesSyncPromise === syncTask) {
+        this.favoritesSyncPromise = null;
+      }
     }
   }
 
@@ -395,7 +638,12 @@ export class PocketBaseRepository {
         if (exists) {
           const existing = await this.pb
             .collection('favorite_stations')
-            .getFirstListItem(`stationuuid="${station.stationuuid}" && user="${user.id}"`);
+            .getFirstListItem(
+              this.pb.filter('stationuuid = {:uuid} && user = {:user}', {
+                uuid: station.stationuuid,
+                user: user.id,
+              })
+            );
           await this.pb.collection('favorite_stations').delete(existing.id);
         } else {
           await this.pb.collection('favorite_stations').create({
@@ -493,10 +741,13 @@ export class PocketBaseRepository {
     const user = this.getAuthenticatedUser();
     if (!this.isOnline || !user) return;
     try {
-      for (const s of servers) {
-        const existing = await this.pb
-          .collection('upnp_devices')
-          .getList(1, 1, { filter: `device_id="${s.id}" && user="${user.id}"` });
+      for (const s of servers.slice(0, 25)) {
+        const existing = await this.pb.collection('upnp_devices').getList(1, 1, {
+          filter: this.pb.filter('device_id = {:deviceId} && user = {:user}', {
+            deviceId: s.id,
+            user: user.id,
+          }),
+        });
         if (existing.items.length === 0) {
           await this.pb.collection('upnp_devices').create({
             user: user.id,
@@ -520,13 +771,22 @@ export class PocketBaseRepository {
         entry.source === 'radio' &&
         (!entry.coverUrl ||
           isDemoAlbumArtworkUrl(entry.coverUrl) ||
+          isSynthesizedStationArtworkUrl(entry.coverUrl) ||
           entry.coverUrl.startsWith('http://'))
       ) {
+        const inferredUuid = entry.trackId?.startsWith('radio-')
+          ? entry.trackId.slice('radio-'.length)
+          : undefined;
         return {
           ...entry,
           coverUrl: resolveStationArtworkUrl({
-            favicon: isDemoAlbumArtworkUrl(entry.coverUrl) ? '' : entry.coverUrl,
+            favicon:
+              isDemoAlbumArtworkUrl(entry.coverUrl) ||
+              isSynthesizedStationArtworkUrl(entry.coverUrl)
+                ? ''
+                : entry.coverUrl,
             name: entry.title,
+            stationuuid: inferredUuid,
           }),
         };
       }
@@ -598,7 +858,8 @@ export class PocketBaseRepository {
   }
 
   private getAllowedGoogleEmails(): string[] {
-    const raw = String(import.meta.env.VITE_ALLOWED_GOOGLE_EMAILS || '');
+    const raw = String(import.meta.env.VITE_ALLOWED_GOOGLE_EMAILS || '').trim();
+    if (!raw || raw === '*') return [];
     return raw
       .split(',')
       .map((item) => item.trim().toLowerCase())
@@ -606,21 +867,35 @@ export class PocketBaseRepository {
   }
 
   private isEmailAllowed(email?: string | null): boolean {
-    if (!email) return false;
+    if (!email || !email.includes('@')) return false;
     const allowed = this.getAllowedGoogleEmails();
-    if (allowed.length === 0) return false;
+    // Public signup readiness: when VITE_ALLOWED_GOOGLE_EMAILS is unset/empty (or '*'),
+    // allow any verified Google OAuth account. Populate it with comma-separated emails
+    // only when running an invite-only closed beta. Owner-only tools remain strictly gated
+    // by isDiagnosticsOwnerEmail() regardless of this setting.
+    if (allowed.length === 0) return true;
     return allowed.includes(email.trim().toLowerCase());
   }
 
   getAuthenticatedUser(): { id: string; email: string; name?: string; avatarUrl?: string } | null {
-    if (!this.pb.authStore.isValid) return null;
+    if (!this.pb.authStore.isValid) {
+      setActiveDiagnosticsSession(null);
+      return null;
+    }
     const model = this.pb.authStore.record as Record<string, unknown> | null;
-    if (!model) return null;
+    if (!model) {
+      setActiveDiagnosticsSession(null);
+      return null;
+    }
     const email = typeof model.email === 'string' ? model.email : '';
     if (!this.isEmailAllowed(email)) {
       this.pb.authStore.clear();
+      setActiveDiagnosticsSession(null);
       return null;
     }
+    setActiveDiagnosticsSession(
+      this.pb.authStore.token ? { token: this.pb.authStore.token, email } : null
+    );
     const avatar = typeof model.avatar === 'string' && model.avatar
       ? this.pb.files.getURL(model as { id: string; collectionId: string; collectionName: string }, model.avatar)
       : undefined;
@@ -632,11 +907,35 @@ export class PocketBaseRepository {
     };
   }
 
+  async refreshAuth(): Promise<{ id: string; email: string; name?: string; avatarUrl?: string } | null> {
+    if (!this.pb.authStore.token) {
+      return null;
+    }
+    try {
+      await this.pb.collection('users').authRefresh();
+      this.markOnline();
+      return this.getAuthenticatedUser();
+    } catch (err) {
+      const status = this.getErrorStatus(err);
+      if (status === 401 || status === 403) {
+        this.pb.authStore.clear();
+        this.lastRemoteFavoritesSyncedUserId = null;
+        setActiveDiagnosticsSession(null);
+        return null;
+      }
+      // Transient network error — keep existing locally-valid session intact
+      return this.getAuthenticatedUser();
+    }
+  }
+
   async signInWithGoogle(): Promise<{ id: string; email: string; name?: string; avatarUrl?: string }> {
     const authData = await this.pb.collection('users').authWithOAuth2({
       provider: 'google',
     });
-    const email = typeof authData.record?.email === 'string' ? authData.record.email : '';
+    const email =
+      (typeof authData.record?.email === 'string' && authData.record.email) ||
+      (typeof authData.meta?.email === 'string' && authData.meta.email) ||
+      '';
     if (!this.isEmailAllowed(email)) {
       const recordId = authData.record?.id;
       if (recordId) {
@@ -647,44 +946,59 @@ export class PocketBaseRepository {
         }
       }
       this.pb.authStore.clear();
+      this.lastRemoteFavoritesSyncedUserId = null;
+      setActiveDiagnosticsSession(null);
       throw new Error('Access is restricted to approved accounts.');
     }
     const user = this.getAuthenticatedUser();
     if (!user) {
+      setActiveDiagnosticsSession(null);
       throw new Error('Access is restricted to approved accounts.');
     }
+    // We just completed a live PocketBase OAuth2 round-trip, so PocketBase is reachable.
+    this.markOnline();
+    this.lastRemoteFavoritesSyncedUserId = null;
     return user;
   }
 
   signOut(): void {
     this.pb.authStore.clear();
+    this.lastRemoteFavoritesSyncedUserId = null;
+    setActiveDiagnosticsSession(null);
   }
 
   async saveSpotifySession(session: {
     accessToken: string;
     refreshToken: string;
     expiresAt: number;
+    clientId?: string;
   }): Promise<void> {
     const user = this.getAuthenticatedUser();
     if (!this.isOnline || !user) return;
     try {
       const existing = await this.pb.collection('spotify_connections').getList(1, 1, {
-        filter: `user = "${user.id}"`,
+        filter: this.pb.filter('user = {:user}', { user: user.id }),
       });
-      const payload = {
+      const payload: Record<string, unknown> = {
         user: user.id,
         access_token: session.accessToken,
         refresh_token: session.refreshToken,
         expires_at: session.expiresAt,
         updated_at: new Date().toISOString(),
       };
+      if (session.clientId) {
+        payload.client_id = session.clientId;
+      }
       if (existing.items.length > 0) {
         await this.pb.collection('spotify_connections').update(existing.items[0].id, payload);
       } else {
         await this.pb.collection('spotify_connections').create(payload);
       }
-    } catch {
-      // Ignore if collection is not yet provisioned
+      debugLogger.implementation('PocketBase', 'Saved Spotify session to authenticated user profile');
+    } catch (err) {
+      debugLogger.warn('integration', 'PocketBase', 'Unable to save Spotify credentials to PocketBase (ensure spotify_connections collection exists)', {
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
   }
 
@@ -692,12 +1006,13 @@ export class PocketBaseRepository {
     accessToken: string;
     refreshToken: string;
     expiresAt: number;
+    clientId?: string;
   } | null> {
     const user = this.getAuthenticatedUser();
     if (!this.isOnline || !user) return null;
     try {
       const existing = await this.pb.collection('spotify_connections').getList(1, 1, {
-        filter: `user = "${user.id}"`,
+        filter: this.pb.filter('user = {:user}', { user: user.id }),
       });
       if (existing.items.length === 0) return null;
       const item = existing.items[0];
@@ -706,8 +1021,14 @@ export class PocketBaseRepository {
         accessToken: String(item.access_token),
         refreshToken: String(item.refresh_token),
         expiresAt: Number(item.expires_at) || 0,
+        clientId: typeof item.client_id === 'string' && item.client_id.trim()
+          ? item.client_id.trim()
+          : undefined,
       };
-    } catch {
+    } catch (err) {
+      debugLogger.warn('integration', 'PocketBase', 'Unable to load Spotify credentials from PocketBase', {
+        error: err instanceof Error ? err.message : String(err),
+      });
       return null;
     }
   }
@@ -717,7 +1038,7 @@ export class PocketBaseRepository {
     if (!this.isOnline || !user) return;
     try {
       const existing = await this.pb.collection('spotify_connections').getList(1, 1, {
-        filter: `user = "${user.id}"`,
+        filter: this.pb.filter('user = {:user}', { user: user.id }),
       });
       if (existing.items.length > 0) {
         await this.pb.collection('spotify_connections').delete(existing.items[0].id);

@@ -10,8 +10,9 @@
 
 const INTERACTIVE_SELECTOR = 'button, a[href], [role="button"], [data-tap-feedback]';
 const STATEFUL_TOGGLE_SELECTOR =
-  '[role="switch"], [role="checkbox"], [role="radio"], [role="tab"], [aria-checked], [aria-pressed], [aria-current="page"], [aria-selected]';
-const EXCLUDED_SELECTOR = 'input, textarea, select, [role="slider"], [data-no-tap-status]';
+  '[role="switch"], [role="checkbox"], [aria-checked]';
+const EXCLUDED_SELECTOR =
+  'input, textarea, select, [role="slider"], [data-no-tap-status], .verlune-artwork-trigger';
 const SCROLL_CANCEL_THRESHOLD_PX = 14;
 const CONFIRM_DURATION_MS = 260;
 
@@ -59,8 +60,12 @@ export function installTapGestureFeedback(): void {
       return null;
     }
 
-    // Skip items that already maintain a persistent enabled/disabled status unless explicitly opted in
-    if (el.dataset.tapFeedback !== 'true' && el.matches(STATEFUL_TOGGLE_SELECTOR)) {
+    // Skip binary switches & hero primary toggle pills unless opted in
+    if (
+      el.dataset.tapFeedback !== 'true' &&
+      (el.matches(STATEFUL_TOGGLE_SELECTOR) ||
+        (el.hasAttribute('aria-pressed') && Boolean(el.closest('.verlune-hero-stage'))))
+    ) {
       return null;
     }
 

@@ -37,6 +37,24 @@ export function parseLRC(lrcText?: string | null): LyricLine[] {
   return parsed.sort((a, b) => a.time - b.time);
 }
 
+const PLACEHOLDER_LYRIC_REGEX =
+  /^(?:[\s♪♫♬♩🎵🎶•·….,\-—–~_*|\\/()[\]]+|(?:\(|\[)?\s*(?:instrumental|music|interlude|outro|intro|solo|no lyrics)\s*(?:\)|\])?)$/i;
+
+export function hasSubstantiveLyrics(lines: LyricLine[]): boolean {
+  if (!Array.isArray(lines) || lines.length === 0) return false;
+  let meaningfulCount = 0;
+  for (const line of lines) {
+    const text = (line.text || '').trim();
+    if (!text) continue;
+    if (PLACEHOLDER_LYRIC_REGEX.test(text)) continue;
+    if (/[\p{L}\p{N}]/u.test(text)) {
+      meaningfulCount += 1;
+      if (meaningfulCount >= 2) return true;
+    }
+  }
+  return false;
+}
+
 export function getActiveLyricIndex(lines: LyricLine[], currentTime: number): number {
   if (lines.length === 0) return -1;
   let active = -1;

@@ -11,7 +11,7 @@ export interface TrackVuSample {
   peakR: number;
 }
 
-function hashUnit(seed: string): number {
+export function hashTrackUnit(seed: string): number {
   let h = 2166136261;
   for (let i = 0; i < seed.length; i++) {
     h ^= seed.charCodeAt(i);
@@ -28,7 +28,7 @@ function dbToLinear(db: number): number {
 /**
  * Binary-search interpolation over a sorted TrackLoudnessPoint timeline.
  */
-function sampleTimeline(
+export function sampleAudioTimeline(
   timeline: TrackLoudnessPoint[],
   playbackSec: number
 ): { db: number; peakDb: number; transient: number } | null {
@@ -67,10 +67,10 @@ function sampleTimeline(
   const span = Math.max(0.02, b.t - a.t);
   const frac = Math.max(0, Math.min(1, (playbackSec - a.t) / span));
 
-  // Fast initial transient crest right after segment onset, settling smoothly toward next segment
   const attackShape = Math.exp(-frac * 3.8);
   const baseDb = a.db + (b.db - a.db) * frac;
-  const peakDb = a.peakDb * (0.45 + 0.55 * attackShape) + b.peakDb * (1 - (0.45 + 0.55 * attackShape));
+  const peakDb =
+    a.peakDb * (0.45 + 0.55 * attackShape) + b.peakDb * (1 - (0.45 + 0.55 * attackShape));
   const db = baseDb + (a.peakDb - a.db) * attackShape * 0.42;
 
   return {
@@ -86,8 +86,8 @@ function sampleTimeline(
  *
  * Priority:
  * 1. Exact time-aligned Spotify Audio Analysis timeline (`audioProfile.timeline`) when available.
- * 2. Track-calibrated musical envelope using real BPM, integrated loudnessDb, energy,
- *    acousticness, danceability, speechiness, valence, genre, and trackDuration.
+ * 2. Track-calibrated musical envelope using real BPM, integrated loudnessDb, measured preview
+ *    spectral profile & stereo width, energy, acousticness, danceability, speechiness, genre, and duration.
  */
 export function computeTrackSyncedVuSample(params: {
   playbackSec: number;
@@ -97,14 +97,19 @@ export function computeTrackSyncedVuSample(params: {
   const { playbackSec, trackDuration = 0, audioProfile } = params;
   const t = Math.max(0, playbackSec);
 
+  const stereoWidthScale = Math.max(
+    0.28,
+    Math.min(1.45, (audioProfile?.spectralProfile?.stereoWidth ?? 0.52) / 0.52)
+  );
+
   // 1. Exact Spotify Audio Analysis timeline (segment-level loudness locked to playbackSec)
   if (audioProfile?.timeline && audioProfile.timeline.length >= 4) {
-    const pt = sampleTimeline(audioProfile.timeline, t);
+    const pt = sampleAudioTimeline(audioProfile.timeline, t);
     if (pt) {
       const rmsMono = dbToLinear(pt.db);
       const peakMono = dbToLinear(pt.peakDb);
-      // Subtle stereo decorrelation modulated by local energy & musical panning
-      const pan = 0.085 * Math.sin(t * 2.35 + 0.4) + 0.045 * Math.cos(t * 5.1);
+      const pan =
+        (0.085 * Math.sin(t * 2.35 + 0.4) + 0.045 * Math.cos(t * 5.1)) * stereoWidthScale;
       const rmsL = rmsMono * (1 + pan);
       const rmsR = rmsMono * (1 - pan);
       const peakL = peakMono * (1 + pan * 0.8);
@@ -113,7 +118,7 @@ export function computeTrackSyncedVuSample(params: {
     }
   }
 
-  // 2. Track-profile-driven musical dynamics model (strictly differentiated by genre, loudness, acousticness, speechiness)
+  // 2. Track-profile-driven musical dynamics model
   const bpm = Math.max(46, Math.min(205, audioProfile?.tempo ?? 112));
   const energy = Math.max(0.05, Math.min(1, audioProfile?.energy ?? 0.62));
   const dance = Math.max(0.05, Math.min(1, audioProfile?.danceability ?? 0.58));
@@ -127,19 +132,19 @@ export function computeTrackSyncedVuSample(params: {
     Math.min(18, audioProfile?.dynamicRangeDb ?? (5 + acoustic * 7 + (1 - energy) * 4))
   );
 
-  // Deterministic per-track phrasing seed so different tracks have distinct cadence & structure
+  const subWeight = audioProfile?.spectralProfile?.bands?.[0] ?? 1.0;
+  const bassWeight = audioProfile?.spectralProfile?.bands?.[1] ?? 1.0;
+  const lowEndPresence = Math.max(0.65, Math.min(1.45, subWeight * 0.55 + bassWeight * 0.45));
+
   const seedKey =
     audioProfile?.trackKey ||
     `${Math.round(bpm)}:${Math.round(loudnessDb * 10)}:${Math.round(energy * 100)}:${audioProfile?.genre ?? ''}`;
-  const sA = hashUnit(`${seedKey}:a`);
-  const sB = hashUnit(`${seedKey}:b`);
-  const sC = hashUnit(`${seedKey}:c`);
+  const sA = hashTrackUnit(`${seedKey}:a`);
+  const sB = hashTrackUnit(`${seedKey}:b`);
+  const sC = hashTrackUnit(`${seedKey}:c`);
 
-  // Calibrate base RMS level directly from the track's real integrated loudness (dBFS).
-  // Quiet jazz/classical (-24 dB) naturally sits far lower on the VU scale than a -6 dB rock/pop master.
   const baseRmsDbfs = Math.max(-32, Math.min(-8.5, loudnessDb - 3.2));
 
-  // Natural intro swell & outro fade aligned with real track duration
   let boundaryEnv = 1;
   if (trackDuration > 25) {
     const introLen = 2.5 + acoustic * 4.5;
@@ -161,7 +166,7 @@ export function computeTrackSyncedVuSample(params: {
   const beatInBar = beatIndex % 4;
   const barIdx = Math.floor(beatPhase / 4);
 
-  // Speech / podcast / talk radio cadence (syllabic bursts with realistic pauses)
+  // Speech / podcast / talk radio cadence
   if (speechiness >= 0.42) {
     const sentencePos = (t * (0.42 + sA * 0.15) + sB * 3) % 1;
     const isBreathPause = sentencePos > 0.84;
@@ -172,7 +177,7 @@ export function computeTrackSyncedVuSample(params: {
     const levelLin = isBreathPause
       ? dbToLinear(baseRmsDbfs - 18)
       : dbToLinear(baseRmsDbfs + (syllable - 0.5) * 9) * boundaryEnv;
-    const pan = 0.03 * Math.sin(t * 1.4);
+    const pan = 0.03 * Math.sin(t * 1.4) * stereoWidthScale;
     return {
       rmsL: levelLin * (1 + pan),
       rmsR: levelLin * (1 - pan),
@@ -181,7 +186,7 @@ export function computeTrackSyncedVuSample(params: {
     };
   }
 
-  // Acoustic / classical / ambient / ballad phrasing (legato swells, no artificial EDM kick)
+  // Acoustic / classical / ambient / ballad phrasing
   const isLegatoStyle = acoustic >= 0.62 || (energy <= 0.34 && dance <= 0.45);
   if (isLegatoStyle) {
     const phraseWave =
@@ -194,11 +199,11 @@ export function computeTrackSyncedVuSample(params: {
     const microExpress =
       0.08 * Math.sin(t * (2.1 + valence * 1.4) + sA * 5) +
       0.05 * Math.cos(t * (3.7 + sC * 1.8));
-    // Map dynamic expression over the track's dynamicRangeDb
-    const offsetDb = (phraseWave - 0.52) * dynamicRangeDb * 0.95 + (noteAttack + microExpress) * 7.5;
+    const offsetDb =
+      (phraseWave - 0.52) * dynamicRangeDb * 0.95 + (noteAttack + microExpress) * 7.5;
     const rmsMono = dbToLinear(baseRmsDbfs + offsetDb) * boundaryEnv;
     const crestFactor = 2.0 + acoustic * 0.9;
-    const pan = 0.11 * Math.sin(t * (1.35 + sB * 0.6) + sA * 3);
+    const pan = 0.11 * Math.sin(t * (1.35 + sB * 0.6) + sA * 3) * stereoWidthScale;
     return {
       rmsL: rmsMono * (1 + pan),
       rmsR: rmsMono * (1 - pan),
@@ -207,36 +212,38 @@ export function computeTrackSyncedVuSample(params: {
     };
   }
 
-  // Rhythmic / Pop / Rock / Electronic / Jazz-Groove model calibrated to real BPM & profile
-  // Deterministic 24-bar song form (intro/verse/pre-chorus/chorus/breakdown/chorus)
+  // Rhythmic / Pop / Rock / Electronic / Hip-Hop / Jazz-Groove model
   const formBar = (barIdx + Math.floor(sC * 4)) % 24;
   let sectionDb = 0;
   if (formBar < 4) {
-    sectionDb = -3.2 + energy * 1.2; // Verse / opening groove
+    sectionDb = -3.2 + energy * 1.2;
   } else if (formBar < 8) {
-    sectionDb = -1.4 + energy * 0.8; // Verse build
+    sectionDb = -1.4 + energy * 0.8;
   } else if (formBar === 8) {
-    sectionDb = -4.2; // Pre-chorus breath / drop-in
+    sectionDb = -4.2;
   } else if (formBar < 17) {
-    sectionDb = 1.6 + energy * 0.9; // Chorus peak
+    sectionDb = 1.6 + energy * 0.9;
   } else if (formBar < 20) {
-    sectionDb = -2.2; // Bridge / turnaround
+    sectionDb = -2.2;
   } else {
-    sectionDb = 0.8 + energy * 0.6; // Refrain
+    sectionDb = 0.8 + energy * 0.6;
   }
 
   const percussiveDrive = Math.max(0.15, (1 - acoustic * 0.72) * (0.4 + dance * 0.6));
   const kickAccent = beatInBar === 0 ? 1.0 : beatInBar === 2 ? 0.78 : 0.25 + dance * 0.2;
   const kickPulse =
-    Math.exp(-beatFrac * (5.4 + energy * 2.2)) * kickAccent * percussiveDrive * (0.35 + energy * 0.5);
+    Math.exp(-beatFrac * (5.4 + energy * 2.2)) *
+    kickAccent *
+    percussiveDrive *
+    (0.35 + energy * 0.5) *
+    lowEndPresence;
 
   const snareBeat = beatInBar === 1 || beatInBar === 3 ? 1.0 : 0.12;
   const snarePulse =
     Math.exp(-beatFrac * (7.2 + energy * 2.6)) * snareBeat * percussiveDrive * (0.28 + energy * 0.45);
 
   const offbeatFrac = (beatPhase * 2 + 0.5) % 1;
-  const hihatShimmer =
-    Math.exp(-offbeatFrac * 10.5) * percussiveDrive * energy * 0.18;
+  const hihatShimmer = Math.exp(-offbeatFrac * 10.5) * percussiveDrive * energy * 0.18;
 
   const melodicVocalSwell =
     0.58 +
@@ -249,12 +256,10 @@ export function computeTrackSyncedVuSample(params: {
     melodicVocalSwell * (0.62 + energy * 0.24) + kickPulse * 0.62 + snarePulse * 0.48 + hihatShimmer
   );
 
-  // Convert envelopeMod around ~1.0 into dB shift scaled by dynamic range
   const modDb = Math.max(-14, Math.min(5.5, 20 * Math.log10(envelopeMod)));
   const rmsMono = dbToLinear(baseRmsDbfs + sectionDb + modDb) * boundaryEnv;
 
-  // Realistic stereo panning: kick stays centered, guitar/keys/snare spread subtly across L/R
-  const stereoSpread = 0.06 + (1 - acoustic * 0.3) * 0.08;
+  const stereoSpread = (0.06 + (1 - acoustic * 0.3) * 0.08) * stereoWidthScale;
   const pan =
     stereoSpread * Math.sin(t * (2.1 + sA * 1.1) + sB * 3) +
     stereoSpread * 0.55 * Math.cos(beatPhase * Math.PI * 0.75 + sC * 5);

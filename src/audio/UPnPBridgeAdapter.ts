@@ -1,3 +1,4 @@
+import { connectionStatusStore } from '../services/connectionStatusStore';
 import { debugLogger, sanitizeUrlForLog } from '../services/debugLogger';
 import type { Track, UPnPServer } from '../types/media';
 import type { LocalWebAudioAdapter } from './LocalWebAudioAdapter';
@@ -56,6 +57,11 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
       this.disconnectSocket();
       this.socketStatus = 'demo-ready';
       this.servers = [];
+      connectionStatusStore.reportSource('upnp', {
+        phase: 'idle',
+        label: 'Ready',
+        detail: 'Local folder mode active. Switch to Live Node Bridge to discover network UPnP/DLNA servers.',
+      });
       this.onDiscoveryChange?.(
         this.servers,
         'demo-ready',
@@ -70,6 +76,11 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
     this.wsUrl = url;
     this.disconnectSocket();
     this.socketStatus = 'connecting';
+    connectionStatusStore.reportSource('upnp', {
+      phase: 'connecting',
+      label: 'Connecting…',
+      detail: `Connecting to UPnP bridge at ${url}…`,
+    });
     this.onDiscoveryChange?.(this.servers, 'connecting', `Connecting to ${url}...`);
 
     try {
@@ -80,6 +91,12 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
         if (ws.readyState === WebSocket.CONNECTING) {
           ws.close();
           this.socketStatus = 'error';
+          connectionStatusStore.reportSource('upnp', {
+            phase: 'error',
+            label: 'Bridge unreachable',
+            detail: `Timed out connecting to UPnP bridge at ${url}.`,
+            action: { kind: 'retry', label: 'Retry UPnP bridge' },
+          });
           this.onDiscoveryChange?.(
             [],
             'error',
@@ -91,6 +108,11 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
       ws.onopen = () => {
         window.clearTimeout(timeout);
         this.socketStatus = 'connected';
+        connectionStatusStore.reportSource('upnp', {
+          phase: 'connected',
+          label: 'Connected',
+          detail: `Connected to UPnP bridge at ${url}.`,
+        });
         debugLogger.implementation('UPnPBridgeAdapter', `Connected to UPnP WebSocket bridge`, {
           url: sanitizeUrlForLog(url),
         });
@@ -108,6 +130,11 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
           };
           if (payload.type === 'SERVERS_DISCOVERED' && Array.isArray(payload.servers)) {
             this.servers = payload.servers;
+            connectionStatusStore.reportSource('upnp', {
+              phase: 'connected',
+              label: 'Connected',
+              detail: `Discovered ${payload.servers.length} UPnP server(s).`,
+            });
             this.onDiscoveryChange?.(this.servers, 'connected', `Discovered ${payload.servers.length} UPnP server(s).`);
           } else if (payload.type === 'VOLUME_SYNC' && typeof payload.volume === 'number') {
             if (performance.now() - this.lastVolumeWriteAt > 350) {
@@ -128,6 +155,12 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
       ws.onerror = () => {
         window.clearTimeout(timeout);
         this.socketStatus = 'error';
+        connectionStatusStore.reportSource('upnp', {
+          phase: 'error',
+          label: 'Bridge offline',
+          detail: `No local UPnP bridge detected at ${url}.`,
+          action: { kind: 'retry', label: 'Retry UPnP bridge' },
+        });
         debugLogger.warn('integration', 'UPnPBridgeAdapter', `No local UPnP bridge detected at ${sanitizeUrlForLog(url)}`);
         this.onDiscoveryChange?.(
           [],
@@ -140,11 +173,22 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
         window.clearTimeout(timeout);
         if (this.mode === 'live' && this.socketStatus === 'connected') {
           this.socketStatus = 'disconnected';
+          connectionStatusStore.reportSource('upnp', {
+            phase: 'lost-connection',
+            label: 'Lost connection',
+            detail: 'UPnP bridge connection closed unexpectedly.',
+            action: { kind: 'retry', label: 'Reconnect UPnP' },
+          });
           this.onDiscoveryChange?.([], 'disconnected', 'UPnP bridge connection closed.');
         }
       };
     } catch (err) {
       this.socketStatus = 'error';
+      connectionStatusStore.reportSource('upnp', {
+        phase: 'error',
+        label: 'Invalid bridge URL',
+        detail: `Invalid WebSocket URL (${url}) or blocked local socket.`,
+      });
       debugLogger.error('integration', 'UPnPBridgeAdapter', `Invalid or blocked UPnP WebSocket URL (${sanitizeUrlForLog(url)})`, err);
       this.onDiscoveryChange?.(
         [],

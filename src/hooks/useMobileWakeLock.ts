@@ -62,9 +62,39 @@ export function isMobileOrTabletDevice(): boolean {
   return false;
 }
 
+/**
+ * Detects handheld mobile phones (iPhone, Android phone, etc.), excluding larger tablets
+ * like iPadOS where desktop-class playback policies often apply.
+ */
+export function isMobilePhoneDevice(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+
+  const nav = navigator as NavigatorWithUAData;
+  if (nav.userAgentData?.mobile) return true;
+
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua)) {
+    return true;
+  }
+  // Android phones include "Mobile" in UA; Android tablets typically omit "Mobile"
+  if (/Android/i.test(ua) && /Mobile/i.test(ua)) {
+    return true;
+  }
+
+  const touchPoints = navigator.maxTouchPoints ?? 0;
+  const shortestSide = Math.min(window.innerWidth || 0, window.innerHeight || 0);
+  if (touchPoints > 0 && shortestSide > 0 && shortestSide <= 540) {
+    return true;
+  }
+
+  return false;
+}
+
 export interface UseMobileWakeLockOptions {
   mode: ScreenWakeLockMode;
   isPlaying: boolean;
+  /** Forces the screen wake lock active regardless of user wake-lock preference (e.g., Car Mode). */
+  forceAwake?: boolean;
 }
 
 /**
@@ -73,7 +103,11 @@ export interface UseMobileWakeLockOptions {
  * and falls back to an ultra-lightweight silent 1fps muted inline canvas video stream when
  * Wake Lock is unsupported or blocked by an iframe permissions policy.
  */
-export function useMobileWakeLock({ mode, isPlaying }: UseMobileWakeLockOptions): void {
+export function useMobileWakeLock({
+  mode,
+  isPlaying,
+  forceAwake = false,
+}: UseMobileWakeLockOptions): void {
   const sentinelRef = useRef<WakeLockSentinelLike | null>(null);
   const acquiringRef = useRef<boolean>(false);
   const wakeLockBlockedRef = useRef<boolean>(false);
@@ -84,7 +118,8 @@ export function useMobileWakeLock({ mode, isPlaying }: UseMobileWakeLockOptions)
 
   const isMobileTablet = isMobileOrTabletDevice();
   const shouldKeepAwake =
-    isMobileTablet && (mode === 'always' || (mode === 'playing' && isPlaying));
+    forceAwake ||
+    (isMobileTablet && (mode === 'always' || (mode === 'playing' && isPlaying)));
 
   useEffect(() => {
     const releaseFallbackVideo = () => {
@@ -231,8 +266,10 @@ export function useMobileWakeLock({ mode, isPlaying }: UseMobileWakeLockOptions)
         }
       }
 
-      // If native Wake Lock is unsupported or blocked, use silent inline video fallback on gesture
-      if (!sentinelRef.current && fromUserGesture) {
+      // If native Wake Lock is unsupported or blocked, only use the silent inline video fallback
+      // in explicit forceAwake modes (e.g. Car Mode) so a hidden <video> stream never competes
+      // for Android/iOS media audio focus during regular mobile audio playback.
+      if (!sentinelRef.current && fromUserGesture && forceAwake) {
         await startSilentVideoFallback(fromUserGesture);
       }
     };
@@ -268,5 +305,5 @@ export function useMobileWakeLock({ mode, isPlaying }: UseMobileWakeLockOptions)
       window.removeEventListener('keydown', handleUserGesture);
       void releaseWakeLock();
     };
-  }, [shouldKeepAwake]);
+  }, [shouldKeepAwake, forceAwake]);
 }

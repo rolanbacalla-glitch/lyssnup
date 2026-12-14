@@ -1,5 +1,5 @@
 import { memo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { VolumeKnobPopover } from './VolumeKnobPopover';
 import {
   Cast,
@@ -22,10 +22,14 @@ import type {
   StreamingQualityTier,
   Track,
 } from '../types/media';
-import { formatTime } from '../utils/lrcParser';
-import { generateStationBrandArtwork, resolveStationProgressiveArtwork } from '../utils/stationArtwork';
-import { ProgressiveArtwork } from './ProgressiveArtwork';
+import { generateStationBrandArtwork } from '../utils/stationArtwork';
+import {
+  formatQualityOptionSpec,
+  formatTechnicalSpecOnly,
+} from '../utils/audioSpecFormatter';
 import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
+import { SourceLine } from './SourceLine';
+import { TrackProgressScrubber } from './TrackProgressScrubber';
 
 interface BottomControlDockProps {
   currentTrack: Track;
@@ -38,6 +42,7 @@ interface BottomControlDockProps {
   repeat: 'off' | 'all' | 'one';
   queueCount: number;
   isQueueOpen: boolean;
+  isQueueDocked?: boolean;
   isSidebarExpanded: boolean;
   outputDevices: OutputDevice[];
   activeOutputId: string;
@@ -56,6 +61,7 @@ interface BottomControlDockProps {
   onToggleQueue: () => void;
   onSelectOutput: (id: string) => void;
   onScanOutputs?: (requestBrowserPrompt?: boolean) => void;
+  onRefreshSpotifyDevices?: () => Promise<void> | void;
   onAddCustomOutput?: (params: {
     name: string;
     protocol: OutputProtocolType;
@@ -66,6 +72,8 @@ interface BottomControlDockProps {
   onRemoveCustomOutput?: (id: string) => void;
   onSelectTrackQuality: (trackId: string, tier: StreamingQualityTier) => void;
   onOpenNowPlaying: () => void;
+  /** Optional connected Spotify account tier (e.g. 'premium' | 'free') for source attribution */
+  spotifyProduct?: string | null;
 }
 
 const DockMobileProgressHairline = memo(function DockMobileProgressHairline({
@@ -95,82 +103,7 @@ const DockMobileProgressHairline = memo(function DockMobileProgressHairline({
   );
 });
 
-const DockProgressStrip = memo(function DockProgressStrip({
-  duration,
-  fallbackDuration,
-  externalTime,
-  onSeek,
-}: {
-  duration: number;
-  fallbackDuration: number;
-  externalTime?: number;
-  onSeek: (seconds: number) => void;
-}) {
-  const storeTime = usePlaybackTime();
-  const [dragValue, setDragValue] = useState<number | null>(null);
-  const isPointerDraggingRef = useRef(false);
-  const liveTime = externalTime ?? storeTime;
-  const currentTime = dragValue ?? liveTime;
-  const safeDuration = Math.max(1, duration || fallbackDuration);
-  const progressPct = Math.min(100, Math.max(0, (currentTime / safeDuration) * 100));
-  const remaining = Math.max(0, safeDuration - currentTime);
 
-  const commitDrag = (targetVal?: number) => {
-    isPointerDraggingRef.current = false;
-    const finalTime = targetVal ?? dragValue;
-    setDragValue(null);
-    if (finalTime !== null) {
-      onSeek(finalTime);
-    }
-  };
-
-  return (
-    <div className="hidden @min-[520px]/dock:flex items-center gap-3">
-      <span className="font-mono-tabular text-[11px] text-[#9CA3AF] w-10 text-right shrink-0">
-        {formatTime(currentTime)}
-      </span>
-
-      <div className="relative flex-1 flex items-center h-4 group">
-        <div className="verlune-scrub-track h-1.5 w-full rounded-full bg-white/15 overflow-hidden group-hover:h-2 transition-all">
-          <div
-            className="verlune-scrub-fill h-full rounded-full bg-white transition-[width] duration-100"
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
-        <input
-          type="range"
-          aria-label="Seek track position"
-          min={0}
-          max={safeDuration}
-          step={0.1}
-          value={Math.min(currentTime, safeDuration)}
-          onPointerDown={() => {
-            isPointerDraggingRef.current = true;
-          }}
-          onPointerUp={(e) => {
-            commitDrag(Number.parseFloat(e.currentTarget.value));
-          }}
-          onPointerCancel={() => {
-            commitDrag();
-          }}
-          onChange={(e) => {
-            const val = Number.parseFloat(e.target.value);
-            if (isPointerDraggingRef.current) {
-              setDragValue(val);
-            } else {
-              onSeek(val);
-            }
-          }}
-          className="lyssnup-slider absolute inset-0 w-full"
-        />
-      </div>
-
-      <span className="font-mono-tabular text-[11px] text-[#9CA3AF] w-11">
-        -{formatTime(remaining)}
-      </span>
-    </div>
-  );
-});
 
 export const BottomControlDock = memo(function BottomControlDock({
   currentTrack,
@@ -183,6 +116,7 @@ export const BottomControlDock = memo(function BottomControlDock({
   repeat,
   queueCount,
   isQueueOpen,
+  isQueueDocked = false,
   isSidebarExpanded,
   outputDevices,
   activeOutputId,
@@ -201,16 +135,19 @@ export const BottomControlDock = memo(function BottomControlDock({
   onToggleQueue,
   onSelectOutput,
   onScanOutputs,
+  onRefreshSpotifyDevices,
   onAddCustomOutput,
   onRemoveCustomOutput,
   onSelectTrackQuality,
   onOpenNowPlaying,
+  spotifyProduct,
 }: BottomControlDockProps) {
+  const prefersReducedMotion = useReducedMotion();
   const [showOutputMenu, setShowOutputMenu] = useState(false);
   const [showQualityMenu, setShowQualityMenu] = useState(false);
   const outputButtonRef = useRef<HTMLButtonElement>(null);
 
-  const isLiveRadio = Boolean(currentTrack.isLiveRadio);
+  const isLiveRadio = Boolean(currentTrack.isLiveRadio || currentTrack.source === 'radio');
   const stationName = currentTrack.radioStation?.name || currentTrack.title;
 
   const displayTitle = isLiveRadio
@@ -235,17 +172,21 @@ export const BottomControlDock = memo(function BottomControlDock({
 
   return (
     <div
-      className={`pointer-events-none fixed inset-x-0 bottom-[5.25rem] md:bottom-6 z-40 px-3 sm:px-6 transition-[padding] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-        isSidebarExpanded ? 'md:pl-[264px]' : 'md:pl-[96px]'
-      }`}
+      className={`hidden sm:block pointer-events-none fixed inset-x-0 bottom-4 md:bottom-6 z-40 px-3 sm:px-5 md:px-6 transition-[padding] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        isSidebarExpanded ? 'sm:pl-[256px] md:pl-[264px]' : 'sm:pl-[80px] md:pl-[96px]'
+      } ${isQueueDocked ? 'xl:pr-[384px]' : ''}`}
     >
       <div className="@container/dock pointer-events-auto relative mx-auto max-w-[1160px]">
         {/* Quality Selector Popover */}
         {showQualityMenu && hasMultipleQualities && (
           <motion.div
-            initial={{ opacity: 0, y: 10, scale: 0.97 }}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+            transition={
+              prefersReducedMotion
+                ? { duration: 0.01 }
+                : { type: 'spring', stiffness: 320, damping: 26 }
+            }
             className="verlune-floating-popover absolute right-2 sm:right-6 bottom-[calc(100%+14px)] w-72 max-w-[calc(100vw-1.5rem)] rounded-3xl bg-[#070709]/95 backdrop-blur-2xl border border-white/15 p-4 shadow-[0_24px_64px_rgba(0,0,0,0.9)]"
           >
             <div className="flex items-center justify-between pb-3 border-b border-white/10">
@@ -276,7 +217,7 @@ export const BottomControlDock = memo(function BottomControlDock({
                         {q.label}
                       </p>
                       <p className="font-mono-tabular text-xs text-[#9CA3AF] truncate">
-                        {q.bitDepth} · {q.sampleRate} {q.format}
+                        {formatQualityOptionSpec(q)}
                       </p>
                     </div>
                     {selected && <Check className="h-4 w-4 shrink-0 text-white" />}
@@ -300,6 +241,7 @@ export const BottomControlDock = memo(function BottomControlDock({
               onDisconnectGoogleCast={onDisconnectGoogleCast}
               onSelectOutput={onSelectOutput}
               onScanDevices={onScanOutputs}
+              onRefreshSpotifyDevices={onRefreshSpotifyDevices}
               onAddCustomEndpoint={onAddCustomOutput}
               onRemoveCustomEndpoint={onRemoveCustomOutput}
               onClose={() => setShowOutputMenu(false)}
@@ -325,7 +267,7 @@ export const BottomControlDock = memo(function BottomControlDock({
             <button
               type="button"
               onClick={onOpenNowPlaying}
-              className="flex min-w-0 flex-1 items-center gap-2.5 @min-[520px]/dock:gap-3 text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-xl"
+              className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 @min-[520px]/dock:gap-3 text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-xl"
             >
               <ProgressiveArtwork
                 key={currentTrack.coverUrl}
@@ -363,37 +305,48 @@ export const BottomControlDock = memo(function BottomControlDock({
                     : undefined
                 }
                 alt={currentTrack.title}
-                shape="none"
-                className="h-10 w-10 @min-[520px]/dock:h-11 @min-[520px]/dock:w-11 shrink-0 rounded-xl border border-white/15 transition-transform duration-200 group-hover:scale-105"
-                imgClassName="h-full w-full object-cover"
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  if (!isLiveRadio || e.currentTarget.dataset.fallbackApplied) return;
+                  e.currentTarget.dataset.fallbackApplied = '1';
+                  e.currentTarget.src = generateStationBrandArtwork(
+                    currentTrack.radioStation?.name || currentTrack.title,
+                    currentTrack.radioStation?.countrycode || currentTrack.countryCode,
+                    currentTrack.radioStation?.tags
+                  );
+                }}
+                className="h-10 w-10 @min-[520px]/dock:h-11 @min-[520px]/dock:w-11 shrink-0 rounded-xl object-cover border border-white/15 transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
               />
               <div className="min-w-0 flex-1">
                 <p className="font-display text-sm font-semibold text-white truncate">
                   {displayTitle}
                 </p>
                 <p className="text-xs text-[#9CA3AF] truncate">
-                  {isLiveRadio
-                    ? isPlaying
-                      ? `LIVE · ${displaySubtitle}`
-                      : `PAUSED · ${displaySubtitle}`
-                    : displaySubtitle}
+                  {displaySubtitle}
                 </p>
+                <SourceLine
+                  track={currentTrack}
+                  isPlaying={isPlaying}
+                  spotifyProduct={spotifyProduct}
+                  variant="compact"
+                  className="mt-0.5"
+                />
               </div>
             </button>
 
             {/* Center Transport Controls */}
-            {/* When listening to Live Radio, only Play/Stop is valid; Shuffle, Previous, Next & Repeat remain visible as greyed-out outline icons and cannot be enabled */}
+            {/* Shuffle, Previous, Next & Repeat render as bare icons across all themes; Play/Pause remains the focal button */}
             <div className="flex items-center gap-1 @min-[520px]/dock:gap-1.5 @min-[760px]/dock:gap-2.5 @min-[920px]/dock:gap-4 shrink-0">
               <motion.button
                 type="button"
                 disabled={isLiveRadio}
                 aria-disabled={isLiveRadio}
                 animate={{
-                  scale: !isLiveRadio && shuffle ? 1.12 : 1,
+                  scale: !isLiveRadio && shuffle ? 1.1 : 1,
                   opacity: 1,
                 }}
                 whileHover={
-                  isLiveRadio ? undefined : { scale: shuffle ? 1.15 : 1.06 }
+                  isLiveRadio ? undefined : { scale: shuffle ? 1.14 : 1.08 }
                 }
                 whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
@@ -407,12 +360,12 @@ export const BottomControlDock = memo(function BottomControlDock({
                 }
                 aria-label="Toggle shuffle"
                 aria-pressed={!isLiveRadio && shuffle}
-                className={`hidden @min-[760px]/dock:flex h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                className={`verlune-dock-plain-icon hidden @min-[760px]/dock:flex h-9 w-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isLiveRadio
-                    ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
+                    ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
                     : shuffle
-                      ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
-                      : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
+                      ? 'verlune-dock-plain-icon-active text-white'
+                      : 'text-[#9CA3AF] hover:text-white'
                 }`}
               >
                 <Shuffle className="h-4 w-4 stroke-[1.75]" />
@@ -426,7 +379,7 @@ export const BottomControlDock = memo(function BottomControlDock({
                   scale: 1,
                   opacity: 1,
                 }}
-                whileHover={isLiveRadio ? undefined : { scale: 1.06 }}
+                whileHover={isLiveRadio ? undefined : { scale: 1.08 }}
                 whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={() => {
@@ -438,10 +391,10 @@ export const BottomControlDock = memo(function BottomControlDock({
                     : 'Previous track'
                 }
                 aria-label="Previous track"
-                className={`hidden @min-[520px]/dock:flex h-9 w-9 @min-[760px]/dock:h-10 @min-[760px]/dock:w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                className={`verlune-dock-plain-icon hidden @min-[520px]/dock:flex h-9 w-9 @min-[760px]/dock:h-10 @min-[760px]/dock:w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isLiveRadio
-                    ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
-                    : 'text-white/85 hover:bg-white/[0.08] hover:text-white'
+                    ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
+                    : 'text-white/85 hover:text-white'
                 }`}
               >
                 <SkipBack
@@ -477,7 +430,7 @@ export const BottomControlDock = memo(function BottomControlDock({
                   scale: 1,
                   opacity: 1,
                 }}
-                whileHover={isLiveRadio ? undefined : { scale: 1.06 }}
+                whileHover={isLiveRadio ? undefined : { scale: 1.08 }}
                 whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                 onClick={() => {
@@ -489,10 +442,10 @@ export const BottomControlDock = memo(function BottomControlDock({
                     : 'Next track'
                 }
                 aria-label="Next track"
-                className={`${isLiveRadio ? 'hidden @min-[520px]/dock:flex' : 'flex'} h-10 w-10 @min-[520px]/dock:h-9 @min-[520px]/dock:w-9 @min-[760px]/dock:h-10 @min-[760px]/dock:w-10 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                className={`verlune-dock-plain-icon ${isLiveRadio ? 'hidden @min-[520px]/dock:flex' : 'flex'} h-10 w-10 @min-[520px]/dock:h-9 @min-[520px]/dock:w-9 @min-[760px]/dock:h-10 @min-[760px]/dock:w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isLiveRadio
-                    ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
-                    : 'text-white/85 hover:bg-white/[0.08] hover:text-white'
+                    ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
+                    : 'text-white/85 hover:text-white'
                 }`}
               >
                 <SkipForward
@@ -507,11 +460,11 @@ export const BottomControlDock = memo(function BottomControlDock({
                 disabled={isLiveRadio}
                 aria-disabled={isLiveRadio}
                 animate={{
-                  scale: !isLiveRadio && repeat !== 'off' ? 1.12 : 1,
+                  scale: !isLiveRadio && repeat !== 'off' ? 1.1 : 1,
                   opacity: 1,
                 }}
                 whileHover={
-                  isLiveRadio ? undefined : { scale: repeat !== 'off' ? 1.15 : 1.06 }
+                  isLiveRadio ? undefined : { scale: repeat !== 'off' ? 1.14 : 1.08 }
                 }
                 whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
                 transition={{ type: 'spring', stiffness: 420, damping: 24 }}
@@ -524,12 +477,12 @@ export const BottomControlDock = memo(function BottomControlDock({
                     : `Repeat mode: ${repeat}`
                 }
                 aria-label={`Repeat mode: ${repeat}`}
-                className={`hidden @min-[760px]/dock:flex relative h-9 w-9 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                className={`verlune-dock-plain-icon hidden @min-[760px]/dock:flex relative h-9 w-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
                   isLiveRadio
-                    ? 'border border-white/20 bg-white/[0.14] backdrop-blur-xl text-white cursor-not-allowed'
+                    ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
                     : repeat !== 'off'
-                      ? 'bg-white text-[#070709] shadow-[0_4px_14px_rgba(255,255,255,0.28)]'
-                      : 'text-[#9CA3AF] hover:bg-white/[0.08] hover:text-white'
+                      ? 'verlune-dock-plain-icon-active text-white'
+                      : 'text-[#9CA3AF] hover:text-white'
                 }`}
               >
                 <Repeat className="h-4 w-4 stroke-[1.75]" />
@@ -574,49 +527,43 @@ export const BottomControlDock = memo(function BottomControlDock({
               )}
 
               {onTriggerGoogleCast && (() => {
-                const isCastDisabled =
-                  currentTrack.source === 'spotify' && Boolean(currentTrack.spotifyUri);
-                const isCastActive = !isCastDisabled && Boolean(castStatus?.isConnected);
+                const isSpotifyTrack = currentTrack.source === 'spotify';
+                const isCastActive = Boolean(castStatus?.isConnected);
+                if (isSpotifyTrack && !isCastActive) {
+                  return null;
+                }
                 return (
                   <motion.button
                     type="button"
-                    disabled={isCastDisabled}
-                    aria-disabled={isCastDisabled}
                     animate={{
                       scale: isCastActive ? 1.1 : 1,
                       opacity: 1,
                     }}
-                    whileHover={
-                      isCastDisabled
-                        ? undefined
-                        : { scale: isCastActive ? 1.12 : 1.08 }
-                    }
-                    whileTap={isCastDisabled ? undefined : { scale: 0.9 }}
+                    whileHover={{ scale: isCastActive ? 1.12 : 1.08 }}
+                    whileTap={{ scale: 0.9 }}
                     transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                     onClick={() => {
-                      if (!isCastDisabled) onTriggerGoogleCast();
+                      if (isCastActive && onDisconnectGoogleCast) {
+                        onDisconnectGoogleCast();
+                      } else {
+                        onTriggerGoogleCast();
+                      }
                     }}
                     aria-pressed={isCastActive}
                     aria-label={
-                      isCastDisabled
-                        ? 'Google Cast is unavailable for Spotify DRM streams'
-                        : isCastActive
-                          ? `Stop casting to ${castStatus?.deviceName || 'Google Cast'}`
-                          : 'Cast audio to Google Cast device'
+                      isCastActive
+                        ? `Stop casting to ${castStatus?.deviceName || 'Google Cast'}`
+                        : 'Cast audio to Google Cast device'
                     }
                     title={
-                      isCastDisabled
-                        ? 'Google Cast is unavailable for Spotify DRM streams (use Spotify Connect)'
-                        : isCastActive
-                          ? `Casting to ${castStatus?.deviceName || 'Google Cast'} — Tap to stop casting`
-                          : 'Tap to cast to a Google Cast device'
+                      isCastActive
+                        ? `Casting to ${castStatus?.deviceName || 'Google Cast'} — Tap to stop casting`
+                        : 'Tap to cast to a Google Cast device'
                     }
                     className={`verlune-dock-plain-icon hidden @min-[760px]/dock:flex h-9 w-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-                      isCastDisabled
-                        ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
-                        : isCastActive
-                          ? 'verlune-dock-plain-icon-active text-white'
-                          : 'text-[#9CA3AF] hover:text-white'
+                      isCastActive
+                        ? 'verlune-dock-plain-icon-active text-white'
+                        : 'text-[#9CA3AF] hover:text-white'
                     }`}
                   >
                     <Cast className="h-4 w-4" />
@@ -662,23 +609,25 @@ export const BottomControlDock = memo(function BottomControlDock({
                 <Speaker className="h-4 w-4" />
               </motion.button>
 
-              <motion.button
-                type="button"
-                animate={{ scale: isQueueOpen ? 1.08 : 1 }}
-                whileHover={{ scale: isQueueOpen ? 1.1 : 1.05 }}
-                whileTap={{ scale: 0.94 }}
-                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                onClick={onToggleQueue}
-                aria-label="Toggle Up Next queue"
-                className={`verlune-dock-plain-icon hidden @min-[520px]/dock:inline-flex h-9 items-center gap-1.5 rounded-lg px-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
-                  isQueueOpen
-                    ? 'verlune-dock-plain-icon-active text-white font-semibold'
-                    : 'text-[#9CA3AF] hover:text-white'
-                }`}
-              >
-                <ListMusic className="h-4 w-4" />
-                <span className="font-mono-tabular">{queueCount}</span>
-              </motion.button>
+              {!isLiveRadio && (
+                <motion.button
+                  type="button"
+                  animate={{ scale: isQueueOpen ? 1.08 : 1 }}
+                  whileHover={{ scale: isQueueOpen ? 1.1 : 1.05 }}
+                  whileTap={{ scale: 0.94 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                  onClick={onToggleQueue}
+                  aria-label="Toggle Up Next queue"
+                  className={`verlune-dock-plain-icon hidden @min-[520px]/dock:inline-flex h-9 items-center gap-1.5 rounded-lg px-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 ${
+                    isQueueOpen
+                      ? 'verlune-dock-plain-icon-active text-white font-semibold'
+                      : 'text-[#9CA3AF] hover:text-white'
+                  }`}
+                >
+                  <ListMusic className="h-4 w-4" />
+                  <span className="font-mono-tabular">{queueCount}</span>
+                </motion.button>
+              )}
             </div>
           </div>
 
@@ -688,15 +637,15 @@ export const BottomControlDock = memo(function BottomControlDock({
               <span className={isPlaying ? 'text-white/80 font-medium' : 'text-[#9CA3AF]'}>
                 {isPlaying ? 'On Air' : 'Paused'}
               </span>
-              {currentTrack.format && (
-                <>
-                  <span aria-hidden="true" className="text-white/25">·</span>
-                  <span>
-                    {currentTrack.format}
-                    {currentTrack.bitrateKbps ? ` · ${currentTrack.bitrateKbps} kbps` : ''}
-                  </span>
-                </>
-              )}
+              {(() => {
+                const radioSpec = formatTechnicalSpecOnly(currentTrack);
+                return radioSpec ? (
+                  <>
+                    <span aria-hidden="true" className="text-white/25">·</span>
+                    <span>{radioSpec}</span>
+                  </>
+                ) : null;
+              })()}
               {currentTrack.radioStation?.country && (
                 <>
                   <span aria-hidden="true" className="text-white/25">·</span>
@@ -707,11 +656,12 @@ export const BottomControlDock = memo(function BottomControlDock({
               )}
             </div>
           ) : (
-            <DockProgressStrip
+            <TrackProgressScrubber
               duration={duration}
               fallbackDuration={currentTrack.duration}
               externalTime={currentTime}
               onSeek={onSeek}
+              variant="dock"
             />
           )}
         </div>

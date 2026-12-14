@@ -246,7 +246,7 @@ export function DiagnosticsModal({
 
   const handleClear = async () => {
     if (activeTab === 'server') {
-      await fetch('/api/diagnostics', { method: 'DELETE' }).catch(() => undefined);
+      await debugLogger.clearServerDiagnostics();
       await loadServerLogs();
     } else {
       debugLogger.clear();

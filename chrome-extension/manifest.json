@@ -1,0 +1,47 @@
+{
+  "manifest_version": 3,
+  "name": "Verlune Live Audio Bridge",
+  "version": "1.0.0",
+  "description": "Silently connects real-time stereo VU meters and FFT visualizers to Verlune without Chrome's tab-sharing banner.",
+  "permissions": [
+    "tabCapture",
+    "offscreen",
+    "activeTab"
+  ],
+  "icons": {
+    "128": "icon-192.png"
+  },
+  "action": {
+    "default_title": "Toggle Silent Live VU / FFT for Verlune",
+    "default_icon": {
+      "128": "icon-192.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+V",
+        "mac": "Alt+Shift+V"
+      },
+      "description": "Toggle Silent Live VU / FFT on the active Verlune tab or PWA window"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://lyssnup.rolanbacalla.online/*",
+        "https://*.run.app/*",
+        "https://*.vercel.app/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

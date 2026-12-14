@@ -7,28 +7,40 @@
     <title>Verlune — Spatial Web Media Player</title>
     <meta
       name="description"
-      content="Cinematic spatial web media player with unified local Web Audio, UPnP/DLNA network bridge, and streaming integrations."
+      content="Listen to lossless local audio, curated global radio packs, podcasts, and chaptered audiobooks in Verlune — a tactile spatial web media player with studio vinyl decks and analog VU meters."
     />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Verlune" />
     <meta property="og:title" content="Verlune — Spatial Web Media Player" />
     <meta
       property="og:description"
-      content="Cinematic spatial web media player with unified local Web Audio, UPnP/DLNA network bridge, and streaming integrations."
+      content="Tactile spatial web media player with studio vinyl turntables, analog VU visualizers, lossless local FLAC/M4B playback, curated global radio packs, podcasts, Audiobookshelf sync, and Kiosk & Car modes."
     />
-    <meta name="theme-color" content="#070709" />
+    <meta property="og:image" content="/og-image.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Verlune — Spatial Web Media Player with brushed silver direct-drive turntable and warm analog VU meters" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Verlune — Spatial Web Media Player" />
+    <meta
+      name="twitter:description"
+      content="Tactile spatial web media player with studio vinyl turntables, analog VU visualizers, lossless local audio, curated global radio, podcasts, and audiobooks."
+    />
+    <meta name="twitter:image" content="/og-image.jpg" />
+    <meta name="theme-color" content="#111114" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Verlune" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link
-      rel="icon"
-      type="image/webp"
-      href="/verlune-logo.webp"
-    />
+    <link rel="icon" type="image/svg+xml" href="/verlune-mark.svg" />
+    <link rel="alternate icon" type="image/png" href="/assets/aistudio/file_00000000eb7c81f49bfbcf0f3230bb04_04a8e3b7.png" />
+    <link rel="apple-touch-startup-image" href="/splash-screen.svg" />
     <link
       rel="apple-touch-icon"
-      sizes="192x192"
-      href="/icon-192.png?v=2"
+      sizes="180x180"
+      href="/apple-touch-icon.png"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -36,9 +48,40 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Verlune",
+        "alternateName": "Verlune Spatial Web Media Player",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "All",
+        "softwareVersion": "2.0.0",
+        "description": "Tactile spatial web media player with studio vinyl turntables, calibrated analog VU visualizers, lossless local Web Audio, curated global radio packs, RSS podcasts, chaptered audiobooks, Audiobookshelf sync, Living-Room Kiosk, and Car Mode.",
+        "featureList": [
+          "Lossless local FLAC, WAV, ALAC, MP3, and M4B Web Audio playback",
+          "Curated global radio packs and 40,000+ live stations",
+          "RSS Podcasts Hub with speed control, skip, and Sleep Timer",
+          "Chaptered M4B audiobooks, LibriVox, Internet Archive, and Audiobookshelf sync",
+          "Shareable theme, vinyl deck, and visualizer presets",
+          "Living-Room Kiosk Mode and high-contrast Mobile Car Mode"
+        ],
+        "image": "/og-image.jpg",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
   </head>
-  <body class="bg-[#070709] text-white antialiased selection:bg-white/20 selection:text-white overflow-x-clip">
+  <body class="bg-[#0d0d10] text-white antialiased selection:bg-white/20 selection:text-white overflow-x-clip">
     <div id="root"></div>
+    <div
+      id="verlune-boot-splash"
+      aria-hidden="true"
+      style="position:fixed;inset:0;z-index:99999;background:radial-gradient(circle at 50% 48%,#1c1c20 0%,#111114 48%,#08080a 100%);pointer-events:none;opacity:1;transition:opacity 200ms cubic-bezier(0.16,1,0.3,1);"
+    ></div>
     <script src="/boot-recovery.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>

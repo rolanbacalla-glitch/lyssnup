@@ -477,9 +477,114 @@ class NetworkVolumeSyncHub {
     if (this.activeDriverWrite) {
       this.lastHardwareWriteAt = Date.now();
       await this.activeDriverWrite(nextVol, nextMuted).catch(() => undefined);
+    } else if (this.state.protocol === 'chromecast' && this.state.host) {
+      this.lastHardwareWriteAt = Date.now();
+      await this.oneShotCastSetVolume(
+        this.state.host,
+        this.state.port || 8009,
+        nextVol,
+        nextMuted
+      ).catch(() => false);
     }
 
     return this.getState();
+  }
+
+  private async oneShotCastSetVolume(
+    host: string,
+    port: number,
+    volume: number,
+    muted: boolean
+  ): Promise<boolean> {
+    if (!isAllowedLanAudioHost(host)) return false;
+    try {
+      const castMod = (await import('castv2-client')) as unknown as {
+        Client: new () => CastV2ClientLike;
+      };
+      const castClient = new castMod.Client();
+      return await new Promise<boolean>((resolve) => {
+        let settled = false;
+        const finish = (ok: boolean) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          try {
+            castClient.close();
+          } catch {
+            // Ignore close errors
+          }
+          resolve(ok);
+        };
+        const timer = setTimeout(() => finish(false), 3500);
+        castClient.on('error', () => finish(false));
+        castClient.on('close', () => finish(false));
+        castClient.connect({ host, port }, () => {
+          castClient.setVolume({ level: volume, muted }, (err) => {
+            finish(!err);
+          });
+        });
+      });
+    } catch {
+      return false;
+    }
+  }
+
+  async setChromecastVolumeDirect(params: {
+    host: string;
+    port?: number;
+    volume: number;
+    muted: boolean;
+    originClientId?: string;
+  }): Promise<{ ok: boolean; state: NetworkVolumeState; error?: string }> {
+    const cleanHost = (params.host || '').trim();
+    if (!cleanHost || !isAllowedLanAudioHost(cleanHost)) {
+      return {
+        ok: false,
+        state: this.getState(),
+        error: 'Only private LAN or .local Chromecast hosts are permitted',
+      };
+    }
+    const resolvedPort = validatePort(params.port, 8009);
+    const nextVol = clampVolume(params.volume, this.state.volume);
+    const nextMuted = Boolean(params.muted);
+    const cleanOrigin = (params.originClientId || 'cast-direct').slice(0, 96);
+
+    const isSameAttachedHost =
+      this.state.protocol === 'chromecast' &&
+      this.state.host === cleanHost &&
+      (this.state.port || 8009) === resolvedPort;
+
+    const deltaChanged =
+      Math.abs(nextVol - this.state.volume) > 0.001 || nextMuted !== this.state.muted;
+
+    this.state = {
+      ...this.state,
+      protocol: 'chromecast',
+      host: cleanHost,
+      port: resolvedPort,
+      volume: nextVol,
+      muted: nextMuted,
+      seq: deltaChanged ? this.state.seq + 1 : this.state.seq,
+      source: 'ui',
+      originClientId: cleanOrigin,
+      updatedAt: Date.now(),
+    };
+    if (deltaChanged) {
+      this.broadcastState('volume');
+    }
+
+    this.lastHardwareWriteAt = Date.now();
+    if (isSameAttachedHost && this.activeDriverWrite) {
+      await this.activeDriverWrite(nextVol, nextMuted).catch(() => undefined);
+      return { ok: true, state: this.getState() };
+    }
+
+    const ok = await this.oneShotCastSetVolume(cleanHost, resolvedPort, nextVol, nextMuted);
+    return {
+      ok,
+      state: this.getState(),
+      ...(ok ? {} : { error: `Chromecast at ${cleanHost}:${resolvedPort} did not acknowledge volume change` }),
+    };
   }
 
   async attachZone(params: AttachZoneParams): Promise<NetworkVolumeState> {
@@ -554,110 +659,185 @@ class NetworkVolumeSyncHub {
 
   private async attachChromecastDriver(host: string, port: number): Promise<void> {
     let disposed = false;
+    let connected = false;
     let client: CastV2ClientLike | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let reconnectAttempts = 0;
+
+    const closeCurrentClient = () => {
+      connected = false;
+      const target = client;
+      client = null;
+      if (target) {
+        try {
+          target.close();
+        } catch {
+          // Ignore
+        }
+      }
+    };
+
+    const scheduleReconnect = () => {
+      if (disposed || reconnectTimer !== null || reconnectAttempts >= 5) return;
+      reconnectAttempts += 1;
+      const delayMs = Math.min(8000, 1500 * reconnectAttempts);
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        if (!disposed) {
+          void connectCastChannel();
+        }
+      }, delayMs);
+    };
 
     this.activeDriverCleanup = () => {
       disposed = true;
-      try {
-        client?.close();
-      } catch {
-        // Ignore
+      if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
       }
-      client = null;
+      closeCurrentClient();
     };
 
-    try {
-      const castMod = (await import('castv2-client')) as unknown as {
-        Client: new () => CastV2ClientLike;
-      };
+    // Always expose activeDriverWrite immediately so drags before/during socket handshake work via one-shot fallback
+    this.activeDriverWrite = async (volume, muted) => {
       if (disposed) return;
-
-      const castClient = new castMod.Client();
-      client = castClient;
-
-      castClient.on('error', () => {
-        if (disposed) return;
-        this.state = {
-          ...this.state,
-          hardwareConnected: false,
-          transportDetail: `CastV2 hardware channel unreachable (${host}:${port})`,
-          updatedAt: Date.now(),
+      if (!connected || !client) {
+        scheduleReconnect();
+        await this.oneShotCastSetVolume(host, port, volume, muted);
+        return;
+      }
+      const activeClient = client;
+      const ok = await new Promise<boolean>((resolve) => {
+        let settled = false;
+        const finish = (res: boolean) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve(res);
         };
-        this.broadcastState('zone');
-      });
-
-      castClient.connect({ host, port }, () => {
-        if (disposed) {
-          castClient.close();
-          return;
-        }
-
-        // Subscribe to real-time RECEIVER_STATUS broadcasts (hardware buttons, Google Home, etc.)
+        const timer = setTimeout(() => finish(false), 1800);
         try {
-          const receiver = castClient.createChannel(
-            'sender-0',
-            'receiver-0',
-            'urn:x-cast:com.google.cast.receiver',
-            'JSON'
-          );
-          receiver.on('message', (data) => {
-            if (disposed || data?.type !== 'RECEIVER_STATUS') return;
-            const volObj = data.status?.volume;
-            if (volObj && typeof volObj.level === 'number') {
-              this.applyHardwareIncomingUpdate(
-                volObj.level,
-                Boolean(volObj.muted),
-                'chromecast'
-              );
-            }
+          activeClient.setVolume({ level: volume, muted }, (err) => {
+            finish(!err);
           });
         } catch {
-          // Receiver channel subscription optional; fallback via getVolume
+          finish(false);
         }
-
-        this.activeDriverWrite = async (volume, muted) => {
-          if (disposed) return;
-          await new Promise<void>((resolve) => {
-            castClient.setVolume({ level: volume, muted }, () => resolve());
-          });
-        };
-
-        castClient.getVolume((err, vol) => {
-          if (disposed) return;
-          if (!err && vol && typeof vol.level === 'number') {
-            this.state = {
-              ...this.state,
-              volume: clampVolume(vol.level, this.state.volume),
-              muted: Boolean(vol.muted),
-              seq: this.state.seq + 1,
-              source: 'chromecast',
-              originClientId: 'hardware:chromecast',
-              hardwareConnected: true,
-              transportDetail: `CastV2 real-time hardware volume connected (${host}:${port})`,
-              updatedAt: Date.now(),
-            };
-          } else {
-            this.state = {
-              ...this.state,
-              hardwareConnected: true,
-              transportDetail: `CastV2 connected (${host}:${port})`,
-              updatedAt: Date.now(),
-            };
-          }
-          this.broadcastState('volume');
-        });
       });
-    } catch {
-      if (!disposed) {
-        this.state = {
-          ...this.state,
-          hardwareConnected: false,
-          transportDetail: `CastV2 unavailable for ${host}:${port}`,
-          updatedAt: Date.now(),
-        };
-        this.broadcastState('zone');
+      if (!ok && !disposed) {
+        closeCurrentClient();
+        scheduleReconnect();
+        await this.oneShotCastSetVolume(host, port, volume, muted);
       }
-    }
+    };
+
+    const connectCastChannel = async () => {
+      if (disposed) return;
+      try {
+        const castMod = (await import('castv2-client')) as unknown as {
+          Client: new () => CastV2ClientLike;
+        };
+        if (disposed) return;
+
+        closeCurrentClient();
+        const castClient = new castMod.Client();
+        client = castClient;
+
+        const handleDisconnect = (reason: string) => {
+          if (disposed || client !== castClient) return;
+          closeCurrentClient();
+          this.state = {
+            ...this.state,
+            hardwareConnected: false,
+            transportDetail: `${reason} (${host}:${port})`,
+            updatedAt: Date.now(),
+          };
+          this.broadcastState('zone');
+          scheduleReconnect();
+        };
+
+        castClient.on('error', () => {
+          handleDisconnect('CastV2 hardware channel unreachable');
+        });
+        castClient.on('close', () => {
+          handleDisconnect('CastV2 hardware channel closed');
+        });
+
+        castClient.connect({ host, port }, () => {
+          if (disposed || client !== castClient) {
+            try {
+              castClient.close();
+            } catch {
+              // Ignore
+            }
+            return;
+          }
+          connected = true;
+          reconnectAttempts = 0;
+
+          // Subscribe to real-time RECEIVER_STATUS broadcasts (hardware buttons, Google Home, etc.)
+          try {
+            const receiver = castClient.createChannel(
+              'sender-0',
+              'receiver-0',
+              'urn:x-cast:com.google.cast.receiver',
+              'JSON'
+            );
+            receiver.on('message', (data) => {
+              if (disposed || data?.type !== 'RECEIVER_STATUS') return;
+              const volObj = data.status?.volume;
+              if (volObj && typeof volObj.level === 'number') {
+                this.applyHardwareIncomingUpdate(
+                  volObj.level,
+                  Boolean(volObj.muted),
+                  'chromecast'
+                );
+              }
+            });
+          } catch {
+            // Receiver channel subscription optional; fallback via getVolume
+          }
+
+          castClient.getVolume((err, vol) => {
+            if (disposed || client !== castClient) return;
+            if (!err && vol && typeof vol.level === 'number') {
+              this.state = {
+                ...this.state,
+                volume: clampVolume(vol.level, this.state.volume),
+                muted: Boolean(vol.muted),
+                seq: this.state.seq + 1,
+                source: 'chromecast',
+                originClientId: 'hardware:chromecast',
+                hardwareConnected: true,
+                transportDetail: `CastV2 real-time hardware volume connected (${host}:${port})`,
+                updatedAt: Date.now(),
+              };
+            } else {
+              this.state = {
+                ...this.state,
+                hardwareConnected: true,
+                transportDetail: `CastV2 connected (${host}:${port})`,
+                updatedAt: Date.now(),
+              };
+            }
+            this.broadcastState('volume');
+          });
+        });
+      } catch {
+        if (!disposed) {
+          this.state = {
+            ...this.state,
+            hardwareConnected: false,
+            transportDetail: `CastV2 unavailable for ${host}:${port}`,
+            updatedAt: Date.now(),
+          };
+          this.broadcastState('zone');
+          scheduleReconnect();
+        }
+      }
+    };
+
+    await connectCastChannel();
   }
 
   private async resolveUpnpService(

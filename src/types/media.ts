@@ -2,7 +2,12 @@ export type AudioSourceType =
   | 'local'
   | 'upnp'
   | 'radio'
+  | 'podcast'
+  | 'audiobook'
   | 'spotify'
+  | 'mixcloud'
+  | 'soundcloud'
+  | 'youtube-music'
   | 'apple-music'
   | 'deezer'
   | 'amazon-music';
@@ -10,6 +15,7 @@ export type AudioSourceType =
 export type NavTab =
   | 'listen-now'
   | 'live-radio'
+  | 'podcasts'
   | 'upnp'
   | 'streaming'
   | 'library'
@@ -77,6 +83,15 @@ export interface TrackLoudnessPoint {
   peakDb: number;
 }
 
+export interface TrackSpectralProfile {
+  /** Relative energy distribution [subBass, bass, lowMid, vocalMid, highAir], normalized around 1.0 avg */
+  bands: [number, number, number, number, number];
+  /** Estimated L/R stereo width 0..1 */
+  stereoWidth: number;
+  /** Measured crest factor in dB */
+  crestDb?: number;
+}
+
 export interface TrackAudioProfile {
   tempo: number;
   energy: number;
@@ -88,10 +103,18 @@ export interface TrackAudioProfile {
   loudnessDb: number;
   dynamicRangeDb?: number;
   genre?: string;
+  previewUrl?: string;
+  spectralProfile?: TrackSpectralProfile;
   trackKey?: string;
   /** Optional time-aligned loudness curve from Spotify Audio Analysis */
   timeline?: TrackLoudnessPoint[];
-  source: 'spotify-analysis' | 'reccobeats' | 'deezer' | 'itunes' | 'heuristic';
+  source:
+    | 'spotify-analysis'
+    | 'preview-analyzed'
+    | 'reccobeats'
+    | 'deezer'
+    | 'itunes'
+    | 'heuristic';
 }
 
 export interface Track {
@@ -153,8 +176,36 @@ export interface Track {
   spotifyContextUri?: string;
   spotifyContextTitle?: string;
   spotifyContextType?: 'playlist' | 'album' | 'artist';
+  collectionKey?: string;
+  collectionType?: PlaybackCollectionType;
+  collectionTitle?: string;
+  collectionSubtitle?: string;
+  collectionCoverUrl?: string;
+  collectionTrackCount?: number;
   isExplicit?: boolean;
   audioProfile?: TrackAudioProfile;
+  isSpokenWord?: boolean;
+  chapters?: TrackChapter[];
+  podcastFeedUrl?: string;
+  podcastShowTitle?: string;
+  episodeDescription?: string;
+  publishedAt?: string;
+  audiobookProvider?: 'local' | 'librivox' | 'archive' | 'audiobookshelf';
+  audiobookshelfItemId?: string;
+  mixcloudKey?: string;
+  soundcloudUrl?: string;
+  youtubeVideoId?: string;
+  youtubePlaylistId?: string;
+  musicVideoSource?: 'youtube' | 'itunes' | 'local';
+  externalUrl?: string;
+}
+
+export interface TrackChapter {
+  id: string;
+  title: string;
+  startTime: number;
+  endTime?: number;
+  durationSeconds?: number;
 }
 
 export interface SkippedAudioFileReport {
@@ -262,6 +313,8 @@ export type ThemePresetId =
 
 export type VinylDeckFinish = 'black' | 'silver';
 
+export type VinylDeckModel = 'studio' | 'direct-drive';
+
 export type VisualizerMode =
   | 'analog-vu'
   | 'linear-vu-optical'
@@ -288,7 +341,9 @@ export type ScreenWakeLockMode = 'always' | 'playing' | 'off';
 
 export interface AudioSettings {
   theme?: ThemePresetId;
+  deckModel?: VinylDeckModel;
   deckFinish?: VinylDeckFinish;
+  tonearmMovementEnabled?: boolean;
   visualizerMode?: VisualizerMode;
   visualizerSurface?: VisualizerSurfaceMode;
   visualizerColorMode?: VisualizerColorMode;
@@ -332,10 +387,27 @@ export interface PersistedPlaybackState {
   updatedAt: string;
 }
 
+export type PlaybackCollectionType =
+  | 'radio'
+  | 'playlist'
+  | 'album'
+  | 'artist'
+  | 'folder'
+  | 'upnp'
+  | 'podcast'
+  | 'audiobook';
+
 export interface RecentPlaybackItem {
   track: Track;
   playedAt: string;
   progressSeconds: number;
+  collectionKey?: string;
+  collectionType?: PlaybackCollectionType;
+  collectionTitle?: string;
+  collectionSubtitle?: string;
+  collectionCoverUrl?: string;
+  collectionTrackCount?: number;
+  collectionTracks?: Track[];
 }
 
 export interface SpotifyUserProfile {
@@ -362,6 +434,8 @@ export interface SpotifySavedAlbum {
   uri: string;
   name: string;
   artist: string;
+  artistId?: string;
+  albumType?: 'album' | 'single' | 'compilation' | 'appears_on';
   coverUrl: string;
   releaseDate?: string;
   totalTracks: number;
@@ -374,8 +448,11 @@ export interface SpotifyPlaylistSummary {
   name: string;
   description: string;
   ownerName: string;
+  ownerId?: string;
   coverUrl: string;
   totalTracks: number;
+  isPublic?: boolean;
+  collaborative?: boolean;
 }
 
 export interface SpotifyArtistSummary {
@@ -387,6 +464,30 @@ export interface SpotifyArtistSummary {
   followers?: number;
 }
 
+export interface SpotifyShowSummary {
+  id: string;
+  uri: string;
+  name: string;
+  publisher: string;
+  description: string;
+  coverUrl: string;
+  totalEpisodes: number;
+}
+
+export interface SpotifyEpisodeSummary {
+  id: string;
+  uri: string;
+  name: string;
+  description: string;
+  showId?: string;
+  showName: string;
+  coverUrl: string;
+  releaseDate?: string;
+  durationSec: number;
+  isExplicit?: boolean;
+  track: Track;
+}
+
 export interface SpotifyBrowseCategory {
   id: string;
   name: string;
@@ -394,5 +495,3 @@ export interface SpotifyBrowseCategory {
   accentColor: string;
   query: string;
 }
-
-

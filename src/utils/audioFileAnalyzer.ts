@@ -171,7 +171,7 @@ export function isSupportedAudioFilename(name: string, mimeType = ''): boolean {
   if (checkUnsupportedAudioReason(trimmed)) return false;
 
   if (
-    /\.(mp3|flac|wav|wave|m4a|mp4|ogg|oga|opus|aac|alac|aiff|aif|aifc|webm|weba|caf|dsf|dff|au|snd|wma|ape|wv|mpc|tta|shn|ac3|dts)$/i.test(
+    /\.(mp3|flac|wav|wave|m4a|m4b|mp4|ogg|oga|opus|aac|alac|aiff|aif|aifc|webm|weba|caf|dsf|dff|au|snd|wma|ape|wv|mpc|tta|shn|ac3|dts)$/i.test(
       trimmed
     )
   ) {

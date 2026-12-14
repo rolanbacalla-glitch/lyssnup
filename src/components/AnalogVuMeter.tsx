@@ -1,8 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Lightbulb, Link2, RotateCcw, Unlink2 } from 'lucide-react';
+import { liveAudioBridge } from '../services/liveAudioBridge';
 import { playbackTimeStore } from '../services/playbackTimeStore';
 import type { TrackAudioProfile } from '../types/media';
 import { computeTrackSyncedVuSample } from '../utils/trackVuModel';
+
+import {
+  VU_FLOOR_DB,
+  VU_REF_CALIBRATION_OPTIONS,
+  type VuBallisticsState,
+  type VuRefCalibration,
+  createInitialVuBallisticsState,
+  formatCompactVuReadout,
+  measurePcmRmsAndPeak,
+  pctModulationToMeterNorm,
+  stepVuBallistics,
+  vuToMeterNorm,
+} from '../utils/vuBallistics';
 
 export interface AnalogVuMeterProps {
   analyser: AnalyserNode | null;
@@ -18,12 +32,7 @@ export interface AnalogVuMeterProps {
 
 const LAMP_STORAGE_KEY = 'lyssnup_vu_lamp_on';
 
-type RefCalibration = -20 | -18 | -14;
-
-const REF_OPTIONS: RefCalibration[] = [-20, -18, -14];
-const MAX_VU = 3;
-const MAX_VOLTAGE_RATIO = Math.pow(10, MAX_VU / 20); // ~1.4125375 (+3 VU)
-const ANGLE_MIN_RAD = (-45 * Math.PI) / 180; // Resting pin (0% voltage)
+const ANGLE_MIN_RAD = (-45 * Math.PI) / 180; // -20 VU resting pin
 const ANGLE_MAX_RAD = (45 * Math.PI) / 180; // +3 VU overload stop
 
 const VU_TICKS: { vu: number; label: string; isRed: boolean }[] = [
@@ -49,46 +58,17 @@ const PCT_TICKS: { pct: number; label: string }[] = [
   { pct: 100, label: '100' },
 ];
 
-function voltageRatioToAngle(ratio: number): number {
-  const clamped = Math.max(0, Math.min(1.035, ratio / MAX_VOLTAGE_RATIO));
+function normToAngle(norm: number): number {
+  const clamped = Math.max(0, Math.min(1.035, norm));
   return ANGLE_MIN_RAD + clamped * (ANGLE_MAX_RAD - ANGLE_MIN_RAD);
 }
 
 function vuToAngle(vu: number): number {
-  return voltageRatioToAngle(Math.pow(10, vu / 20));
+  return normToAngle(vuToMeterNorm(vu));
 }
 
-function formatVuReadout(db: number): string {
-  if (!Number.isFinite(db) || db <= -99.9) return '-144.0';
-  const clamped = Math.max(-99.9, Math.min(24.0, db));
-  const prefix = clamped > 0.05 ? '+' : '';
-  return `${prefix}${clamped.toFixed(1)}`;
-}
-
-interface ChannelPhysicsState {
-  /** Smoothed RMS voltage ratio relative to 0 VU reference */
-  rmsRatio: number;
-  /** Mechanical needle normalized position (0..MAX_VOLTAGE_RATIO) */
-  needlePos: number;
-  /** Mechanical needle velocity (voltage-ratio units / sec) */
-  needleVel: number;
-  /** Peak VU recorded since last reset */
-  maxVu: number;
-  /** Latest displayed current VU */
-  currentVu: number;
-  /** Overload LED intensity (0..1) */
-  olGlow: number;
-}
-
-function createInitialChannelState(): ChannelPhysicsState {
-  return {
-    rmsRatio: 0,
-    needlePos: 0,
-    needleVel: 0,
-    maxVu: -144,
-    currentVu: -144,
-    olGlow: 0,
-  };
+function pctToAngle(pct: number): number {
+  return normToAngle(pctModulationToMeterNorm(pct));
 }
 
 let cachedGrainCanvas: HTMLCanvasElement | null = null;
@@ -119,19 +99,12 @@ function getCardstockGrainCanvas(): HTMLCanvasElement | null {
   return canvas;
 }
 
-function voltageRatioToLinearNorm(ratio: number): number {
-  return Math.max(0, Math.min(1.032, ratio / MAX_VOLTAGE_RATIO));
-}
-
-function vuToLinearNorm(vu: number): number {
-  return voltageRatioToLinearNorm(Math.pow(10, vu / 20));
-}
-
 function drawMeterFace(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  needleVoltageRatio: number,
+  needleNorm: number,
+  needleVel: number,
   olGlow: number,
   channelLabel: 'L' | 'R',
   variant: 'matte' | 'lamp' = 'matte'
@@ -141,7 +114,7 @@ function drawMeterFace(
   const isLamp = variant === 'lamp';
   const cx = width * 0.5;
   const pivotY = height * 1.19;
-  const lampBoost = isLamp ? 1 + Math.min(0.08, needleVoltageRatio * 0.055) : 1;
+  const lampBoost = isLamp ? 1 + Math.min(0.08, needleNorm * 0.075) : 1;
 
   // 1. Dial background: flat matte cream OR warm tungsten-lit paper with moody falloff
   if (isLamp) {
@@ -209,8 +182,8 @@ function drawMeterFace(
     pivotY - Math.cos(angleRad) * r,
   ];
 
-  // 2. Main black scale arc (0% to 0 VU)
-  const angleZeroPct = voltageRatioToAngle(0);
+  // 2. Main black scale arc (-20 VU to 0 VU)
+  const angleZeroPct = normToAngle(0);
   const angleZeroVu = vuToAngle(0);
   const anglePlusThreeVu = vuToAngle(3);
 
@@ -228,7 +201,7 @@ function drawMeterFace(
   ctx.lineWidth = Math.max(1.2, 1.5 * scaleFactor);
   ctx.stroke();
 
-  // 3. Thick red overload band (0 VU to +3 VU) matching classic VU meters
+  // 3. Thick red overload band (0 VU to +3 VU) matching classic studio VU meters
   const redBandThickness = Math.max(6.5, 8.5 * scaleFactor);
   ctx.beginPath();
   ctx.arc(
@@ -243,7 +216,40 @@ function drawMeterFace(
   ctx.lineWidth = redBandThickness;
   ctx.stroke();
 
-  // 4. Primary VU ticks & labels
+  // 4. Precision non-colliding subdivision ticks across the entire -20 .. +3 VU arc
+  const arcSubIntervals: { fromVu: number; toVu: number; divisions: number; medIndex?: number; isRed: boolean }[] = [
+    { fromVu: -20, toVu: -10, divisions: 4, medIndex: 2, isRed: false },
+    { fromVu: -10, toVu: -7, divisions: 3, isRed: false },
+    { fromVu: -7, toVu: -5, divisions: 2, isRed: false },
+    { fromVu: -5, toVu: -3, divisions: 2, isRed: false },
+    { fromVu: -3, toVu: -2, divisions: 2, isRed: false },
+    { fromVu: -2, toVu: -1, divisions: 2, isRed: false },
+    { fromVu: -1, toVu: 0, divisions: 2, isRed: false },
+    { fromVu: 0, toVu: 1, divisions: 2, isRed: true },
+    { fromVu: 1, toVu: 2, divisions: 2, isRed: true },
+    { fromVu: 2, toVu: 3, divisions: 2, isRed: true },
+  ];
+
+  for (const seg of arcSubIntervals) {
+    const aStart = vuToAngle(seg.fromVu);
+    const aEnd = vuToAngle(seg.toVu);
+    for (let s = 1; s < seg.divisions; s++) {
+      const midA = aStart + ((aEnd - aStart) * s) / seg.divisions;
+      const isMed = seg.medIndex === s;
+      const baseR = seg.isRed ? radius + redBandThickness : radius;
+      const len = (isMed ? 7 : 4.8) * scaleFactor;
+      const [mx1, my1] = pointOnArc(midA, baseR);
+      const [mx2, my2] = pointOnArc(midA, baseR + len);
+      ctx.beginPath();
+      ctx.moveTo(mx1, my1);
+      ctx.lineTo(mx2, my2);
+      ctx.strokeStyle = seg.isRed ? inkRed : inkMuted;
+      ctx.lineWidth = (isMed ? 1.0 : 0.8) * scaleFactor;
+      ctx.stroke();
+    }
+  }
+
+  // Primary VU ticks & labels
   const labelFontSize = Math.max(9.5, Math.round(11.5 * scaleFactor));
   ctx.font = `600 ${labelFontSize}px "Space Grotesk", "Inter", system-ui, sans-serif`;
   ctx.textAlign = 'center';
@@ -266,17 +272,8 @@ function drawMeterFace(
     ctx.lineWidth = tick.isRed ? Math.max(1.2, 1.5 * scaleFactor) : Math.max(1.0, 1.2 * scaleFactor);
     ctx.stroke();
 
-    // Fine half-dB subdivision ticks between -3..0
-    if (tick.vu >= -3 && tick.vu < 0) {
-      const midA = vuToAngle(tick.vu + 0.5);
-      const [mx1, my1] = pointOnArc(midA, radius);
-      const [mx2, my2] = pointOnArc(midA, radius + 5 * scaleFactor);
-      ctx.beginPath();
-      ctx.moveTo(mx1, my1);
-      ctx.lineTo(mx2, my2);
-      ctx.strokeStyle = inkMuted;
-      ctx.lineWidth = 0.85 * scaleFactor;
-      ctx.stroke();
+    if (tick.vu === -2 && width < 380) {
+      continue;
     }
 
     const labelR = outerR + 8 * scaleFactor;
@@ -285,13 +282,13 @@ function drawMeterFace(
     ctx.fillText(tick.label, lx, ly);
   }
 
-  // 5. Secondary Percentage Modulation Scale underneath arc (0, 20, 40, 60, 80, 100)
+  // 5. Secondary Percentage Modulation Scale underneath arc (mathematically aligned to VU scale)
   const pctFontSize = Math.max(7.5, Math.round(9 * scaleFactor));
   ctx.font = `600 ${pctFontSize}px "JetBrains Mono", "Inter", monospace`;
   ctx.fillStyle = inkMuted;
 
   for (const pctTick of PCT_TICKS) {
-    const a = voltageRatioToAngle(pctTick.pct / 100);
+    const a = pctToAngle(pctTick.pct);
     const dotR = radius - 5 * scaleFactor;
     const [dx, dy] = pointOnArc(a, dotR);
     ctx.beginPath();
@@ -370,11 +367,33 @@ function drawMeterFace(
   ctx.textAlign = 'center';
   ctx.fillText('OL', ledX + ledR * 1.4, ledY + ledR * 2.1);
 
-  // 8. Physical Moving-Coil Needle + Cast Shadow
-  const needleAngle = voltageRatioToAngle(needleVoltageRatio);
+  // 8. Physical Moving-Coil Needle + Transient Motion Blur + Cast Shadow
+  const needleAngle = normToAngle(needleNorm);
   const needleLength = radius + 12 * scaleFactor;
   const [tipX, tipY] = pointOnArc(needleAngle, needleLength);
   const [baseX, baseY] = pointOnArc(needleAngle, radius * 0.16);
+
+  // Subtle velocity-coupled angular motion blur during fast drum / vocal transients
+  if (Math.abs(needleVel) > 0.45) {
+    const blurSpanRad = Math.max(-0.085, Math.min(0.085, needleVel * 0.017));
+    const trailAngle = needleAngle - blurSpanRad;
+    const [trailTipX, trailTipY] = pointOnArc(trailAngle, needleLength);
+    const [trailBaseX, trailBaseY] = pointOnArc(trailAngle, radius * 0.22);
+    const smearAlpha = Math.min(0.2, Math.abs(blurSpanRad) * 2.4);
+    const smearGrad = ctx.createLinearGradient(trailTipX, trailTipY, tipX, tipY);
+    smearGrad.addColorStop(0, 'rgba(28, 22, 16, 0)');
+    smearGrad.addColorStop(1, `rgba(28, 22, 16, ${smearAlpha})`);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(trailBaseX, trailBaseY);
+    ctx.lineTo(trailTipX, trailTipY);
+    ctx.lineTo(tipX, tipY);
+    ctx.lineTo(baseX, baseY);
+    ctx.closePath();
+    ctx.fillStyle = smearGrad;
+    ctx.fill();
+    ctx.restore();
+  }
 
   // Directional cast shadow (away from overhead bulb in lamp mode)
   const shadowDx = isLamp ? ((tipX + baseX) * 0.5 - cx) * 0.055 + 1.4 : 2.5;
@@ -499,7 +518,7 @@ function drawLinearMeterFace(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  needleVoltageRatio: number,
+  needleNorm: number,
   needleVel: number,
   olGlow: number,
   theme: 'lamp' | 'matte'
@@ -509,7 +528,7 @@ function drawLinearMeterFace(
 
   const isLamp = theme === 'lamp';
   const cx = width * 0.5;
-  const normPos = voltageRatioToLinearNorm(needleVoltageRatio);
+  const normPos = Math.max(0, Math.min(1.032, needleNorm));
   const lampDynamic = isLamp ? 1 + Math.min(0.06, normPos * 0.045) : 1;
 
   // 1. Archival Cardstock Dial Face: Dual-Filament Warm Tungsten vs Studio Matte Daylight
@@ -569,13 +588,13 @@ function drawLinearMeterFace(
     ctx.restore();
   }
 
-  // 2. Precision Engraved Horizontal Scale (true ANSI voltage-ratio spacing, zero colliding ticks)
+  // 2. Precision Engraved Horizontal Scale (perceptual studio VU spacing matching Optical Linear VU)
   const trackLeft = Math.max(30, width * 0.068);
   const trackRight = width * 0.848;
   const trackW = Math.max(40, trackRight - trackLeft);
   const railY = height * 0.58;
 
-  const vuToX = (vu: number) => trackLeft + vuToLinearNorm(vu) * trackW;
+  const vuToX = (vu: number) => trackLeft + vuToMeterNorm(vu) * trackW;
   const xZero = vuToX(0);
   const xPlusThree = vuToX(3);
 
@@ -754,7 +773,7 @@ function drawLinearMeterFace(
   const needleBot = Math.min(height - 7, height * 0.87);
 
   // Subtle velocity-coupled motion blur ghost during fast musical transients
-  const velPx = (needleVel / MAX_VOLTAGE_RATIO) * trackW * 0.015;
+  const velPx = needleVel * trackW * 0.015;
   if (Math.abs(velPx) > 0.65) {
     const blurSpan = Math.max(-14, Math.min(14, velPx));
     const smearGrad = ctx.createLinearGradient(needleX - blurSpan, 0, needleX, 0);
@@ -1005,33 +1024,57 @@ export function AnalogVuMeter({
     splitter: ChannelSplitterNode;
     left: AnalyserNode;
     right: AnalyserNode;
+    silentSink: GainNode | null;
   } | null>(null);
 
   const [isLinked, setIsLinked] = useState<boolean>(true);
   const [trimLeftDb, setTrimLeftDb] = useState<number>(0);
   const [trimRightDb, setTrimRightDb] = useState<number>(0);
-  const [refCalibration, setRefCalibration] = useState<RefCalibration>(-18);
+  const [refCalibration, setRefCalibration] = useState<VuRefCalibration>(-18);
 
   const [readoutLeft, setReadoutLeft] = useState<{ current: string; max: string }>({
-    current: '-144.0',
-    max: '-144.0',
+    current: '-∞',
+    max: '-∞',
   });
   const [readoutRight, setReadoutRight] = useState<{ current: string; max: string }>({
-    current: '-144.0',
-    max: '-144.0',
+    current: '-∞',
+    max: '-∞',
   });
 
   const physicsRef = useRef<{
-    left: ChannelPhysicsState;
-    right: ChannelPhysicsState;
+    left: VuBallisticsState;
+    right: VuBallisticsState;
     lastTimeMs: number;
     lastReadoutMs: number;
   }>({
-    left: createInitialChannelState(),
-    right: createInitialChannelState(),
+    left: createInitialVuBallisticsState(),
+    right: createInitialVuBallisticsState(),
     lastTimeMs: 0,
     lastReadoutMs: 0,
   });
+
+  // Live parameter ref keeps the rAF loop running continuously without tearing down
+  // when Trim knobs, Calibration (-20/-18/-14), or async AudioProfile change.
+  const liveParamsRef = useRef({
+    isPlaying,
+    useOrganicFallback,
+    sensitivity,
+    trackDuration,
+    audioProfile,
+    trimLeftDb,
+    trimRightDb,
+    refCalibration,
+  });
+  liveParamsRef.current = {
+    isPlaying,
+    useOrganicFallback,
+    sensitivity,
+    trackDuration,
+    audioProfile,
+    trimLeftDb,
+    trimRightDb,
+    refCalibration,
+  };
 
   const clockAnchorRef = useRef<{ baseTime: number; basePerf: number }>({
     baseTime: trackTime || playbackTimeStore.getSnapshot(),
@@ -1056,13 +1099,14 @@ export function AnalogVuMeter({
 
   useEffect(() => {
     if (!trackKey) return;
-    physicsRef.current.left.maxVu = -144;
-    physicsRef.current.right.maxVu = -144;
-    setReadoutLeft((prev) => ({ ...prev, max: '-144.0' }));
-    setReadoutRight((prev) => ({ ...prev, max: '-144.0' }));
+    physicsRef.current.left.maxVu = VU_FLOOR_DB;
+    physicsRef.current.right.maxVu = VU_FLOOR_DB;
+    setReadoutLeft((prev) => ({ ...prev, max: '-∞' }));
+    setReadoutRight((prev) => ({ ...prev, max: '-∞' }));
   }, [trackKey]);
 
-  // Tap true Left & Right channels from the active AnalyserNode without disturbing destination output
+  // Tap true Left & Right channels from the active AnalyserNode without disturbing destination output.
+  // A zero-gain silent sink guarantees browsers continuously pull fresh stereo PCM samples every render quantum.
   useEffect(() => {
     if (!analyser || !analyser.context || analyser.context.state === 'closed') {
       stereoAnalysersRef.current = null;
@@ -1073,13 +1117,15 @@ export function AnalogVuMeter({
     let splitter: ChannelSplitterNode | null = null;
     let left: AnalyserNode | null = null;
     let right: AnalyserNode | null = null;
+    let silentSink: GainNode | null = null;
 
     try {
       splitter = ctx.createChannelSplitter(2);
       left = ctx.createAnalyser();
       right = ctx.createAnalyser();
-      left.fftSize = 2048;
-      right.fftSize = 2048;
+      const targetFft = Math.max(1024, Math.min(4096, analyser.fftSize || 2048));
+      left.fftSize = targetFft;
+      right.fftSize = targetFft;
       left.smoothingTimeConstant = 0;
       right.smoothingTimeConstant = 0;
 
@@ -1091,7 +1137,17 @@ export function AnalogVuMeter({
         splitter.connect(right, 0);
       }
 
-      stereoAnalysersRef.current = { source: analyser, splitter, left, right };
+      try {
+        silentSink = ctx.createGain();
+        silentSink.gain.value = 0;
+        left.connect(silentSink);
+        right.connect(silentSink);
+        silentSink.connect(ctx.destination);
+      } catch {
+        silentSink = null;
+      }
+
+      stereoAnalysersRef.current = { source: analyser, splitter, left, right, silentSink };
     } catch {
       stereoAnalysersRef.current = null;
     }
@@ -1105,6 +1161,27 @@ export function AnalogVuMeter({
         }
         try {
           splitter.disconnect();
+        } catch {
+          // Ignore
+        }
+      }
+      if (left) {
+        try {
+          left.disconnect();
+        } catch {
+          // Ignore
+        }
+      }
+      if (right) {
+        try {
+          right.disconnect();
+        } catch {
+          // Ignore
+        }
+      }
+      if (silentSink) {
+        try {
+          silentSink.disconnect();
         } catch {
           // Ignore
         }
@@ -1139,19 +1216,19 @@ export function AnalogVuMeter({
 
   const resetMaxPeak = useCallback((channel?: 'L' | 'R') => {
     if (!channel || channel === 'L') {
-      physicsRef.current.left.maxVu = -144;
-      setReadoutLeft((prev) => ({ ...prev, max: '-144.0' }));
+      physicsRef.current.left.maxVu = VU_FLOOR_DB;
+      setReadoutLeft((prev) => ({ ...prev, max: '-∞' }));
     }
     if (!channel || channel === 'R') {
-      physicsRef.current.right.maxVu = -144;
-      setReadoutRight((prev) => ({ ...prev, max: '-144.0' }));
+      physicsRef.current.right.maxVu = VU_FLOOR_DB;
+      setReadoutRight((prev) => ({ ...prev, max: '-∞' }));
     }
   }, []);
 
   const cycleCalibration = useCallback(() => {
     setRefCalibration((prev) => {
-      const idx = REF_OPTIONS.indexOf(prev);
-      return REF_OPTIONS[(idx + 1) % REF_OPTIONS.length];
+      const idx = VU_REF_CALIBRATION_OPTIONS.indexOf(prev);
+      return VU_REF_CALIBRATION_OPTIONS[(idx + 1) % VU_REF_CALIBRATION_OPTIONS.length];
     });
   }, []);
 
@@ -1165,92 +1242,24 @@ export function AnalogVuMeter({
     if (!leftCtx || (!compact && !rightCtx)) return;
 
     let animId = 0;
-    const leftBuf = new Float32Array(2048);
-    const rightBuf = new Float32Array(2048);
-
-    const stepChannel = (
-      state: ChannelPhysicsState,
-      targetRatio: number,
-      samplePeakDbfs: number,
-      dt: number
-    ) => {
-      // Soft-knee limiting above +1.8 VU so hot masters stay expressive across 0..+3 VU
-      const kneeStart = 1.23;
-      const limitedRatio =
-        targetRatio <= kneeStart
-          ? targetRatio
-          : kneeStart + (targetRatio - kneeStart) / (1 + (targetRatio - kneeStart) * 2.5);
-
-      // Stage 1: Asymmetric attack / release envelope detector (copied from Optical Linear VU specs)
-      // Fast attack (55 ms) catches drum transients; smooth release (190 ms) simulates rectifier capacitor decay
-      const rmsTau = limitedRatio > state.rmsRatio ? 0.055 : 0.19;
-      const alphaRms = 1 - Math.exp(-dt / rmsTau);
-      state.rmsRatio += (limitedRatio - state.rmsRatio) * alphaRms;
-
-      // Stage 2: 2nd-order D'Arsonval moving-coil spring-mass-damper ODE
-      // Underdamped on attack (zeta = 0.65, omega_n = 15.8) -> crisp throw with ~6.8% overshoot & natural settle
-      // Heavier eddy-current damping on release (zeta = 0.80, omega_n = 11.4) -> weighted analog return
-      const isRising = state.rmsRatio > state.needlePos;
-      const omegaN = isRising ? 15.8 : 11.4;
-      const zeta = isRising ? 0.65 : 0.8;
-      const subSteps = 4;
-      const subDt = dt / subSteps;
-      const maxPeg = MAX_VOLTAGE_RATIO * 1.032;
-      const targetPos = Math.min(maxPeg, Math.max(0, state.rmsRatio));
-
-      for (let s = 0; s < subSteps; s++) {
-        const accel =
-          omegaN * omegaN * (targetPos - state.needlePos) - 2 * zeta * omegaN * state.needleVel;
-        state.needleVel += accel * subDt;
-        state.needlePos += state.needleVel * subDt;
-
-        // Elastic mechanical stop rebound at 0% resting pin and +3 VU overload stop
-        if (state.needlePos < 0) {
-          state.needlePos = 0;
-          if (state.needleVel < 0) state.needleVel *= -0.22;
-        } else if (state.needlePos > maxPeg) {
-          state.needlePos = maxPeg;
-          if (state.needleVel > 0) state.needleVel *= -0.16;
-        }
-      }
-
-      // Stage 3: Steady needle-locked dB display smoothing (85 ms) matching physical needle deflection
-      const needleVuDb = state.needlePos > 1e-4 ? 20 * Math.log10(state.needlePos) : -144;
-      if (needleVuDb <= -99.9 && state.currentVu <= -99.9) {
-        state.currentVu = -144;
-      } else {
-        const basePrevVu = state.currentVu <= -99.9 ? -38 : state.currentVu;
-        const targetVu = needleVuDb <= -99.9 ? -80 : needleVuDb;
-        const dbAlpha = 1 - Math.exp(-dt / 0.085);
-        const nextVu = basePrevVu + (targetVu - basePrevVu) * dbAlpha;
-        state.currentVu = needleVuDb <= -99.9 && nextVu <= -76 ? -144 : nextVu;
-      }
-
-      if (needleVuDb > state.maxVu && state.needlePos > 1e-4) {
-        state.maxVu = needleVuDb;
-      }
-
-      // Overload (OL / PEAK) LED: lights on hot digital peak >= -0.5 dBFS or sustained needle > +2.6 VU
-      const isOverload = samplePeakDbfs >= -0.5 || needleVuDb > 2.6;
-      if (isOverload) {
-        state.olGlow = 1;
-      } else {
-        state.olGlow = Math.max(0, state.olGlow - dt / 0.52);
-      }
-    };
+    const fftLen = Math.max(1024, analyser?.fftSize || 2048);
+    let leftBuf = new Float32Array(fftLen);
+    let rightBuf = new Float32Array(fftLen);
+    let monoBuf = new Float32Array(fftLen);
 
     const drawFrame = (now: number) => {
       const phys = physicsRef.current;
+      const params = liveParamsRef.current;
       const dt =
         phys.lastTimeMs > 0
           ? Math.min(0.05, Math.max(1 / 144, (now - phys.lastTimeMs) * 0.001))
           : 1 / 60;
       phys.lastTimeMs = now;
 
-      const refLinear = Math.pow(10, refCalibration / 20);
-      const sensScale = Math.max(0.4, Math.min(2.2, sensitivity));
-      const leftGain = Math.pow(10, trimLeftDb / 20) * sensScale;
-      const rightGain = Math.pow(10, trimRightDb / 20) * sensScale;
+      const refLinear = Math.pow(10, params.refCalibration / 20);
+      const sensScale = Math.max(0.4, Math.min(2.2, params.sensitivity));
+      const leftGain = Math.pow(10, params.trimLeftDb / 20) * sensScale;
+      const rightGain = Math.pow(10, params.trimRightDb / 20) * sensScale;
 
       let leftTargetRatio = 0;
       let rightTargetRatio = 0;
@@ -1259,66 +1268,72 @@ export function AnalogVuMeter({
 
       const stereoPair = stereoAnalysersRef.current;
       const canReadLivePcm =
-        isPlaying &&
-        !useOrganicFallback &&
+        params.isPlaying &&
+        !params.useOrganicFallback &&
         Boolean(analyser && analyser.context?.state !== 'closed');
 
       let gotLiveAudio = false;
       if (canReadLivePcm && stereoPair) {
+        if (leftBuf.length !== stereoPair.left.fftSize) {
+          leftBuf = new Float32Array(stereoPair.left.fftSize);
+        }
+        if (rightBuf.length !== stereoPair.right.fftSize) {
+          rightBuf = new Float32Array(stereoPair.right.fftSize);
+        }
         stereoPair.left.getFloatTimeDomainData(leftBuf);
         stereoPair.right.getFloatTimeDomainData(rightBuf);
 
-        let sumSqL = 0;
-        let peakL = 0;
-        let sumSqR = 0;
-        let peakR = 0;
+        const measL = measurePcmRmsAndPeak(leftBuf);
+        const measR = measurePcmRmsAndPeak(rightBuf);
 
-        for (let i = 0; i < leftBuf.length; i++) {
-          const sl = leftBuf[i];
-          const sr = rightBuf[i];
-          sumSqL += sl * sl;
-          sumSqR += sr * sr;
-          const al = Math.abs(sl);
-          const ar = Math.abs(sr);
-          if (al > peakL) peakL = al;
-          if (ar > peakR) peakR = ar;
-        }
-
-        if (peakL > 1e-5 || peakR > 1e-5) {
+        if (measL.peak > 1e-5 || measR.peak > 1e-5) {
           gotLiveAudio = true;
-          const rmsL = Math.sqrt(sumSqL / leftBuf.length) * leftGain;
-          const rmsR = Math.sqrt(sumSqR / rightBuf.length) * rightGain;
+          const rmsL = measL.rms * leftGain;
+          const rmsR = measR.rms * rightGain;
           leftTargetRatio = rmsL / refLinear;
           rightTargetRatio = rmsR / refLinear;
-          leftPeakDbfs = peakL * leftGain > 1e-7 ? 20 * Math.log10(peakL * leftGain) : -144;
-          rightPeakDbfs = peakR * rightGain > 1e-7 ? 20 * Math.log10(peakR * rightGain) : -144;
+          leftPeakDbfs = measL.peak * leftGain > 1e-7 ? 20 * Math.log10(measL.peak * leftGain) : -144;
+          rightPeakDbfs = measR.peak * rightGain > 1e-7 ? 20 * Math.log10(measR.peak * rightGain) : -144;
         }
       }
 
       // Direct mono fallback if ChannelSplitter hasn't pulled samples yet on some browsers/streams
       if (!gotLiveAudio && canReadLivePcm && analyser) {
-        analyser.getFloatTimeDomainData(leftBuf);
-        let sumSq = 0;
-        let peak = 0;
-        for (let i = 0; i < leftBuf.length; i++) {
-          const s = leftBuf[i];
-          sumSq += s * s;
-          const a = Math.abs(s);
-          if (a > peak) peak = a;
+        if (monoBuf.length !== analyser.fftSize) {
+          monoBuf = new Float32Array(Math.max(1024, analyser.fftSize));
         }
-        if (peak > 1e-5) {
+        analyser.getFloatTimeDomainData(monoBuf);
+        const meas = measurePcmRmsAndPeak(monoBuf);
+        if (meas.peak > 1e-5) {
           gotLiveAudio = true;
-          const rms = Math.sqrt(sumSq / leftBuf.length);
-          const rmsL = rms * leftGain;
-          const rmsR = rms * rightGain;
+          const rmsL = meas.rms * leftGain;
+          const rmsR = meas.rms * rightGain;
           leftTargetRatio = rmsL / refLinear;
           rightTargetRatio = rmsR / refLinear;
-          leftPeakDbfs = peak * leftGain > 1e-7 ? 20 * Math.log10(peak * leftGain) : -144;
-          rightPeakDbfs = peak * rightGain > 1e-7 ? 20 * Math.log10(peak * rightGain) : -144;
+          leftPeakDbfs = meas.peak * leftGain > 1e-7 ? 20 * Math.log10(meas.peak * leftGain) : -144;
+          rightPeakDbfs = meas.peak * rightGain > 1e-7 ? 20 * Math.log10(meas.peak * rightGain) : -144;
         }
       }
 
-      if (!gotLiveAudio && isPlaying && useOrganicFallback) {
+      if (!gotLiveAudio && params.isPlaying && !params.useOrganicFallback) {
+        const bridgeFrame = liveAudioBridge.getLatestFrame();
+        if (bridgeFrame) {
+          gotLiveAudio = true;
+          const sensDbOffset = 20 * Math.log10(Math.max(0.01, sensScale));
+          leftTargetRatio = (bridgeFrame.rmsL * leftGain) / refLinear;
+          rightTargetRatio = (bridgeFrame.rmsR * rightGain) / refLinear;
+          leftPeakDbfs =
+            bridgeFrame.peakDbfsL > -135
+              ? Math.min(0, bridgeFrame.peakDbfsL + params.trimLeftDb + sensDbOffset)
+              : -144;
+          rightPeakDbfs =
+            bridgeFrame.peakDbfsR > -135
+              ? Math.min(0, bridgeFrame.peakDbfsR + params.trimRightDb + sensDbOffset)
+              : -144;
+        }
+      }
+
+      if (!gotLiveAudio && params.isPlaying && params.useOrganicFallback) {
         // Track-matched musical loudness & dynamic envelope synced to real playback position
         const playbackSec = Math.max(
           0,
@@ -1326,8 +1341,8 @@ export function AnalogVuMeter({
         );
         const sample = computeTrackSyncedVuSample({
           playbackSec,
-          trackDuration,
-          audioProfile,
+          trackDuration: params.trackDuration,
+          audioProfile: params.audioProfile,
         });
         const simRmsL = sample.rmsL * leftGain;
         const simRmsR = sample.rmsR * rightGain;
@@ -1341,12 +1356,12 @@ export function AnalogVuMeter({
       }
 
       if (compact) {
-        // Power-accurate stereo-to-mono RMS sum; stepChannel applies Linear VU soft-knee & ballistics
+        // Power-accurate stereo-to-mono RMS sum through shared perceptual scale-space ballistics
         const monoRatio = Math.sqrt(
           0.5 * (leftTargetRatio * leftTargetRatio + rightTargetRatio * rightTargetRatio)
         );
         const monoPeakDbfs = Math.max(leftPeakDbfs, rightPeakDbfs);
-        stepChannel(phys.left, monoRatio, monoPeakDbfs, dt);
+        stepVuBallistics(phys.left, monoRatio, dt, monoPeakDbfs);
 
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const rect = leftCanvas.getBoundingClientRect();
@@ -1362,21 +1377,21 @@ export function AnalogVuMeter({
           leftCtx,
           w,
           h,
-          phys.left.needlePos,
+          phys.left.needleNorm,
           phys.left.needleVel,
           phys.left.olGlow,
           isLampRef.current ? 'lamp' : 'matte'
         );
       } else if (rightCanvas && rightCtx) {
-        stepChannel(phys.left, leftTargetRatio, leftPeakDbfs, dt);
-        stepChannel(phys.right, rightTargetRatio, rightPeakDbfs, dt);
+        stepVuBallistics(phys.left, leftTargetRatio, dt, leftPeakDbfs);
+        stepVuBallistics(phys.right, rightTargetRatio, dt, rightPeakDbfs);
 
         // Resize & render both canvases cleanly at device pixel ratio
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const renderSide = (
           canvas: HTMLCanvasElement,
           ctx: CanvasRenderingContext2D,
-          state: ChannelPhysicsState,
+          state: VuBallisticsState,
           label: 'L' | 'R'
         ) => {
           const rect = canvas.getBoundingClientRect();
@@ -1391,7 +1406,8 @@ export function AnalogVuMeter({
             ctx,
             w,
             h,
-            state.needlePos,
+            state.needleNorm,
+            state.needleVel,
             state.olGlow,
             label,
             isLampRef.current ? 'lamp' : 'matte'
@@ -1406,12 +1422,12 @@ export function AnalogVuMeter({
       if (now - phys.lastReadoutMs >= 95) {
         phys.lastReadoutMs = now;
         const nextL = {
-          current: formatVuReadout(phys.left.currentVu),
-          max: formatVuReadout(phys.left.maxVu),
+          current: formatCompactVuReadout(phys.left.displayDb),
+          max: formatCompactVuReadout(phys.left.maxVu),
         };
         const nextR = {
-          current: formatVuReadout(phys.right.currentVu),
-          max: formatVuReadout(phys.right.maxVu),
+          current: formatCompactVuReadout(phys.right.displayDb),
+          max: formatCompactVuReadout(phys.right.maxVu),
         };
         setReadoutLeft((prev) =>
           prev.current === nextL.current && prev.max === nextL.max ? prev : nextL
@@ -1426,7 +1442,7 @@ export function AnalogVuMeter({
 
     animId = window.requestAnimationFrame(drawFrame);
     return () => window.cancelAnimationFrame(animId);
-  }, [analyser, isPlaying, useOrganicFallback, sensitivity, trackDuration, audioProfile, trimLeftDb, trimRightDb, refCalibration, compact]);
+  }, [analyser, compact]);
 
   if (compact) {
     return (

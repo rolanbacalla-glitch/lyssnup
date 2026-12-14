@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
+  AudioWaveform,
   Check,
+  Compass,
   Copy,
   Disc3,
   ExternalLink,
@@ -11,6 +13,7 @@ import {
   Radio,
   Share2,
   ShieldCheck,
+  Smartphone,
   Speaker,
 } from 'lucide-react';
 import {
@@ -18,10 +21,13 @@ import {
   type BrowserEngineHint,
   type DesktopOSPlatform,
 } from '../hooks/usePWAInstall';
+import { liveAudioBridge } from '../services/liveAudioBridge';
 
 interface DesktopAppInstallViewProps {
-  onOpenPlayer: () => void;
+  onOpenPlayer?: () => void;
   onShowToast?: (message: string) => void;
+  onOpenWalkthrough?: () => void;
+  variant?: 'page' | 'settings';
 }
 
 function getBrowserDisplayName(engine: BrowserEngineHint): string {
@@ -42,7 +48,10 @@ function getBrowserDisplayName(engine: BrowserEngineHint): string {
 export function DesktopAppInstallView({
   onOpenPlayer,
   onShowToast,
+  onOpenWalkthrough,
+  variant = 'page',
 }: DesktopAppInstallViewProps) {
+  const isEmbedded = variant === 'settings';
   const {
     isInstallable,
     isInstalled,
@@ -60,15 +69,23 @@ export function DesktopAppInstallView({
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
+  const [bridgeStatus, setBridgeStatus] = useState(() => ({
+    extensionInstalled: liveAudioBridge.isExtensionInstalled(),
+    captureActive: liveAudioBridge.isBridgeCaptureActive(),
+    desktopWrapper: liveAudioBridge.isDesktopWrapper(),
+  }));
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
     const onOffline = () => setIsOnline(false);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+    const unsubBridge = liveAudioBridge.subscribe(setBridgeStatus);
+    liveAudioBridge.ping();
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      unsubBridge();
     };
   }, []);
 
@@ -115,7 +132,13 @@ export function DesktopAppInstallView({
       : true;
 
   return (
-    <div className="mx-auto max-w-[1140px] px-4 sm:px-6 pt-5 sm:pt-7 pb-14 space-y-10">
+    <div
+      className={
+        isEmbedded
+          ? 'space-y-6'
+          : 'mx-auto max-w-[1140px] px-4 sm:px-6 pt-5 sm:pt-7 pb-14 space-y-10'
+      }
+    >
       {/* Offline Banner (only shown when network drops) */}
       {!isOnline && (
         <div
@@ -128,9 +151,15 @@ export function DesktopAppInstallView({
       )}
 
       {/* Hero Split: Value Proposition + Dynamic Windows / macOS Window Preview */}
-      <section className="tvos-glass rounded-3xl p-6 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-[1.12fr_0.88fr] gap-8 items-stretch">
+      <section
+        className={
+          isEmbedded
+            ? 'rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-[1.12fr_0.88fr] gap-6 items-stretch'
+            : 'tvos-glass rounded-3xl p-6 sm:p-8 lg:p-10 grid grid-cols-1 lg:grid-cols-[1.12fr_0.88fr] gap-8 items-stretch'
+        }
+      >
         <div className="flex flex-col justify-between gap-6 min-w-0">
-          <div className="space-y-4 pr-12 md:pr-0">
+          <div className={`space-y-3 ${isEmbedded ? '' : 'sm:space-y-4 pr-12 md:pr-0'}`}>
             <div className="flex flex-wrap items-center gap-2 text-xs text-[#9CA3AF] font-medium">
               <span>Desktop App</span>
               <span aria-hidden="true">·</span>
@@ -139,12 +168,14 @@ export function DesktopAppInstallView({
               <span>macOS Sequoia / Sonoma</span>
             </div>
 
-            <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-[-0.03em] leading-[1.08] text-white text-balance">
-              Install Verlune as a standalone desktop app.
-            </h1>
+            {!isEmbedded && (
+              <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-bold tracking-[-0.03em] leading-[1.08] text-white text-balance">
+                Install Verlune as a standalone desktop app.
+              </h1>
+            )}
 
-            <p className="text-sm sm:text-base leading-relaxed text-[#D1D5DB] max-w-[58ch]">
-              Run Verlune in its own dedicated window pinned to the Windows Taskbar or macOS Dock—free of browser tabs, with hardware media keys, USB DAC sink selection, and network volume synchronization.
+            <p className="text-sm leading-relaxed text-[#D1D5DB] max-w-[58ch]">
+              Run Verlune in its own dedicated window pinned to the Windows Taskbar or macOS Dock—free of browser tabs, with hardware media keys, USB DAC sink selection, and network volume synchronisation.
             </p>
           </div>
 
@@ -152,19 +183,26 @@ export function DesktopAppInstallView({
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-3">
               {isInstalled ? (
-                <button
-                  type="button"
-                  onClick={onOpenPlayer}
-                  className="inline-flex items-center gap-2.5 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Check className="h-4 w-4" />
-                  <span>Installed · Return to Player</span>
-                </button>
+                onOpenPlayer ? (
+                  <button
+                    type="button"
+                    onClick={onOpenPlayer}
+                    className="inline-flex min-h-[44px] items-center gap-2.5 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Check className="h-4 w-4" />
+                    <span>Installed · Return to Player</span>
+                  </button>
+                ) : (
+                  <span className="inline-flex min-h-[44px] items-center gap-2.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 px-5 py-2.5 text-sm font-semibold text-emerald-200 whitespace-nowrap shrink-0">
+                    <Check className="h-4 w-4" />
+                    <span>Installed on this device</span>
+                  </span>
+                )
               ) : isInstallable ? (
                 <button
                   type="button"
                   onClick={() => void handleNativeInstall()}
-                  className="inline-flex items-center gap-2.5 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors shadow-[0_8px_24px_rgba(255,255,255,0.22)] whitespace-nowrap shrink-0"
+                  className="inline-flex min-h-[44px] items-center gap-2.5 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors shadow-[0_8px_24px_rgba(255,255,255,0.22)] whitespace-nowrap shrink-0"
                 >
                   <MonitorDown className="h-4 w-4" />
                   <span>
@@ -176,7 +214,7 @@ export function DesktopAppInstallView({
                   href={appUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2.5 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex min-h-[44px] items-center gap-2.5 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0"
                 >
                   <ExternalLink className="h-4 w-4" />
                   <span>Open Standalone Tab to Install</span>
@@ -185,7 +223,7 @@ export function DesktopAppInstallView({
                 <button
                   type="button"
                   onClick={() => void handleNativeInstall()}
-                  className="inline-flex items-center gap-2.5 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex min-h-[44px] items-center gap-2.5 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0"
                 >
                   <MonitorDown className="h-4 w-4" />
                   <span>
@@ -199,17 +237,28 @@ export function DesktopAppInstallView({
               <button
                 type="button"
                 onClick={() => void handleCopyUrl()}
-                className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-medium text-white hover:bg-white/[0.12] transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-medium text-white hover:bg-white/[0.12] transition-colors whitespace-nowrap shrink-0"
               >
                 {copiedUrl ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                 <span>{copiedUrl ? 'URL Copied' : 'Copy App URL'}</span>
               </button>
 
-              {!isInstalled && (
+              {onOpenWalkthrough && (
+                <button
+                  type="button"
+                  onClick={onOpenWalkthrough}
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2.5 text-xs font-medium text-white hover:bg-white/[0.12] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Compass className="h-3.5 w-3.5" />
+                  <span>Interactive Walkthrough</span>
+                </button>
+              )}
+
+              {!isInstalled && !isEmbedded && onOpenPlayer && (
                 <button
                   type="button"
                   onClick={onOpenPlayer}
-                  className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-transparent px-4 py-2.5 text-xs font-medium text-[#D1D5DB] hover:bg-white/[0.08] hover:text-white transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-white/15 bg-transparent px-4 py-2.5 text-xs font-medium text-[#D1D5DB] hover:bg-white/[0.08] hover:text-white transition-colors whitespace-nowrap shrink-0"
                 >
                   <span>Back to Player</span>
                 </button>
@@ -285,7 +334,7 @@ export function DesktopAppInstallView({
               <div className="flex items-center justify-between pl-3.5 pr-2 py-2 border-b border-white/10 bg-white/[0.03]">
                 <div className="flex items-center gap-2">
                   <img
-                    src="/icon-192.png?v=2"
+                    src="/verlune-mark.svg"
                     alt="Verlune app icon"
                     className="h-4 w-4 rounded"
                   />
@@ -302,7 +351,7 @@ export function DesktopAppInstallView({
             {/* Window Interior */}
             <div className="p-4 flex items-center gap-4">
               <img
-                src="/icon-192.png?v=2"
+                src="/verlune-mark.svg"
                 alt="Verlune Desktop App Icon"
                 className="h-14 w-14 rounded-2xl border border-white/15 shadow-lg shrink-0 object-cover"
               />
@@ -327,7 +376,7 @@ export function DesktopAppInstallView({
               <span className="h-6 w-6 rounded-lg bg-white/[0.08] border border-white/10" aria-hidden="true" />
               <div className="relative flex flex-col items-center">
                 <img
-                  src="/icon-192.png?v=2"
+                  src="/verlune-mark.svg"
                   alt="Pinned Verlune icon"
                   className="h-7 w-7 rounded-lg border border-white/35 shadow-md"
                 />
@@ -409,7 +458,7 @@ export function DesktopAppInstallView({
                   Select <strong>Apps → Install this site as an app</strong> and confirm <strong>Install</strong>.
                 </li>
                 <li>
-                  In the post-install dialog, enable <strong>Pin to taskbar</strong>, <strong>Pin to Start</strong>, and optionally <strong>Auto-start on device login</strong>.
+                  In the post-install dialogue, enable <strong>Pin to taskbar</strong>, <strong>Pin to Start</strong>, and optionally <strong>Auto-start on device login</strong>.
                 </li>
               </ol>
             </article>
@@ -535,7 +584,7 @@ export function DesktopAppInstallView({
               Hardware Audio Sinks
             </h3>
             <p className="text-xs text-[#9CA3AF] leading-relaxed">
-              Route audio directly to USB DACs, Chromecast, UPnP/OpenHome, AirPlay 2, and Roon zones.
+              Route audio directly to USB DACs, Chromecast, network servers (UPnP/OpenHome), AirPlay 2, and Roon zones.
             </p>
           </div>
 
@@ -561,6 +610,131 @@ export function DesktopAppInstallView({
         </div>
       </section>
 
+      {/* Silent Live VU & FFT (No Chrome Sharing Banner) */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-white">
+              Automatic Built-In Live VU &amp; FFT (No Sharing Bar)
+            </h2>
+            <p className="text-sm text-[#9CA3AF]">
+              Verlune now drives stereo VU meters and all FFT visualisers automatically right inside the player using track-matched sonic analysis—with zero extensions, zero setup, and zero Chrome &ldquo;Sharing this tab&rdquo; banners.
+            </p>
+          </div>
+          {bridgeStatus.desktopWrapper ? (
+            <span className="inline-flex items-center gap-2 rounded-full bg-emerald-500/20 px-3.5 py-1.5 text-xs font-semibold text-emerald-200">
+              <AudioWaveform className="h-3.5 w-3.5" />
+              <span>Desktop Loopback Active</span>
+            </span>
+          ) : bridgeStatus.extensionInstalled ? (
+            <span className="inline-flex items-center gap-2 rounded-full bg-emerald-500/20 px-3.5 py-1.5 text-xs font-semibold text-emerald-200">
+              <Check className="h-3.5 w-3.5" />
+              <span>
+                {bridgeStatus.captureActive
+                  ? 'Optional PCM Bridge Active'
+                  : 'Built-In Auto Sync Active'}
+              </span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-2 rounded-full bg-emerald-500/20 px-3.5 py-1.5 text-xs font-semibold text-emerald-200">
+              <Check className="h-3.5 w-3.5" />
+              <span>Built-In Auto Sync Active</span>
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <article className="tvos-glass rounded-3xl p-6 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="font-display text-lg font-semibold text-white">
+                Built-In Sonic Analysis Engine (Default)
+              </h3>
+              <span className="text-xs font-mono-tabular text-emerald-300 shrink-0">
+                Automatic
+              </span>
+            </div>
+            <p className="text-sm text-[#D1D5DB] leading-relaxed">
+              Automatically combines track tempo, loudness, genre dynamics, and measured preview spectral profiles directly inside the browser so every Spotify &amp; radio stream animates with zero sharing bars or extra installs.
+            </p>
+            <p className="text-xs text-[#9CA3AF] leading-relaxed">
+              Optional raw-PCM Chrome MV3 companion extension (.zip) remains available below only if you prefer direct extension tab audio capture (<span className="font-mono-tabular text-xs text-white">Alt+Shift+V</span>).
+            </p>
+            <div className="pt-1 flex flex-wrap items-center gap-3">
+              <a
+                href="/assets/verlune-audio-bridge.zip"
+                download="verlune-audio-bridge.zip"
+                className="inline-flex items-center gap-2 rounded-full bg-white/10 border border-white/15 px-5 py-2.5 text-xs font-semibold text-white hover:bg-white/15 transition-colors"
+              >
+                <HardDriveDownload className="h-3.5 w-3.5" />
+                <span>Optional Extension Package (.zip)</span>
+              </a>
+            </div>
+          </article>
+
+          <article className="tvos-glass rounded-3xl p-6 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="font-display text-lg font-semibold text-white">
+                Signed Electron Desktop App (`desktop/`)
+              </h3>
+              <span className="text-xs font-mono-tabular text-[#9CA3AF] shrink-0">
+                macOS · Windows · Linux
+              </span>
+            </div>
+            <p className="text-sm text-[#D1D5DB] leading-relaxed">
+              Native Electron build with global system media keys, tray mini-player, silent OS loopback VU/FFT capture, and an optional zero-config bundled UPnP/DLNA &amp; Cast LAN bridge.
+            </p>
+            <div className="rounded-2xl bg-black/35 border border-white/10 p-4 font-mono-tabular text-xs text-[#E5E7EB] space-y-1.5 overflow-x-auto">
+              <div>cd desktop &amp;&amp; npm install</div>
+              <div>npm run start:local &nbsp;# Launch with bundled UPnP &amp; Cast bridge</div>
+              <div>npm run dist:mac &nbsp;&nbsp;&nbsp;&nbsp;# Signed DMG &amp; ZIP (arm64 / x64)</div>
+              <div>npm run dist:win &nbsp;&nbsp;&nbsp;&nbsp;# NSIS &amp; Portable .exe</div>
+              <div>npm run dist:linux &nbsp;&nbsp;# AppImage &amp; .deb</div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      {/* Mobile Distribution Strategy: PWA vs. Capacitor Evaluation */}
+      <section className="tvos-glass rounded-3xl p-6 sm:p-8 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs text-[#9CA3AF]">
+              <Smartphone className="h-4 w-4 text-white/80" aria-hidden="true" />
+              <span>Mobile Architecture Evaluation</span>
+              <span aria-hidden="true">·</span>
+              <span>iOS &amp; Android</span>
+            </div>
+            <h2 className="font-display text-xl font-bold tracking-[-0.02em] text-white">
+              PWA-First Launch with Ready Capacitor Blueprint
+            </h2>
+            <p className="text-sm text-[#D1D5DB] max-w-[68ch] leading-relaxed">
+              Verlune launches mobile-ready as an installable PWA with Car Mode, screen wake lock, offline track pinning, and MediaSession lock-screen skip. A checked-in Capacitor config (<span className="font-mono-tabular text-xs text-white">capacitor.config.ts</span>) is ready whenever native CarPlay, Android Auto, or App Store packaging is prioritised.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-white/10 pt-5 text-xs">
+          <div className="space-y-1.5">
+            <p className="font-display text-sm font-semibold text-white">Included Now (PWA)</p>
+            <p className="text-[#9CA3AF] leading-relaxed">
+              Zero-install launch, Car Mode driving HUD, offline IndexedDB pinning, AirPlay 2 on iOS Safari, and lock-screen skip controls.
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <p className="font-display text-sm font-semibold text-white">Capacitor Trigger Criteria</p>
+            <p className="text-[#9CA3AF] leading-relaxed">
+              Native iOS AVAudioSession background lock, hardware volume rocker 2-way sync, CarPlay / Android Auto templates, and phone-native LAN discovery.
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <p className="font-display text-sm font-semibold text-white">Verdict</p>
+            <p className="text-[#9CA3AF] leading-relaxed">
+              Ship PWA + Signed Electron Desktop for v2.0 public launch; promote Capacitor blueprint for v2.1 native store beta.
+            </p>
+          </div>
+        </div>
+      </section>
+
       {/* Quiet Readiness Footer */}
       <section className="border-t border-white/10 pt-5 flex flex-wrap items-center justify-between gap-4 text-xs text-[#9CA3AF]">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
@@ -580,13 +754,15 @@ export function DesktopAppInstallView({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenPlayer}
-          className="text-xs font-medium text-white hover:underline whitespace-nowrap"
-        >
-          Open Verlune Web Player
-        </button>
+        {!isEmbedded && onOpenPlayer && (
+          <button
+            type="button"
+            onClick={onOpenPlayer}
+            className="text-xs font-medium text-white hover:underline whitespace-nowrap"
+          >
+            Open Verlune Web Player
+          </button>
+        )}
       </section>
     </div>
   );
