@@ -866,6 +866,23 @@ export class GoogleCastManager {
       return false;
     }
 
+    if (
+      track.source === 'mixcloud' ||
+      track.source === 'soundcloud' ||
+      track.source === 'youtube-music'
+    ) {
+      const label =
+        track.source === 'mixcloud'
+          ? 'Mixcloud'
+          : track.source === 'soundcloud'
+            ? 'SoundCloud'
+            : 'YouTube Music';
+      const msg = `${label} uses an embedded widget player that Google Cast cannot pull directly. Use Chrome Cast Tab (⋮ → Cast) or AirPlay / Bluetooth to send ${label} audio to your speaker.`;
+      this.emitStatus({ statusMessage: msg });
+      this.callbacks.onError?.(msg);
+      return false;
+    }
+
     try {
       this.emitStatus({
         statusMessage: `Preparing "${track.title}" for ${this.status.deviceName || 'Google Cast'}...`,
