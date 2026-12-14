@@ -1,4 +1,5 @@
 import { PROVIDER_QUALITY_OPTIONS } from '../data/demoLibrary';
+import { isMobileOrTabletDevice } from '../hooks/useMobileWakeLock';
 import type {
   ColorPalette,
   SpotifyArtistSummary,
@@ -509,8 +510,14 @@ interface PendingServerPoll {
 }
 
 function writePendingServerPoll(pending: PendingServerPoll): void {
+  const serialized = JSON.stringify(pending);
   try {
-    window.sessionStorage.setItem(SERVER_POLL_SESSION_KEY, JSON.stringify(pending));
+    window.localStorage.setItem(SERVER_POLL_SESSION_KEY, serialized);
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+  try {
+    window.sessionStorage.setItem(SERVER_POLL_SESSION_KEY, serialized);
   } catch {
     // Ignore storage errors in restricted contexts
   }
@@ -518,7 +525,15 @@ function writePendingServerPoll(pending: PendingServerPoll): void {
 
 function readPendingServerPoll(): PendingServerPoll | null {
   try {
-    const raw = window.sessionStorage.getItem(SERVER_POLL_SESSION_KEY);
+    let raw: string | null = null;
+    try {
+      raw = window.localStorage.getItem(SERVER_POLL_SESSION_KEY);
+    } catch {
+      raw = null;
+    }
+    if (!raw) {
+      raw = window.sessionStorage.getItem(SERVER_POLL_SESSION_KEY);
+    }
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<PendingServerPoll>;
     if (
@@ -527,7 +542,7 @@ function readPendingServerPoll(): PendingServerPoll | null {
       typeof parsed.createdAt !== 'number' ||
       Date.now() - parsed.createdAt > 5 * 60 * 1000
     ) {
-      window.sessionStorage.removeItem(SERVER_POLL_SESSION_KEY);
+      clearPendingServerPoll();
       return null;
     }
     return {
@@ -541,6 +556,11 @@ function readPendingServerPoll(): PendingServerPoll | null {
 }
 
 function clearPendingServerPoll(): void {
+  try {
+    window.localStorage.removeItem(SERVER_POLL_SESSION_KEY);
+  } catch {
+    // Ignore
+  }
   try {
     window.sessionStorage.removeItem(SERVER_POLL_SESSION_KEY);
   } catch {
@@ -1626,11 +1646,13 @@ class SpotifyService {
       // Fallback to current window origin
     }
 
-    const popup = window.open(
-      url,
-      'verlune_spotify_oauth',
-      'width=520,height=740,menubar=no,toolbar=no,location=yes,resizable=yes,scrollbars=yes'
-    );
+    const popup = isMobileOrTabletDevice()
+      ? null
+      : window.open(
+          url,
+          'verlune_spotify_oauth',
+          'width=520,height=740,menubar=no,toolbar=no,location=yes,resizable=yes,scrollbars=yes'
+        );
 
     if (!popup) {
       // On mobile PWAs / strict popup blockers, continue via same-tab OAuth redirect.

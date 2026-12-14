@@ -170,7 +170,7 @@ export const MobileHomeView = memo(function MobileHomeView({
 
   return (
     <div className="sm:hidden px-4 pt-3 pb-6 space-y-7">
-      {/* Top Bar: Home title + Install badge + Settings cog (>= 44x44pt) */}
+      {/* Top Bar: Home title + Install badge */}
       <header className="flex items-center justify-between gap-3">
         <h1 className="font-display text-2xl font-bold tracking-[-0.03em] text-white">
           Home
@@ -180,16 +180,6 @@ export const MobileHomeView = memo(function MobileHomeView({
             variant="mobile-pill"
             onOpenInstallGuide={onOpenInstallGuide}
           />
-          {onOpenSettings && (
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              aria-label="Open settings"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white active:scale-95 transition-transform"
-            >
-              <Settings className="h-5 w-5" />
-            </button>
-          )}
         </div>
       </header>
 
