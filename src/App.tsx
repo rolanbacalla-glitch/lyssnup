@@ -3163,12 +3163,85 @@ export default function App() {
     []
   );
 
+  const collectLocalAccountPreferences = useCallback(
+    (override?: { upnpBridgeUrl?: string; upnpBridgeMode?: UPnPBridgeMode }) => {
+      let mixcloudUsername = '';
+      let absServerUrl = '';
+      let scrobbleConfig: Record<string, unknown> | null = null;
+      let customEndpoints: unknown[] | undefined;
+      try {
+        mixcloudUsername = (window.localStorage.getItem('lyssnup_mixcloud_public_username') || '').trim();
+        absServerUrl = (window.localStorage.getItem('verlune_abs_server_hint') || '').trim();
+        const scrobbleRaw = window.localStorage.getItem('verlune_scrobble_settings_v1');
+        if (scrobbleRaw) scrobbleConfig = JSON.parse(scrobbleRaw) as Record<string, unknown>;
+        const endpointsRaw = window.localStorage.getItem('verlune_custom_output_endpoints_v1');
+        if (endpointsRaw) customEndpoints = JSON.parse(endpointsRaw) as unknown[];
+      } catch {
+        // Ignore storage read errors
+      }
+      return {
+        upnpBridgeUrl: override?.upnpBridgeUrl ?? settings.upnpBridgeUrl,
+        upnpBridgeMode: override?.upnpBridgeMode ?? upnpMode,
+        mixcloudUsername,
+        absServerUrl,
+        scrobbleConfig,
+        customEndpoints,
+      };
+    },
+    [settings.upnpBridgeUrl, upnpMode]
+  );
+
+  useEffect(() => {
+    if (!authUser?.id || !pocketbaseOnline) return;
+    let cancelled = false;
+    void (async () => {
+      const remote = await pbRef.current?.loadUserPreferences();
+      if (cancelled) return;
+      if (remote) {
+        try {
+          if (remote.mixcloudUsername) {
+            window.localStorage.setItem('lyssnup_mixcloud_public_username', remote.mixcloudUsername);
+          }
+          if (remote.absServerUrl) {
+            window.localStorage.setItem('verlune_abs_server_hint', remote.absServerUrl);
+          }
+          if (remote.scrobbleConfig) {
+            window.localStorage.setItem('verlune_scrobble_settings_v1', JSON.stringify(remote.scrobbleConfig));
+          }
+          if (remote.customEndpoints) {
+            window.localStorage.setItem('verlune_custom_output_endpoints_v1', JSON.stringify(remote.customEndpoints));
+          }
+        } catch {
+          // Ignore storage write errors
+        }
+        const resolvedUrl = remote.upnpBridgeUrl || settings.upnpBridgeUrl;
+        if (remote.upnpBridgeUrl && remote.upnpBridgeUrl !== settings.upnpBridgeUrl) {
+          setSettings((prev) => ({ ...prev, upnpBridgeUrl: remote.upnpBridgeUrl! }));
+        }
+        if (remote.upnpBridgeMode) {
+          setUpnpMode(remote.upnpBridgeMode);
+          managerRef.current?.upnpAdapter.setBridgeMode(remote.upnpBridgeMode, resolvedUrl);
+        }
+      } else if (settings.upnpBridgeUrl && settings.upnpBridgeUrl !== 'ws://localhost:8080/upnp') {
+        void pbRef.current?.saveUserPreferences(collectLocalAccountPreferences());
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser?.id, pocketbaseOnline]);
+
   const handleUpnpModeChange = useCallback(
     (mode: UPnPBridgeMode) => {
       setUpnpMode(mode);
       managerRef.current?.upnpAdapter.setBridgeMode(mode, settings.upnpBridgeUrl);
+      if (authUser?.id) {
+        void pbRef.current?.saveUserPreferences(
+          collectLocalAccountPreferences({ upnpBridgeUrl: settings.upnpBridgeUrl, upnpBridgeMode: mode })
+        );
+      }
     },
-    [settings.upnpBridgeUrl]
+    [authUser?.id, collectLocalAccountPreferences, settings.upnpBridgeUrl]
   );
 
   const handleUpnpWsUrlChange = useCallback((url: string) => {
@@ -3176,8 +3249,14 @@ export default function App() {
   }, []);
 
   const handleUpnpRefresh = useCallback(() => {
-    managerRef.current?.upnpAdapter.refreshDiscovery();
-  }, []);
+    setUpnpMode('live');
+    managerRef.current?.upnpAdapter.setBridgeMode('live', settings.upnpBridgeUrl);
+    if (authUser?.id) {
+      void pbRef.current?.saveUserPreferences(
+        collectLocalAccountPreferences({ upnpBridgeUrl: settings.upnpBridgeUrl, upnpBridgeMode: 'live' })
+      );
+    }
+  }, [authUser?.id, collectLocalAccountPreferences, settings.upnpBridgeUrl]);
 
   const isCurrentSourceRadio = Boolean(
     currentTrack.isLiveRadio || currentTrack.source === 'radio'

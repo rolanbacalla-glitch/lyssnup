@@ -1047,4 +1047,106 @@ export class PocketBaseRepository {
       // Ignore cleanup errors
     }
   }
+
+  async saveUserPreferences(prefs: {
+    upnpBridgeUrl?: string;
+    upnpBridgeMode?: 'demo' | 'live';
+    mixcloudUsername?: string;
+    absServerUrl?: string;
+    scrobbleConfig?: Record<string, unknown> | null;
+    customEndpoints?: unknown[];
+  }): Promise<void> {
+    const user = this.getAuthenticatedUser();
+    if (!this.isOnline || !user) return;
+    try {
+      const existing = await this.pb.collection('user_preferences').getList(1, 1, {
+        filter: this.pb.filter('user = {:user}', { user: user.id }),
+      });
+      const current = existing.items[0];
+      const existingData =
+        current && typeof current.preferences === 'object' && current.preferences !== null
+          ? (current.preferences as Record<string, unknown>)
+          : {};
+      const mergedData: Record<string, unknown> = { ...existingData };
+      if (prefs.mixcloudUsername !== undefined) mergedData.mixcloudUsername = prefs.mixcloudUsername;
+      if (prefs.absServerUrl !== undefined) mergedData.absServerUrl = prefs.absServerUrl;
+      if (prefs.scrobbleConfig !== undefined) mergedData.scrobbleConfig = prefs.scrobbleConfig;
+      if (prefs.customEndpoints !== undefined) mergedData.customEndpoints = prefs.customEndpoints;
+
+      const payload: Record<string, unknown> = {
+        user: user.id,
+        upnp_bridge_url:
+          prefs.upnpBridgeUrl !== undefined
+            ? prefs.upnpBridgeUrl
+            : typeof current?.upnp_bridge_url === 'string'
+              ? current.upnp_bridge_url
+              : '',
+        upnp_bridge_mode:
+          prefs.upnpBridgeMode !== undefined
+            ? prefs.upnpBridgeMode
+            : typeof current?.upnp_bridge_mode === 'string'
+              ? current.upnp_bridge_mode
+              : 'demo',
+        preferences: mergedData,
+        updated_at: new Date().toISOString(),
+      };
+
+      if (current) {
+        await this.pb.collection('user_preferences').update(current.id, payload);
+      } else {
+        await this.pb.collection('user_preferences').create(payload);
+      }
+      debugLogger.implementation('PocketBase', 'Saved user preferences to authenticated Google profile');
+    } catch (err) {
+      debugLogger.warn('integration', 'PocketBase', 'Unable to save user preferences to PocketBase', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  async loadUserPreferences(): Promise<{
+    upnpBridgeUrl?: string;
+    upnpBridgeMode?: 'demo' | 'live';
+    mixcloudUsername?: string;
+    absServerUrl?: string;
+    scrobbleConfig?: Record<string, unknown> | null;
+    customEndpoints?: unknown[];
+  } | null> {
+    const user = this.getAuthenticatedUser();
+    if (!this.isOnline || !user) return null;
+    try {
+      const existing = await this.pb.collection('user_preferences').getList(1, 1, {
+        filter: this.pb.filter('user = {:user}', { user: user.id }),
+      });
+      if (existing.items.length === 0) return null;
+      const item = existing.items[0];
+      const data =
+        typeof item.preferences === 'object' && item.preferences !== null
+          ? (item.preferences as Record<string, unknown>)
+          : {};
+      return {
+        upnpBridgeUrl:
+          typeof item.upnp_bridge_url === 'string' && item.upnp_bridge_url.trim()
+            ? item.upnp_bridge_url.trim()
+            : undefined,
+        upnpBridgeMode:
+          item.upnp_bridge_mode === 'live' || item.upnp_bridge_mode === 'demo'
+            ? item.upnp_bridge_mode
+            : undefined,
+        mixcloudUsername:
+          typeof data.mixcloudUsername === 'string' ? data.mixcloudUsername : undefined,
+        absServerUrl: typeof data.absServerUrl === 'string' ? data.absServerUrl : undefined,
+        scrobbleConfig:
+          typeof data.scrobbleConfig === 'object' && data.scrobbleConfig !== null
+            ? (data.scrobbleConfig as Record<string, unknown>)
+            : undefined,
+        customEndpoints: Array.isArray(data.customEndpoints) ? data.customEndpoints : undefined,
+      };
+    } catch (err) {
+      debugLogger.warn('integration', 'PocketBase', 'Unable to load user preferences from PocketBase', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return null;
+    }
+  }
 }
