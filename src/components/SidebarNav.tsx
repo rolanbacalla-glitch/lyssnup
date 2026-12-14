@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { FolderPlus, Keyboard, Search, X } from 'lucide-react';
+import { Command, FolderPlus, Keyboard, Search, X } from 'lucide-react';
 import {
   SIDEBAR_BOTTOM_SECTIONS,
   SIDEBAR_PRIMARY_SECTIONS,
@@ -344,47 +344,41 @@ export const SidebarNav = memo(function SidebarNav({
           </motion.button>
         </div>
 
-        {/* Quick Jump Command Palette Trigger (⌘K) */}
-        {onOpenCommandPalette && (
-          <div className="px-3 pt-3 pb-1 overflow-x-hidden">
-            <motion.button
-              type="button"
-              whileHover={reduceMotion ? undefined : { scale: 1.015 }}
-              whileTap={reduceMotion ? undefined : { scale: 0.95 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-              aria-label={!isExpanded ? 'Quick Jump Command Palette (⌘K)' : undefined}
-              onClick={() => {
-                setCollapsedTooltip(null);
-                onOpenCommandPalette();
-              }}
-              onMouseEnter={(e) => showCollapsedTooltip('Quick Jump (⌘K)', e.currentTarget)}
-              onMouseLeave={() => setCollapsedTooltip(null)}
-              onFocus={(e) => showCollapsedTooltip('Quick Jump (⌘K)', e.currentTarget)}
-              onBlur={() => setCollapsedTooltip(null)}
-              className={`group relative flex min-h-[40px] w-full items-center gap-2.5 rounded-2xl border border-white/12 bg-white/[0.05] px-3 py-2 text-xs font-medium text-[#D1D5DB] hover:bg-white/[0.11] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-                isExpanded ? 'justify-between' : 'justify-center'
-              }`}
-            >
-              <span className="flex items-center gap-2.5 min-w-0">
-                <Search className="h-4 w-4 shrink-0" />
-                {isExpanded && <span className="whitespace-nowrap truncate">Quick Jump</span>}
-              </span>
-              {isExpanded && (
-                <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tabular text-[10px] text-white/80">
-                  ⌘K
-                </kbd>
-              )}
-            </motion.button>
-          </div>
-        )}
+        {/* Top Search Trigger */}
+        <div className="px-3 pt-3 pb-1 overflow-x-hidden">
+          <motion.button
+            type="button"
+            aria-current={activeTab === 'search' ? 'page' : undefined}
+            aria-label={!isExpanded ? 'Search' : undefined}
+            whileHover={reduceMotion ? undefined : { scale: 1.015 }}
+            whileTap={reduceMotion ? undefined : { scale: 0.95 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+            onClick={() => {
+              setCollapsedTooltip(null);
+              onSelectTab('search');
+            }}
+            onMouseEnter={(e) => showCollapsedTooltip('Search', e.currentTarget)}
+            onMouseLeave={() => setCollapsedTooltip(null)}
+            onFocus={(e) => showCollapsedTooltip('Search', e.currentTarget)}
+            onBlur={() => setCollapsedTooltip(null)}
+            className={`group relative flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+              activeTab === 'search'
+                ? 'bg-white text-[#070709] font-semibold shadow-[0_8px_24px_rgba(255,255,255,0.24)]'
+                : 'border border-white/12 bg-white/[0.05] text-[#D1D5DB] hover:bg-white/[0.11] hover:text-white'
+            } ${isExpanded ? 'justify-start' : 'justify-center'}`}
+          >
+            <Search className="h-[18px] w-[18px] shrink-0" />
+            {isExpanded && <span className="whitespace-nowrap truncate">Search</span>}
+          </motion.button>
+        </div>
 
-        {/* Primary Navigation Links */}
+        {/* Primary Navigation Links (Search is promoted to the top slot above) */}
         <SidebarLinksList
           activeTab={isSpotifyActive ? null : activeTab}
           expanded={isExpanded}
           isMobile={false}
           reduceMotion={reduceMotion}
-          sections={SIDEBAR_PRIMARY_SECTIONS}
+          sections={SIDEBAR_PRIMARY_SECTIONS.filter((section) => section.id !== 'search')}
           onSelectTab={onSelectTab}
           onCloseMobile={onCloseMobile}
           onTooltipChange={setCollapsedTooltip}
@@ -469,6 +463,37 @@ export const SidebarNav = memo(function SidebarNav({
             <FolderPlus className="h-[18px] w-[18px] shrink-0" />
             {isExpanded && <span className="whitespace-nowrap truncate">Add Audio</span>}
           </motion.button>
+
+          {onOpenCommandPalette && (
+            <motion.button
+              type="button"
+              whileHover={reduceMotion ? undefined : { scale: 1.015 }}
+              whileTap={reduceMotion ? undefined : { scale: 0.95 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+              aria-label={!isExpanded ? 'Quick Jump Command Palette (⌘K)' : undefined}
+              onClick={() => {
+                setCollapsedTooltip(null);
+                onOpenCommandPalette();
+              }}
+              onMouseEnter={(e) => showCollapsedTooltip('Quick Jump (⌘K)', e.currentTarget)}
+              onMouseLeave={() => setCollapsedTooltip(null)}
+              onFocus={(e) => showCollapsedTooltip('Quick Jump (⌘K)', e.currentTarget)}
+              onBlur={() => setCollapsedTooltip(null)}
+              className={`group relative flex min-h-[40px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-xs font-medium text-[#9CA3AF] hover:bg-white/[0.07] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                isExpanded ? 'justify-between' : 'justify-center'
+              }`}
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <Command className="h-4 w-4 shrink-0" />
+                {isExpanded && <span className="whitespace-nowrap truncate">Quick Jump</span>}
+              </span>
+              {isExpanded && (
+                <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tabular text-[10px] text-white/80">
+                  ⌘K
+                </kbd>
+              )}
+            </motion.button>
+          )}
 
           {onOpenShortcuts && (
             <motion.button
