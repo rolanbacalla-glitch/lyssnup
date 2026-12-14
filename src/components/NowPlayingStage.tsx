@@ -60,7 +60,6 @@ import { formatTime, hasSubstantiveLyrics, parseLRC } from '../utils/lrcParser';
 import { resolveTrackCollection } from '../utils/playbackCollection';
 import {
   generateStationBrandArtwork,
-  resolveStationProgressiveArtwork,
 } from '../utils/stationArtwork';
 import type { ConnectionActionKind, ManagedSourceBucket } from '../services/connectionStatusStore';
 import { ConnectionStatusBadge } from './ConnectionStatusBadge';
@@ -525,29 +524,6 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   const qualities = currentTrack.availableQualities ?? [];
   const hasMultipleQualities = qualities.length > 1;
   const station = currentTrack.radioStation;
-
-  const stationProgressive = useMemo(() => {
-    if (!currentTrack.isLiveRadio) return null;
-    return resolveStationProgressiveArtwork({
-      name: station?.name || currentTrack.title,
-      stationuuid: station?.stationuuid,
-      favicon: station?.favicon || currentTrack.coverUrl,
-      homepage: station?.homepage,
-      countrycode: station?.countrycode || currentTrack.countryCode,
-      tags: station?.tags,
-    });
-  }, [
-    currentTrack.isLiveRadio,
-    currentTrack.title,
-    currentTrack.coverUrl,
-    currentTrack.countryCode,
-    station?.name,
-    station?.stationuuid,
-    station?.favicon,
-    station?.homepage,
-    station?.countrycode,
-    station?.tags,
-  ]);
 
   const stationDisplayName = station?.name || currentTrack.title;
   const cleanedStationTags = useMemo(

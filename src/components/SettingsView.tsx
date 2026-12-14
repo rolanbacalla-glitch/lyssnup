@@ -1787,7 +1787,7 @@ export const SettingsView = memo(function SettingsView({
           </section>
         )}
 
-        {/* Troubleshooting & Crash Diagnostics (Owner-Only: rolan.bacalla@gmail.com) */}
+        {/* Troubleshooting & Crash Diagnostics (Owner-Only) */}
         {canAccessDiagnostics && shouldRenderSection('diagnostics') && (
           <section
             id="settings-section-diagnostics"

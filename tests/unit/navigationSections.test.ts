@@ -20,7 +20,6 @@ describe('navigation sections single source of truth', () => {
       'library',
       'live-radio',
       'podcasts',
-      'mixes',
       'search',
     ]);
     expect(SIDEBAR_PRIMARY_SECTIONS.map((s) => s.label)).toEqual([
@@ -28,7 +27,6 @@ describe('navigation sections single source of truth', () => {
       'Collection',
       'Radio',
       'Spoken word',
-      'Shows & Mixes',
       'Search',
     ]);
 

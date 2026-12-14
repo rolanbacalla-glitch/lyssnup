@@ -309,16 +309,6 @@ export const BottomControlDock = memo(function BottomControlDock({
                     : undefined
                 }
                 alt={currentTrack.title}
-                referrerPolicy="no-referrer"
-                onError={(e) => {
-                  if (!isLiveRadio || e.currentTarget.dataset.fallbackApplied) return;
-                  e.currentTarget.dataset.fallbackApplied = '1';
-                  e.currentTarget.src = generateStationBrandArtwork(
-                    currentTrack.radioStation?.name || currentTrack.title,
-                    currentTrack.radioStation?.countrycode || currentTrack.countryCode,
-                    currentTrack.radioStation?.tags
-                  );
-                }}
                 className="h-10 w-10 @min-[520px]/dock:h-11 @min-[520px]/dock:w-11 shrink-0 rounded-xl object-cover border border-white/15 transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
               />
               <div className="min-w-0 flex-1">

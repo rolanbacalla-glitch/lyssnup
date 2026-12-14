@@ -452,7 +452,7 @@ export const LibraryView = memo(function LibraryView({
 
   const [youtubeConfigured, setYoutubeConfigured] = useState(true);
   const canShowSpotifyTab = Boolean(
-    spotifyUser || spotifyConfig?.configured || showUnconfiguredSources
+    spotifyUser || spotifyConfig?.hasEnvClientId || showUnconfiguredSources
   );
   const canShowYouTubeTab = youtubeConfigured || showUnconfiguredSources;
 

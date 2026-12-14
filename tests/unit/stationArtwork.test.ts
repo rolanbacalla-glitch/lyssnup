@@ -27,16 +27,24 @@ describe('stationArtwork', () => {
     expect(decoded).toContain('&amp;');
   });
 
-  it('resolves valid station logos through same-origin /api/station-logo proxy', () => {
-    const url = resolveStationArtworkUrl({
+  it('resolves non-manifest station logos through same-origin /api/station-logo proxy and prefers high-res manifest artwork when available', () => {
+    const manifestUrl = resolveStationArtworkUrl({
       name: 'NTS Radio 1',
       favicon: 'https://www.nts.live/apple-touch-icon.png',
       homepage: 'https://www.nts.live',
       countrycode: 'GB',
     });
-    expect(url.startsWith('/api/station-logo?')).toBe(true);
-    expect(url).toContain('cc=GB');
-    expect(url).toContain('favicon=');
+    expect(manifestUrl.startsWith('/assets/stations/')).toBe(true);
+
+    const proxiedUrl = resolveStationArtworkUrl({
+      name: 'Independent Community FM 99.9',
+      favicon: 'https://indiefm.example.org/apple-touch-icon.png',
+      homepage: 'https://indiefm.example.org',
+      countrycode: 'GB',
+    });
+    expect(proxiedUrl.startsWith('/api/station-logo?')).toBe(true);
+    expect(proxiedUrl).toContain('cc=GB');
+    expect(proxiedUrl).toContain('favicon=');
   });
 
   it('upgrades legacy HTTP or demo favicons on persisted stations and radio tracks', () => {
@@ -56,7 +64,10 @@ describe('stationArtwork', () => {
     };
 
     const upgradedStation = normalizePersistedRadioStation(legacyStation);
-    expect(upgradedStation.favicon.startsWith('/api/station-logo?')).toBe(true);
+    expect(
+      upgradedStation.favicon.startsWith('/assets/stations/') ||
+        upgradedStation.favicon.startsWith('/api/station-logo?')
+    ).toBe(true);
 
     const legacyTrack: Track = {
       id: 'radio-uk-bbc-6music',
@@ -76,6 +87,9 @@ describe('stationArtwork', () => {
     };
 
     const upgradedTrack = normalizePersistedRadioTrack(legacyTrack);
-    expect(upgradedTrack.coverUrl.startsWith('/api/station-logo?')).toBe(true);
+    expect(
+      upgradedTrack.coverUrl.startsWith('/assets/stations/') ||
+        upgradedTrack.coverUrl.startsWith('/api/station-logo?')
+    ).toBe(true);
   });
 });

@@ -30,7 +30,8 @@ const HOST = '0.0.0.0';
 
 async function createAppServer() {
   const app = express();
-  app.set('trust proxy', 1);
+  const trustProxyHops = Number.parseInt(process.env.TRUST_PROXY || '1', 10);
+  app.set('trust proxy', Number.isFinite(trustProxyHops) && trustProxyHops >= 0 ? trustProxyHops : 1);
   app.disable('x-powered-by');
   const isProdEnv = process.env.NODE_ENV === 'production';
   const cspHeaderValue = isProdEnv
@@ -179,7 +180,7 @@ async function createAppServer() {
     next();
   });
 
-  const DIAGNOSTICS_OWNER_EMAIL = 'rolan.bacalla@gmail.com';
+  const DIAGNOSTICS_OWNER_EMAIL = (process.env.DIAGNOSTICS_OWNER_EMAIL || '').trim().toLowerCase();
   const DIAGNOSTICS_PB_BASE = (
     process.env.POCKETBASE_URL ||
     process.env.VITE_POCKETBASE_URL ||
@@ -228,7 +229,7 @@ async function createAppServer() {
         typeof payload.record?.email === 'string'
           ? payload.record.email.trim().toLowerCase()
           : '';
-      if (verifiedEmail !== DIAGNOSTICS_OWNER_EMAIL) {
+      if (!DIAGNOSTICS_OWNER_EMAIL || verifiedEmail !== DIAGNOSTICS_OWNER_EMAIL) {
         verifiedDiagnosticsTokens.delete(tokenHash);
         res.status(403).json({ error: 'Forbidden: Diagnostics access is restricted to the owner account.' });
         return;

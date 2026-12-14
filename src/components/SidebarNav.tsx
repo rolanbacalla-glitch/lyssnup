@@ -211,12 +211,12 @@ export const SidebarNav = memo(function SidebarNav({
   onToggleExpand,
   onOpenMobile: _onOpenMobile,
   onCloseMobile,
-  onTriggerFilePicker,
+  onTriggerFilePicker: _onTriggerFilePicker,
   onOpenShortcuts,
-  onOpenCommandPalette,
-  onOpenSpotify,
+  onOpenCommandPalette: _onOpenCommandPalette,
+  onOpenSpotify: _onOpenSpotify,
   isSpotifyActive = false,
-  spotifyConnected = false,
+  spotifyConnected: _spotifyConnected = false,
 }: SidebarNavProps) {
   const [collapsedTooltip, setCollapsedTooltip] = useState<CollapsedTooltipState | null>(null);
 

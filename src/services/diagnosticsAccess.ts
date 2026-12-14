@@ -1,4 +1,8 @@
-export const DIAGNOSTICS_OWNER_EMAIL = 'rolan.bacalla@gmail.com';
+export const DIAGNOSTICS_OWNER_EMAIL = String(
+  import.meta.env.VITE_DIAGNOSTICS_OWNER_EMAIL || ''
+)
+  .trim()
+  .toLowerCase();
 
 const DEFAULT_POCKETBASE_URL =
   import.meta.env.VITE_POCKETBASE_URL || 'https://pb.rolanbacalla.online';
@@ -11,7 +15,7 @@ interface ActiveDiagnosticsSession {
 let inMemorySession: ActiveDiagnosticsSession | null = null;
 
 export function isDiagnosticsOwnerEmail(email?: string | null): boolean {
-  if (typeof email !== 'string') return false;
+  if (!DIAGNOSTICS_OWNER_EMAIL || typeof email !== 'string') return false;
   return email.trim().toLowerCase() === DIAGNOSTICS_OWNER_EMAIL;
 }
 
