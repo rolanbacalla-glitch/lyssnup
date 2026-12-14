@@ -22,7 +22,10 @@ import type {
   StreamingQualityTier,
   Track,
 } from '../types/media';
-import { generateStationBrandArtwork } from '../utils/stationArtwork';
+import {
+  generateStationBrandArtwork,
+  resolveStationProgressiveArtwork,
+} from '../utils/stationArtwork';
 import {
   formatQualityOptionSpec,
   formatTechnicalSpecOnly,

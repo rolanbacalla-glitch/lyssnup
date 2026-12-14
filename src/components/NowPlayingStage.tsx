@@ -58,7 +58,10 @@ import type {
 } from '../types/media';
 import { formatTime, hasSubstantiveLyrics, parseLRC } from '../utils/lrcParser';
 import { resolveTrackCollection } from '../utils/playbackCollection';
-import { generateStationBrandArtwork } from '../utils/stationArtwork';
+import {
+  generateStationBrandArtwork,
+  resolveStationProgressiveArtwork,
+} from '../utils/stationArtwork';
 import type { ConnectionActionKind, ManagedSourceBucket } from '../services/connectionStatusStore';
 import { ConnectionStatusBadge } from './ConnectionStatusBadge';
 import { DirectDriveVinylDeck } from './DirectDriveVinylDeck';
