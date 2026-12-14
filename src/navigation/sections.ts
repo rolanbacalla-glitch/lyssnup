@@ -32,7 +32,7 @@ export type LegacyNavTab = 'upnp' | 'streaming' | 'install';
 
 export type AnyNavTab = ActiveSectionId | LegacyNavTab;
 
-export type LibrarySectionTab = 'albums' | 'artists' | 'playlists' | 'mixes' | 'spotify';
+export type LibrarySectionTab = 'albums' | 'artists' | 'playlists' | 'mixes' | 'spotify' | 'youtube';
 export type LibraryLocationFilter = 'all' | 'local' | 'upnp' | 'streaming';
 export type SpokenWordSectionTab = 'podcasts' | 'books';
 export type SettingsSectionId =

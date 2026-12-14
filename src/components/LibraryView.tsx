@@ -30,6 +30,7 @@ import {
   Trash2,
   UploadCloud,
   Users,
+  Video,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -81,6 +82,7 @@ import { AlphabetScrubber } from './collection/AlphabetScrubber';
 import { CollectionAlbumCard } from './collection/CollectionAlbumCard';
 import { CollectionArtistsView } from './collection/CollectionArtistsView';
 import { CollectionFilterSheet } from './collection/CollectionFilterSheet';
+import { YouTubeBrowserPanel } from './collection/YouTubeBrowserPanel';
 import {
   countActiveCollectionFilters,
   formatAlbumQualityBadge,
@@ -127,6 +129,8 @@ export interface LibraryViewProps {
   upnpPanel?: React.ReactNode;
   /** Embedded shows & mixes panel (e.g. <ShowsAndMixesView />) rendered in the Mixes tab. */
   mixesPanel?: React.ReactNode;
+  /** Developer/owner flag: when false (public profile), unconfigured sources are hidden. */
+  showUnconfiguredSources?: boolean;
   spotifyUser: SpotifyUserProfile | null;
   spotifyConfig: SpotifyConfigInfo | null;
   spotifySdkStatus: SpotifyAdapterStatus;
@@ -212,6 +216,7 @@ export const LibraryView = memo(function LibraryView({
   initialLocation,
   upnpPanel,
   mixesPanel,
+  showUnconfiguredSources = false,
   spotifyUser,
   spotifyConfig,
   spotifySdkStatus,
@@ -445,6 +450,12 @@ export const LibraryView = memo(function LibraryView({
     [tracks]
   );
 
+  const [youtubeConfigured, setYoutubeConfigured] = useState(true);
+  const canShowSpotifyTab = Boolean(
+    spotifyUser || spotifyConfig?.configured || showUnconfiguredSources
+  );
+  const canShowYouTubeTab = youtubeConfigured || showUnconfiguredSources;
+
   const collectionTabs: {
     id: CollectionTab;
     label: string;
@@ -456,7 +467,8 @@ export const LibraryView = memo(function LibraryView({
     { id: 'artists', label: 'Artists', icon: Users, count: artists.length },
     { id: 'playlists', label: 'Playlists', icon: ListMusic, count: playlists.length },
     { id: 'mixes', label: 'Mixes', icon: Sparkles },
-    { id: 'spotify', label: 'Spotify', brand: 'spotify' },
+    ...(canShowSpotifyTab ? [{ id: 'spotify' as const, label: 'Spotify', brand: 'spotify' as const }] : []),
+    ...(canShowYouTubeTab ? [{ id: 'youtube' as const, label: 'YouTube', icon: Video }] : []),
   ];
 
   const showFilterControls =
@@ -1503,6 +1515,19 @@ export const LibraryView = memo(function LibraryView({
               </section>
             );
           })()
+        ) : activeTab === 'youtube' ? (
+          /* Dedicated YouTube Browser Tab */
+          <section aria-label="YouTube">
+            <YouTubeBrowserPanel
+              currentTrackId={currentTrackId}
+              onPlayTrack={onPlayTrack}
+              onPlayCollection={onPlayAlbum}
+              onAddToQueue={onAddToQueue}
+              isFavoriteTrack={isFavoriteTrack}
+              onToggleFavoriteTrack={onToggleFavoriteTrack}
+              onConfiguredChange={setYoutubeConfigured}
+            />
+          </section>
         ) : activeTab === 'spotify' ? (
           /* Dedicated Spotify Browser Tab */
           <section aria-label="Spotify">

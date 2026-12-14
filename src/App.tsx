@@ -3688,6 +3688,7 @@ export default function App() {
                     initialTab={libraryInitialTab}
                     onActiveTabChange={setActiveLibraryTab}
                     initialLocation={libraryInitialLocation}
+                    showUnconfiguredSources={canAccessDiagnostics && !isOwnerPublicPreview}
                     upnpPanel={
                       <UPnPNetworkViewWithSlots
                         embedded={true}
