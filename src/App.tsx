@@ -217,6 +217,7 @@ import { useCloudSync } from './hooks/useCloudSync';
 import { useOutputRouting } from './hooks/useOutputRouting';
 import { usePlaybackEngine } from './hooks/usePlaybackEngine';
 import { useLibraryImport } from './hooks/useLibraryImport';
+import { LocalScanProgressPill } from './components/LocalScanProgressPill';
 import { useOfflineLibrary } from './hooks/useOfflineLibrary';
 import { useSleepTimer } from './hooks/useSleepTimer';
 import {
@@ -2966,6 +2967,10 @@ export default function App() {
     isDraggingFile,
     folderImportSummary,
     isImportingFolder,
+    scanProgress,
+    pauseScan,
+    resumeScan,
+    cancelScan,
     savedFolderHandles,
     connectedFolderIds,
     reconnectingFolderId,
@@ -4091,6 +4096,17 @@ export default function App() {
           />
         </>
       )}
+
+      <LocalScanProgressPill
+        isScanning={scanProgress.isScanning}
+        isPaused={scanProgress.isPaused}
+        scanned={scanProgress.scanned}
+        total={scanProgress.total}
+        currentFolder={scanProgress.currentFolder}
+        onPause={pauseScan}
+        onResume={resumeScan}
+        onCancel={cancelScan}
+      />
 
       {shouldShowMiniYouTubeMonitor && (
         <aside
