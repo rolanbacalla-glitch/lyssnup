@@ -306,7 +306,7 @@ export function usePlaybackEngine({
       );
       manager.prepareForUserGesture(currentTrack.source, needsWebAudio);
       const startPos = playbackTimeStore.getSnapshot();
-      if (!manager.isTrackLoaded(currentTrack)) {
+      if (!manager.isTrackLoaded(currentTrack) || currentTrack.isLiveRadio) {
         await loadAndPlayIndex(currentIndex, queue, true, currentTrack.isLiveRadio ? 0 : startPos);
         return;
       }
