@@ -3563,6 +3563,7 @@ export default function App() {
                       onAttachYouTubeStage={(el) => {
                         managerRef.current?.attachYouTubeStageHost(el);
                       }}
+                      hideRecentShelf={Boolean(OptionalHomeView)}
                     />
                   );
                   if (OptionalHomeView) {

@@ -152,6 +152,8 @@ interface NowPlayingStageProps {
   onAttachYouTubeStage?: (el: HTMLElement | null) => void;
   /** Optional connected Spotify account tier (e.g. 'premium' | 'free') for source attribution */
   spotifyProduct?: string | null;
+  /** Hide the embedded "Listening to last" shelf when HomeView renders the unified "Continue listening" shelf */
+  hideRecentShelf?: boolean;
 }
 
 function formatSourceLabel(source: AudioSourceType): string {
@@ -294,6 +296,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   onConnectionAction,
   onAttachYouTubeStage,
   spotifyProduct,
+  hideRecentShelf = false,
 }: NowPlayingStageProps) {
 
   const [artworkDisplayMode, setArtworkDisplayMode] = useState<ArtworkDisplayMode>(() => {
@@ -1605,7 +1608,8 @@ export const NowPlayingStage = memo(function NowPlayingStage({
         </AnimatePresence>
       </section>
 
-      {/* Listening to last — tvOS Continue Listening Collections & Stations Shelf */}
+      {/* Listening to last — tvOS Continue Listening Collections & Stations Shelf (hidden when HomeView renders unified Continue listening) */}
+      {!hideRecentShelf && (
       <section aria-label="Listening to last" className="space-y-6 pt-2">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -1770,6 +1774,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
           );
         })()}
       </section>
+      )}
 
       {/* Contextual Broadcast / Artist Details & Related Listening Shelf */}
       <section aria-label="Related to what you are listening to" className="space-y-6 pt-4">

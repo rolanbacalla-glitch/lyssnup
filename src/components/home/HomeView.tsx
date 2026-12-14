@@ -126,14 +126,22 @@ export const HomeView = memo(function HomeView({
             <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
               {continueItems.slice(0, 10).map((entry) => {
                 const isCurrent = hasActiveTrack && currentTrack.id === entry.track.id;
+                const isActivelyPlaying = isCurrent && isPlaying;
                 return (
                   <div
                     key={entry.key}
-                    className={`group relative flex flex-col rounded-2xl border p-3 transition-colors ${
-                      isCurrent
-                        ? 'border-white/30 bg-white/[0.10]'
-                        : 'border-white/10 bg-white/[0.04] hover:bg-white/[0.08]'
+                    className={`group relative flex flex-col rounded-2xl border p-3 transition-[transform,border-color,background-color] duration-200 hover:-translate-y-0.5 ${
+                      isActivelyPlaying
+                        ? 'border-white/35 bg-white/[0.11] -translate-y-0.5'
+                        : isCurrent
+                          ? 'border-white/25 bg-white/[0.08]'
+                          : 'border-white/10 bg-white/[0.04] hover:border-white/20 hover:bg-white/[0.08]'
                     }`}
+                    style={{
+                      boxShadow: isActivelyPlaying
+                        ? `0 20px 44px -14px ${entry.track.palette?.glow ?? 'rgba(255,255,255,0.22)'}`
+                        : undefined,
+                    }}
                   >
                     <div className="relative aspect-square w-full overflow-hidden rounded-xl border border-white/10 bg-black/30">
                       <button
