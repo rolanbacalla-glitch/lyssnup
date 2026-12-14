@@ -30,6 +30,7 @@ import {
   formatQualityOptionSpec,
   formatTechnicalSpecOnly,
 } from '../utils/audioSpecFormatter';
+import { ProgressiveArtwork } from './ProgressiveArtwork';
 import { RoonOutputSelectorPopover } from './RoonOutputSelectorPopover';
 import { SourceLine } from './SourceLine';
 import { TrackProgressScrubber } from './TrackProgressScrubber';
