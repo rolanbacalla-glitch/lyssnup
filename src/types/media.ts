@@ -229,6 +229,14 @@ export interface FolderImportSummary {
   skippedAudioFiles: SkippedAudioFileReport[];
 }
 
+export interface LocalScanProgress {
+  isScanning: boolean;
+  isPaused: boolean;
+  scanned: number;
+  total: number;
+  currentFolder: string;
+}
+
 export interface UPnPContainer {
   id: string;
   title: string;
