@@ -9,6 +9,7 @@ import {
   type AnyNavTab,
   type NavigationSection,
 } from '../navigation/sections';
+import { InstallAppBadge } from './InstallAppBadge';
 import { VerluneLogo } from './VerluneLogo';
 
 interface SidebarNavProps {
@@ -383,8 +384,16 @@ export const SidebarNav = memo(function SidebarNav({
           onTooltipChange={setCollapsedTooltip}
         />
 
-        {/* Bottom Section: Settings & Shortcuts */}
+        {/* Bottom Section: Install App Badge, Settings & Shortcuts */}
         <div className="border-t border-white/10 p-3 space-y-2 overflow-x-hidden">
+          <InstallAppBadge
+            variant="sidebar"
+            collapsed={!isExpanded}
+            onOpenInstallGuide={() => onSelectTab('install')}
+            onShowTooltip={showCollapsedTooltip}
+            onHideTooltip={() => setCollapsedTooltip(null)}
+          />
+
           {renderBottomSections(isExpanded, false)}
 
           {onOpenShortcuts && (

@@ -3450,6 +3450,7 @@ export default function App() {
                     }}
                     onNavigateTab={(tab) => navigateToTab(tab)}
                     onOpenSettings={() => navigateToTab('settings')}
+                    onOpenInstallGuide={() => navigateToTab('install')}
                     onOpenSourcesSettings={() => navigateToTab('streaming')}
                     onOpenSearch={() => navigateToTab('search')}
                     onOpenMixes={() => navigateToTab('library', { libraryTab: 'mixes' })}

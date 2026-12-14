@@ -1,5 +1,6 @@
 import { StrictMode, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import './hooks/usePWAInstall';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { debugLogger } from './services/debugLogger';

@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Verlune — Spatial Web Media Player",
   "short_name": "Verlune",
-  "description": "Tactile spatial web media player with studio vinyl turntables, real-time analog VU visualisers, local hi-res Web Audio, live global radio, and synced lyrics.",
+  "description": "Tactile spatial web media player with studio vinyl turntables, real-time analogue VU visualisers, local hi-res Web Audio, live global radio, and synced lyrics.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -11,6 +11,22 @@
   "background_color": "#111114",
   "theme_color": "#111114",
   "categories": ["music", "multimedia", "entertainment"],
+  "screenshots": [
+    {
+      "src": "/og-image.jpg",
+      "sizes": "1200x630",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Verlune desktop studio with brushed direct-drive turntable and calibrated analogue VU meters"
+    },
+    {
+      "src": "/icon-512.png?v=2",
+      "sizes": "512x512",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Verlune mobile player for lossless local audio, global radio, podcasts, and audiobooks"
+    }
+  ],
   "icons": [
     {
       "src": "/verlune-mark.svg",

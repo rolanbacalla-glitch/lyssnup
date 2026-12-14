@@ -43,6 +43,7 @@ import {
   formatRelativeTime,
 } from './home/homeData';
 import { useHomeShelves } from './home/useHomeShelves';
+import { InstallAppBadge } from './InstallAppBadge';
 import { StreamingBrandLogo } from './StreamingBrandLogo';
 
 export interface MobileHomeViewProps {
@@ -63,6 +64,7 @@ export interface MobileHomeViewProps {
   onTogglePlay: () => void;
   onOpenNowPlaying: () => void;
   onOpenSettings?: () => void;
+  onOpenInstallGuide?: () => void;
   onOpenSourcesSettings?: () => void;
   onOpenSearch?: () => void;
   onOpenMixes?: () => void;
@@ -96,6 +98,7 @@ export const MobileHomeView = memo(function MobileHomeView({
   onTogglePlay,
   onOpenNowPlaying,
   onOpenSettings,
+  onOpenInstallGuide,
   onOpenSourcesSettings,
   onOpenSearch,
   onOpenMixes,
@@ -167,21 +170,27 @@ export const MobileHomeView = memo(function MobileHomeView({
 
   return (
     <div className="sm:hidden px-4 pt-3 pb-6 space-y-7">
-      {/* Top Bar: Home title + Settings cog (>= 44x44pt) */}
+      {/* Top Bar: Home title + Install badge + Settings cog (>= 44x44pt) */}
       <header className="flex items-center justify-between gap-3">
         <h1 className="font-display text-2xl font-bold tracking-[-0.03em] text-white">
           Home
         </h1>
-        {onOpenSettings && (
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="Open settings"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white active:scale-95 transition-transform"
-          >
-            <Settings className="h-5 w-5" />
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          <InstallAppBadge
+            variant="mobile-pill"
+            onOpenInstallGuide={onOpenInstallGuide}
+          />
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label="Open settings"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white active:scale-95 transition-transform"
+            >
+              <Settings className="h-5 w-5" />
+            </button>
+          )}
+        </div>
       </header>
 
       {/* Compact Active Listening Hero Card */}
