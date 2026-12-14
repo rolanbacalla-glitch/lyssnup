@@ -116,7 +116,7 @@ export const NAVIGATION_SECTIONS: readonly NavigationSection[] = [
     label: 'Shows & Mixes',
     mobileTitle: 'Shows & Mixes',
     icon: AudioWaveform,
-    showInSidebar: true,
+    showInSidebar: false,
     sidebarPlacement: 'primary',
     showInMobileDock: false,
     keywords: 'shows mixes dj sets mixcloud soundcloud feeds following',

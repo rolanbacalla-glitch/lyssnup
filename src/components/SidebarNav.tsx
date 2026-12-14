@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Command, FolderPlus, Keyboard, Search, X } from 'lucide-react';
+import { Keyboard, Search, X } from 'lucide-react';
 import {
   SIDEBAR_BOTTOM_SECTIONS,
   SIDEBAR_PRIMARY_SECTIONS,
@@ -9,7 +9,6 @@ import {
   type AnyNavTab,
   type NavigationSection,
 } from '../navigation/sections';
-import { StreamingBrandLogo } from './StreamingBrandLogo';
 import { VerluneLogo } from './VerluneLogo';
 
 interface SidebarNavProps {
@@ -374,7 +373,7 @@ export const SidebarNav = memo(function SidebarNav({
 
         {/* Primary Navigation Links (Search is promoted to the top slot above) */}
         <SidebarLinksList
-          activeTab={isSpotifyActive ? null : activeTab}
+          activeTab={activeTab}
           expanded={isExpanded}
           isMobile={false}
           reduceMotion={reduceMotion}
@@ -384,116 +383,9 @@ export const SidebarNav = memo(function SidebarNav({
           onTooltipChange={setCollapsedTooltip}
         />
 
-        {/* Direct Spotify Browser Shortcut */}
-        {onOpenSpotify && (
-          <div className="px-3 pb-2.5 overflow-x-hidden">
-            <motion.button
-              type="button"
-              aria-current={isSpotifyActive ? 'page' : undefined}
-              aria-label={!isExpanded ? 'Spotify' : undefined}
-              whileHover={reduceMotion ? undefined : { scale: 1.015 }}
-              whileTap={reduceMotion ? undefined : { scale: 0.96 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-              onClick={() => {
-                setCollapsedTooltip(null);
-                onOpenSpotify();
-              }}
-              onMouseEnter={(e) =>
-                showCollapsedTooltip(
-                  spotifyConnected ? 'Spotify · Connected' : 'Browse Spotify',
-                  e.currentTarget
-                )
-              }
-              onMouseLeave={() => setCollapsedTooltip(null)}
-              onFocus={(e) =>
-                showCollapsedTooltip(
-                  spotifyConnected ? 'Spotify · Connected' : 'Browse Spotify',
-                  e.currentTarget
-                )
-              }
-              onBlur={() => setCollapsedTooltip(null)}
-              className={`group relative flex min-h-[44px] w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1DB954] ${
-                isSpotifyActive
-                  ? 'border-[#1DB954] bg-[#1DB954] text-[#04140A] font-semibold shadow-[0_8px_24px_rgba(29,185,84,0.28)]'
-                  : 'border-[#1DB954]/25 bg-[#1DB954]/[0.08] text-white/90 hover:bg-[#1DB954]/[0.16] hover:text-white'
-              } ${isExpanded ? 'justify-between' : 'justify-center'}`}
-            >
-              <span className="flex items-center gap-3 min-w-0">
-                <StreamingBrandLogo
-                  brand="spotify"
-                  size="sm"
-                  className={isSpotifyActive ? 'brightness-0' : ''}
-                />
-                {isExpanded && <span className="whitespace-nowrap truncate">Spotify</span>}
-              </span>
-              {isExpanded && spotifyConnected && (
-                <span
-                  aria-label="Connected"
-                  className={`h-2 w-2 shrink-0 rounded-full ${
-                    isSpotifyActive ? 'bg-[#04140A]' : 'bg-[#1DB954]'
-                  }`}
-                />
-              )}
-            </motion.button>
-          </div>
-        )}
-
-        {/* Bottom Section: Settings, Add Audio & Shortcuts */}
+        {/* Bottom Section: Settings & Shortcuts */}
         <div className="border-t border-white/10 p-3 space-y-2 overflow-x-hidden">
           {renderBottomSections(isExpanded, false)}
-
-          <motion.button
-            type="button"
-            whileHover={reduceMotion ? undefined : { scale: 1.015 }}
-            whileTap={reduceMotion ? undefined : { scale: 0.95 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-            aria-label={!isExpanded ? 'Add Local Audio' : undefined}
-            onClick={() => {
-              setCollapsedTooltip(null);
-              onTriggerFilePicker();
-            }}
-            onMouseEnter={(e) => showCollapsedTooltip('Add Audio', e.currentTarget)}
-            onMouseLeave={() => setCollapsedTooltip(null)}
-            onFocus={(e) => showCollapsedTooltip('Add Audio', e.currentTarget)}
-            onBlur={() => setCollapsedTooltip(null)}
-            className={`group relative flex min-h-[44px] w-full items-center gap-3 rounded-2xl border border-white/20 bg-white px-3 py-2.5 text-sm font-semibold text-[#070709] hover:bg-white/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
-              isExpanded ? 'justify-start' : 'justify-center'
-            }`}
-          >
-            <FolderPlus className="h-[18px] w-[18px] shrink-0" />
-            {isExpanded && <span className="whitespace-nowrap truncate">Add Audio</span>}
-          </motion.button>
-
-          {onOpenCommandPalette && (
-            <motion.button
-              type="button"
-              whileHover={reduceMotion ? undefined : { scale: 1.015 }}
-              whileTap={reduceMotion ? undefined : { scale: 0.95 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-              aria-label={!isExpanded ? 'Quick Jump Command Palette (⌘K)' : undefined}
-              onClick={() => {
-                setCollapsedTooltip(null);
-                onOpenCommandPalette();
-              }}
-              onMouseEnter={(e) => showCollapsedTooltip('Quick Jump (⌘K)', e.currentTarget)}
-              onMouseLeave={() => setCollapsedTooltip(null)}
-              onFocus={(e) => showCollapsedTooltip('Quick Jump (⌘K)', e.currentTarget)}
-              onBlur={() => setCollapsedTooltip(null)}
-              className={`group relative flex min-h-[40px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-xs font-medium text-[#9CA3AF] hover:bg-white/[0.07] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-                isExpanded ? 'justify-between' : 'justify-center'
-              }`}
-            >
-              <span className="flex items-center gap-3 min-w-0">
-                <Command className="h-4 w-4 shrink-0" />
-                {isExpanded && <span className="whitespace-nowrap truncate">Quick Jump</span>}
-              </span>
-              {isExpanded && (
-                <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tabular text-[10px] text-white/80">
-                  ⌘K
-                </kbd>
-              )}
-            </motion.button>
-          )}
 
           {onOpenShortcuts && (
             <motion.button
@@ -602,55 +494,8 @@ export const SidebarNav = memo(function SidebarNav({
                 onCloseMobile={onCloseMobile}
               />
 
-              {onOpenSpotify && (
-                <div className="px-3 pb-2.5">
-                  <button
-                    type="button"
-                    aria-current={isSpotifyActive ? 'page' : undefined}
-                    onClick={() => {
-                      onOpenSpotify();
-                      onCloseMobile();
-                    }}
-                    className={`flex min-h-[44px] w-full items-center justify-between gap-3 rounded-2xl border px-3 py-2.5 text-sm font-medium transition-colors ${
-                      isSpotifyActive
-                        ? 'border-[#1DB954] bg-[#1DB954] text-[#04140A] font-semibold'
-                        : 'border-[#1DB954]/25 bg-[#1DB954]/[0.08] text-white'
-                    }`}
-                  >
-                    <span className="flex items-center gap-3 min-w-0">
-                      <StreamingBrandLogo
-                        brand="spotify"
-                        size="sm"
-                        className={isSpotifyActive ? 'brightness-0' : ''}
-                      />
-                      <span className="truncate">Spotify</span>
-                    </span>
-                    {spotifyConnected && (
-                      <span
-                        aria-label="Connected"
-                        className={`h-2 w-2 shrink-0 rounded-full ${
-                          isSpotifyActive ? 'bg-[#04140A]' : 'bg-[#1DB954]'
-                        }`}
-                      />
-                    )}
-                  </button>
-                </div>
-              )}
-
               <div className="border-t border-white/10 p-3 space-y-2">
                 {renderBottomSections(true, true)}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    onTriggerFilePicker();
-                    onCloseMobile();
-                  }}
-                  className="flex min-h-[44px] w-full items-center gap-3 rounded-2xl bg-white px-3 py-2.5 text-sm font-semibold text-[#070709]"
-                >
-                  <FolderPlus className="h-[18px] w-[18px]" />
-                  <span>Add Audio</span>
-                </button>
               </div>
             </motion.aside>
           </div>
