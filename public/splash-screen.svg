@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" preserveAspectRatio="xMidYMid slice" fill="none">
   <defs>
     <radialGradient id="splashAmbientField" cx="50%" cy="48%" r="64%" fx="50%" fy="46%">
-      <stop offset="0%" stop-color="#1c1c20" />
-      <stop offset="48%" stop-color="#111114" />
-      <stop offset="100%" stop-color="#08080a" />
+      <stop offset="0%" stop-color="#7F1D1D" />
+      <stop offset="48%" stop-color="#450A0A" />
+      <stop offset="100%" stop-color="#1A0505" />
     </radialGradient>
 
     <radialGradient id="splashHalo" cx="50%" cy="50%" r="50%">
