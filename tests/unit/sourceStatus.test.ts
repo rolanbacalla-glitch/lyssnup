@@ -225,12 +225,11 @@ describe('sourceStatus', () => {
   });
 
   describe('buildSourceRows and summarizeSourceStatuses', () => {
-    it('returns all 6 sources in canonical order', () => {
+    it('returns all 5 enabled sources in canonical order (SoundCloud disabled)', () => {
       const rows = buildSourceRows({});
       expect(rows.map((r) => r.id)).toEqual([
         'spotify',
         'youtube-music',
-        'soundcloud',
         'mixcloud',
         'network-servers',
         'local-folders',
@@ -248,7 +247,7 @@ describe('sourceStatus', () => {
       const summary = summarizeSourceStatuses(rows);
       expect(summary.connectedCount).toBe(3);
       expect(summary.limitedCount).toBe(1); // Mixcloud public discovery
-      expect(summary.notConnectedCount).toBe(2); // SoundCloud, Network servers
+      expect(summary.notConnectedCount).toBe(1); // Network servers
       expect(summary.summaryText).toBe('3 connected · 1 limited');
     });
   });

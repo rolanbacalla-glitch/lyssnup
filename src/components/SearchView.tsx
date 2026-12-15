@@ -20,6 +20,7 @@ import {
   searchMixcloudShows,
   searchSoundCloudCatalog,
   searchYouTubeMusic,
+  SOUNDCLOUD_SOURCE_ENABLED,
   soundCloudItemToTrack,
   youtubeItemToTrack,
 } from '../services/externalSourcesService';
@@ -214,7 +215,9 @@ export const SearchView = memo(function SearchView({
         searchLibriVoxAudiobooks(debouncedQuery, 6),
         searchArchiveAudiobooks(debouncedQuery, 6),
         searchMixcloudShows(debouncedQuery, 8, controller.signal),
-        searchSoundCloudCatalog(debouncedQuery, controller.signal),
+        SOUNDCLOUD_SOURCE_ENABLED
+          ? searchSoundCloudCatalog(debouncedQuery, controller.signal)
+          : Promise.resolve({ configured: false, items: [] }),
         searchYouTubeMusic(debouncedQuery, 'music', controller.signal),
         spotifyConnected && spotifyService.hasSession()
           ? spotifyService.searchCatalog(debouncedQuery, 0, [
@@ -365,39 +368,41 @@ export const SearchView = memo(function SearchView({
       }
 
       // SoundCloud
-      if (soundCloudRes.status === 'fulfilled') {
-        if (!soundCloudRes.value.configured) {
-          statuses.push({
-            source: 'soundcloud',
-            label: 'SoundCloud',
-            state: 'disconnected',
-            message: 'Connect in Settings → Sources',
-          });
-        } else {
-          statuses.push({ source: 'soundcloud', label: 'SoundCloud', state: 'ok' });
-          for (const item of soundCloudRes.value.items || []) {
-            collected.push({
-              id: `mix:soundcloud:${item.id}`,
-              category: 'mixes',
+      if (SOUNDCLOUD_SOURCE_ENABLED) {
+        if (soundCloudRes.status === 'fulfilled') {
+          if (!soundCloudRes.value.configured) {
+            statuses.push({
               source: 'soundcloud',
-              sourceLabel: 'SoundCloud',
-              title: item.title,
-              subtitle: item.artist,
-              meta: formatLongDuration(item.durationSeconds) || item.genre,
-              coverUrl: item.coverUrl,
-              durationSeconds: item.durationSeconds,
-              score: scoreSearchMatch(debouncedQuery, {
+              label: 'SoundCloud',
+              state: 'disconnected',
+              message: 'Connect in Settings → Sources',
+            });
+          } else {
+            statuses.push({ source: 'soundcloud', label: 'SoundCloud', state: 'ok' });
+            for (const item of soundCloudRes.value.items || []) {
+              collected.push({
+                id: `mix:soundcloud:${item.id}`,
+                category: 'mixes',
+                source: 'soundcloud',
+                sourceLabel: 'SoundCloud',
                 title: item.title,
                 subtitle: item.artist,
-                extra: item.genre,
-              }),
-              soundCloudItem: item,
-              track: soundCloudItemToTrack(item),
-            });
+                meta: formatLongDuration(item.durationSeconds) || item.genre,
+                coverUrl: item.coverUrl,
+                durationSeconds: item.durationSeconds,
+                score: scoreSearchMatch(debouncedQuery, {
+                  title: item.title,
+                  subtitle: item.artist,
+                  extra: item.genre,
+                }),
+                soundCloudItem: item,
+                track: soundCloudItemToTrack(item),
+              });
+            }
           }
+        } else {
+          statuses.push({ source: 'soundcloud', label: 'SoundCloud', state: 'disconnected' });
         }
-      } else {
-        statuses.push({ source: 'soundcloud', label: 'SoundCloud', state: 'disconnected' });
       }
 
       // YouTube Music

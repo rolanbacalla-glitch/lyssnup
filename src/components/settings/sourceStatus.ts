@@ -1,7 +1,10 @@
 import type { SpotifyAdapterStatus } from '../../audio/SpotifyAdapter';
 import type { UPnPBridgeMode, UPnPSocketStatus } from '../../audio/UPnPBridgeAdapter';
 import { stripBridgeTokenFromUrl } from '../../services/upnpBridgeCredentials';
-import type { ExternalAuthStatusBundle } from '../../services/externalSourcesService';
+import {
+  SOUNDCLOUD_SOURCE_ENABLED,
+  type ExternalAuthStatusBundle,
+} from '../../services/externalSourcesService';
 import type { SpotifyUserProfile } from '../../types/media';
 
 export type SourceId =
@@ -312,7 +315,7 @@ export function buildSourceRows(input: SourcesStatusInput): SourceRowDescriptor[
   return [
     getSpotifySourceStatus(input),
     getYouTubeMusicSourceStatus(input),
-    getSoundCloudSourceStatus(input),
+    ...(SOUNDCLOUD_SOURCE_ENABLED ? [getSoundCloudSourceStatus(input)] : []),
     getMixcloudSourceStatus(input),
     getNetworkServersSourceStatus(input),
     getLocalFoldersSourceStatus(input),

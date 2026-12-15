@@ -59,6 +59,7 @@ import {
   searchYouTubeMusic,
   signInWithExternalProvider,
   signOutExternalProvider,
+  SOUNDCLOUD_SOURCE_ENABLED,
   soundCloudItemToTrack,
   youtubeItemToTrack,
   type ExternalAuthProvider,
@@ -343,19 +344,23 @@ export const StreamingView = memo(function StreamingView({
         if (!controller.signal.aborted) setMixcloudLoading(false);
       });
 
-    void fetchCuratedSoundCloud(controller.signal)
-      .then((res) => {
-        if (controller.signal.aborted) return;
-        setSoundCloudItems(res.items);
-        setSoundCloudSearchEnabled(res.officialSearchEnabled);
-      })
-      .catch((err) => {
-        if (controller.signal.aborted) return;
-        setSoundCloudError(err instanceof Error ? err.message : 'Unable to load SoundCloud picks');
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setSoundCloudLoading(false);
-      });
+    if (SOUNDCLOUD_SOURCE_ENABLED) {
+      void fetchCuratedSoundCloud(controller.signal)
+        .then((res) => {
+          if (controller.signal.aborted) return;
+          setSoundCloudItems(res.items);
+          setSoundCloudSearchEnabled(res.officialSearchEnabled);
+        })
+        .catch((err) => {
+          if (controller.signal.aborted) return;
+          setSoundCloudError(err instanceof Error ? err.message : 'Unable to load SoundCloud picks');
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setSoundCloudLoading(false);
+        });
+    } else {
+      setSoundCloudLoading(false);
+    }
 
     return () => controller.abort();
   }, [isSettingsEmbedded]);
@@ -1601,6 +1606,7 @@ export const StreamingView = memo(function StreamingView({
           </section>
 
           {/* SoundCloud Explorer & URL Resolver */}
+          {SOUNDCLOUD_SOURCE_ENABLED && (
           <section
             aria-label="SoundCloud URL Resolver and Curated Streams"
             className="tvos-glass rounded-2xl sm:rounded-3xl p-4 sm:p-6 flex flex-col gap-4"
@@ -1825,6 +1831,7 @@ export const StreamingView = memo(function StreamingView({
               )}
             </div>
           </section>
+          )}
         </div>
 
         {/* YouTube Music & Official Music Videos Explorer */}

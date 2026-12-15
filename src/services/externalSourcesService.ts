@@ -1,5 +1,11 @@
 import type { Track } from '../types/media';
 
+/**
+ * SoundCloud OAuth app registration now requires a paid Artist Pro subscription.
+ * Keep the SoundCloud source disabled across UI surfaces until re-enabled.
+ */
+export const SOUNDCLOUD_SOURCE_ENABLED = false;
+
 export interface MixcloudGenreOption {
   slug: string;
   label: string;

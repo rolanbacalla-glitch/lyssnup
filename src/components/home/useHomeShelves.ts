@@ -3,6 +3,7 @@ import {
   fetchCuratedSoundCloud,
   fetchMixcloudDiscover,
   mixcloudShowToTrack,
+  SOUNDCLOUD_SOURCE_ENABLED,
   soundCloudItemToTrack,
 } from '../../services/externalSourcesService';
 import {
@@ -98,7 +99,9 @@ export function useHomeShelves() {
 
     void Promise.allSettled([
       fetchMixcloudDiscover('deep-house', 6, controller.signal),
-      fetchCuratedSoundCloud(controller.signal),
+      SOUNDCLOUD_SOURCE_ENABLED
+        ? fetchCuratedSoundCloud(controller.signal)
+        : Promise.resolve({ items: [], officialSearchEnabled: false }),
     ])
       .then(([mcRes, scRes]) => {
         if (controller.signal.aborted) return;

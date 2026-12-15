@@ -32,6 +32,7 @@ import {
   saveMixcloudUsername,
   searchMixcloudShows,
   searchSoundCloudCatalog,
+  SOUNDCLOUD_SOURCE_ENABLED,
   soundCloudItemToTrack,
   type ExternalAuthStatusBundle,
   type MixcloudGenreOption,
@@ -262,7 +263,7 @@ export const ShowsAndMixesView = memo(function ShowsAndMixesView({
     };
 
     const loadSoundCloud = async (): Promise<UnifiedMixCard[]> => {
-      if (providerFilter === 'mixcloud') return [];
+      if (!SOUNDCLOUD_SOURCE_ENABLED || providerFilter === 'mixcloud') return [];
       try {
         if (activeSection === 'feed') {
           if (soundCloudConnected) {
@@ -460,7 +461,7 @@ export const ShowsAndMixesView = memo(function ShowsAndMixesView({
             [
               { id: 'all', label: 'All' },
               { id: 'mixcloud', label: 'Mixcloud' },
-              { id: 'soundcloud', label: 'SoundCloud' },
+              ...(SOUNDCLOUD_SOURCE_ENABLED ? [{ id: 'soundcloud', label: 'SoundCloud' } as const] : []),
             ] as const
           ).map((prov) => {
             const active = providerFilter === prov.id;
