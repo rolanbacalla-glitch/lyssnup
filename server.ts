@@ -6,8 +6,11 @@ import express from 'express';
 import {
   clearServerDiagnostics,
   formatServerDiagnosticsText,
+  getKeeperHealthSummary,
+  getKeeperStatusReport,
   getServerDiagnosticsSnapshot,
   recordServerDiagnostic,
+  setKeeperReleaseId,
   validateClientDiagnosticPayload,
 } from './server/diagnostics.ts';
 import { createSpotifyRouter } from './server/spotifyAuth.ts';
@@ -111,10 +114,33 @@ async function createAppServer() {
     res.status(403).json({ error: 'Forbidden: LAN or loopback access required' });
   };
 
+  const resolveCurrentReleaseId = (): string | null => {
+    const isProd = process.env.NODE_ENV === 'production';
+    let releaseId: string | null = process.env.RELEASE_ID?.trim() || null;
+    if (isProd) {
+      const distDir = path.join(__dirname, 'dist');
+      const manifestPath = path.join(distDir, 'release-manifest.json');
+      try {
+        if (fs.existsSync(manifestPath)) {
+          const raw = fs.readFileSync(manifestPath, 'utf8');
+          const parsed = JSON.parse(raw) as { releaseId?: unknown };
+          if (typeof parsed.releaseId === 'string' && parsed.releaseId.trim()) {
+            releaseId = parsed.releaseId.trim();
+          }
+        }
+      } catch {
+        // Ignore unreadable manifest
+      }
+    }
+    setKeeperReleaseId(releaseId);
+    return releaseId;
+  };
+
+  resolveCurrentReleaseId();
+
   app.get('/api/health', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const isProd = process.env.NODE_ENV === 'production';
-    let releaseId: string | null = null;
     if (isProd) {
       const distDir = path.join(__dirname, 'dist');
       const indexPath = path.join(distDir, 'index.html');
@@ -127,24 +153,19 @@ async function createAppServer() {
         });
         return;
       }
-      const manifestPath = path.join(distDir, 'release-manifest.json');
-      try {
-        if (fs.existsSync(manifestPath)) {
-          const raw = fs.readFileSync(manifestPath, 'utf8');
-          const parsed = JSON.parse(raw) as { releaseId?: unknown };
-          if (typeof parsed.releaseId === 'string') {
-            releaseId = parsed.releaseId;
-          }
-        }
-      } catch {
-        // Ignore unreadable manifest
-      }
     }
+    const releaseId = resolveCurrentReleaseId();
+    const keeperSummary = getKeeperHealthSummary(releaseId);
     const streamStats = radioProxy.getActiveStreamStats();
     res.status(200).json({
       ok: true,
       status: 'healthy',
       releaseId,
+      keeper: {
+        status: keeperSummary.status,
+        recentCrashes: keeperSummary.recentCrashes,
+        releaseId: keeperSummary.releaseId,
+      },
       environment: isProd ? 'production' : 'development',
       uptimeSeconds: Math.round(process.uptime()),
       activeStreamRelays: streamStats.activeStreamRelays,
@@ -156,7 +177,7 @@ async function createAppServer() {
   // Observe /api/* failures automatically into the sanitized server diagnostic ring buffer
   app.use('/api', (req, res, next) => {
     const reqPath = req.path || '';
-    if (reqPath.startsWith('/diagnostics') || reqPath === '/health') {
+    if (reqPath.startsWith('/diagnostics') || reqPath.startsWith('/keeper') || reqPath === '/health') {
       next();
       return;
     }
@@ -247,6 +268,15 @@ async function createAppServer() {
     }
   };
 
+  app.get('/api/keeper/status', requireLanOrLoopback, requireDiagnosticsOwner, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const requestedReleaseId =
+      typeof req.query.releaseId === 'string' && req.query.releaseId.trim()
+        ? req.query.releaseId.trim()
+        : resolveCurrentReleaseId();
+    res.status(200).json(getKeeperStatusReport(requestedReleaseId));
+  });
+
   app.get('/api/diagnostics', requireLanOrLoopback, requireDiagnosticsOwner, (req, res) => {
     const format = typeof req.query.format === 'string' ? req.query.format.toLowerCase() : 'json';
     if (format === 'text' || format === 'txt' || format === 'markdown' || format === 'md') {
@@ -267,7 +297,10 @@ async function createAppServer() {
         res.status(400).json({ error: 'Invalid diagnostic payload' });
         return;
       }
-      recordServerDiagnostic(validated);
+      recordServerDiagnostic({
+        ...validated,
+        releaseId: validated.releaseId ?? resolveCurrentReleaseId() ?? undefined,
+      });
       if (validated.severity === 'fatal') {
         console.error(`[ClientCrash] (${validated.source}) ${validated.message}`);
       }
