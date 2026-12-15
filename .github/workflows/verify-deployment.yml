@@ -1,0 +1,55 @@
+name: Verify Deployment
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'Target deployment URL to verify'
+        required: false
+        default: 'https://verlune.stream'
+        type: string
+      expected_release:
+        description: 'Expected release identifier (optional)'
+        required: false
+        default: ''
+        type: string
+      strict:
+        description: 'Enable strict verification mode'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Wait for Coolify rebuild
+        if: github.event_name == 'push'
+        run: sleep 90
+
+      - name: Verify live deployment
+        env:
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          EXPECTED_RELEASE: ${{ inputs.expected_release }}
+          STRICT_MODE: ${{ inputs.strict }}
+        run: |
+          ARGS=(
+            --url "${{ inputs.url || vars.DEPLOY_VERIFY_URL || 'https://verlune.stream' }}"
+            --timeout-ms 120000
+            --interval-ms 10000
+          )
+          if [ -n "$EXPECTED_RELEASE" ]; then
+            ARGS+=(--expected-release "$EXPECTED_RELEASE")
+          fi
+          if [ "$STRICT_MODE" = "true" ]; then
+            ARGS+=(--strict)
+          fi
+          node scripts/verify-deployment.mjs "${ARGS[@]}"
