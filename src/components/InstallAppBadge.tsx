@@ -18,11 +18,12 @@ function isMobilePillSnoozed(): boolean {
 }
 
 export interface InstallAppBadgeProps {
-  variant: 'sidebar' | 'mobile-pill';
+  variant: 'sidebar' | 'mobile-pill' | 'menu-item';
   collapsed?: boolean;
   onOpenInstallGuide?: () => void;
   onShowTooltip?: (label: string, el: HTMLElement) => void;
   onHideTooltip?: () => void;
+  onActionComplete?: () => void;
 }
 
 export const InstallAppBadge = memo(function InstallAppBadge({
@@ -31,6 +32,7 @@ export const InstallAppBadge = memo(function InstallAppBadge({
   onOpenInstallGuide,
   onShowTooltip,
   onHideTooltip,
+  onActionComplete,
 }: InstallAppBadgeProps) {
   const { isInstalled, isInstallable, isIOS, isEmbeddedFrame, install } = usePWAInstall();
   const [isSnoozed, setIsSnoozed] = useState<boolean>(() => isMobilePillSnoozed());
@@ -48,10 +50,12 @@ export const InstallAppBadge = memo(function InstallAppBadge({
         await install();
       } finally {
         setIsPrompting(false);
+        onActionComplete?.();
       }
       return;
     }
     onOpenInstallGuide?.();
+    onActionComplete?.();
   };
 
   const handleDismissMobilePill = () => {
@@ -98,13 +102,40 @@ export const InstallAppBadge = memo(function InstallAppBadge({
     );
   }
 
+  if (variant === 'menu-item') {
+    return (
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => void handleInstallClick()}
+        disabled={isPrompting}
+        className="flex min-h-[40px] w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-xs font-medium text-white/85 hover:bg-white/[0.08] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 disabled:opacity-60"
+      >
+        <span className="flex items-center gap-3 min-w-0">
+          <span className="flex h-[18px] w-[18px] items-center justify-center shrink-0">
+            <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+          </span>
+          <span className="whitespace-nowrap truncate">
+            {isPrompting ? 'Installing…' : 'Install app'}
+          </span>
+        </span>
+        {isInstallable && (
+          <span
+            aria-label="Ready for one-click install"
+            className="h-2 w-2 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]"
+          />
+        )}
+      </button>
+    );
+  }
+
   return (
     <button
       type="button"
       onClick={() => void handleInstallClick()}
       disabled={isPrompting}
       aria-label={collapsed ? 'Install Verlune app' : undefined}
-      title={collapsed ? 'Install Verlune app' : undefined}
+      title={collapsed && !onShowTooltip ? 'Install Verlune app' : undefined}
       onMouseEnter={(e) => {
         if (collapsed) onShowTooltip?.('Install Verlune app', e.currentTarget);
       }}
