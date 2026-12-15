@@ -59,6 +59,8 @@ import {
   HOMEPAGE_ROOT_PATH,
   isHomepageLocation,
   PLAYER_ROOT_PATH,
+  resolveHomepageTarget,
+  resolvePlayerEntryTarget,
 } from './navigation/homepageRoute';
 
 const CarModeView = lazyWithRetry(() =>
@@ -436,7 +438,11 @@ export default function App() {
 
   const [isHomepageView, setIsHomepageView] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    return isHomepageLocation(window.location.pathname, window.location.search);
+    return isHomepageLocation(
+      window.location.pathname,
+      window.location.search,
+      window.location.hostname
+    );
   });
 
   useEffect(() => {
@@ -460,7 +466,11 @@ export default function App() {
 
   useEffect(() => {
     const syncFromLocation = () => {
-      const nextIsHome = isHomepageLocation(window.location.pathname, window.location.search);
+      const nextIsHome = isHomepageLocation(
+        window.location.pathname,
+        window.location.search,
+        window.location.hostname
+      );
       setIsHomepageView(nextIsHome);
       if (nextIsHome) return;
       const resolved = resolveInitialNavigationFromLocation(
@@ -3609,9 +3619,16 @@ export default function App() {
 
   const handleEnterPlayer = useCallback(
     (options?: { openTour?: boolean; openInstall?: boolean }) => {
-      const targetPath = options?.openInstall ? '/install' : PLAYER_ROOT_PATH;
-      if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
-        window.history.pushState(null, '', targetPath);
+      if (typeof window !== 'undefined') {
+        const target = resolvePlayerEntryTarget(window.location, options);
+        if (target.externalUrl) {
+          window.location.assign(target.externalUrl);
+          return;
+        }
+        const targetPath = target.internalPath ?? (options?.openInstall ? '/install' : PLAYER_ROOT_PATH);
+        if (window.location.pathname !== targetPath) {
+          window.history.pushState(null, '', targetPath);
+        }
       }
       setIsHomepageView(false);
       if (options?.openInstall) {
@@ -3643,8 +3660,16 @@ export default function App() {
   );
 
   const handleVisitHomepage = useCallback(() => {
-    if (typeof window !== 'undefined' && window.location.pathname !== HOMEPAGE_ROOT_PATH) {
-      window.history.pushState(null, '', HOMEPAGE_ROOT_PATH);
+    if (typeof window !== 'undefined') {
+      const target = resolveHomepageTarget(window.location);
+      if (target.externalUrl) {
+        window.location.assign(target.externalUrl);
+        return;
+      }
+      const targetPath = target.internalPath ?? HOMEPAGE_ROOT_PATH;
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState(null, '', targetPath);
+      }
     }
     setIsHomepageView(true);
   }, []);
