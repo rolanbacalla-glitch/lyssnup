@@ -57,11 +57,28 @@ export function isHomepageLocation(pathname: string, search: string, hostname?: 
   return true;
 }
 
+export function isStandalonePwaDisplayMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (
+      typeof window.matchMedia === 'function' &&
+      (window.matchMedia('(display-mode: standalone)').matches ||
+        window.matchMedia('(display-mode: window-controls-overlay)').matches)
+    ) {
+      return true;
+    }
+    return Boolean((window.navigator as { standalone?: boolean } | undefined)?.standalone);
+  } catch {
+    return false;
+  }
+}
+
 export function resolvePlayerEntryTarget(
   locationLike: { hostname: string; search?: string },
-  options?: { openInstall?: boolean; openTour?: boolean }
+  options?: { openInstall?: boolean; openTour?: boolean; isStandalone?: boolean }
 ): { externalUrl?: string; internalPath?: string } {
-  if (isHomepageProductionHost(locationLike.hostname)) {
+  const standalone = options?.isStandalone ?? isStandalonePwaDisplayMode();
+  if (isHomepageProductionHost(locationLike.hostname) && !standalone) {
     const path = options?.openInstall ? '/install' : '/';
     const query = options?.openTour ? '?tour=1' : '';
     return { externalUrl: `${PLAYER_PRODUCTION_ORIGIN}${path}${query}` };
