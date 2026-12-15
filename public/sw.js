@@ -549,9 +549,12 @@ async function handleBootCriticalFile(request, event) {
       const lkgMatch = await serveFromReleaseCache(state.lkg, url.pathname);
       if (lkgMatch) return lkgMatch;
     }
-    const shellMatch = await caches.open(SHELL_CACHE).then((c) => c.match(url.pathname));
+    const shellMatch = await caches.open(SHELL_CACHE).then((c) => c.match(url.pathname)).catch(() => null);
     if (shellMatch) return shellMatch;
-    throw new Error('Asset unavailable');
+    return new Response('Asset unavailable', {
+      status: 503,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    });
   }
 }
 
@@ -595,6 +598,13 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(request))
+      .catch(async () => {
+        const cached = await caches.match(request);
+        if (cached) return cached;
+        return new Response('Resource unavailable offline.', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+      })
   );
 });

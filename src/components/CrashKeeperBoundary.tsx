@@ -102,7 +102,7 @@ export class CrashKeeperBoundary extends Component<
             <button
               type="button"
               onClick={this.handleSafeMode}
-              className="inline-flex h-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] px-4 text-xs font-medium text-white hover:bg-white/15 transition-colors"
+              className="inline-flex h-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] px-4 text-xs font-medium text-white hover:bg-white/15 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
             >
               Safe Mode
             </button>
@@ -110,20 +110,28 @@ export class CrashKeeperBoundary extends Component<
               type="button"
               onClick={this.handleResetCacheAndReload}
               disabled={this.state.resettingCache}
-              className="inline-flex h-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] px-4 text-xs font-medium text-white hover:bg-white/15 transition-colors disabled:opacity-60"
+              className={
+                isCrashLoop
+                  ? 'inline-flex h-10 items-center justify-center rounded-full bg-white px-5 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80'
+                  : 'inline-flex h-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] px-4 text-xs font-medium text-white hover:bg-white/15 transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80'
+              }
             >
               {this.state.resettingCache ? 'Clearing Cache…' : 'Reset Cache & Reload'}
             </button>
             <button
               type="button"
               onClick={this.handleReload}
-              className="inline-flex h-10 items-center justify-center rounded-full bg-white px-5 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors"
+              className={
+                isCrashLoop
+                  ? 'inline-flex h-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.08] px-4 text-xs font-medium text-white hover:bg-white/15 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80'
+                  : 'inline-flex h-10 items-center justify-center rounded-full bg-white px-5 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80'
+              }
             >
               Reload Verlune
             </button>
           </div>
 
-          <p className="text-[11px] text-white/40 font-mono">
+          <p className="text-[11px] text-white/70 font-mono">
             Release: {releaseId}
           </p>
         </div>

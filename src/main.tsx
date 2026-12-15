@@ -151,7 +151,7 @@ function OwnerDiagnosticsGate({ onExitToPlayer }: { onExitToPlayer: () => void }
             Restricted Console
           </h1>
           <p className="text-sm text-[#9CA3AF]">
-            This diagnostics console is only available when signed in with the authorized owner account in Settings.
+            This diagnostics console is only available when signed in with the authorised owner account in Settings.
           </p>
           <button
             type="button"

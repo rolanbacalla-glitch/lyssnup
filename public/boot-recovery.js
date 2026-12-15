@@ -326,8 +326,16 @@
 
     var container = document.createElement('div');
     container.id = 'verlune-boot-rescue';
+    container.setAttribute('role', 'alert');
+    container.setAttribute('aria-live', 'assertive');
+    container.setAttribute('tabindex', '-1');
     container.style.cssText =
-      'min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#070709;color:#ffffff;font-family:system-ui,-apple-system,sans-serif;';
+      'min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#070709;color:#ffffff;font-family:system-ui,-apple-system,sans-serif;outline:none;';
+
+    var focusStyle = document.createElement('style');
+    focusStyle.textContent =
+      '#verlune-boot-rescue button:focus-visible,#verlune-boot-rescue a:focus-visible{outline:2px solid rgba(255,255,255,0.85);outline-offset:2px;}';
+    container.appendChild(focusStyle);
 
     var card = document.createElement('div');
     card.style.cssText =
@@ -404,6 +412,57 @@
     };
     row.appendChild(safeBtn);
 
+    var resetCacheBtn = document.createElement('button');
+    resetCacheBtn.type = 'button';
+    resetCacheBtn.textContent = 'Reset Cache & Reload';
+    resetCacheBtn.style.cssText =
+      'height:38px;padding:0 16px;border-radius:999px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.08);color:#fff;font-size:12px;font-weight:600;cursor:pointer;';
+    resetCacheBtn.onclick = function () {
+      resetCacheBtn.disabled = true;
+      resetCacheBtn.textContent = 'Clearing Cache…';
+      writeGuard(null);
+      clearReloadCap();
+      var tasks = [];
+      try {
+        if ('caches' in window && window.caches && window.caches.keys) {
+          tasks.push(
+            window.caches
+              .keys()
+              .then(function (keys) {
+                return Promise.all(
+                  keys.map(function (k) {
+                    return window.caches.delete(k);
+                  })
+                );
+              })
+              .catch(function () {})
+          );
+        }
+      } catch (_) {}
+      try {
+        if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+          tasks.push(
+            navigator.serviceWorker
+              .getRegistrations()
+              .then(function (regs) {
+                return Promise.all(
+                  regs.map(function (reg) {
+                    return reg.unregister();
+                  })
+                );
+              })
+              .catch(function () {})
+          );
+        }
+      } catch (_) {}
+      Promise.all(tasks)
+        .catch(function () {})
+        .then(function () {
+          window.location.reload();
+        });
+    };
+    row.appendChild(resetCacheBtn);
+
     var diagLink = document.createElement('a');
     diagLink.href = '/diagnostics';
     diagLink.textContent = 'Open /diagnostics';
@@ -426,6 +485,9 @@
     card.appendChild(row);
     container.appendChild(card);
     root.appendChild(container);
+    try {
+      container.focus();
+    } catch (_) {}
   }
 
   function triggerRecoveryPipeline(reason, source, message, stack) {
