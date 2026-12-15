@@ -9,3 +9,6 @@ desktop
 pb_data
 pb_public
 *.log
+bun.lock
+bun.lockb
+package-lock.json
