@@ -1925,8 +1925,19 @@ export const SettingsView = memo(function SettingsView({
         {/* Legal, Brand Assets & Compliance */}
         {(!isMobileViewport || mobileSection === null) && (
         <footer className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 px-2 pt-2 pb-4 text-xs text-[#9CA3AF]">
-          <span>Verlune Spatial Web Media Player</span>
+          <span>Verlune Unified Listening Studio</span>
           <div className="flex flex-wrap items-center gap-4">
+            <a
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                window.history.pushState(null, '', '/');
+                window.dispatchEvent(new Event('verlune:navigate'));
+              }}
+              className="text-white/85 hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
+              Website
+            </a>
             <a
               href="/verlune-wordmark.svg"
               download="verlune-wordmark.svg"
@@ -1962,6 +1973,39 @@ export const SettingsView = memo(function SettingsView({
               className="hover:text-white underline-offset-4 hover:underline transition-colors"
             >
               Terms of Service
+            </a>
+            <a
+              href="/cookies"
+              onClick={(e) => {
+                e.preventDefault();
+                window.history.pushState(null, '', '/cookies');
+                window.dispatchEvent(new Event('verlune:navigate'));
+              }}
+              className="hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
+              Cookies &amp; Storage
+            </a>
+            <a
+              href="/attribution"
+              onClick={(e) => {
+                e.preventDefault();
+                window.history.pushState(null, '', '/attribution');
+                window.dispatchEvent(new Event('verlune:navigate'));
+              }}
+              className="hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
+              Attributions &amp; Copyright
+            </a>
+            <a
+              href="/accessibility"
+              onClick={(e) => {
+                e.preventDefault();
+                window.history.pushState(null, '', '/accessibility');
+                window.dispatchEvent(new Event('verlune:navigate'));
+              }}
+              className="hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
+              Accessibility
             </a>
           </div>
         </footer>

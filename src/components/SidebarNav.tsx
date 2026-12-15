@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Keyboard, Search, X } from 'lucide-react';
+import { Globe, Keyboard, Search, X } from 'lucide-react';
 import {
   SIDEBAR_BOTTOM_SECTIONS,
   SIDEBAR_PRIMARY_SECTIONS,
@@ -23,6 +23,7 @@ interface SidebarNavProps {
   onTriggerFilePicker: () => void;
   onOpenShortcuts?: () => void;
   onOpenCommandPalette?: () => void;
+  onVisitHomepage?: () => void;
   onOpenSpotify?: () => void;
   isSpotifyActive?: boolean;
   spotifyConnected?: boolean;
@@ -215,6 +216,7 @@ export const SidebarNav = memo(function SidebarNav({
   onTriggerFilePicker: _onTriggerFilePicker,
   onOpenShortcuts,
   onOpenCommandPalette: _onOpenCommandPalette,
+  onVisitHomepage,
   onOpenSpotify: _onOpenSpotify,
   isSpotifyActive = false,
   spotifyConnected: _spotifyConnected = false,
@@ -396,6 +398,30 @@ export const SidebarNav = memo(function SidebarNav({
 
           {renderBottomSections(isExpanded, false)}
 
+          {onVisitHomepage && (
+            <motion.button
+              type="button"
+              whileHover={reduceMotion ? undefined : { scale: 1.015 }}
+              whileTap={reduceMotion ? undefined : { scale: 0.95 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+              aria-label={!isExpanded ? 'Verlune Website' : undefined}
+              onClick={() => {
+                setCollapsedTooltip(null);
+                onVisitHomepage();
+              }}
+              onMouseEnter={(e) => showCollapsedTooltip('Verlune Website', e.currentTarget)}
+              onMouseLeave={() => setCollapsedTooltip(null)}
+              onFocus={(e) => showCollapsedTooltip('Verlune Website', e.currentTarget)}
+              onBlur={() => setCollapsedTooltip(null)}
+              className={`group relative flex min-h-[40px] w-full items-center gap-3 rounded-2xl px-3 py-2 text-xs font-medium text-[#9CA3AF] hover:bg-white/[0.07] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                isExpanded ? 'justify-start' : 'justify-center'
+              }`}
+            >
+              <Globe className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {isExpanded && <span className="whitespace-nowrap truncate">Verlune Website</span>}
+            </motion.button>
+          )}
+
           {onOpenShortcuts && (
             <motion.button
               type="button"
@@ -505,6 +531,19 @@ export const SidebarNav = memo(function SidebarNav({
 
               <div className="border-t border-white/10 p-3 space-y-2">
                 {renderBottomSections(true, true)}
+                {onVisitHomepage && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCloseMobile();
+                      onVisitHomepage();
+                    }}
+                    className="flex min-h-[44px] w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-medium text-[#9CA3AF] hover:bg-white/[0.07] hover:text-white transition-colors"
+                  >
+                    <Globe className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Verlune Website</span>
+                  </button>
+                )}
               </div>
             </motion.aside>
           </div>

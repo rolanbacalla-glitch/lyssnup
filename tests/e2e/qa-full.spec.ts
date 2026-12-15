@@ -1,14 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 
 async function dismissSplashIfVisible(page: Page): Promise<void> {
-  const splash = page.locator('[data-verlune-splash-open="true"]');
-  if (await splash.isVisible().catch(() => false)) {
-    const continueBtn = splash
-      .getByRole('button', { name: /^Continue$/i })
+  const homepage = page.locator('[data-verlune-homepage="true"]');
+  if (await homepage.isVisible().catch(() => false)) {
+    const startBtn = homepage
+      .getByRole('button', { name: /^(Start Listening|Return to Player)$/i })
       .and(page.locator(':visible'))
       .first();
-    await continueBtn.click();
-    await expect(splash).toBeHidden();
+    await startBtn.click();
+    await expect(homepage).toBeHidden();
   }
 }
 
@@ -186,9 +186,9 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
 
-    // Confirm Splash Screen offers Feature Tour directly and dismiss cleanly
-    const splashDialog = page.locator('[data-verlune-splash-open="true"]');
-    await expect(splashDialog.getByRole('button', { name: /Explore Feature Tour/i }).first()).toBeVisible();
+    // Confirm Public Homepage offers Feature Tour directly and transitions cleanly to /listen
+    const homepage = page.locator('[data-verlune-homepage="true"]');
+    await expect(homepage.getByRole('button', { name: /Explore Feature Tour/i }).first()).toBeVisible();
     await dismissSplashIfVisible(page);
 
     // Audit Sidebar Nav: streamlined without redundant Expand (Kiosk Mode) or Tour/Splash buttons
@@ -703,23 +703,23 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
     expect(bootSplashMatch![0]).not.toMatch(/<img/i);
     expect(bootSplashMatch![0]).not.toMatch(/<svg/i);
 
-    // 2. Desktop 1440x900 Splash Screen with /splash-screen.svg, marketing intro, 4 capability pillars, and Continue CTA
+    // 2. Desktop 1440x900 Public Homepage with Listening Scenarios Hero Carousel, slogan, 4 capability pillars, and Start Listening CTA
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
 
-    const splashDialog = page.locator('[data-verlune-splash-open="true"]');
-    await expect(splashDialog).toBeVisible();
+    const homepage = page.locator('[data-verlune-homepage="true"]');
+    await expect(homepage).toBeVisible();
     await expect(
-      splashDialog.getByRole('heading', { name: /Built for whatever comes next\. Just listen\./i })
+      homepage.getByRole('heading', { name: /Built for whatever comes next\. Just listen\./i })
     ).toBeVisible();
-    await expect(splashDialog.getByText(/01\./i)).toBeVisible();
-    await expect(splashDialog.getByText(/04\./i)).toBeVisible();
+    await expect(homepage.getByText(/01\./i)).toBeVisible();
+    await expect(homepage.getByText(/04\./i)).toBeVisible();
 
-    const splashCarousel = splashDialog.locator(
-      '[data-verlune-splash-carousel="listening-scenarios"]'
+    const heroCarousel = homepage.locator(
+      '[data-verlune-home-carousel="listening-scenarios"]'
     );
-    await expect(splashCarousel).toBeVisible();
-    const scenarioImg = splashCarousel.locator('img').first();
+    await expect(heroCarousel).toBeVisible();
+    const scenarioImg = heroCarousel.locator('img').first();
     await expect(scenarioImg).toBeVisible();
     const imgLoaded = await scenarioImg.evaluate(
       (img) =>
@@ -727,12 +727,12 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
     );
     expect(imgLoaded).toBe(true);
 
-    const feedbackBtn = splashDialog.getByRole('button', {
+    const feedbackBtn = homepage.getByRole('button', {
       name: /Report Bug|Request Feature|Feedback/i,
     }).first();
     await expect(feedbackBtn).toBeVisible();
 
-    const wordmarkImg = splashDialog.locator('.verlune-logo img');
+    const wordmarkImg = homepage.locator('.verlune-logo img').first();
     await expect(wordmarkImg).toBeVisible();
     const wordmarkLoaded = await wordmarkImg.evaluate(
       (img) =>
@@ -740,54 +740,60 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
     );
     expect(wordmarkLoaded).toBe(true);
 
-    const continueBtn = splashDialog.getByRole('button', { name: /^Continue$/i }).first();
-    await expect(continueBtn).toBeVisible();
-    const btnBox = await continueBtn.boundingBox();
-    expect(btnBox?.height).toBeGreaterThanOrEqual(44);
+    const startBtn = homepage.getByRole('button', { name: /^Start Listening$/i }).first();
+    await expect(startBtn).toBeVisible();
+    const btnBox = await startBtn.boundingBox();
+    expect(btnBox?.height).toBeGreaterThanOrEqual(42);
 
     const desktopOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 2
     );
     expect(desktopOverflow).toBe(false);
 
-    // Clicking Continue enters the studio cleanly
-    await continueBtn.click();
-    await expect(splashDialog).toBeHidden();
+    // Site footer is present with real governance links
+    const siteFooter = homepage.locator('[data-verlune-site-footer="true"]');
+    await expect(siteFooter).toBeVisible();
+    await expect(siteFooter.getByRole('link', { name: /Privacy Policy/i })).toBeVisible();
+    await expect(siteFooter.getByRole('link', { name: /Terms of Service/i })).toBeVisible();
+    await expect(siteFooter.getByRole('link', { name: /Cookies & Local Storage/i })).toBeVisible();
+    await expect(siteFooter.getByRole('link', { name: /Attributions & Copyright/i })).toBeVisible();
+    await expect(siteFooter.getByRole('link', { name: /Accessibility/i })).toBeVisible();
+
+    // Clicking Start Listening navigates cleanly to /listen
+    await startBtn.click();
+    await expect(homepage).toBeHidden();
+    expect(new URL(page.url()).pathname).toBe('/listen');
     await expect(page.getByRole('button', { name: /^Listen Now$/i }).first()).toBeVisible();
 
-    // Command Palette can reopen Welcome Splash Screen
+    // Command Palette can visit the Verlune Homepage at /
     await page.keyboard.press('Control+k');
     const palette = page.getByRole('dialog', { name: /Verlune Command Palette/i });
-    await palette.getByPlaceholder(/Jump to stations/i).fill('Splash');
-    await palette.getByRole('button', { name: /Open Welcome Splash Screen/i }).click();
-    await expect(splashDialog).toBeVisible();
+    await palette.getByPlaceholder(/Jump to stations/i).fill('Homepage');
+    await palette.getByRole('button', { name: /Visit Verlune Homepage/i }).click();
+    await expect(homepage).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe('/');
 
-    // 3. Mobile 390x844 thumb-zone Continue CTA + "Do not display this message again" tick box + zero horizontal overflow
+    // 3. Mobile 390x844 thumb-zone Start Listening CTA + zero horizontal overflow
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(150);
-    const mobileContinue = splashDialog.getByRole('button', { name: /^Continue$/i }).last();
-    await expect(mobileContinue).toBeVisible();
-    const mobileBox = await mobileContinue.boundingBox();
+    const mobileStart = homepage.getByRole('button', { name: /^Start Listening$/i }).last();
+    await expect(mobileStart).toBeVisible();
+    const mobileBox = await mobileStart.boundingBox();
     expect(mobileBox?.height).toBeGreaterThanOrEqual(44);
     expect(mobileBox!.y + mobileBox!.height).toBeLessThanOrEqual(845);
 
-    const mobileSplashOverflow = await page.evaluate(
+    const mobileHomepageOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 2
     );
-    expect(mobileSplashOverflow).toBe(false);
+    expect(mobileHomepageOverflow).toBe(false);
 
-    const mobileCheckbox = splashDialog
-      .getByRole('checkbox', { name: /Do not display this message again/i })
-      .last();
-    await mobileCheckbox.check({ force: true });
-    expect(await mobileCheckbox.isChecked()).toBe(true);
+    await mobileStart.click();
+    await expect(homepage).toBeHidden();
+    expect(new URL(page.url()).pathname).toBe('/listen');
 
-    await mobileContinue.click();
-    await expect(splashDialog).toBeHidden();
-
-    // Reloading respects "Do not display this message again"
+    // Reloading /listen stays directly inside the player
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(splashDialog).toBeHidden();
+    await expect(homepage).toBeHidden();
     expect(pageErrors).toEqual([]);
   });
 

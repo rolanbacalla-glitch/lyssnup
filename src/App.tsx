@@ -53,12 +53,13 @@ import { MobilePortraitLock } from './components/MobilePortraitLock';
 import { NowPlayingStage } from './components/NowPlayingStage';
 import { MobileNowPlayingView } from './components/MobileNowPlayingView';
 import { SidebarNav } from './components/SidebarNav';
-import {
-  markSplashSeen,
-  shouldOpenSplashOnLoad,
-  SplashScreenOverlay,
-} from './components/SplashScreenOverlay';
+import { LandingHomePage } from './components/LandingHomePage';
 import { SpokenWordControlBar } from './components/SpokenWordControlBar';
+import {
+  HOMEPAGE_ROOT_PATH,
+  isHomepageLocation,
+  PLAYER_ROOT_PATH,
+} from './navigation/homepageRoute';
 
 const CarModeView = lazyWithRetry(() =>
   import('./components/CarModeView').then((m) => ({
@@ -433,23 +434,35 @@ export default function App() {
     []
   );
 
+  const [isHomepageView, setIsHomepageView] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return isHomepageLocation(window.location.pathname, window.location.search);
+  });
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    if (isHomepageView) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      return;
+    }
     const isInstallPath =
       window.location.pathname === '/install' || window.location.pathname === '/install/';
     const isInstallView = activeTab === 'settings' && settingsInitialSection === 'install';
     if (isInstallView && !isInstallPath) {
       window.history.pushState(null, '', '/install');
     } else if (!isInstallView && isInstallPath) {
-      window.history.pushState(null, '', '/');
+      window.history.pushState(null, '', PLAYER_ROOT_PATH);
     }
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
-  }, [activeTab, settingsInitialSection]);
+  }, [activeTab, settingsInitialSection, isHomepageView]);
 
   useEffect(() => {
-    const onPopState = () => {
+    const syncFromLocation = () => {
+      const nextIsHome = isHomepageLocation(window.location.pathname, window.location.search);
+      setIsHomepageView(nextIsHome);
+      if (nextIsHome) return;
       const resolved = resolveInitialNavigationFromLocation(
         window.location.pathname,
         window.location.search
@@ -466,8 +479,12 @@ export default function App() {
         });
       }
     };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    window.addEventListener('popstate', syncFromLocation);
+    window.addEventListener('verlune:navigate', syncFromLocation);
+    return () => {
+      window.removeEventListener('popstate', syncFromLocation);
+      window.removeEventListener('verlune:navigate', syncFromLocation);
+    };
   }, [navigateToTab]);
   const [catalogTracks, setCatalogTracks] = useState<Track[]>([]);
   const [queue, setQueue] = useState<Track[]>(restoredQueue);
@@ -486,11 +503,6 @@ export default function App() {
   const [isFeedbackOpen, setIsFeedbackOpen] = useState<boolean>(false);
   const [hasOpenedFeedback, setHasOpenedFeedback] = useState<boolean>(false);
   const [feedbackRefreshSignal, setFeedbackRefreshSignal] = useState<number>(0);
-  const [isSplashOpen, setIsSplashOpen] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    if (parsePresetFromUrl(window.location.search)) return false;
-    return shouldOpenSplashOnLoad(window.location.pathname, window.location.search);
-  });
   const scrobbledTrackIdRef = useRef<string | null>(null);
   const [isLeadInPending, setIsLeadInPending] = useState<boolean>(false);
   const [duration, setDuration] = useState<number>(restoredTrack.duration);
@@ -1768,7 +1780,7 @@ export default function App() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (document.querySelector('[data-verlune-splash-open="true"]')) {
+      if (document.querySelector('[data-verlune-homepage="true"]')) {
         return;
       }
       if (event.key !== '?' || event.ctrlKey || event.metaKey || event.altKey) {
@@ -3516,6 +3528,107 @@ export default function App() {
     };
   }, [shouldShowMiniYouTubeMonitor, currentTrack.id]);
 
+  const handleEnterPlayer = useCallback(
+    (options?: { openTour?: boolean; openInstall?: boolean }) => {
+      const targetPath = options?.openInstall ? '/install' : PLAYER_ROOT_PATH;
+      if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
+        window.history.pushState(null, '', targetPath);
+      }
+      setIsHomepageView(false);
+      if (options?.openInstall) {
+        navigateToTab('install');
+      }
+      if (options?.openTour) {
+        setHasOpenedWalkthrough(true);
+        setIsWalkthroughOpen(true);
+      }
+
+      const pending = pendingAutoplayUnlockRef.current;
+      if (pending && !hasUserInitiatedPlaybackRef.current) {
+        pendingAutoplayUnlockRef.current = null;
+        const snap = latestSnapshotRef.current;
+        const active = snap.queue[snap.currentIndex];
+        if (active && active.id === pending.id && !snap.wasPlaying) {
+          const needsWebAudio = Boolean(
+            !active.isLiveRadio &&
+              !active.objectUrl &&
+              !active.streamUrl &&
+              active.source === 'local'
+          );
+          managerRef.current?.prepareForUserGesture(active.source, needsWebAudio);
+          void loadAndPlayIndex(snap.currentIndex, snap.queue, true, 0);
+        }
+      }
+    },
+    [loadAndPlayIndex, navigateToTab]
+  );
+
+  const handleVisitHomepage = useCallback(() => {
+    if (typeof window !== 'undefined' && window.location.pathname !== HOMEPAGE_ROOT_PATH) {
+      window.history.pushState(null, '', HOMEPAGE_ROOT_PATH);
+    }
+    setIsHomepageView(true);
+  }, []);
+
+  const feedbackModalElement = hasOpenedFeedback ? (
+    <Suspense fallback={null}>
+      <FeedbackModal
+        isOpen={isFeedbackOpen}
+        defaultEmail={authUser?.email ?? ''}
+        onClose={() => setIsFeedbackOpen(false)}
+        onSubmitRemote={async (submission) => {
+          if (!pbRef.current) return false;
+          return pbRef.current.submitFeedback({
+            referenceId: submission.referenceId,
+            kind: submission.kind,
+            title: submission.title,
+            details: submission.details,
+            area: submission.area,
+            severity: submission.severity,
+            contactEmail: submission.contactEmail,
+            context: submission.context ? { ...submission.context } : undefined,
+            createdAt: submission.createdAt,
+          });
+        }}
+        onSubmitted={(submission) => {
+          setFeedbackRefreshSignal((prev) => prev + 1);
+          showToast(
+            `${submission.kind === 'bug' ? 'Bug report' : 'Feature request'} recorded (${submission.referenceId})`
+          );
+        }}
+      />
+    </Suspense>
+  ) : null;
+
+  if (isHomepageView) {
+    return (
+      <>
+        <LandingHomePage
+          onStartListening={() => handleEnterPlayer()}
+          onExploreTour={() => handleEnterPlayer({ openTour: true })}
+          onOpenInstall={() => handleEnterPlayer({ openInstall: true })}
+          onOpenFeedback={() => {
+            setHasOpenedFeedback(true);
+            setIsFeedbackOpen(true);
+          }}
+          onNavigateLegal={(path) => {
+            window.history.pushState(null, '', path);
+            window.dispatchEvent(new Event('verlune:navigate'));
+          }}
+          isAudioPlaying={isPlaying && currentTrack.id !== IDLE_EMPTY_TRACK_ID}
+          activeTrackLabel={
+            currentTrack.id !== IDLE_EMPTY_TRACK_ID
+              ? `${currentTrack.liveTrackTitle || currentTrack.title}${
+                  currentTrack.artist ? ` — ${currentTrack.artist}` : ''
+                }`
+              : undefined
+          }
+        />
+        {feedbackModalElement}
+      </>
+    );
+  }
+
   return (
     <div className="relative min-h-screen flex flex-col bg-[var(--lyssn-bg,#070709)] text-[var(--lyssn-fg,#ffffff)] selection:bg-white/25">
       <input
@@ -3602,6 +3715,7 @@ export default function App() {
             onCloseMobile={() => setIsMobileSidebarOpen(false)}
             onOpenShortcuts={() => setIsShortcutsOpen(true)}
             onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+            onVisitHomepage={handleVisitHomepage}
             onOpenSpotify={handleOpenSpotify}
             isSpotifyActive={activeTab === 'library' && activeLibraryTab === 'spotify'}
             spotifyConnected={Boolean(spotifyUser)}
@@ -4500,7 +4614,7 @@ export default function App() {
             onToggleKiosk={() => setIsKioskOpen((prev) => !prev)}
             onToggleCarMode={() => setIsCarModeOpen((prev) => !prev)}
             onOpenWalkthrough={() => setIsWalkthroughOpen(true)}
-            onOpenSplash={() => setIsSplashOpen(true)}
+            onOpenHomepage={handleVisitHomepage}
             onSelectCuratedRadioPack={handleSelectCuratedRadioPack}
             onCopySharePresetUrl={handleCopyCurrentPresetUrl}
             onSurpriseStation={() => void handleSurpriseStation()}
@@ -4590,69 +4704,7 @@ export default function App() {
           />
         </Suspense>
       )}
-      <SplashScreenOverlay
-        isOpen={isSplashOpen}
-        onContinue={() => {
-          markSplashSeen();
-          setIsSplashOpen(false);
-          const pending = pendingAutoplayUnlockRef.current;
-          if (pending && !hasUserInitiatedPlaybackRef.current) {
-            pendingAutoplayUnlockRef.current = null;
-            const snap = latestSnapshotRef.current;
-            const active = snap.queue[snap.currentIndex];
-            if (active && active.id === pending.id && !snap.wasPlaying) {
-              const needsWebAudio = Boolean(
-                !active.isLiveRadio &&
-                  !active.objectUrl &&
-                  !active.streamUrl &&
-                  active.source === 'local'
-              );
-              managerRef.current?.prepareForUserGesture(active.source, needsWebAudio);
-              void loadAndPlayIndex(snap.currentIndex, snap.queue, true, 0);
-            }
-          }
-        }}
-        onExploreTour={() => {
-          markSplashSeen();
-          setIsSplashOpen(false);
-          setIsWalkthroughOpen(true);
-        }}
-        onOpenFeedback={() => {
-          setHasOpenedFeedback(true);
-          setIsFeedbackOpen(true);
-        }}
-      />
-      {hasOpenedFeedback && (
-        <Suspense fallback={null}>
-          <FeedbackModal
-            isOpen={isFeedbackOpen}
-            defaultEmail={authUser?.email ?? ''}
-            onClose={() => setIsFeedbackOpen(false)}
-            onSubmitRemote={async (submission) => {
-              if (!pbRef.current) return false;
-              return pbRef.current.submitFeedback({
-                referenceId: submission.referenceId,
-                kind: submission.kind,
-                title: submission.title,
-                details: submission.details,
-                area: submission.area,
-                severity: submission.severity,
-                contactEmail: submission.contactEmail,
-                context: submission.context
-                  ? { ...submission.context }
-                  : undefined,
-                createdAt: submission.createdAt,
-              });
-            }}
-            onSubmitted={(submission) => {
-              setFeedbackRefreshSignal((prev) => prev + 1);
-              showToast(
-                `${submission.kind === 'bug' ? 'Bug report' : 'Feature request'} recorded (${submission.referenceId})`
-              );
-            }}
-          />
-        </Suspense>
-      )}
+      {feedbackModalElement}
     </div>
   );
 }
