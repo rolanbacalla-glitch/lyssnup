@@ -17,7 +17,7 @@ export function VerluneLogo({
   if (variant === 'wordmark') {
     return (
       <span
-        className={`verlune-logo relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#111114] px-2.5 py-1 ring-1 ring-white/15 shadow-[0_6px_18px_rgba(0,0,0,0.6)] ${className}`}
+        className={`verlune-logo relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#991B1B] px-2.5 py-1 ring-1 ring-red-400/50 shadow-[0_6px_18px_rgba(185,28,28,0.5)] ${className}`}
       >
         <img
           src={VERLUNE_BRAND_WORDMARK_SRC}
@@ -34,7 +34,7 @@ export function VerluneLogo({
 
   return (
     <span
-      className={`verlune-logo relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#111114] ring-1 ring-white/15 shadow-[0_6px_16px_rgba(0,0,0,0.6)] ${className}`}
+      className={`verlune-logo relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#991B1B] ring-1 ring-red-400/50 shadow-[0_6px_16px_rgba(185,28,28,0.5)] ${className}`}
     >
       <img
         src={VERLUNE_BRAND_MARK_SRC}
