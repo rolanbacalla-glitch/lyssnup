@@ -27,8 +27,126 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
   private onExternalVolumeChange?: (volume: number, muted: boolean) => void;
   private lastVolumeWriteAt = 0;
 
+  // Keepalive, auto-reconnect, and network/visibility recovery state
+  private heartbeatTimer: number | null = null;
+  private reconnectTimer: number | null = null;
+  private reconnectAttempt = 0;
+  private lastConnectUrl: string | null = null;
+  private lastConnectOptions: { serverManaged?: boolean } | undefined;
+  private intentionalDisconnect = false;
+  private lifecycleListenersAttached = false;
+
+  private static readonly CONNECT_TIMEOUT_MS = 8000;
+  private static readonly HEARTBEAT_INTERVAL_MS = 25000;
+  private static readonly RECONNECT_BASE_DELAY_MS = 2000;
+  private static readonly RECONNECT_MAX_DELAY_MS = 30000;
+
+  private readonly handleOnline = (): void => {
+    if (this.mode !== 'live' || this.intentionalDisconnect) return;
+    if (!this.socket || this.socket.readyState === WebSocket.CLOSED || this.socket.readyState === WebSocket.CLOSING) {
+      this.reconnectAttempt = 0;
+      this.clearReconnectTimer();
+      this.connectLiveBridge(this.lastConnectUrl ?? this.wsUrl, this.lastConnectOptions);
+    }
+  };
+
+  private readonly handleVisibilityChange = (): void => {
+    if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+    if (this.mode !== 'live' || this.intentionalDisconnect) return;
+    if (!this.socket || this.socket.readyState === WebSocket.CLOSED || this.socket.readyState === WebSocket.CLOSING) {
+      this.reconnectAttempt = 0;
+      this.clearReconnectTimer();
+      this.connectLiveBridge(this.lastConnectUrl ?? this.wsUrl, this.lastConnectOptions);
+    } else if (this.socket.readyState === WebSocket.OPEN) {
+      // Probe silently dropped mobile/sleep sockets immediately on resume
+      try {
+        this.socket.send(JSON.stringify({ type: 'PING', ts: Date.now() }));
+      } catch {
+        this.scheduleReconnect();
+      }
+    }
+  };
+
   constructor(sharedAudio: LocalWebAudioAdapter) {
     this.sharedAudio = sharedAudio;
+  }
+
+  private attachLifecycleListeners(): void {
+    if (this.lifecycleListenersAttached || typeof window === 'undefined') return;
+    window.addEventListener('online', this.handleOnline);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+    this.lifecycleListenersAttached = true;
+  }
+
+  private detachLifecycleListeners(): void {
+    if (!this.lifecycleListenersAttached || typeof window === 'undefined') return;
+    window.removeEventListener('online', this.handleOnline);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+    this.lifecycleListenersAttached = false;
+  }
+
+  private startHeartbeat(ws: WebSocket): void {
+    this.stopHeartbeat();
+    if (typeof window === 'undefined') return;
+    this.heartbeatTimer = window.setInterval(() => {
+      if (this.socket !== ws || ws.readyState !== WebSocket.OPEN) {
+        this.stopHeartbeat();
+        return;
+      }
+      try {
+        ws.send(JSON.stringify({ type: 'PING', ts: Date.now() }));
+      } catch {
+        this.stopHeartbeat();
+      }
+    }, UPnPBridgeAdapter.HEARTBEAT_INTERVAL_MS);
+  }
+
+  private stopHeartbeat(): void {
+    if (this.heartbeatTimer !== null && typeof window !== 'undefined') {
+      window.clearInterval(this.heartbeatTimer);
+    }
+    this.heartbeatTimer = null;
+  }
+
+  private clearReconnectTimer(): void {
+    if (this.reconnectTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.reconnectTimer);
+    }
+    this.reconnectTimer = null;
+  }
+
+  private scheduleReconnect(): void {
+    if (this.mode !== 'live' || this.intentionalDisconnect || typeof window === 'undefined') return;
+    if (this.reconnectTimer !== null) return;
+
+    const delay = Math.min(
+      UPnPBridgeAdapter.RECONNECT_BASE_DELAY_MS * Math.pow(2, this.reconnectAttempt),
+      UPnPBridgeAdapter.RECONNECT_MAX_DELAY_MS
+    );
+    this.reconnectAttempt += 1;
+
+    connectionStatusStore.reportSource('upnp', {
+      phase: 'connecting',
+      label: 'Reconnecting…',
+      detail: `UPnP bridge disconnected. Reconnecting in ${Math.round(delay / 1000)}s…`,
+      action: { kind: 'retry', label: 'Reconnect now' },
+    });
+    this.onDiscoveryChange?.(
+      this.servers,
+      'connecting',
+      `UPnP bridge disconnected. Reconnecting in ${Math.round(delay / 1000)}s...`
+    );
+
+    this.reconnectTimer = window.setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.mode === 'live' && !this.intentionalDisconnect) {
+        this.connectLiveBridge(this.lastConnectUrl ?? this.wsUrl, this.lastConnectOptions);
+      }
+    }, delay);
   }
 
   setActiveUser(userId: string | null): void {
@@ -126,7 +244,12 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
     }
 
     this.wsUrl = displayUrl;
-    this.disconnectSocket();
+    this.lastConnectUrl = url;
+    this.lastConnectOptions = options;
+    this.intentionalDisconnect = false;
+    this.clearReconnectTimer();
+    this.disconnectSocket(false);
+    this.attachLifecycleListeners();
 
     if (!isValid || !socketUrl) {
       this.socketStatus = 'error';
@@ -157,8 +280,13 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
       this.socket = ws;
 
       const timeout = window.setTimeout(() => {
-        if (ws.readyState === WebSocket.CONNECTING) {
+        if (this.socket === ws && ws.readyState === WebSocket.CONNECTING) {
+          ws.onopen = null;
+          ws.onmessage = null;
+          ws.onerror = null;
+          ws.onclose = null;
           ws.close();
+          this.socket = null;
           this.socketStatus = 'error';
           connectionStatusStore.reportSource('upnp', {
             phase: 'error',
@@ -167,16 +295,21 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
             action: { kind: 'retry', label: 'Retry UPnP bridge' },
           });
           this.onDiscoveryChange?.(
-            [],
+            this.servers,
             'error',
-            `Timed out connecting to ${displayUrl}. Start the local Node.js UPnP bridge or switch back to Demo Mode.`
+            `Timed out connecting to ${displayUrl}. Retrying automatically...`
           );
+          this.scheduleReconnect();
         }
-      }, 3500);
+      }, UPnPBridgeAdapter.CONNECT_TIMEOUT_MS);
 
       ws.onopen = () => {
+        if (this.socket !== ws) return;
         window.clearTimeout(timeout);
+        this.reconnectAttempt = 0;
+        this.clearReconnectTimer();
         this.socketStatus = 'connected';
+        this.startHeartbeat(ws);
         connectionStatusStore.reportSource('upnp', {
           phase: 'connected',
           label: 'Connected',
@@ -194,6 +327,7 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
       };
 
       ws.onmessage = (event) => {
+        if (this.socket !== ws) return;
         try {
           const payload = JSON.parse(String(event.data)) as {
             type?: string;
@@ -201,6 +335,9 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
             volume?: number;
             muted?: boolean;
           };
+          if (payload.type === 'PONG') {
+            return;
+          }
           if (payload.type === 'SERVERS_DISCOVERED' && Array.isArray(payload.servers)) {
             this.servers = payload.servers;
             connectionStatusStore.reportSource('upnp', {
@@ -226,7 +363,9 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
       };
 
       ws.onerror = () => {
+        if (this.socket !== ws) return;
         window.clearTimeout(timeout);
+        this.stopHeartbeat();
         this.socketStatus = 'error';
         connectionStatusStore.reportSource('upnp', {
           phase: 'error',
@@ -236,24 +375,44 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
         });
         debugLogger.warn('integration', 'UPnPBridgeAdapter', `No local UPnP bridge detected at ${sanitizeUrlForLog(displayUrl)}`);
         this.onDiscoveryChange?.(
-          [],
+          this.servers,
           'error',
           `No local UPnP bridge detected at ${displayUrl}. Run the Node.js UPnP bridge script or toggle Demo Mode.`
         );
       };
 
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
+        if (this.socket !== ws) return;
         window.clearTimeout(timeout);
-        if (this.mode === 'live' && this.socketStatus === 'connected') {
-          this.socketStatus = 'disconnected';
-          connectionStatusStore.reportSource('upnp', {
-            phase: 'lost-connection',
-            label: 'Lost connection',
-            detail: 'UPnP bridge connection closed unexpectedly.',
-            action: { kind: 'retry', label: 'Reconnect UPnP' },
-          });
-          this.onDiscoveryChange?.([], 'disconnected', 'UPnP bridge connection closed.');
+        this.stopHeartbeat();
+        this.socket = null;
+
+        debugLogger.warn('integration', 'UPnPBridgeAdapter', 'UPnP bridge WebSocket closed', {
+          code: ev.code,
+          reason: ev.reason || undefined,
+          wasClean: ev.wasClean,
+          url: sanitizeUrlForLog(displayUrl),
+        });
+
+        if (this.mode !== 'live' || this.intentionalDisconnect) {
+          return;
         }
+
+        // Do not loop on explicit auth rejection (4001)
+        if (ev.code === 4001) {
+          this.socketStatus = 'error';
+          connectionStatusStore.reportSource('upnp', {
+            phase: 'error',
+            label: 'Bridge unauthorised',
+            detail: 'UPnP bridge rejected the authentication token (4001).',
+            action: { kind: 'retry', label: 'Retry UPnP bridge' },
+          });
+          this.onDiscoveryChange?.([], 'error', 'UPnP bridge rejected authentication token.');
+          return;
+        }
+
+        this.socketStatus = 'disconnected';
+        this.scheduleReconnect();
       };
     } catch (err) {
       this.socketStatus = 'error';
@@ -295,14 +454,24 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
     }
   }
 
-  private disconnectSocket(): void {
+  private disconnectSocket(markIntentional = true): void {
+    if (markIntentional) {
+      this.intentionalDisconnect = true;
+      this.clearReconnectTimer();
+    }
+    this.stopHeartbeat();
     if (this.socket) {
+      const stale = this.socket;
+      this.socket = null;
+      stale.onopen = null;
+      stale.onmessage = null;
+      stale.onerror = null;
+      stale.onclose = null;
       try {
-        this.socket.close();
+        stale.close();
       } catch {
         // Ignore close error
       }
-      this.socket = null;
     }
   }
 
@@ -357,7 +526,8 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
   }
 
   dispose(): void {
-    this.disconnectSocket();
+    this.detachLifecycleListeners();
+    this.disconnectSocket(true);
   }
 }
 
@@ -409,6 +579,10 @@ wss.on('connection', (ws, req) => {
     }
     if (!authenticated) {
       ws.close(4001, 'Unauthorized');
+      return;
+    }
+    if (msg.type === 'PING') {
+      ws.send(JSON.stringify({ type: 'PONG', ts: msg.ts || Date.now() }));
       return;
     }
     if (msg.type === 'DISCOVER_SERVERS') {
