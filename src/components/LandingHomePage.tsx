@@ -13,10 +13,6 @@ import {
 } from 'lucide-react';
 import { VerluneLogo } from './VerluneLogo';
 import { SiteFooter, type GovernanceRoutePath } from './SiteFooter';
-import scenarioAlbumImg from '../assets/images/listening_scenario_album_1797318311401.jpg';
-import scenarioRadioImg from '../assets/images/listening_scenario_radio_1797318313249.jpg';
-import scenarioFocusImg from '../assets/images/listening_scenario_focus_1797318315111.jpg';
-import scenarioCommuteImg from '../assets/images/listening_scenario_commute_1797318317067.jpg';
 
 const CAROUSEL_PAUSE_MS = 7500;
 const SCAN_TRANSITION_MS = 1100;
@@ -73,9 +69,10 @@ export const LISTENING_SCENARIOS: ListeningScenario[] = [
     title: 'Unhurried album listening',
     caption:
       'Play lossless FLAC, ALAC, and WAV from local folders or UPnP/DLNA servers with gapless flow and uncluttered artwork.',
-    imageUrl: scenarioAlbumImg,
+    imageUrl:
+      'https://images.pexels.com/photos/5764285/pexels-photo-5764285.jpeg?auto=compress&cs=tinysrgb&w=1920',
     imageAlt:
-      'Warm architectural living room at twilight with hi-fi bookshelf speakers for an evening album listening session',
+      'Warm-lit close-up of a stylus tracking a spinning black vinyl record in a dark evening listening room',
   },
   {
     id: 'morning-radio',
@@ -83,9 +80,10 @@ export const LISTENING_SCENARIOS: ListeningScenario[] = [
     title: 'Global radio without the noise',
     caption:
       'Tune into 40,000+ live stations worldwide with high-res station art, regional shelves, and live track identification.',
-    imageUrl: scenarioRadioImg,
+    imageUrl:
+      'https://images.pexels.com/photos/37558145/pexels-photo-37558145.jpeg?auto=compress&cs=tinysrgb&w=1920',
     imageAlt:
-      'Sunlit kitchen counter with a minimalist speaker and morning coffee during a live global radio broadcast',
+      'Classic cream tabletop radio with tuning dials behind a cup of morning coffee and book in warm diffused sunlight',
   },
   {
     id: 'deep-focus',
@@ -93,9 +91,10 @@ export const LISTENING_SCENARIOS: ListeningScenario[] = [
     title: 'Every catalogue in one calm room',
     caption:
       'Browse your Spotify playlists, saved tracks, YouTube streams, and Mixcloud shows from a single distraction-free workspace.',
-    imageUrl: scenarioFocusImg,
+    imageUrl:
+      'https://images.pexels.com/photos/8414344/pexels-photo-8414344.jpeg?auto=compress&cs=tinysrgb&w=1920',
     imageAlt:
-      'Open-back studio headphones on a dark oak desk under a warm lamp at dusk for focused listening',
+      'Matte black over-ear headphones resting on a dark wooden desk in moody dusk studio lighting for focused listening',
   },
   {
     id: 'evening-drive',
@@ -103,9 +102,10 @@ export const LISTENING_SCENARIOS: ListeningScenario[] = [
     title: 'Podcasts, audiobooks & Car Mode',
     caption:
       'Pick up RSS episodes, chaptered M4B books, and Audiobookshelf right where you left off—at home or on the road.',
-    imageUrl: scenarioCommuteImg,
+    imageUrl:
+      'https://images.pexels.com/photos/25820130/pexels-photo-25820130.jpeg?auto=compress&cs=tinysrgb&w=1920',
     imageAlt:
-      'Quiet evening drive at twilight inside a dark minimalist car cabin listening to spoken word and podcasts',
+      'Rainy evening drive inside a dark car cabin looking past the steering wheel through city bokeh lights on the windshield',
   },
 ];
 
