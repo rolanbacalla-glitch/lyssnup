@@ -200,4 +200,45 @@ describe('Server Keeper & Health Engine', () => {
     });
     expect(fromContext?.releaseId).toBe('rel-ctx');
   });
+
+  it('excludes stale or untagged client:boot.* drift from tripping safe_mode while still counting current-release boot failures', () => {
+    setKeeperReleaseId('rel-new');
+    const baseTime = 2_000_000;
+
+    // 6 untagged or stale-release client:boot.script beacons (rolling deploy drift)
+    for (let i = 0; i < 4; i++) {
+      recordServerDiagnostic({
+        severity: 'error',
+        source: 'client:boot.script',
+        message: 'Failed to load script asset',
+        timestampMs: baseTime + i * 1000,
+      });
+    }
+    for (let i = 0; i < 2; i++) {
+      recordServerDiagnostic({
+        severity: 'error',
+        source: 'client:boot.script',
+        message: 'Failed to load script asset',
+        releaseId: 'rel-old',
+        timestampMs: baseTime + 5000 + i * 1000,
+      });
+    }
+
+    expect(getKeeperHealthSummary('rel-new', baseTime + 10_000)).toEqual({
+      status: 'healthy',
+      recentCrashes: 0,
+      releaseId: 'rel-new',
+    });
+
+    // A genuine boot failure explicitly tagged with the current release MUST still count
+    recordServerDiagnostic({
+      severity: 'fatal',
+      source: 'client:boot.script',
+      message: 'Failed to load script asset',
+      releaseId: 'rel-new',
+      timestampMs: baseTime + 11_000,
+    });
+
+    expect(getKeeperHealthSummary('rel-new', baseTime + 12_000).recentCrashes).toBe(1);
+  });
 });

@@ -198,9 +198,11 @@ export function recordServerDiagnostic(input: {
     ? redactServerString(input.activeTrackSummary, 160)
     : undefined;
   const cleanContext = sanitizeServerContext(input.context);
-  const cleanReleaseId =
+  const explicitReleaseId =
     sanitizeReleaseId(input.releaseId) ??
-    sanitizeReleaseId(cleanContext?.releaseId) ??
+    sanitizeReleaseId(cleanContext?.releaseId);
+  const cleanReleaseId =
+    explicitReleaseId ??
     activeKeeperReleaseId ??
     undefined;
 
@@ -209,7 +211,12 @@ export function recordServerDiagnostic(input: {
     : Date.now();
   const nowIso = new Date(nowMs).toISOString();
 
-  if (input.severity === 'fatal' || input.severity === 'error') {
+  const isStaleDeployBootDrift =
+    cleanSource.startsWith('client:boot.') &&
+    (!explicitReleaseId ||
+      (Boolean(activeKeeperReleaseId) && explicitReleaseId !== activeKeeperReleaseId));
+
+  if ((input.severity === 'fatal' || input.severity === 'error') && !isStaleDeployBootDrift) {
     const eventReleaseId = cleanReleaseId || 'unknown';
     const fingerprint = `${eventReleaseId}::${input.severity}::${cleanSource}::${cleanMessage.slice(0, 120)}`;
     pruneKeeperEvents(nowMs);
