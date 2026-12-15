@@ -646,6 +646,30 @@
         if (tag === 'script' || tag === 'link') {
           var assetSrc = ev.target.src || ev.target.href || '';
           var msg = 'Failed to load ' + tag + ' asset';
+
+          // Ignore non-critical <link> tags (icons, manifest, preconnect, etc.)
+          if (tag === 'link') {
+            var rel = String(ev.target.rel || '').toLowerCase();
+            if (rel !== 'stylesheet' && rel !== 'modulepreload') {
+              recordBootError('boot.' + tag, msg, assetSrc, 'warn');
+              return;
+            }
+          }
+
+          // Cross-origin scripts/links (e.g. Cloudflare Insights, analytics, external SDKs)
+          // must not block app startup or trigger fatal boot recovery.
+          if (assetSrc) {
+            try {
+              var resolvedUrl = new URL(assetSrc, window.location.href);
+              if (resolvedUrl.origin !== window.location.origin) {
+                recordBootError('boot.' + tag, msg, assetSrc, 'warn');
+                return;
+              }
+            } catch (_urlErr) {
+              // If URL parsing fails, fall through to fatal handling
+            }
+          }
+
           recordBootError('boot.' + tag, msg, assetSrc, 'fatal');
           void triggerRecoveryPipeline('asset_error', 'boot.' + tag, msg, assetSrc);
         }
