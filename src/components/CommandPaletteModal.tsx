@@ -69,7 +69,7 @@ export interface CommandPaletteModalProps {
   onToggleKiosk: () => void;
   onToggleCarMode?: () => void;
   onOpenWalkthrough?: () => void;
-  onOpenSplash?: () => void;
+  onOpenHomepage?: () => void;
   onSelectCuratedRadioPack?: (packId: string) => void;
   onCopySharePresetUrl?: () => void;
   onSurpriseStation: () => void;
@@ -139,7 +139,7 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
   onToggleKiosk,
   onToggleCarMode,
   onOpenWalkthrough,
-  onOpenSplash,
+  onOpenHomepage,
   onSelectCuratedRadioPack,
   onCopySharePresetUrl,
   onSurpriseStation,
@@ -275,16 +275,16 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
             },
           ]
         : []),
-      ...(onOpenSplash
+      ...(onOpenHomepage
         ? [
             {
-              id: 'action-splash-welcome',
+              id: 'action-visit-homepage',
               group: 'Quick Actions' as const,
-              title: 'Open Welcome Splash Screen',
-              subtitle: 'View Verlune marketing introduction and studio capabilities overview',
+              title: 'Visit Verlune Homepage',
+              subtitle: 'View the Verlune homepage without interrupting playback',
               icon: Disc3,
-              keywords: 'splash welcome intro marketing overview about continue',
-              onSelect: runAndClose(onOpenSplash),
+              keywords: 'homepage home landing intro overview about start listening',
+              onSelect: runAndClose(onOpenHomepage),
             },
           ]
         : []),
@@ -578,7 +578,7 @@ export const CommandPaletteModal = memo(function CommandPaletteModal({
     onClose,
     onCopySharePresetUrl,
     onOpenShortcuts,
-    onOpenSplash,
+    onOpenHomepage,
     onOpenWalkthrough,
     onPlayAlbum,
     onPlayFavoriteEntry,

@@ -220,16 +220,6 @@ export const MobileHomeView = memo(function MobileHomeView({
                     <Disc3 className="h-7 w-7 text-white/50" />
                   </div>
                 )}
-                {isPlaying && (
-                  <span
-                    aria-hidden="true"
-                    className="verlune-cover-overlay absolute bottom-1.5 right-1.5 flex h-4 items-end gap-[2px] rounded-md border border-white/20 bg-black/75 px-1 py-0.5 backdrop-blur-sm"
-                  >
-                    <span className="verlune-eq-bar w-[2px] rounded-full bg-white" style={{ animationDelay: '0ms' }} />
-                    <span className="verlune-eq-bar w-[2px] rounded-full bg-white" style={{ animationDelay: '160ms' }} />
-                    <span className="verlune-eq-bar w-[2px] rounded-full bg-white" style={{ animationDelay: '320ms' }} />
-                  </span>
-                )}
               </button>
 
               <button
@@ -400,40 +390,39 @@ export const MobileHomeView = memo(function MobileHomeView({
                         </div>
                       )}
                     </button>
+                  </div>
+
+                  <div className="flex items-start justify-between gap-1 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        entry.recentItem
+                          ? onResumeRecentItem(entry.recentItem)
+                          : playTrack(entry.track)
+                      }
+                      className="min-w-0 flex-1 text-left focus-visible:outline-none"
+                    >
+                      <p className="font-display text-[13px] font-semibold text-white truncate">
+                        {entry.title}
+                      </p>
+                      <p className="text-[11px] text-[#9CA3AF] truncate">{entry.subtitle}</p>
+                      <p className="mt-0.5 font-mono-tabular text-[10px] text-[#9CA3AF]/85 truncate">
+                        {entry.kindLabel} ·{' '}
+                        {entry.timeLeftLabel || formatRelativeTime(entry.playedAt)}
+                      </p>
+                    </button>
 
                     {entry.recentItem && (
                       <button
                         type="button"
                         onClick={() => onRemoveRecentItem(entry.key)}
                         aria-label={`Remove ${entry.title}`}
-                        className="verlune-cover-overlay absolute top-1 z-20 flex h-11 w-11 items-center justify-center rounded-full text-white active:scale-90"
-                        style={{ right: isCurrent ? '0.85rem' : '-0.125rem' }}
+                        className="verlune-dock-plain-icon -mr-1.5 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white active:scale-90 transition-colors"
                       >
-                        <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-black/75 shadow-md backdrop-blur-sm">
-                          <X className="h-3.5 w-3.5" />
-                        </span>
+                        <X className="h-3.5 w-3.5" />
                       </button>
                     )}
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      entry.recentItem
-                        ? onResumeRecentItem(entry.recentItem)
-                        : playTrack(entry.track)
-                    }
-                    className="min-w-0 text-left focus-visible:outline-none"
-                  >
-                    <p className="font-display text-[13px] font-semibold text-white truncate">
-                      {entry.title}
-                    </p>
-                    <p className="text-[11px] text-[#9CA3AF] truncate">{entry.subtitle}</p>
-                    <p className="mt-0.5 font-mono-tabular text-[10px] text-[#9CA3AF]/85 truncate">
-                      {entry.kindLabel} ·{' '}
-                      {entry.timeLeftLabel || formatRelativeTime(entry.playedAt)}
-                    </p>
-                  </button>
                 </div>
               );
             })}
@@ -497,16 +486,16 @@ export const MobileHomeView = memo(function MobileHomeView({
                       <Disc3 className="h-7 w-7 text-white/45" />
                     </div>
                   )}
-                  {album.qualityBadge && (
-                    <span className="absolute bottom-1.5 left-1.5 rounded-md border border-white/15 bg-black/75 px-1.5 py-0.5 font-mono-tabular text-[9px] font-semibold text-white">
-                      {album.qualityBadge}
-                    </span>
-                  )}
                 </div>
                 <p className="mt-2 font-display text-xs font-semibold text-white truncate">
                   {album.title}
                 </p>
                 <p className="text-[11px] text-[#9CA3AF] truncate">{album.artist}</p>
+                {album.qualityBadge && (
+                  <p className="mt-0.5 font-mono-tabular text-[10px] text-[#9CA3AF]/85 truncate">
+                    {album.qualityBadge}
+                  </p>
+                )}
               </button>
             ))}
           </div>

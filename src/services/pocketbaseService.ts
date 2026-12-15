@@ -1,6 +1,17 @@
 import PocketBase from 'pocketbase';
 import { debugLogger, sanitizeUrlForLog } from './debugLogger';
-import { setActiveDiagnosticsSession } from './diagnosticsAccess';
+import {
+  isDiagnosticsOwnerEmail,
+  setActiveDiagnosticsSession,
+} from './diagnosticsAccess';
+import {
+  normalizeFeedbackStatus,
+  type FeatureArea,
+  type FeedbackStatus,
+  type FeedbackSubmission,
+  type SanitizedFeedbackContext,
+} from './feedbackService';
+import type { UserBridgeCredential } from './upnpBridgeCredentials';
 import type {
   ListeningHistoryEntry,
   PersistedPlaybackState,
@@ -1147,6 +1158,175 @@ export class PocketBaseRepository {
         error: err instanceof Error ? err.message : String(err),
       });
       return null;
+    }
+  }
+
+  async saveBridgeCredential(credential: UserBridgeCredential): Promise<void> {
+    const user = this.getAuthenticatedUser();
+    if (!this.isOnline || !user || !credential.endpointKey || !credential.token) return;
+    try {
+      const existing = await this.pb.collection('upnp_bridge_credentials').getList(1, 1, {
+        filter: this.pb.filter('user = {:user} && endpoint_key = {:endpointKey}', {
+          user: user.id,
+          endpointKey: credential.endpointKey,
+        }),
+      });
+      const payload = {
+        user: user.id,
+        endpoint_key: credential.endpointKey,
+        origin_key: credential.originKey,
+        clean_url: credential.cleanUrl,
+        bridge_token: credential.token,
+        param_name: credential.paramName || 'token',
+        updated_at: credential.updatedAt || new Date().toISOString(),
+      };
+      if (existing.items.length > 0) {
+        await this.pb.collection('upnp_bridge_credentials').update(existing.items[0].id, payload);
+      } else {
+        await this.pb.collection('upnp_bridge_credentials').create(payload);
+      }
+    } catch {
+      // Graceful fallback when upnp_bridge_credentials collection is not provisioned yet
+    }
+  }
+
+  async loadBridgeCredentials(): Promise<UserBridgeCredential[]> {
+    const user = this.getAuthenticatedUser();
+    if (!this.isOnline || !user) return [];
+    try {
+      const records = await this.pb.collection('upnp_bridge_credentials').getFullList({
+        filter: this.pb.filter('user = {:user}', { user: user.id }),
+      });
+      return records
+        .filter((r) => typeof r.endpoint_key === 'string' && typeof r.bridge_token === 'string' && r.bridge_token)
+        .map((r) => ({
+          endpointKey: String(r.endpoint_key),
+          originKey: typeof r.origin_key === 'string' && r.origin_key ? r.origin_key : String(r.endpoint_key),
+          cleanUrl: typeof r.clean_url === 'string' && r.clean_url ? r.clean_url : String(r.endpoint_key),
+          token: String(r.bridge_token),
+          paramName: typeof r.param_name === 'string' && r.param_name ? r.param_name : 'token',
+          source: 'synced' as const,
+          updatedAt: typeof r.updated_at === 'string' && r.updated_at ? r.updated_at : new Date().toISOString(),
+        }));
+    } catch {
+      return [];
+    }
+  }
+
+  async submitFeedback(submission: {
+    referenceId: string;
+    kind: 'bug' | 'feature';
+    title: string;
+    details: string;
+    area: string;
+    severity?: string;
+    contactEmail?: string;
+    context?: Record<string, unknown>;
+    createdAt: string;
+  }): Promise<boolean> {
+    if (!this.isOnline) return false;
+    try {
+      const user = this.getAuthenticatedUser();
+      await this.pb.collection('user_feedback').create({
+        user: user?.id ?? '',
+        reference_id: submission.referenceId,
+        kind: submission.kind,
+        title: submission.title,
+        details: submission.details,
+        area: submission.area,
+        severity: submission.severity ?? '',
+        contact_email: submission.contactEmail ?? user?.email ?? '',
+        context: submission.context ?? null,
+        submitted_at: submission.createdAt,
+        status: 'open',
+        owner_note: '',
+      });
+      return true;
+    } catch {
+      // Graceful fallback when user_feedback collection is not provisioned yet
+      return false;
+    }
+  }
+
+  async listOwnerFeedback(): Promise<{
+    items: FeedbackSubmission[];
+    available: boolean;
+  }> {
+    const user = this.getAuthenticatedUser();
+    if (!this.isOnline || !user || !isDiagnosticsOwnerEmail(user.email)) {
+      return { items: [], available: false };
+    }
+    try {
+      const records = await this.pb
+        .collection('user_feedback')
+        .getFullList({ sort: '-created' })
+        .catch(() => this.pb.collection('user_feedback').getFullList());
+
+      const items: FeedbackSubmission[] = records
+        .filter((r) => typeof r.reference_id === 'string' && typeof r.title === 'string')
+        .map((r) => ({
+          id: r.id,
+          remoteId: r.id,
+          referenceId: String(r.reference_id),
+          kind: r.kind === 'feature' ? 'feature' : 'bug',
+          title: String(r.title || ''),
+          details: String(r.details || ''),
+          area: (typeof r.area === 'string' ? r.area : 'other') as FeatureArea,
+          severity:
+            r.kind === 'bug' &&
+            (r.severity === 'minor' || r.severity === 'playback' || r.severity === 'blocking')
+              ? r.severity
+              : undefined,
+          contactEmail:
+            typeof r.contact_email === 'string' && r.contact_email
+              ? r.contact_email
+              : undefined,
+          context:
+            r.context && typeof r.context === 'object'
+              ? (r.context as SanitizedFeedbackContext)
+              : undefined,
+          createdAt: String(r.submitted_at || r.created || new Date().toISOString()),
+          syncedToCloud: true,
+          status: normalizeFeedbackStatus(r.status),
+          ownerNote:
+            typeof r.owner_note === 'string' && r.owner_note ? r.owner_note : undefined,
+          origin: 'pocketbase' as const,
+        }));
+      return { items, available: true };
+    } catch {
+      return { items: [], available: false };
+    }
+  }
+
+  async updateOwnerFeedback(
+    recordId: string,
+    patch: { status?: FeedbackStatus; ownerNote?: string }
+  ): Promise<boolean> {
+    const user = this.getAuthenticatedUser();
+    if (!this.isOnline || !user || !isDiagnosticsOwnerEmail(user.email) || !recordId) {
+      return false;
+    }
+    try {
+      const payload: Record<string, unknown> = {};
+      if (patch.status) payload.status = normalizeFeedbackStatus(patch.status);
+      if (patch.ownerNote !== undefined) payload.owner_note = patch.ownerNote.slice(0, 1000);
+      await this.pb.collection('user_feedback').update(recordId, payload);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async deleteOwnerFeedback(recordId: string): Promise<boolean> {
+    const user = this.getAuthenticatedUser();
+    if (!this.isOnline || !user || !isDiagnosticsOwnerEmail(user.email) || !recordId) {
+      return false;
+    }
+    try {
+      await this.pb.collection('user_feedback').delete(recordId);
+      return true;
+    } catch {
+      return false;
     }
   }
 }

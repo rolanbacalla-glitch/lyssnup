@@ -31,6 +31,16 @@ import {
   type ConnectionActionKind,
   type ManagedSourceBucket,
 } from './services/connectionStatusStore';
+import {
+  loadStoredBridgeUrl,
+  mergeSyncedUserBridgeCredentials,
+  resolveAndAttachBridgeConnection,
+  rotateUserBridgeToken,
+  setManualBridgeToken,
+  stripBridgeTokenFromUrl,
+  urlContainsEmbeddedToken,
+  type UserBridgeCredential,
+} from './services/upnpBridgeCredentials';
 import { AmbientMeshBackground } from './components/AmbientMeshBackground';
 import { BottomControlDock } from './components/BottomControlDock';
 import { getInitialVisualizerMode, type VisualizerMode } from './components/FrequencyVisualizer';
@@ -43,12 +53,13 @@ import { MobilePortraitLock } from './components/MobilePortraitLock';
 import { NowPlayingStage } from './components/NowPlayingStage';
 import { MobileNowPlayingView } from './components/MobileNowPlayingView';
 import { SidebarNav } from './components/SidebarNav';
-import {
-  markSplashSeen,
-  shouldOpenSplashOnLoad,
-  SplashScreenOverlay,
-} from './components/SplashScreenOverlay';
+import { LandingHomePage } from './components/LandingHomePage';
 import { SpokenWordControlBar } from './components/SpokenWordControlBar';
+import {
+  HOMEPAGE_ROOT_PATH,
+  isHomepageLocation,
+  PLAYER_ROOT_PATH,
+} from './navigation/homepageRoute';
 
 const CarModeView = lazyWithRetry(() =>
   import('./components/CarModeView').then((m) => ({
@@ -63,6 +74,11 @@ const CommandPaletteModal = lazyWithRetry(() =>
 const DiagnosticsModal = lazyWithRetry(() =>
   import('./components/DiagnosticsModal').then((m) => ({
     default: m.DiagnosticsModal,
+  }))
+);
+const FeedbackModal = lazyWithRetry(() =>
+  import('./components/FeedbackModal').then((m) => ({
+    default: m.FeedbackModal,
   }))
 );
 const KioskStageModal = lazyWithRetry(() =>
@@ -171,6 +187,11 @@ type SettingsViewContractProps = ComponentProps<typeof SettingsView> & {
   upnpServerCount?: number;
   onOpenUpnpSetup?: () => void;
   onRefreshUpnp?: () => void;
+  bridgeCredentialVersion?: number;
+  onUpdateUpnpBridgeUrl?: (url: string) => void;
+  onCommitUpnpBridgeUrl?: (url: string, options?: { reconnect?: boolean }) => void;
+  onSetUpnpBridgeToken?: (endpointUrl: string, token: string) => void;
+  onRotateUpnpBridgeToken?: (endpointUrl: string) => void;
   localFolderCount?: number;
   savedLocalFolderCount?: number;
   localTrackCount?: number;
@@ -413,23 +434,35 @@ export default function App() {
     []
   );
 
+  const [isHomepageView, setIsHomepageView] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return isHomepageLocation(window.location.pathname, window.location.search);
+  });
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    if (isHomepageView) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      return;
+    }
     const isInstallPath =
       window.location.pathname === '/install' || window.location.pathname === '/install/';
     const isInstallView = activeTab === 'settings' && settingsInitialSection === 'install';
     if (isInstallView && !isInstallPath) {
       window.history.pushState(null, '', '/install');
     } else if (!isInstallView && isInstallPath) {
-      window.history.pushState(null, '', '/');
+      window.history.pushState(null, '', PLAYER_ROOT_PATH);
     }
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
-  }, [activeTab, settingsInitialSection]);
+  }, [activeTab, settingsInitialSection, isHomepageView]);
 
   useEffect(() => {
-    const onPopState = () => {
+    const syncFromLocation = () => {
+      const nextIsHome = isHomepageLocation(window.location.pathname, window.location.search);
+      setIsHomepageView(nextIsHome);
+      if (nextIsHome) return;
       const resolved = resolveInitialNavigationFromLocation(
         window.location.pathname,
         window.location.search
@@ -446,8 +479,12 @@ export default function App() {
         });
       }
     };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    window.addEventListener('popstate', syncFromLocation);
+    window.addEventListener('verlune:navigate', syncFromLocation);
+    return () => {
+      window.removeEventListener('popstate', syncFromLocation);
+      window.removeEventListener('verlune:navigate', syncFromLocation);
+    };
   }, [navigateToTab]);
   const [catalogTracks, setCatalogTracks] = useState<Track[]>([]);
   const [queue, setQueue] = useState<Track[]>(restoredQueue);
@@ -463,11 +500,9 @@ export default function App() {
   const [hasOpenedCarMode, setHasOpenedCarMode] = useState<boolean>(false);
   const [isWalkthroughOpen, setIsWalkthroughOpen] = useState<boolean>(false);
   const [hasOpenedWalkthrough, setHasOpenedWalkthrough] = useState<boolean>(false);
-  const [isSplashOpen, setIsSplashOpen] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    if (parsePresetFromUrl(window.location.search)) return false;
-    return shouldOpenSplashOnLoad(window.location.pathname, window.location.search);
-  });
+  const [isFeedbackOpen, setIsFeedbackOpen] = useState<boolean>(false);
+  const [hasOpenedFeedback, setHasOpenedFeedback] = useState<boolean>(false);
+  const [feedbackRefreshSignal, setFeedbackRefreshSignal] = useState<number>(0);
   const scrobbledTrackIdRef = useRef<string | null>(null);
   const [isLeadInPending, setIsLeadInPending] = useState<boolean>(false);
   const [duration, setDuration] = useState<number>(restoredTrack.duration);
@@ -692,10 +727,11 @@ export default function App() {
           ? 0.5
           : 1.1,
       targetSampleRate: '96 kHz',
-      upnpBridgeUrl: 'ws://localhost:8080/upnp',
+      upnpBridgeUrl: loadStoredBridgeUrl(),
       pocketbaseUrl: import.meta.env.VITE_POCKETBASE_URL || 'https://pb.verlune.stream',
     };
   });
+  const [bridgeCredentialVersion, setBridgeCredentialVersion] = useState(0);
 
   useMobileWakeLock({
     mode: settings.keepScreenAwake ?? 'always',
@@ -1744,7 +1780,7 @@ export default function App() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (document.querySelector('[data-verlune-splash-open="true"]')) {
+      if (document.querySelector('[data-verlune-homepage="true"]')) {
         return;
       }
       if (event.key !== '?' || event.ctrlKey || event.metaKey || event.altKey) {
@@ -2823,6 +2859,26 @@ export default function App() {
         }
       }
 
+      if (normalizedPatch.upnpBridgeUrl !== undefined) {
+        const rawUrl = normalizedPatch.upnpBridgeUrl;
+        if (urlContainsEmbeddedToken(rawUrl)) {
+          const resolved = resolveAndAttachBridgeConnection(authUser?.id ?? null, rawUrl, {
+            autoCreate: true,
+          });
+          normalizedPatch = {
+            ...normalizedPatch,
+            upnpBridgeUrl: resolved.isValid
+              ? resolved.cleanUrl
+              : stripBridgeTokenFromUrl(rawUrl),
+          };
+          managerRef.current?.upnpAdapter.updateBridgeUrl(normalizedPatch.upnpBridgeUrl!);
+          setBridgeCredentialVersion((v) => v + 1);
+          if (authUser?.id && resolved.credential) {
+            void pbRef.current?.saveBridgeCredential(resolved.credential);
+          }
+        }
+      }
+
       setSettings((prev) => ({ ...prev, ...normalizedPatch, ...nextSensitivityPatch }));
       if (patch.preferredStreamingQuality) {
         const nextTier = patch.preferredStreamingQuality;
@@ -2842,7 +2898,7 @@ export default function App() {
         setCatalogTracks((prev) => prev.map((t) => applyQualityToTrack(t, nextTier)));
       }
     },
-    []
+    [authUser?.id]
   );
 
   const handleApplyFeaturedPreset = useCallback(
@@ -3231,32 +3287,193 @@ export default function App() {
     };
   }, [authUser?.id, pocketbaseOnline]);
 
+  const syncBridgeCredentialToCloud = useCallback(
+    (credential: UserBridgeCredential | null) => {
+      if (!authUser?.id || !credential) return;
+      void pbRef.current?.saveBridgeCredential(credential);
+    },
+    [authUser?.id]
+  );
+
+  // Keep UPnP bridge adapter bound to the signed-in user and sync saved bridge tokens from PocketBase
+  useEffect(() => {
+    const userId = authUser?.id ?? null;
+    managerRef.current?.upnpAdapter.setActiveUser(userId);
+    const storedCleanUrl = loadStoredBridgeUrl(userId);
+    setSettings((prev) =>
+      prev.upnpBridgeUrl === storedCleanUrl ? prev : { ...prev, upnpBridgeUrl: storedCleanUrl }
+    );
+    managerRef.current?.upnpAdapter.updateBridgeUrl(storedCleanUrl);
+
+    let cancelled = false;
+    const hydrateCredentials = async () => {
+      if (userId && pbRef.current) {
+        const remote = await pbRef.current.loadBridgeCredentials();
+        if (cancelled) return;
+        if (remote.length > 0) {
+          mergeSyncedUserBridgeCredentials(userId, remote);
+        }
+      }
+      const resolved = resolveAndAttachBridgeConnection(userId, storedCleanUrl, {
+        autoCreate: true,
+      });
+      if (cancelled) return;
+      if (userId && resolved.credential && resolved.resolutionAction !== 'attached') {
+        void pbRef.current?.saveBridgeCredential(resolved.credential);
+      }
+      setBridgeCredentialVersion((v) => v + 1);
+    };
+
+    void hydrateCredentials();
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser?.id]);
+
   const handleUpnpModeChange = useCallback(
     (mode: UPnPBridgeMode) => {
       setUpnpMode(mode);
-      managerRef.current?.upnpAdapter.setBridgeMode(mode, settings.upnpBridgeUrl);
+      const resolved = resolveAndAttachBridgeConnection(
+        authUser?.id ?? null,
+        settings.upnpBridgeUrl,
+        { autoCreate: true }
+      );
+      const targetUrl = resolved.isValid
+        ? resolved.cleanUrl
+        : stripBridgeTokenFromUrl(settings.upnpBridgeUrl);
+      if (resolved.isValid && resolved.cleanUrl !== settings.upnpBridgeUrl) {
+        setSettings((prev) => ({ ...prev, upnpBridgeUrl: resolved.cleanUrl }));
+      }
+      if (resolved.credential) {
+        setBridgeCredentialVersion((v) => v + 1);
+        syncBridgeCredentialToCloud(resolved.credential);
+      }
+      managerRef.current?.upnpAdapter.setBridgeMode(mode, targetUrl);
       if (authUser?.id) {
         void pbRef.current?.saveUserPreferences(
-          collectLocalAccountPreferences({ upnpBridgeUrl: settings.upnpBridgeUrl, upnpBridgeMode: mode })
+          collectLocalAccountPreferences({ upnpBridgeUrl: targetUrl, upnpBridgeMode: mode })
         );
       }
     },
-    [authUser?.id, collectLocalAccountPreferences, settings.upnpBridgeUrl]
+    [authUser?.id, collectLocalAccountPreferences, settings.upnpBridgeUrl, syncBridgeCredentialToCloud]
   );
 
-  const handleUpnpWsUrlChange = useCallback((url: string) => {
-    setSettings((prev) => ({ ...prev, upnpBridgeUrl: url }));
-  }, []);
+  const handleUpnpWsUrlChange = useCallback(
+    (rawUrl: string) => {
+      if (urlContainsEmbeddedToken(rawUrl)) {
+        const resolved = resolveAndAttachBridgeConnection(authUser?.id ?? null, rawUrl, {
+          autoCreate: true,
+        });
+        const clean = resolved.isValid ? resolved.cleanUrl : stripBridgeTokenFromUrl(rawUrl);
+        setSettings((prev) => ({ ...prev, upnpBridgeUrl: clean }));
+        managerRef.current?.upnpAdapter.updateBridgeUrl(clean);
+        setBridgeCredentialVersion((v) => v + 1);
+        syncBridgeCredentialToCloud(resolved.credential);
+        showToast('Bridge token moved out of the URL and attached to your account');
+        return;
+      }
+      setSettings((prev) => ({ ...prev, upnpBridgeUrl: rawUrl }));
+    },
+    [authUser?.id, showToast, syncBridgeCredentialToCloud]
+  );
+
+  const handleUpnpWsUrlCommit = useCallback(
+    (rawUrl: string, options?: { reconnect?: boolean }) => {
+      const resolved = resolveAndAttachBridgeConnection(authUser?.id ?? null, rawUrl, {
+        autoCreate: true,
+      });
+      if (!resolved.isValid) {
+        if (options?.reconnect) {
+          showToast('Enter a valid ws:// or wss:// bridge address');
+        }
+        return;
+      }
+
+      setSettings((prev) =>
+        prev.upnpBridgeUrl === resolved.cleanUrl
+          ? prev
+          : { ...prev, upnpBridgeUrl: resolved.cleanUrl }
+      );
+      managerRef.current?.upnpAdapter.updateBridgeUrl(resolved.cleanUrl);
+      setBridgeCredentialVersion((v) => v + 1);
+      syncBridgeCredentialToCloud(resolved.credential);
+
+      if (resolved.resolutionAction === 'extracted') {
+        showToast('Bridge token extracted from URL and attached to your account');
+      } else if (resolved.resolutionAction === 'created') {
+        showToast('Created and attached a bridge token for this address');
+      }
+
+      if (options?.reconnect) {
+        if (upnpMode !== 'live') {
+          setUpnpMode('live');
+          managerRef.current?.upnpAdapter.setBridgeMode('live', resolved.cleanUrl);
+        } else {
+          managerRef.current?.upnpAdapter.refreshDiscovery(resolved.cleanUrl);
+        }
+      }
+    },
+    [authUser?.id, showToast, syncBridgeCredentialToCloud, upnpMode]
+  );
+
+  const handleSetUpnpBridgeToken = useCallback(
+    (endpointUrl: string, token: string) => {
+      const saved = setManualBridgeToken(authUser?.id ?? null, endpointUrl, token);
+      if (!saved) {
+        showToast('Enter a valid bridge address and token');
+        return;
+      }
+      setBridgeCredentialVersion((v) => v + 1);
+      syncBridgeCredentialToCloud(saved);
+      showToast('Saved custom bridge token to your account');
+      if (upnpMode === 'live') {
+        managerRef.current?.upnpAdapter.refreshDiscovery(saved.cleanUrl);
+      }
+    },
+    [authUser?.id, showToast, syncBridgeCredentialToCloud, upnpMode]
+  );
+
+  const handleRotateUpnpBridgeToken = useCallback(
+    (endpointUrl: string) => {
+      const rotated = rotateUserBridgeToken(authUser?.id ?? null, endpointUrl);
+      if (!rotated) {
+        showToast('Enter a valid bridge address first');
+        return;
+      }
+      setBridgeCredentialVersion((v) => v + 1);
+      syncBridgeCredentialToCloud(rotated);
+      showToast('Generated a new bridge token for your account');
+      if (upnpMode === 'live') {
+        managerRef.current?.upnpAdapter.refreshDiscovery(rotated.cleanUrl);
+      }
+    },
+    [authUser?.id, showToast, syncBridgeCredentialToCloud, upnpMode]
+  );
 
   const handleUpnpRefresh = useCallback(() => {
     setUpnpMode('live');
-    managerRef.current?.upnpAdapter.setBridgeMode('live', settings.upnpBridgeUrl);
+    const resolved = resolveAndAttachBridgeConnection(
+      authUser?.id ?? null,
+      settings.upnpBridgeUrl,
+      { autoCreate: true }
+    );
+    const targetUrl = resolved.isValid
+      ? resolved.cleanUrl
+      : stripBridgeTokenFromUrl(settings.upnpBridgeUrl);
+    if (resolved.isValid && resolved.cleanUrl !== settings.upnpBridgeUrl) {
+      setSettings((prev) => ({ ...prev, upnpBridgeUrl: resolved.cleanUrl }));
+    }
+    if (resolved.credential) {
+      setBridgeCredentialVersion((v) => v + 1);
+      syncBridgeCredentialToCloud(resolved.credential);
+    }
+    managerRef.current?.upnpAdapter.refreshDiscovery(targetUrl);
     if (authUser?.id) {
       void pbRef.current?.saveUserPreferences(
-        collectLocalAccountPreferences({ upnpBridgeUrl: settings.upnpBridgeUrl, upnpBridgeMode: 'live' })
+        collectLocalAccountPreferences({ upnpBridgeUrl: targetUrl, upnpBridgeMode: 'live' })
       );
     }
-  }, [authUser?.id, collectLocalAccountPreferences, settings.upnpBridgeUrl]);
+  }, [authUser?.id, collectLocalAccountPreferences, settings.upnpBridgeUrl, syncBridgeCredentialToCloud]);
 
   const isCurrentSourceRadio = Boolean(
     currentTrack.isLiveRadio || currentTrack.source === 'radio'
@@ -3390,6 +3607,107 @@ export default function App() {
     };
   }, [shouldShowMiniYouTubeMonitor, currentTrack.id]);
 
+  const handleEnterPlayer = useCallback(
+    (options?: { openTour?: boolean; openInstall?: boolean }) => {
+      const targetPath = options?.openInstall ? '/install' : PLAYER_ROOT_PATH;
+      if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
+        window.history.pushState(null, '', targetPath);
+      }
+      setIsHomepageView(false);
+      if (options?.openInstall) {
+        navigateToTab('install');
+      }
+      if (options?.openTour) {
+        setHasOpenedWalkthrough(true);
+        setIsWalkthroughOpen(true);
+      }
+
+      const pending = pendingAutoplayUnlockRef.current;
+      if (pending && !hasUserInitiatedPlaybackRef.current) {
+        pendingAutoplayUnlockRef.current = null;
+        const snap = latestSnapshotRef.current;
+        const active = snap.queue[snap.currentIndex];
+        if (active && active.id === pending.id && !snap.wasPlaying) {
+          const needsWebAudio = Boolean(
+            !active.isLiveRadio &&
+              !active.objectUrl &&
+              !active.streamUrl &&
+              active.source === 'local'
+          );
+          managerRef.current?.prepareForUserGesture(active.source, needsWebAudio);
+          void loadAndPlayIndex(snap.currentIndex, snap.queue, true, 0);
+        }
+      }
+    },
+    [loadAndPlayIndex, navigateToTab]
+  );
+
+  const handleVisitHomepage = useCallback(() => {
+    if (typeof window !== 'undefined' && window.location.pathname !== HOMEPAGE_ROOT_PATH) {
+      window.history.pushState(null, '', HOMEPAGE_ROOT_PATH);
+    }
+    setIsHomepageView(true);
+  }, []);
+
+  const feedbackModalElement = hasOpenedFeedback ? (
+    <Suspense fallback={null}>
+      <FeedbackModal
+        isOpen={isFeedbackOpen}
+        defaultEmail={authUser?.email ?? ''}
+        onClose={() => setIsFeedbackOpen(false)}
+        onSubmitRemote={async (submission) => {
+          if (!pbRef.current) return false;
+          return pbRef.current.submitFeedback({
+            referenceId: submission.referenceId,
+            kind: submission.kind,
+            title: submission.title,
+            details: submission.details,
+            area: submission.area,
+            severity: submission.severity,
+            contactEmail: submission.contactEmail,
+            context: submission.context ? { ...submission.context } : undefined,
+            createdAt: submission.createdAt,
+          });
+        }}
+        onSubmitted={(submission) => {
+          setFeedbackRefreshSignal((prev) => prev + 1);
+          showToast(
+            `${submission.kind === 'bug' ? 'Bug report' : 'Feature request'} recorded (${submission.referenceId})`
+          );
+        }}
+      />
+    </Suspense>
+  ) : null;
+
+  if (isHomepageView) {
+    return (
+      <>
+        <LandingHomePage
+          onStartListening={() => handleEnterPlayer()}
+          onExploreTour={() => handleEnterPlayer({ openTour: true })}
+          onOpenInstall={() => handleEnterPlayer({ openInstall: true })}
+          onOpenFeedback={() => {
+            setHasOpenedFeedback(true);
+            setIsFeedbackOpen(true);
+          }}
+          onNavigateLegal={(path) => {
+            window.history.pushState(null, '', path);
+            window.dispatchEvent(new Event('verlune:navigate'));
+          }}
+          isAudioPlaying={isPlaying && currentTrack.id !== IDLE_EMPTY_TRACK_ID}
+          activeTrackLabel={
+            currentTrack.id !== IDLE_EMPTY_TRACK_ID
+              ? `${currentTrack.liveTrackTitle || currentTrack.title}${
+                  currentTrack.artist ? ` — ${currentTrack.artist}` : ''
+                }`
+              : undefined
+          }
+        />
+        {feedbackModalElement}
+      </>
+    );
+  }
+
   return (
     <div className="relative min-h-screen flex flex-col bg-[var(--lyssn-bg,#070709)] text-[var(--lyssn-fg,#ffffff)] selection:bg-white/25">
       <input
@@ -3476,6 +3794,7 @@ export default function App() {
             onCloseMobile={() => setIsMobileSidebarOpen(false)}
             onOpenShortcuts={() => setIsShortcutsOpen(true)}
             onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+            onVisitHomepage={handleVisitHomepage}
             onOpenSpotify={handleOpenSpotify}
             isSpotifyActive={activeTab === 'library' && activeLibraryTab === 'spotify'}
             spotifyConnected={Boolean(spotifyUser)}
@@ -3780,6 +4099,11 @@ export default function App() {
                         onToggleFavoriteTrack={handleToggleFavoriteTrack}
                         onModeChange={handleUpnpModeChange}
                         onWsUrlChange={handleUpnpWsUrlChange}
+                        onWsUrlCommit={handleUpnpWsUrlCommit}
+                        onSetBridgeToken={handleSetUpnpBridgeToken}
+                        onRotateBridgeToken={handleRotateUpnpBridgeToken}
+                        authUser={authUser}
+                        bridgeCredentialVersion={bridgeCredentialVersion}
                         onRefresh={handleUpnpRefresh}
                         onPlayTrack={handlePlayTrack}
                         onPlayAlbum={handlePlayAlbum}
@@ -3969,6 +4293,11 @@ export default function App() {
                     upnpServerCount={upnpServers.length}
                     onOpenUpnpSetup={() => navigateToTab('upnp')}
                     onRefreshUpnp={handleUpnpRefresh}
+                    bridgeCredentialVersion={bridgeCredentialVersion}
+                    onUpdateUpnpBridgeUrl={handleUpnpWsUrlChange}
+                    onCommitUpnpBridgeUrl={handleUpnpWsUrlCommit}
+                    onSetUpnpBridgeToken={handleSetUpnpBridgeToken}
+                    onRotateUpnpBridgeToken={handleRotateUpnpBridgeToken}
                     localFolderCount={connectedFolderIds.length}
                     savedLocalFolderCount={savedFolderHandles.length}
                     localTrackCount={
@@ -4045,6 +4374,35 @@ export default function App() {
                     onSelectTab={(tab) => navigateToTab(tab)}
                     onOpenShortcuts={() => setIsShortcutsOpen(true)}
                     onOpenWalkthrough={() => setIsWalkthroughOpen(true)}
+                    onOpenFeedback={() => {
+                      setHasOpenedFeedback(true);
+                      setIsFeedbackOpen(true);
+                    }}
+                    feedbackRefreshSignal={feedbackRefreshSignal}
+                    onLoadOwnerFeedback={
+                      canAccessDiagnostics
+                        ? async () =>
+                            pbRef.current
+                              ? pbRef.current.listOwnerFeedback()
+                              : { items: [], available: false }
+                        : undefined
+                    }
+                    onUpdateOwnerFeedback={
+                      canAccessDiagnostics
+                        ? async (recordId, patch) =>
+                            pbRef.current
+                              ? pbRef.current.updateOwnerFeedback(recordId, patch)
+                              : false
+                        : undefined
+                    }
+                    onDeleteOwnerFeedback={
+                      canAccessDiagnostics
+                        ? async (recordId) =>
+                            pbRef.current
+                              ? pbRef.current.deleteOwnerFeedback(recordId)
+                              : false
+                        : undefined
+                    }
                     onShowToast={showToast}
                   />
                 )}
@@ -4335,7 +4693,7 @@ export default function App() {
             onToggleKiosk={() => setIsKioskOpen((prev) => !prev)}
             onToggleCarMode={() => setIsCarModeOpen((prev) => !prev)}
             onOpenWalkthrough={() => setIsWalkthroughOpen(true)}
-            onOpenSplash={() => setIsSplashOpen(true)}
+            onOpenHomepage={handleVisitHomepage}
             onSelectCuratedRadioPack={handleSelectCuratedRadioPack}
             onCopySharePresetUrl={handleCopyCurrentPresetUrl}
             onSurpriseStation={() => void handleSurpriseStation()}
@@ -4425,34 +4783,7 @@ export default function App() {
           />
         </Suspense>
       )}
-      <SplashScreenOverlay
-        isOpen={isSplashOpen}
-        onContinue={() => {
-          markSplashSeen();
-          setIsSplashOpen(false);
-          const pending = pendingAutoplayUnlockRef.current;
-          if (pending && !hasUserInitiatedPlaybackRef.current) {
-            pendingAutoplayUnlockRef.current = null;
-            const snap = latestSnapshotRef.current;
-            const active = snap.queue[snap.currentIndex];
-            if (active && active.id === pending.id && !snap.wasPlaying) {
-              const needsWebAudio = Boolean(
-                !active.isLiveRadio &&
-                  !active.objectUrl &&
-                  !active.streamUrl &&
-                  active.source === 'local'
-              );
-              managerRef.current?.prepareForUserGesture(active.source, needsWebAudio);
-              void loadAndPlayIndex(snap.currentIndex, snap.queue, true, 0);
-            }
-          }
-        }}
-        onExploreTour={() => {
-          markSplashSeen();
-          setIsSplashOpen(false);
-          setIsWalkthroughOpen(true);
-        }}
-      />
+      {feedbackModalElement}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { SpotifyAdapterStatus } from '../../audio/SpotifyAdapter';
 import type { UPnPBridgeMode, UPnPSocketStatus } from '../../audio/UPnPBridgeAdapter';
+import { stripBridgeTokenFromUrl } from '../../services/upnpBridgeCredentials';
 import type { ExternalAuthStatusBundle } from '../../services/externalSourcesService';
 import type { SpotifyUserProfile } from '../../types/media';
 
@@ -247,13 +248,15 @@ export function getNetworkServersSourceStatus(
     };
   }
 
+  const safeBridgeUrl = input.upnpBridgeUrl ? stripBridgeTokenFromUrl(input.upnpBridgeUrl) : '';
+
   return {
     id: 'network-servers',
     name: 'Network servers (UPnP/DLNA)',
     status: 'not-connected',
     statusLabel: SOURCE_STATUS_LABELS['not-connected'],
-    detail: input.upnpBridgeUrl
-      ? `Bridge offline (${input.upnpBridgeUrl})`
+    detail: safeBridgeUrl
+      ? `Bridge offline (${safeBridgeUrl})`
       : 'Connect a local network bridge for NAS and DLNA libraries',
   };
 }

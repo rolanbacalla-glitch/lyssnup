@@ -285,6 +285,181 @@ async function createAppServer() {
     res.status(200).json({ ok: true });
   });
 
+  // --- Feedback Inbox (Public validated submit; strictly owner-only read/triage/delete) ---
+  interface ServerFeedbackRecord {
+    id: string;
+    referenceId: string;
+    kind: 'bug' | 'feature';
+    title: string;
+    details: string;
+    area: string;
+    severity?: 'minor' | 'playback' | 'blocking';
+    contactEmail?: string;
+    context?: Record<string, unknown>;
+    createdAt: string;
+    status: 'open' | 'in-progress' | 'resolved' | 'dismissed';
+    ownerNote?: string;
+  }
+
+  const MAX_SERVER_FEEDBACK_ITEMS = 200;
+  const serverFeedbackStore: ServerFeedbackRecord[] = [];
+  const feedbackRateLimits = new Map<string, { count: number; resetAt: number }>();
+  const VALID_FEEDBACK_AREAS = new Set([
+    'playback',
+    'collection',
+    'streaming',
+    'radio-spoken',
+    'mobile-tablet',
+    'other',
+  ]);
+  const VALID_FEEDBACK_SEVERITIES = new Set(['minor', 'playback', 'blocking']);
+  const VALID_FEEDBACK_STATUSES = new Set(['open', 'in-progress', 'resolved', 'dismissed']);
+  const FEEDBACK_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+  app.post('/api/feedback', express.json({ limit: '24kb' }), (req, res) => {
+    const ipKey = String(req.ip || req.socket.remoteAddress || 'unknown').slice(0, 64);
+    const now = Date.now();
+    const bucket = feedbackRateLimits.get(ipKey);
+    if (bucket && bucket.resetAt > now) {
+      if (bucket.count >= 20) {
+        res.status(429).json({ error: 'Too many feedback submissions. Please try again later.' });
+        return;
+      }
+      bucket.count += 1;
+    } else {
+      if (feedbackRateLimits.size > 512) feedbackRateLimits.clear();
+      feedbackRateLimits.set(ipKey, { count: 1, resetAt: now + 15 * 60_000 });
+    }
+
+    const body = req.body as Record<string, unknown> | null;
+    if (!body || typeof body !== 'object') {
+      res.status(400).json({ error: 'Invalid feedback payload.' });
+      return;
+    }
+
+    const kind = body.kind === 'feature' ? 'feature' : body.kind === 'bug' ? 'bug' : null;
+    const title = typeof body.title === 'string' ? body.title.trim() : '';
+    const details = typeof body.details === 'string' ? body.details.trim() : '';
+    const area =
+      typeof body.area === 'string' && VALID_FEEDBACK_AREAS.has(body.area)
+        ? body.area
+        : 'other';
+    const rawRef = typeof body.referenceId === 'string' ? body.referenceId.trim() : '';
+    const referenceId = /^VLN-[A-Z2-9]{6}$/.test(rawRef)
+      ? rawRef
+      : `VLN-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+
+    if (!kind || title.length < 4 || title.length > 120 || details.length < 10 || details.length > 2000) {
+      res.status(400).json({ error: 'Feedback summary or details failed validation.' });
+      return;
+    }
+
+    const rawEmail = typeof body.contactEmail === 'string' ? body.contactEmail.trim() : '';
+    if (rawEmail && (rawEmail.length > 160 || !FEEDBACK_EMAIL_PATTERN.test(rawEmail))) {
+      res.status(400).json({ error: 'Invalid reply email address.' });
+      return;
+    }
+
+    const severity =
+      kind === 'bug' &&
+      typeof body.severity === 'string' &&
+      VALID_FEEDBACK_SEVERITIES.has(body.severity)
+        ? (body.severity as 'minor' | 'playback' | 'blocking')
+        : undefined;
+
+    let safeContext: Record<string, unknown> | undefined;
+    if (body.context && typeof body.context === 'object' && !Array.isArray(body.context)) {
+      const ctx = body.context as Record<string, unknown>;
+      safeContext = {
+        appVersion: typeof ctx.appVersion === 'string' ? ctx.appVersion.slice(0, 24) : undefined,
+        viewport: typeof ctx.viewport === 'string' ? ctx.viewport.slice(0, 24) : undefined,
+        pointer: ctx.pointer === 'touch' ? 'touch' : 'mouse',
+        platform: typeof ctx.platform === 'string' ? ctx.platform.slice(0, 48) : undefined,
+        pathname: typeof ctx.pathname === 'string' ? ctx.pathname.split(/[?#]/)[0].slice(0, 120) : '/',
+        online: typeof ctx.online === 'boolean' ? ctx.online : true,
+        capturedAt: typeof ctx.capturedAt === 'string' ? ctx.capturedAt.slice(0, 40) : new Date().toISOString(),
+      };
+    }
+
+    const hasCollision = serverFeedbackStore.some((item) => item.referenceId === referenceId);
+    const uniqueReferenceId = hasCollision
+      ? `VLN-${crypto.randomBytes(3).toString('hex').toUpperCase()}`
+      : referenceId;
+
+    const record: ServerFeedbackRecord = {
+      id: uniqueReferenceId,
+      referenceId: uniqueReferenceId,
+      kind,
+      title,
+      details,
+      area,
+      severity,
+      contactEmail: rawEmail || undefined,
+      context: safeContext,
+      createdAt:
+        typeof body.createdAt === 'string' && !Number.isNaN(Date.parse(body.createdAt))
+          ? body.createdAt
+          : new Date().toISOString(),
+      status: 'open',
+    };
+
+    serverFeedbackStore.unshift(record);
+    if (serverFeedbackStore.length > MAX_SERVER_FEEDBACK_ITEMS) {
+      serverFeedbackStore.length = MAX_SERVER_FEEDBACK_ITEMS;
+    }
+
+    res.status(201).json({ ok: true, referenceId: uniqueReferenceId });
+  });
+
+  app.get('/api/feedback', requireDiagnosticsOwner, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({ items: serverFeedbackStore });
+  });
+
+  app.patch('/api/feedback/:refId', requireDiagnosticsOwner, express.json({ limit: '8kb' }), (req, res) => {
+    const refId = String(req.params.refId || '').trim();
+    const target = serverFeedbackStore.find(
+      (item) => item.referenceId === refId || item.id === refId
+    );
+    if (!target) {
+      res.status(404).json({ error: 'Feedback item not found.' });
+      return;
+    }
+    const body = req.body as Record<string, unknown> | null;
+    if (!body || typeof body !== 'object') {
+      res.status(400).json({ error: 'Invalid update payload.' });
+      return;
+    }
+    if (body.status !== undefined) {
+      if (typeof body.status !== 'string' || !VALID_FEEDBACK_STATUSES.has(body.status)) {
+        res.status(400).json({ error: 'Invalid feedback status.' });
+        return;
+      }
+      target.status = body.status as ServerFeedbackRecord['status'];
+    }
+    if (body.ownerNote !== undefined) {
+      if (typeof body.ownerNote !== 'string') {
+        res.status(400).json({ error: 'Invalid owner note.' });
+        return;
+      }
+      target.ownerNote = body.ownerNote.trim().slice(0, 1000) || undefined;
+    }
+    res.status(200).json({ ok: true, item: target });
+  });
+
+  app.delete('/api/feedback/:refId', requireDiagnosticsOwner, (req, res) => {
+    const refId = String(req.params.refId || '').trim();
+    const idx = serverFeedbackStore.findIndex(
+      (item) => item.referenceId === refId || item.id === refId
+    );
+    if (idx === -1) {
+      res.status(404).json({ error: 'Feedback item not found.' });
+      return;
+    }
+    serverFeedbackStore.splice(idx, 1);
+    res.status(200).json({ ok: true });
+  });
+
   // Modular API routers
   app.use('/api/spotify', createSpotifyRouter());
   app.use('/api', radioProxy.router);

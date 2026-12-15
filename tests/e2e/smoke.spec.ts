@@ -1,14 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 
 async function dismissSplashIfVisible(page: Page): Promise<void> {
-  const splash = page.locator('[data-verlune-splash-open="true"]');
-  if (await splash.isVisible().catch(() => false)) {
-    const continueBtn = splash
-      .getByRole('button', { name: /^Continue$/i })
+  const homepage = page.locator('[data-verlune-homepage="true"]');
+  if (await homepage.isVisible().catch(() => false)) {
+    const startBtn = homepage
+      .getByRole('button', { name: /^(Start Listening|Return to Player)$/i })
       .and(page.locator(':visible'))
       .first();
-    await continueBtn.click();
-    await expect(splash).toBeHidden();
+    await startBtn.click();
+    await expect(homepage).toBeHidden();
   }
 }
 
@@ -62,6 +62,7 @@ test.describe('Verlune Phase 2 E2E Smoke Suite', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#root')).not.toBeEmpty();
+    await expect(page.locator('[data-verlune-site-footer="true"]')).toBeVisible();
     await dismissSplashIfVisible(page);
 
     // Navigate to Live Radio and confirm locale stations populate
@@ -69,12 +70,21 @@ test.describe('Verlune Phase 2 E2E Smoke Suite', () => {
     await radioNav.click();
     await expect(page.getByRole('heading', { name: /Live Radio/i }).first()).toBeVisible();
 
-    // Legal standalone pages load cleanly
+    // Legal & governance standalone pages load cleanly
     await page.goto('/privacy', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: /Privacy Policy/i })).toBeVisible();
 
     await page.goto('/terms', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: /Terms of Service/i })).toBeVisible();
+
+    await page.goto('/cookies', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: /Cookies & Local Storage Policy/i })).toBeVisible();
+
+    await page.goto('/attribution', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: /Third-Party Attributions, Copyright & Trademarks/i })).toBeVisible();
+
+    await page.goto('/accessibility', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: /Accessibility Statement/i })).toBeVisible();
 
     expect(pageErrors).toEqual([]);
   });

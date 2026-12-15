@@ -35,6 +35,7 @@ import {
   summarizeSourceStatuses,
   type SourceRowDescriptor,
 } from './settings/sourceStatus';
+import { BridgeEndpointControl } from './settings/BridgeEndpointControl';
 import { SourceStatusBadge } from './settings/SourceStatusBadge';
 import {
   ExternalAuthExpiredError,
@@ -129,6 +130,11 @@ export interface StreamingViewProps {
   onToggleFavoriteTrack?: (track: Track) => void;
   upnpBridgeUrl?: string;
   onUpdateUpnpBridgeUrl?: (url: string) => void;
+  onCommitUpnpBridgeUrl?: (url: string, options?: { reconnect?: boolean }) => void;
+  onSetUpnpBridgeToken?: (endpointUrl: string, token: string) => void;
+  onRotateUpnpBridgeToken?: (endpointUrl: string) => void;
+  authUser?: { id: string; email: string; name?: string } | null;
+  bridgeCredentialVersion?: number;
   upnpMode?: UPnPBridgeMode;
   upnpSocketStatus?: UPnPSocketStatus;
   upnpServerCount?: number;
@@ -191,6 +197,11 @@ export const StreamingView = memo(function StreamingView({
   onToggleFavoriteTrack,
   upnpBridgeUrl = '',
   onUpdateUpnpBridgeUrl,
+  onCommitUpnpBridgeUrl,
+  onSetUpnpBridgeToken,
+  onRotateUpnpBridgeToken,
+  authUser = null,
+  bridgeCredentialVersion = 0,
   upnpMode,
   upnpSocketStatus,
   upnpServerCount = 0,
@@ -1102,34 +1113,27 @@ export const StreamingView = memo(function StreamingView({
 
               {row.id === 'network-servers' && expandedSourceConfig === 'network-servers' && (
                 <div className="rounded-xl border border-white/10 bg-black/30 p-3.5 space-y-3">
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="sources-network-bridge-url"
-                      className="block text-xs font-medium text-[#D1D5DB]"
-                    >
-                      Network bridge WebSocket address
-                    </label>
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                      <input
-                        id="sources-network-bridge-url"
-                        type="text"
-                        value={upnpBridgeUrl}
-                        onChange={(e) => onUpdateUpnpBridgeUrl?.(e.target.value)}
-                        placeholder="ws://localhost:8787"
-                        disabled={!onUpdateUpnpBridgeUrl}
-                        className="flex-1 min-h-[44px] sm:min-h-[38px] rounded-xl bg-black/45 border border-white/15 px-3.5 py-2 font-mono-tabular text-xs text-white focus:border-white/40 focus:outline-none disabled:opacity-60"
-                      />
-                      {onRefreshUpnp && (
-                        <button
-                          type="button"
-                          onClick={onRefreshUpnp}
-                          className="inline-flex min-h-[44px] sm:min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap shrink-0"
-                        >
-                          <span>Reconnect</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
+                  <BridgeEndpointControl
+                    id="sources-network-bridge-url"
+                    label="Network bridge WebSocket address"
+                    wsUrl={upnpBridgeUrl}
+                    authUser={authUser}
+                    credentialVersion={bridgeCredentialVersion}
+                    placeholder="ws://localhost:8080/upnp"
+                    disabled={!onUpdateUpnpBridgeUrl}
+                    showReconnectButton={Boolean(onRefreshUpnp || onCommitUpnpBridgeUrl)}
+                    onUrlInput={(url) => onUpdateUpnpBridgeUrl?.(url)}
+                    onUrlCommit={(url, opts) => {
+                      if (onCommitUpnpBridgeUrl) {
+                        onCommitUpnpBridgeUrl(url, opts);
+                      } else {
+                        onUpdateUpnpBridgeUrl?.(url);
+                        if (opts?.reconnect) onRefreshUpnp?.();
+                      }
+                    }}
+                    onSetCustomToken={onSetUpnpBridgeToken}
+                    onRotateToken={onRotateUpnpBridgeToken}
+                  />
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#9CA3AF]">
                     <span>
                       Connect Synology, MinimServer, Plex DLNA, or local network drives via the bridge.

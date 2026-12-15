@@ -107,7 +107,7 @@ export function usePlaybackEngine({
   // If browser autoplay policy blocked first-load audio, unlock immediately on the first user interaction
   useEffect(() => {
     const unlockPendingAutoplay = () => {
-      if (document.querySelector('[data-verlune-splash-open="true"]')) return;
+      if (document.querySelector('[data-verlune-homepage="true"]')) return;
       const pending = pendingAutoplayUnlockRef.current;
       if (!pending) return;
       pendingAutoplayUnlockRef.current = null;
@@ -530,7 +530,7 @@ export function usePlaybackEngine({
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (document.querySelector('[data-verlune-splash-open="true"]')) {
+      if (document.querySelector('[data-verlune-homepage="true"]')) {
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'd') {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import {
   AlertCircle,
@@ -22,6 +23,7 @@ import {
   LogOut,
   Mic2,
   MonitorSpeaker,
+  MoreHorizontal,
   Music2,
   Play,
   Plus,
@@ -2243,7 +2245,7 @@ export function SpotifyBrowserPanel({
             ) : (
               <>
                 {tracks.length > 0 && (
-                  <div className="tvos-glass rounded-3xl p-5 sm:p-6 space-y-4">
+                  <div className="tvos-glass rounded-3xl p-4 sm:p-6 space-y-4">
                     <h4 className="font-display text-lg font-bold text-white">Popular Tracks</h4>
                     <SpotifyTrackList
                       tracks={tracks}
@@ -2580,7 +2582,7 @@ export function SpotifyBrowserPanel({
               )}
 
               {categoryContent.tracks.length > 0 && (
-                <div className="tvos-glass rounded-3xl p-5 sm:p-6 space-y-4">
+                <div className="tvos-glass rounded-3xl p-4 sm:p-6 space-y-4">
                   <h4 className="font-display text-lg font-bold text-white">Popular Songs</h4>
                   <SpotifyTrackList
                     tracks={categoryContent.tracks}
@@ -3708,7 +3710,7 @@ export function SpotifyBrowserPanel({
                 )}
 
               {searchFilter === 'tracks' && searchResults.tracks.length > 0 && (
-                <div className="tvos-glass rounded-3xl p-5 sm:p-6 space-y-4">
+                <div className="tvos-glass rounded-3xl p-4 sm:p-6 space-y-4">
                   <h4 className="font-display text-lg font-bold text-white">Songs</h4>
                   <SpotifyTrackList
                     tracks={searchResults.tracks}
@@ -4152,16 +4154,23 @@ function RecentTrackCard({
       }`}
     >
       <div className="relative aspect-square w-full overflow-hidden rounded-xl border border-white/10 bg-black/40">
-        <LazyShelfImage
-          src={track.coverUrl}
-          alt={track.title}
-          fallback={<Music2 className="h-10 w-10 text-white/30" />}
-        />
         <button
           type="button"
           onClick={onPlay}
           aria-label={`Play ${track.title}`}
-          className="absolute bottom-2.5 right-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-[#1DB954] text-[#04140A] shadow-[0_8px_20px_rgba(0,0,0,0.45)] opacity-95 sm:opacity-0 sm:translate-y-1 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:group-focus-within:opacity-100 focus-visible:opacity-100 transition-all hover:scale-105 hover:bg-[#1ed760]"
+          className="verlune-artwork-trigger block h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+        >
+          <LazyShelfImage
+            src={track.coverUrl}
+            alt={track.title}
+            fallback={<Music2 className="h-10 w-10 text-white/30" />}
+          />
+        </button>
+        <button
+          type="button"
+          onClick={onPlay}
+          aria-label={`Play ${track.title}`}
+          className="hidden [@media(hover:hover)_and_(pointer:fine)]:flex absolute bottom-2.5 right-2.5 h-11 w-11 items-center justify-center rounded-full bg-[#1DB954] text-[#04140A] shadow-[0_8px_20px_rgba(0,0,0,0.45)] opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 focus-visible:opacity-100 transition-all hover:scale-105 hover:bg-[#1ed760]"
         >
           <Play className="h-4 w-4 fill-current ml-0.5" />
         </button>
@@ -4226,7 +4235,7 @@ function PlaylistCard({
           type="button"
           onClick={onPlay}
           aria-label={`Play playlist ${playlist.name}`}
-          className="absolute bottom-2.5 right-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-[#1DB954] text-[#04140A] shadow-[0_8px_20px_rgba(0,0,0,0.45)] opacity-95 sm:opacity-0 sm:translate-y-1 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:group-focus-within:opacity-100 focus-visible:opacity-100 transition-all hover:scale-105 hover:bg-[#1ed760] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          className="hidden [@media(hover:hover)_and_(pointer:fine)]:flex absolute bottom-2.5 right-2.5 h-11 w-11 items-center justify-center rounded-full bg-[#1DB954] text-[#04140A] shadow-[0_8px_20px_rgba(0,0,0,0.45)] opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 focus-visible:opacity-100 transition-all hover:scale-105 hover:bg-[#1ed760] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
           {isStarting ? (
             <RefreshCw className="h-4 w-4 animate-spin" />
@@ -4288,7 +4297,7 @@ function AlbumCard({
           type="button"
           onClick={onPlay}
           aria-label={`Play album ${album.name}`}
-          className="absolute bottom-2.5 right-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-[#1DB954] text-[#04140A] shadow-[0_8px_20px_rgba(0,0,0,0.45)] opacity-95 sm:opacity-0 sm:translate-y-1 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:group-focus-within:opacity-100 focus-visible:opacity-100 transition-all hover:scale-105 hover:bg-[#1ed760] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          className="hidden [@media(hover:hover)_and_(pointer:fine)]:flex absolute bottom-2.5 right-2.5 h-11 w-11 items-center justify-center rounded-full bg-[#1DB954] text-[#04140A] shadow-[0_8px_20px_rgba(0,0,0,0.45)] opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 focus-visible:opacity-100 transition-all hover:scale-105 hover:bg-[#1ed760] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
           {isStarting ? (
             <RefreshCw className="h-4 w-4 animate-spin" />
@@ -4348,7 +4357,7 @@ function ShowCard({
           type="button"
           onClick={onPlay}
           aria-label={`Play latest episode of ${show.name}`}
-          className="absolute bottom-2.5 right-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-[#1DB954] text-[#04140A] shadow-[0_8px_20px_rgba(0,0,0,0.45)] opacity-95 sm:opacity-0 sm:translate-y-1 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 sm:group-focus-within:opacity-100 focus-visible:opacity-100 transition-all hover:scale-105 hover:bg-[#1ed760]"
+          className="hidden [@media(hover:hover)_and_(pointer:fine)]:flex absolute bottom-2.5 right-2.5 h-11 w-11 items-center justify-center rounded-full bg-[#1DB954] text-[#04140A] shadow-[0_8px_20px_rgba(0,0,0,0.45)] opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 focus-visible:opacity-100 transition-all hover:scale-105 hover:bg-[#1ed760]"
         >
           {isStarting ? (
             <RefreshCw className="h-4 w-4 animate-spin" />
@@ -4441,9 +4450,7 @@ function EpisodeList({
                 </div>
               )}
               <div
-                className={`absolute inset-0 flex items-center justify-center bg-black/55 transition-opacity ${
-                  isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                }`}
+                className="hidden [@media(hover:hover)_and_(pointer:fine)]:flex absolute inset-0 items-center justify-center bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity"
               >
                 <Play className="h-4 w-4 fill-white text-white" />
               </div>
@@ -4526,170 +4533,399 @@ function SpotifyTrackList({
   isFavoriteTrack,
   onToggleFavoriteTrack,
 }: SpotifyTrackListProps) {
+  const [actionTrack, setActionTrack] = useState<Track | null>(null);
+
+  useEffect(() => {
+    if (!actionTrack) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActionTrack(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [actionTrack]);
+
+  const actionTrackIsFav = actionTrack ? (isFavoriteTrack?.(actionTrack) ?? false) : false;
+  const actionTrackIsSpotifySaved = Boolean(
+    actionTrack?.spotifyId && savedTrackIdsMap[actionTrack.spotifyId]
+  );
+
   return (
-    <div className="divide-y divide-white/[0.06] rounded-2xl bg-black/25 border border-white/10 overflow-hidden">
-      {tracks.map((track, idx) => {
-        const isActive = track.id === currentTrackId;
-        const isFav = isFavoriteTrack?.(track) ?? false;
-        const isSpotifySaved = Boolean(track.spotifyId && savedTrackIdsMap[track.spotifyId]);
+    <>
+      <div className="divide-y divide-white/[0.06] rounded-2xl bg-black/25 border border-white/10 overflow-hidden">
+        {tracks.map((track, idx) => {
+          const isActive = track.id === currentTrackId;
+          const isFav = isFavoriteTrack?.(track) ?? false;
 
-        return (
-          <div
-            key={`${track.id}-${idx}`}
-            className={`flex items-center gap-3 px-3.5 py-2.5 transition-colors ${
-              isActive ? 'bg-[#1DB954]/15' : 'hover:bg-white/[0.05]'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => onPlayTrack(idx)}
-              className="verlune-artwork-trigger group relative h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-black/40"
+          return (
+            <div
+              key={`${track.id}-${idx}`}
+              className={`group/row flex items-center gap-3 px-3 sm:px-3.5 py-2.5 transition-colors ${
+                isActive ? 'bg-[#1DB954]/15' : 'hover:bg-white/[0.05]'
+              }`}
             >
-              {track.coverUrl ? (
-                <img
-                  src={track.coverUrl}
-                  alt={track.title}
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center">
-                  <Music2 className="h-4 w-4 text-white/30" />
-                </div>
-              )}
-              <div
-                className={`absolute inset-0 flex items-center justify-center bg-black/55 transition-opacity ${
-                  isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                }`}
-              >
-                <Play className="h-4 w-4 fill-white text-white" />
-              </div>
-            </button>
-
-            <div className="min-w-0 flex-1 text-left">
               <button
                 type="button"
                 onClick={() => onPlayTrack(idx)}
-                className="block w-full text-left font-display text-sm font-semibold text-white truncate hover:underline"
+                aria-label={`Play ${track.title}`}
+                className="verlune-artwork-trigger group relative h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-black/40"
               >
-                {track.title}
-              </button>
-              <div className="flex items-center gap-1.5 text-xs text-[#9CA3AF] truncate">
-                {track.spotifyArtistId && onOpenArtist ? (
-                  <button
-                    type="button"
-                    onClick={() => onOpenArtist(track.spotifyArtistId!, track.artist)}
-                    className="hover:text-white hover:underline truncate"
-                  >
-                    {track.artist}
-                  </button>
+                {track.coverUrl ? (
+                  <img
+                    src={track.coverUrl}
+                    alt={track.title}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
                 ) : (
-                  <span className="truncate">{track.artist}</span>
+                  <div className="flex h-full w-full items-center justify-center">
+                    <Music2 className="h-4 w-4 text-white/30" />
+                  </div>
                 )}
-                <span aria-hidden="true">·</span>
-                {track.spotifyAlbumId && onOpenAlbum ? (
+                <div
+                  className="hidden [@media(hover:hover)_and_(pointer:fine)]:flex absolute inset-0 items-center justify-center bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity"
+                >
+                  <Play className="h-4 w-4 fill-white text-white" />
+                </div>
+              </button>
+
+              <div className="min-w-0 flex-1 text-left">
+                <button
+                  type="button"
+                  onClick={() => onPlayTrack(idx)}
+                  className={`block w-full text-left font-display text-sm font-semibold truncate hover:underline ${
+                    isActive ? 'text-[#4ade80]' : 'text-white'
+                  }`}
+                >
+                  {track.title}
+                </button>
+                <div className="flex items-center gap-1.5 text-xs text-[#9CA3AF] min-w-0">
+                  {track.spotifyArtistId && onOpenArtist ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenArtist(track.spotifyArtistId!, track.artist)}
+                      className="hover:text-white hover:underline truncate"
+                    >
+                      {track.artist}
+                    </button>
+                  ) : (
+                    <span className="truncate">{track.artist}</span>
+                  )}
+                  {track.album && (
+                    <>
+                      <span aria-hidden="true" className="shrink-0">·</span>
+                      {track.spotifyAlbumId && onOpenAlbum ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenAlbum(
+                              track.spotifyAlbumId!,
+                              track.album,
+                              track.artist,
+                              track.coverUrl
+                            )
+                          }
+                          className="hover:text-white hover:underline truncate"
+                        >
+                          {track.album}
+                        </button>
+                      ) : (
+                        <span className="truncate">{track.album}</span>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <span className="hidden sm:inline font-mono-tabular text-xs text-[#9CA3AF] shrink-0">
+                {formatTime(track.duration)}
+              </span>
+
+              {/* Desktop-only quick actions (revealed on hover/focus; favourite stays visible when active) */}
+              <div className="hidden sm:flex items-center gap-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onAddToQueue(track)}
+                  aria-label={`Add ${track.title} to Up Next queue`}
+                  title="Add to Up Next queue"
+                  className="verlune-dock-plain-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 transition-opacity"
+                >
+                  <ListPlus className="h-4 w-4" />
+                </button>
+
+                {onOpenPlaylistPicker && track.spotifyUri && (
                   <button
                     type="button"
-                    onClick={() =>
-                      onOpenAlbum(
-                        track.spotifyAlbumId!,
-                        track.album,
-                        track.artist,
-                        track.coverUrl
-                      )
-                    }
-                    className="hover:text-white hover:underline truncate"
+                    onClick={() => onOpenPlaylistPicker(track)}
+                    aria-label={`Add ${track.title} to Spotify playlist`}
+                    title="Add to Spotify playlist"
+                    className="verlune-dock-plain-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 transition-opacity"
                   >
-                    {track.album}
+                    <ListMusic className="h-4 w-4" />
                   </button>
-                ) : (
-                  <span className="truncate">{track.album}</span>
+                )}
+
+                {onToggleFavoriteTrack && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleFavoriteTrack(track)}
+                    aria-label={
+                      isFav
+                        ? `Remove ${track.title} from Verlune favourites`
+                        : `Save ${track.title} to Verlune favourites`
+                    }
+                    aria-pressed={isFav}
+                    title={isFav ? 'Saved in Verlune Favourites' : 'Save to Verlune Favourites'}
+                    className={`verlune-dock-plain-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-all ${
+                      isFav
+                        ? 'text-rose-400 hover:text-rose-300 opacity-100'
+                        : 'text-[#9CA3AF] hover:text-white opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100'
+                    }`}
+                  >
+                    <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
+                  </button>
+                )}
+              </div>
+
+              {/* Universal overflow trigger — only trailing control on mobile so track titles keep full width */}
+              <button
+                type="button"
+                onClick={() => setActionTrack(track)}
+                aria-label={`More options for ${track.title}`}
+                aria-haspopup="dialog"
+                title="More options"
+                className="verlune-dock-plain-icon flex h-11 w-11 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
+              >
+                <MoreHorizontal className="h-5 w-5 sm:h-4 sm:w-4" />
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Labelled Track Action Sheet (Bottom sheet on mobile, centered dialog on desktop) */}
+      {actionTrack &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Options for ${actionTrack.title}`}
+            className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center sm:p-4"
+          >
+            <button
+              type="button"
+              aria-label="Close track options"
+              onClick={() => setActionTrack(null)}
+              className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+            />
+
+            <div
+              className="relative z-10 w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl border-t sm:border border-white/15 bg-[#121318]/95 backdrop-blur-xl shadow-2xl overflow-hidden"
+              style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.75rem)' }}
+            >
+              {/* Mobile drag handle */}
+              <div className="pt-3 pb-1 sm:hidden flex justify-center" aria-hidden="true">
+                <div className="h-1 w-10 rounded-full bg-white/20" />
+              </div>
+
+              {/* Track context header */}
+              <div className="flex items-center gap-3 px-5 pt-3 sm:pt-5 pb-4 border-b border-white/10">
+                <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-black/40 border border-white/10">
+                  {actionTrack.coverUrl ? (
+                    <img
+                      src={actionTrack.coverUrl}
+                      alt={actionTrack.title}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center">
+                      <Music2 className="h-5 w-5 text-white/30" />
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="font-display text-base font-bold text-white truncate">
+                    {actionTrack.title}
+                  </p>
+                  <p className="text-xs text-[#9CA3AF] truncate">
+                    {actionTrack.artist}
+                    {actionTrack.album ? ` · ${actionTrack.album}` : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActionTrack(null)}
+                  aria-label="Close track options"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/[0.08] text-white/80 hover:bg-white/15 hover:text-white transition-colors"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* Labelled action list */}
+              <div className="p-2.5 space-y-1 max-h-[65vh] overflow-y-auto">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onAddToQueue(actionTrack);
+                    setActionTrack(null);
+                  }}
+                  className="w-full min-h-[48px] flex items-center gap-3.5 px-3.5 py-2.5 rounded-2xl text-left text-sm font-medium text-white hover:bg-white/[0.08] active:bg-white/[0.12] transition-colors"
+                >
+                  <ListPlus className="h-5 w-5 text-white/75 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <span className="block truncate">Add to Up Next Queue</span>
+                  </div>
+                </button>
+
+                {onOpenPlaylistPicker && actionTrack.spotifyUri && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = actionTrack;
+                      setActionTrack(null);
+                      onOpenPlaylistPicker(target);
+                    }}
+                    className="w-full min-h-[48px] flex items-center gap-3.5 px-3.5 py-2.5 rounded-2xl text-left text-sm font-medium text-white hover:bg-white/[0.08] active:bg-white/[0.12] transition-colors"
+                  >
+                    <ListMusic className="h-5 w-5 text-white/75 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <span className="block truncate">Add to Spotify Playlist…</span>
+                    </div>
+                  </button>
+                )}
+
+                {onToggleSpotifySaved && actionTrack.spotifyId && !actionTrack.isSpokenWord && (
+                  <button
+                    type="button"
+                    aria-pressed={actionTrackIsSpotifySaved}
+                    onClick={() => onToggleSpotifySaved(actionTrack)}
+                    className="w-full min-h-[48px] flex items-center gap-3.5 px-3.5 py-2.5 rounded-2xl text-left text-sm font-medium text-white hover:bg-white/[0.08] active:bg-white/[0.12] transition-colors"
+                  >
+                    {actionTrackIsSpotifySaved ? (
+                      <Check className="h-5 w-5 text-[#1DB954] shrink-0" />
+                    ) : (
+                      <Plus className="h-5 w-5 text-white/75 shrink-0" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <span className="block truncate">
+                        {actionTrackIsSpotifySaved
+                          ? 'Saved in Spotify Liked Songs'
+                          : 'Save to Spotify Liked Songs'}
+                      </span>
+                      <span className="block text-xs font-normal text-[#9CA3AF] truncate">
+                        {actionTrackIsSpotifySaved
+                          ? 'Tap to remove from your Spotify library'
+                          : 'Syncs to your Spotify account'}
+                      </span>
+                    </div>
+                  </button>
+                )}
+
+                {onToggleFavoriteTrack && (
+                  <button
+                    type="button"
+                    aria-pressed={actionTrackIsFav}
+                    onClick={() => onToggleFavoriteTrack(actionTrack)}
+                    className="w-full min-h-[48px] flex items-center gap-3.5 px-3.5 py-2.5 rounded-2xl text-left text-sm font-medium text-white hover:bg-white/[0.08] active:bg-white/[0.12] transition-colors"
+                  >
+                    <Heart
+                      className={`h-5 w-5 shrink-0 ${
+                        actionTrackIsFav ? 'text-rose-400 fill-current' : 'text-white/75'
+                      }`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <span className="block truncate">
+                        {actionTrackIsFav
+                          ? 'Saved in Verlune Favourites'
+                          : 'Save to Verlune Favourites'}
+                      </span>
+                      <span className="block text-xs font-normal text-[#9CA3AF] truncate">
+                        {actionTrackIsFav
+                          ? 'Tap to remove from Verlune favourites'
+                          : 'Keeps a shortcut inside Verlune'}
+                      </span>
+                    </div>
+                  </button>
+                )}
+
+                {((actionTrack.spotifyAlbumId && onOpenAlbum) ||
+                  (actionTrack.spotifyArtistId && onOpenArtist)) && (
+                  <div className="my-1.5 border-t border-white/10" />
+                )}
+
+                {actionTrack.spotifyAlbumId && onOpenAlbum && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = actionTrack;
+                      setActionTrack(null);
+                      onOpenAlbum(
+                        target.spotifyAlbumId!,
+                        target.album,
+                        target.artist,
+                        target.coverUrl
+                      );
+                    }}
+                    className="w-full min-h-[48px] flex items-center gap-3.5 px-3.5 py-2.5 rounded-2xl text-left text-sm font-medium text-white hover:bg-white/[0.08] active:bg-white/[0.12] transition-colors"
+                  >
+                    <Disc3 className="h-5 w-5 text-white/75 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <span className="block truncate">Go to Album</span>
+                      {actionTrack.album && (
+                        <span className="block text-xs font-normal text-[#9CA3AF] truncate">
+                          {actionTrack.album}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                )}
+
+                {actionTrack.spotifyArtistId && onOpenArtist && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = actionTrack;
+                      setActionTrack(null);
+                      onOpenArtist(target.spotifyArtistId!, target.artist);
+                    }}
+                    className="w-full min-h-[48px] flex items-center gap-3.5 px-3.5 py-2.5 rounded-2xl text-left text-sm font-medium text-white hover:bg-white/[0.08] active:bg-white/[0.12] transition-colors"
+                  >
+                    <User className="h-5 w-5 text-white/75 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <span className="block truncate">Go to Artist</span>
+                      <span className="block text-xs font-normal text-[#9CA3AF] truncate">
+                        {actionTrack.artist}
+                      </span>
+                    </div>
+                  </button>
+                )}
+
+                {onRemoveFromPlaylist && actionTrack.spotifyUri && (
+                  <>
+                    <div className="my-1.5 border-t border-white/10" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = actionTrack;
+                        setActionTrack(null);
+                        onRemoveFromPlaylist(target);
+                      }}
+                      className="w-full min-h-[48px] flex items-center gap-3.5 px-3.5 py-2.5 rounded-2xl text-left text-sm font-medium text-rose-400 hover:bg-rose-500/10 active:bg-rose-500/15 transition-colors"
+                    >
+                      <Trash2 className="h-5 w-5 shrink-0" />
+                      <span className="truncate">Remove from Playlist</span>
+                    </button>
+                  </>
                 )}
               </div>
             </div>
-
-            <span className="hidden sm:inline font-mono-tabular text-xs text-[#9CA3AF] shrink-0">
-              {formatTime(track.duration)}
-            </span>
-
-            {onToggleSpotifySaved && track.spotifyId && !track.isSpokenWord && (
-              <button
-                type="button"
-                onClick={() => onToggleSpotifySaved(track)}
-                aria-label={
-                  isSpotifySaved
-                    ? `Remove ${track.title} from Spotify Liked Songs`
-                    : `Save ${track.title} to Spotify Liked Songs`
-                }
-                aria-pressed={isSpotifySaved}
-                title={isSpotifySaved ? 'Saved in Spotify Liked Songs' : 'Save to Spotify Liked Songs'}
-                className={`verlune-dock-plain-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors ${
-                  isSpotifySaved
-                    ? 'text-[#1DB954] hover:text-[#4ade80]'
-                    : 'text-[#9CA3AF] hover:text-white'
-                }`}
-              >
-                <Bookmark className={`h-4 w-4 ${isSpotifySaved ? 'fill-current' : ''}`} />
-              </button>
-            )}
-
-            {onOpenPlaylistPicker && track.spotifyUri && (
-              <button
-                type="button"
-                onClick={() => onOpenPlaylistPicker(track)}
-                aria-label={`Add ${track.title} to Spotify playlist`}
-                title="Add to Spotify playlist"
-                className="verlune-dock-plain-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
-              >
-                <ListPlus className="h-4 w-4" />
-              </button>
-            )}
-
-            {onToggleFavoriteTrack && (
-              <button
-                type="button"
-                onClick={() => onToggleFavoriteTrack(track)}
-                aria-label={
-                  isFav
-                    ? `Remove ${track.title} from Verlune favourites`
-                    : `Save ${track.title} to Verlune favourites`
-                }
-                aria-pressed={isFav}
-                title={isFav ? 'Saved in Verlune Favourites' : 'Save to Verlune Favourites'}
-                className={`verlune-dock-plain-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors ${
-                  isFav
-                    ? 'text-rose-400 hover:text-rose-300'
-                    : 'text-[#9CA3AF] hover:text-white'
-                }`}
-              >
-                <Heart className={`h-4 w-4 ${isFav ? 'fill-current' : ''}`} />
-              </button>
-            )}
-
-            {onRemoveFromPlaylist && track.spotifyUri && (
-              <button
-                type="button"
-                onClick={() => onRemoveFromPlaylist(track)}
-                aria-label={`Remove ${track.title} from playlist`}
-                title="Remove from playlist"
-                className="verlune-dock-plain-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-rose-300 transition-colors"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => onAddToQueue(track)}
-              aria-label={`Add ${track.title} to queue`}
-              title="Add to queue"
-              className="verlune-dock-plain-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
-            >
-              <Plus className="h-4 w-4" />
-            </button>
-          </div>
-        );
-      })}
-    </div>
+          </div>,
+          document.body
+        )}
+    </>
   );
 }

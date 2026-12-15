@@ -40,7 +40,15 @@ if (glitchtipDsn) {
 debugLogger.installGlobalDiagnostics();
 installTapGestureFeedback();
 
-type RootRouteMode = 'player' | 'lab' | 'diagnostics' | 'privacy' | 'terms';
+type RootRouteMode =
+  | 'player'
+  | 'lab'
+  | 'diagnostics'
+  | 'privacy'
+  | 'terms'
+  | 'cookies'
+  | 'attribution'
+  | 'accessibility';
 
 function isPrivacyRoute(): boolean {
   const path = window.location.pathname.toLowerCase();
@@ -50,6 +58,27 @@ function isPrivacyRoute(): boolean {
 function isTermsRoute(): boolean {
   const path = window.location.pathname.toLowerCase();
   return path === '/terms' || path === '/terms/' || path === '/terms-of-service';
+}
+
+function isCookiesRoute(): boolean {
+  const path = window.location.pathname.toLowerCase();
+  return path === '/cookies' || path === '/cookies/' || path === '/cookie-policy';
+}
+
+function isAttributionRoute(): boolean {
+  const path = window.location.pathname.toLowerCase();
+  return (
+    path === '/attribution' ||
+    path === '/attribution/' ||
+    path === '/attributions' ||
+    path === '/copyright' ||
+    path === '/dmca'
+  );
+}
+
+function isAccessibilityRoute(): boolean {
+  const path = window.location.pathname.toLowerCase();
+  return path === '/accessibility' || path === '/accessibility/';
 }
 
 function isVisualizerLabRoute(): boolean {
@@ -76,6 +105,9 @@ function isDiagnosticsRoute(): boolean {
 function resolveRootRoute(): RootRouteMode {
   if (isPrivacyRoute()) return 'privacy';
   if (isTermsRoute()) return 'terms';
+  if (isCookiesRoute()) return 'cookies';
+  if (isAttributionRoute()) return 'attribution';
+  if (isAccessibilityRoute()) return 'accessibility';
   if (isDiagnosticsRoute()) return 'diagnostics';
   if (isVisualizerLabRoute()) return 'lab';
   return 'player';
@@ -182,7 +214,13 @@ function RootShell() {
     };
   }, []);
 
-  if (routeMode === 'privacy' || routeMode === 'terms') {
+  if (
+    routeMode === 'privacy' ||
+    routeMode === 'terms' ||
+    routeMode === 'cookies' ||
+    routeMode === 'attribution' ||
+    routeMode === 'accessibility'
+  ) {
     return (
       <Suspense fallback={<div className="min-h-screen bg-[#070709]" />}>
         <LegalDocumentPage
@@ -195,14 +233,14 @@ function RootShell() {
 
   // Rendered outside App and its ErrorBoundary so diagnostics work for the verified owner even when App crashes
   if (routeMode === 'diagnostics') {
-    return <OwnerDiagnosticsGate onExitToPlayer={() => navigateRootTo('/')} />;
+    return <OwnerDiagnosticsGate onExitToPlayer={() => navigateRootTo('/listen')} />;
   }
 
   return (
     <ErrorBoundary onOpenStandaloneDiagnostics={() => navigateRootTo('/diagnostics')}>
       {routeMode === 'lab' ? (
         <Suspense fallback={<div className="min-h-screen bg-[#070709]" />}>
-          <VisualizerLabApp onExitToPlayer={() => navigateRootTo('/')} />
+          <VisualizerLabApp onExitToPlayer={() => navigateRootTo('/listen')} />
         </Suspense>
       ) : (
         <App />

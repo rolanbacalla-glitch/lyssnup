@@ -753,21 +753,22 @@ export const ShowsAndMixesView = memo(function ShowsAndMixesView({
                         <Disc3 className="h-8 w-8 text-white/40" />
                       </div>
                     )}
-                    <span
-                      className={`absolute bottom-1.5 left-1.5 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold backdrop-blur-sm ${
-                        card.provider === 'mixcloud'
-                          ? 'border-indigo-400/40 bg-indigo-950/80 text-indigo-100'
-                          : 'border-orange-400/40 bg-orange-950/80 text-orange-100'
-                      }`}
-                    >
-                      {card.provider === 'mixcloud' ? 'Mixcloud' : 'SoundCloud'}
-                    </span>
                   </div>
 
                   {/* Programme Metadata */}
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium text-[#D1D5DB] truncate">
                       {card.creator}
+                      <span aria-hidden="true" className="text-white/35">
+                        {' '}·{' '}
+                      </span>
+                      <span
+                        className={
+                          card.provider === 'mixcloud' ? 'text-indigo-300' : 'text-orange-300'
+                        }
+                      >
+                        {card.provider === 'mixcloud' ? 'Mixcloud' : 'SoundCloud'}
+                      </span>
                     </p>
                     <h3 className="mt-0.5 font-display text-sm sm:text-base font-bold text-white line-clamp-2 leading-snug">
                       {card.title}

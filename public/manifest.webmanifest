@@ -1,9 +1,9 @@
 {
   "id": "/",
-  "name": "Verlune — Spatial Web Media Player",
+  "name": "Verlune — Unified Listening Studio",
   "short_name": "Verlune",
-  "description": "Tactile spatial web media player with studio vinyl turntables, real-time analogue VU visualisers, local hi-res Web Audio, live global radio, and synced lyrics.",
-  "start_url": "/",
+  "description": "Built for whatever comes next. Just listen. Lossless local folders, UPnP/DLNA servers, Spotify library browsing, YouTube and Mixcloud shows, 40,000+ live global radio stations, RSS podcasts, and chaptered audiobooks.",
+  "start_url": "/listen",
   "scope": "/",
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone"],

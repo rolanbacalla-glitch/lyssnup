@@ -1364,9 +1364,7 @@ export const LibraryView = memo(function LibraryView({
                                     </div>
                                   )}
                                   <div
-                                    className={`absolute inset-0 flex items-center justify-center bg-black/55 transition-opacity ${
-                                      isPlayingNow ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                                    }`}
+                                    className="hidden [@media(hover:hover)_and_(pointer:fine)]:flex absolute inset-0 items-center justify-center bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity"
                                   >
                                     <Play className="h-4 w-4 fill-white text-white" />
                                   </div>
@@ -2190,9 +2188,9 @@ export const LibraryView = memo(function LibraryView({
                           referrerPolicy="no-referrer"
                           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                         />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-70 group-hover:opacity-95 transition-opacity" />
-                        <div className="absolute bottom-3 right-3">
-                          <span className="flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-full bg-white text-[#070709] shadow-lg">
+                        <div className="hidden [@media(hover:hover)_and_(pointer:fine)]:block absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+                        <div className="hidden [@media(hover:hover)_and_(pointer:fine)]:block absolute bottom-3 right-3 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition-all">
+                          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#070709] shadow-lg">
                             <Play className="h-4 w-4 fill-current translate-x-[1px]" />
                           </span>
                         </div>

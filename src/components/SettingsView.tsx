@@ -13,8 +13,10 @@ import {
   Database,
   Disc3,
   Eye,
+  Inbox,
   Info,
   Layers,
+  MessageSquarePlus,
   Minimize2,
   MonitorDown,
   RefreshCw,
@@ -51,7 +53,10 @@ import type {
 } from '../types/media';
 import { DesktopAppInstallView } from './DesktopAppInstallView';
 import { getInitialVisualizerMode, VISUALIZER_MODES } from './FrequencyVisualizer';
+import { BridgeEndpointControl } from './settings/BridgeEndpointControl';
+import { OwnerFeedbackInbox } from './settings/OwnerFeedbackInbox';
 import { StreamingView } from './StreamingView';
+import type { FeedbackStatus, FeedbackSubmission } from '../services/feedbackService';
 
 export type SettingsSectionId =
   | 'sources'
@@ -62,6 +67,7 @@ export type SettingsSectionId =
   | 'equaliser'
   | 'outputs'
   | 'sync'
+  | 'feedback-inbox'
   | 'diagnostics';
 
 const THEME_PRESETS: Array<{
@@ -139,6 +145,17 @@ export interface SettingsViewProps {
   onSelectTab?: (tab: NavTab) => void;
   onOpenShortcuts?: () => void;
   onOpenWalkthrough?: () => void;
+  onOpenFeedback?: () => void;
+  feedbackRefreshSignal?: number;
+  onLoadOwnerFeedback?: () => Promise<{
+    items: FeedbackSubmission[];
+    available: boolean;
+  }>;
+  onUpdateOwnerFeedback?: (
+    recordId: string,
+    patch: { status?: FeedbackStatus; ownerNote?: string }
+  ) => Promise<boolean>;
+  onDeleteOwnerFeedback?: (recordId: string) => Promise<boolean>;
   onShowToast?: (message: string) => void;
   // Optional Sources & Install wiring (provided by App.tsx / nav)
   streamingProviders?: StreamingProviderState[];
@@ -164,6 +181,11 @@ export interface SettingsViewProps {
   upnpServerCount?: number;
   onOpenUpnpSetup?: () => void;
   onRefreshUpnp?: () => void;
+  bridgeCredentialVersion?: number;
+  onUpdateUpnpBridgeUrl?: (url: string) => void;
+  onCommitUpnpBridgeUrl?: (url: string, options?: { reconnect?: boolean }) => void;
+  onSetUpnpBridgeToken?: (endpointUrl: string, token: string) => void;
+  onRotateUpnpBridgeToken?: (endpointUrl: string) => void;
   localFolderCount?: number;
   savedLocalFolderCount?: number;
   localTrackCount?: number;
@@ -182,6 +204,7 @@ const SECTION_LABELS: Record<SettingsSectionId, string> = {
   equaliser: 'Equaliser',
   outputs: 'Audio zones & outputs',
   sync: 'Cloud sync & account',
+  'feedback-inbox': 'Feedback inbox',
   diagnostics: 'Diagnostics',
 };
 
@@ -216,6 +239,11 @@ export const SettingsView = memo(function SettingsView({
   onSelectTab,
   onOpenShortcuts,
   onOpenWalkthrough,
+  onOpenFeedback,
+  feedbackRefreshSignal = 0,
+  onLoadOwnerFeedback,
+  onUpdateOwnerFeedback,
+  onDeleteOwnerFeedback,
   onShowToast,
   streamingProviders,
   spotifyUser,
@@ -234,6 +262,11 @@ export const SettingsView = memo(function SettingsView({
   upnpServerCount,
   onOpenUpnpSetup,
   onRefreshUpnp,
+  bridgeCredentialVersion = 0,
+  onUpdateUpnpBridgeUrl,
+  onCommitUpnpBridgeUrl,
+  onSetUpnpBridgeToken,
+  onRotateUpnpBridgeToken,
   localFolderCount,
   savedLocalFolderCount,
   localTrackCount,
@@ -417,6 +450,12 @@ export const SettingsView = memo(function SettingsView({
         ...(canAccessDiagnostics
           ? [
               {
+                id: 'feedback-inbox' as const,
+                title: 'Feedback inbox',
+                subtitle: 'Owner-only bug reports & ideas',
+                icon: Inbox,
+              },
+              {
                 id: 'diagnostics' as const,
                 title: 'Diagnostics',
                 subtitle: `${diagCounts.fatal} crashes · ${diagCounts.error} errors`,
@@ -437,7 +476,12 @@ export const SettingsView = memo(function SettingsView({
     { id: 'sync', label: 'Cloud sync' },
     { id: 'outputs', label: 'Outputs' },
     { id: 'install', label: 'Install app' },
-    ...(canAccessDiagnostics ? [{ id: 'diagnostics' as const, label: 'Diagnostics' }] : []),
+    ...(canAccessDiagnostics
+      ? [
+          { id: 'feedback-inbox' as const, label: 'Feedback inbox' },
+          { id: 'diagnostics' as const, label: 'Diagnostics' },
+        ]
+      : []),
   ];
 
   return (
@@ -566,7 +610,14 @@ export const SettingsView = memo(function SettingsView({
             onUpdateProvider={onUpdateProvider}
             onChangeProviderQuality={onChangeProviderQuality}
             upnpBridgeUrl={settings.upnpBridgeUrl}
-            onUpdateUpnpBridgeUrl={(url) => onUpdateSettings({ upnpBridgeUrl: url })}
+            onUpdateUpnpBridgeUrl={
+              onUpdateUpnpBridgeUrl ?? ((url) => onUpdateSettings({ upnpBridgeUrl: url }))
+            }
+            onCommitUpnpBridgeUrl={onCommitUpnpBridgeUrl}
+            onSetUpnpBridgeToken={onSetUpnpBridgeToken}
+            onRotateUpnpBridgeToken={onRotateUpnpBridgeToken}
+            authUser={authUser}
+            bridgeCredentialVersion={bridgeCredentialVersion}
             upnpMode={upnpMode}
             upnpSocketStatus={upnpSocketStatus}
             upnpServerCount={upnpServerCount}
@@ -679,6 +730,17 @@ export const SettingsView = memo(function SettingsView({
                 >
                   <Compass className="h-3.5 w-3.5" />
                   <span>Product Tour</span>
+                </button>
+              )}
+
+              {onOpenFeedback && (
+                <button
+                  type="button"
+                  onClick={onOpenFeedback}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-2 text-xs font-medium text-white hover:bg-white/[0.12] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <MessageSquarePlus className="h-3.5 w-3.5" />
+                  <span>Report Bug / Request Feature</span>
                 </button>
               )}
             </div>
@@ -1147,21 +1209,29 @@ export const SettingsView = memo(function SettingsView({
               </div>
             </div>
 
-            <div className="space-y-2">
-              <label
-                htmlFor="upnp-bridge-url-input"
-                className="block text-xs font-medium text-[#D1D5DB]"
-              >
-                Network bridge WebSocket URL
-              </label>
-              <input
-                id="upnp-bridge-url-input"
-                type="text"
-                value={settings.upnpBridgeUrl}
-                onChange={(e) => onUpdateSettings({ upnpBridgeUrl: e.target.value })}
-                className="w-full rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 font-mono-tabular text-xs text-white focus:border-white/40 focus:outline-none"
-              />
-            </div>
+            <BridgeEndpointControl
+              id="upnp-bridge-url-input"
+              label="Network bridge WebSocket URL"
+              wsUrl={settings.upnpBridgeUrl}
+              authUser={authUser}
+              credentialVersion={bridgeCredentialVersion}
+              showReconnectButton={Boolean(onRefreshUpnp || onCommitUpnpBridgeUrl)}
+              onUrlInput={(url) =>
+                onUpdateUpnpBridgeUrl
+                  ? onUpdateUpnpBridgeUrl(url)
+                  : onUpdateSettings({ upnpBridgeUrl: url })
+              }
+              onUrlCommit={(url, opts) => {
+                if (onCommitUpnpBridgeUrl) {
+                  onCommitUpnpBridgeUrl(url, opts);
+                } else {
+                  onUpdateSettings({ upnpBridgeUrl: url });
+                  if (opts?.reconnect) onRefreshUpnp?.();
+                }
+              }}
+              onSetCustomToken={onSetUpnpBridgeToken}
+              onRotateToken={onRotateUpnpBridgeToken}
+            />
           </div>
 
           <div className="border-t border-white/10 pt-4 space-y-1.5 text-xs text-[#9CA3AF]">
@@ -1787,6 +1857,18 @@ export const SettingsView = memo(function SettingsView({
           </section>
         )}
 
+        {/* Owner-Only Feedback Inbox */}
+        {canAccessDiagnostics && shouldRenderSection('feedback-inbox') && (
+          <OwnerFeedbackInbox
+            pocketbaseOnline={pocketbaseOnline}
+            refreshSignal={feedbackRefreshSignal}
+            onLoadPocketBaseFeedback={onLoadOwnerFeedback}
+            onUpdatePocketBaseFeedback={onUpdateOwnerFeedback}
+            onDeletePocketBaseFeedback={onDeleteOwnerFeedback}
+            onShowToast={onShowToast}
+          />
+        )}
+
         {/* Troubleshooting & Crash Diagnostics (Owner-Only) */}
         {canAccessDiagnostics && shouldRenderSection('diagnostics') && (
           <section
@@ -1843,8 +1925,19 @@ export const SettingsView = memo(function SettingsView({
         {/* Legal, Brand Assets & Compliance */}
         {(!isMobileViewport || mobileSection === null) && (
         <footer className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 px-2 pt-2 pb-4 text-xs text-[#9CA3AF]">
-          <span>Verlune Spatial Web Media Player</span>
+          <span>Verlune Unified Listening Studio</span>
           <div className="flex flex-wrap items-center gap-4">
+            <a
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                window.history.pushState(null, '', '/');
+                window.dispatchEvent(new Event('verlune:navigate'));
+              }}
+              className="text-white/85 hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
+              Website
+            </a>
             <a
               href="/verlune-wordmark.svg"
               download="verlune-wordmark.svg"
@@ -1880,6 +1973,39 @@ export const SettingsView = memo(function SettingsView({
               className="hover:text-white underline-offset-4 hover:underline transition-colors"
             >
               Terms of Service
+            </a>
+            <a
+              href="/cookies"
+              onClick={(e) => {
+                e.preventDefault();
+                window.history.pushState(null, '', '/cookies');
+                window.dispatchEvent(new Event('verlune:navigate'));
+              }}
+              className="hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
+              Cookies &amp; Storage
+            </a>
+            <a
+              href="/attribution"
+              onClick={(e) => {
+                e.preventDefault();
+                window.history.pushState(null, '', '/attribution');
+                window.dispatchEvent(new Event('verlune:navigate'));
+              }}
+              className="hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
+              Attributions &amp; Copyright
+            </a>
+            <a
+              href="/accessibility"
+              onClick={(e) => {
+                e.preventDefault();
+                window.history.pushState(null, '', '/accessibility');
+                window.dispatchEvent(new Event('verlune:navigate'));
+              }}
+              className="hover:text-white underline-offset-4 hover:underline transition-colors"
+            >
+              Accessibility
             </a>
           </div>
         </footer>
