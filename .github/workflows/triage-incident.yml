@@ -1,0 +1,61 @@
+name: Triage Incident
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'Target deployment URL to inspect'
+        required: false
+        default: 'https://verlune.stream'
+        type: string
+      create_issue:
+        description: 'Create a GitHub Issue with the triage report'
+        required: false
+        default: false
+        type: boolean
+      ollama_url:
+        description: 'Optional Ollama endpoint URL (e.g. http://127.0.0.1:11434)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run incident triage
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_URL: ${{ inputs.target_url }}
+          CREATE_ISSUE: ${{ inputs.create_issue }}
+          OLLAMA_URL_INPUT: ${{ inputs.ollama_url }}
+        run: |
+          ARGS=(
+            --url "${TARGET_URL:-https://verlune.stream}"
+            --out triage-report.md
+          )
+          if [ "$CREATE_ISSUE" = "true" ]; then
+            ARGS+=(--create-issue)
+          fi
+          if [ -n "$OLLAMA_URL_INPUT" ]; then
+            ARGS+=(--ollama-url "$OLLAMA_URL_INPUT")
+          fi
+          node scripts/triage-incident.mjs "${ARGS[@]}"
+
+      - name: Upload triage report artefact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: triage-report
+          path: triage-report.md
+          if-no-files-found: warn
