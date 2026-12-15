@@ -239,12 +239,14 @@
       { "name": "severity", "type": "text", "required": false },
       { "name": "contact_email", "type": "text", "required": false },
       { "name": "context", "type": "json", "required": false },
-      { "name": "submitted_at", "type": "text", "required": false }
+      { "name": "submitted_at", "type": "text", "required": false },
+      { "name": "status", "type": "text", "required": false },
+      { "name": "owner_note", "type": "text", "required": false }
     ],
-    "listRule": "@request.auth.id != \"\" && user = @request.auth.id",
-    "viewRule": "@request.auth.id != \"\" && user = @request.auth.id",
-    "createRule": "(@request.auth.id = \"\" && @request.data.user = \"\") || (@request.auth.id != \"\" && (@request.data.user = \"\" || @request.data.user = @request.auth.id))",
-    "updateRule": null,
-    "deleteRule": null
+    "listRule": "@request.auth.id != \"\" && @request.auth.email = \"rolan.bacalla@gmail.com\"",
+    "viewRule": "@request.auth.id != \"\" && @request.auth.email = \"rolan.bacalla@gmail.com\"",
+    "createRule": "((@request.auth.id = \"\" && @request.data.user = \"\") || (@request.auth.id != \"\" && (@request.data.user = \"\" || @request.data.user = @request.auth.id))) && (@request.data.status = \"\" || @request.data.status = \"open\") && @request.data.owner_note = \"\"",
+    "updateRule": "@request.auth.id != \"\" && @request.auth.email = \"rolan.bacalla@gmail.com\"",
+    "deleteRule": "@request.auth.id != \"\" && @request.auth.email = \"rolan.bacalla@gmail.com\""
   }
 ]

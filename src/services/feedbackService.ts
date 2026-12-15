@@ -1,6 +1,10 @@
+import { buildDiagnosticsAuthHeaders } from './diagnosticsAccess';
+
 export type FeedbackKind = 'bug' | 'feature';
 
 export type BugSeverity = 'minor' | 'playback' | 'blocking';
+
+export type FeedbackStatus = 'open' | 'in-progress' | 'resolved' | 'dismissed';
 
 export type FeatureArea =
   | 'playback'
@@ -42,6 +46,10 @@ export interface FeedbackSubmission {
   context?: SanitizedFeedbackContext;
   createdAt: string;
   syncedToCloud: boolean;
+  status: FeedbackStatus;
+  ownerNote?: string;
+  origin?: 'pocketbase' | 'server' | 'local';
+  remoteId?: string;
 }
 
 export interface FeedbackValidationResult {
@@ -57,7 +65,8 @@ export const FEEDBACK_STORAGE_KEY = 'verlune_feedback_submissions_v1';
 export const FEEDBACK_TITLE_MAX = 120;
 export const FEEDBACK_DETAILS_MAX = 2000;
 export const FEEDBACK_EMAIL_MAX = 160;
-const MAX_STORED_SUBMISSIONS = 30;
+export const FEEDBACK_OWNER_NOTE_MAX = 1000;
+const MAX_STORED_SUBMISSIONS = 50;
 const APP_VERSION = '2.1.0';
 
 export const FEATURE_AREA_LABELS: Record<FeatureArea, string> = {
@@ -75,12 +84,30 @@ export const BUG_SEVERITY_LABELS: Record<BugSeverity, string> = {
   blocking: 'Blocks listening',
 };
 
-const SAFE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+export const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, string> = {
+  open: 'Open',
+  'in-progress': 'In Progress',
+  resolved: 'Resolved',
+  dismissed: 'Dismissed',
+};
+
+export const SAFE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+export function normalizeFeedbackStatus(value: unknown): FeedbackStatus {
+  if (
+    value === 'open' ||
+    value === 'in-progress' ||
+    value === 'resolved' ||
+    value === 'dismissed'
+  ) {
+    return value;
+  }
+  return 'open';
+}
 
 export function sanitizePathname(rawPath: string): string {
   const trimmed = String(rawPath || '/').trim();
   const withoutQueryOrHash = trimmed.split(/[?#]/)[0] || '/';
-  // Redact any path segments that look like long hex/base64 tokens
   const segments = withoutQueryOrHash.split('/').map((seg) => {
     if (seg.length >= 24 && /^[A-Za-z0-9_-]+$/.test(seg)) {
       return '[redacted]';
@@ -181,7 +208,33 @@ export function readStoredFeedbackSubmissions(): FeedbackSubmission[] {
     const raw = window.localStorage.getItem(FEEDBACK_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as FeedbackSubmission[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as Partial<FeedbackSubmission>[])
+      .filter((item) => typeof item?.referenceId === 'string' && typeof item?.title === 'string')
+      .map((item) => ({
+        id: String(item.id || item.referenceId),
+        referenceId: String(item.referenceId),
+        kind: item.kind === 'feature' ? 'feature' : 'bug',
+        title: String(item.title),
+        details: String(item.details || ''),
+        area: (item.area && item.area in FEATURE_AREA_LABELS
+          ? item.area
+          : 'other') as FeatureArea,
+        severity:
+          item.kind === 'bug' &&
+          (item.severity === 'minor' ||
+            item.severity === 'playback' ||
+            item.severity === 'blocking')
+            ? item.severity
+            : undefined,
+        contactEmail: typeof item.contactEmail === 'string' ? item.contactEmail : undefined,
+        context: item.context,
+        createdAt: String(item.createdAt || new Date().toISOString()),
+        syncedToCloud: Boolean(item.syncedToCloud),
+        status: normalizeFeedbackStatus(item.status),
+        ownerNote: typeof item.ownerNote === 'string' ? item.ownerNote : undefined,
+        origin: 'local' as const,
+      }));
   } catch {
     return [];
   }
@@ -197,6 +250,174 @@ function writeStoredFeedbackSubmissions(items: FeedbackSubmission[]): void {
   } catch {
     // Ignore storage quota or private-mode errors
   }
+}
+
+export function updateStoredFeedbackSubmission(
+  referenceId: string,
+  patch: { status?: FeedbackStatus; ownerNote?: string }
+): FeedbackSubmission[] {
+  const existing = readStoredFeedbackSubmissions();
+  const updated = existing.map((item) =>
+    item.referenceId === referenceId
+      ? {
+          ...item,
+          ...(patch.status ? { status: normalizeFeedbackStatus(patch.status) } : {}),
+          ...(patch.ownerNote !== undefined
+            ? { ownerNote: patch.ownerNote.trim().slice(0, FEEDBACK_OWNER_NOTE_MAX) }
+            : {}),
+        }
+      : item
+  );
+  writeStoredFeedbackSubmissions(updated);
+  return updated;
+}
+
+export function deleteStoredFeedbackSubmission(referenceId: string): FeedbackSubmission[] {
+  const existing = readStoredFeedbackSubmissions();
+  const updated = existing.filter((item) => item.referenceId !== referenceId);
+  writeStoredFeedbackSubmissions(updated);
+  return updated;
+}
+
+export async function submitFeedbackToServer(
+  submission: FeedbackSubmission
+): Promise<boolean> {
+  if (typeof fetch !== 'function') return false;
+  try {
+    const res = await fetch('/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        referenceId: submission.referenceId,
+        kind: submission.kind,
+        title: submission.title,
+        details: submission.details,
+        area: submission.area,
+        severity: submission.severity,
+        contactEmail: submission.contactEmail,
+        context: submission.context,
+        createdAt: submission.createdAt,
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchServerFeedbackInbox(): Promise<FeedbackSubmission[]> {
+  if (typeof fetch !== 'function') return [];
+  const authHeaders = buildDiagnosticsAuthHeaders();
+  if (!authHeaders.Authorization) return [];
+  try {
+    const res = await fetch('/api/feedback', {
+      method: 'GET',
+      headers: authHeaders,
+      cache: 'no-store',
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { items?: unknown };
+    if (!Array.isArray(data.items)) return [];
+    return data.items
+      .filter(
+        (raw): raw is Record<string, unknown> =>
+          Boolean(raw) && typeof raw === 'object' && typeof (raw as Record<string, unknown>).referenceId === 'string'
+      )
+      .map((r) => ({
+        id: String(r.id || r.referenceId),
+        remoteId: String(r.id || r.referenceId),
+        referenceId: String(r.referenceId),
+        kind: r.kind === 'feature' ? 'feature' : 'bug',
+        title: String(r.title || ''),
+        details: String(r.details || ''),
+        area: (typeof r.area === 'string' && r.area in FEATURE_AREA_LABELS
+          ? r.area
+          : 'other') as FeatureArea,
+        severity:
+          r.kind === 'bug' &&
+          (r.severity === 'minor' || r.severity === 'playback' || r.severity === 'blocking')
+            ? r.severity
+            : undefined,
+        contactEmail: typeof r.contactEmail === 'string' && r.contactEmail ? r.contactEmail : undefined,
+        context:
+          r.context && typeof r.context === 'object'
+            ? (r.context as SanitizedFeedbackContext)
+            : undefined,
+        createdAt: typeof r.createdAt === 'string' ? r.createdAt : new Date().toISOString(),
+        syncedToCloud: true,
+        status: normalizeFeedbackStatus(r.status),
+        ownerNote: typeof r.ownerNote === 'string' && r.ownerNote ? r.ownerNote : undefined,
+        origin: 'server' as const,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export async function updateServerFeedbackItem(
+  referenceId: string,
+  patch: { status?: FeedbackStatus; ownerNote?: string }
+): Promise<boolean> {
+  if (typeof fetch !== 'function') return false;
+  const authHeaders = buildDiagnosticsAuthHeaders();
+  if (!authHeaders.Authorization) return false;
+  try {
+    const res = await fetch(`/api/feedback/${encodeURIComponent(referenceId)}`, {
+      method: 'PATCH',
+      headers: {
+        ...authHeaders,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(patch),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteServerFeedbackItem(referenceId: string): Promise<boolean> {
+  if (typeof fetch !== 'function') return false;
+  const authHeaders = buildDiagnosticsAuthHeaders();
+  if (!authHeaders.Authorization) return false;
+  try {
+    const res = await fetch(`/api/feedback/${encodeURIComponent(referenceId)}`, {
+      method: 'DELETE',
+      headers: authHeaders,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export function mergeFeedbackInboxItems(
+  pocketbaseItems: FeedbackSubmission[],
+  serverItems: FeedbackSubmission[],
+  localItems: FeedbackSubmission[]
+): FeedbackSubmission[] {
+  const byRef = new Map<string, FeedbackSubmission>();
+  const orderedGroups = [localItems, serverItems, pocketbaseItems];
+  for (const group of orderedGroups) {
+    for (const item of group) {
+      if (!item.referenceId) continue;
+      const existing = byRef.get(item.referenceId);
+      if (!existing) {
+        byRef.set(item.referenceId, item);
+      } else {
+        // Higher-priority source overrides metadata while preserving any non-empty owner note
+        byRef.set(item.referenceId, {
+          ...existing,
+          ...item,
+          ownerNote: item.ownerNote ?? existing.ownerNote,
+          context: item.context ?? existing.context,
+        });
+      }
+    }
+  }
+  return Array.from(byRef.values()).sort(
+    (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+  );
 }
 
 export async function submitFeedbackDraft(
@@ -229,14 +450,25 @@ export async function submitFeedbackDraft(
     context: draft.includeContext ? collectSanitizedContext() : undefined,
     createdAt: now,
     syncedToCloud: false,
+    status: 'open',
+    origin: 'local',
   };
 
+  let syncedViaPocketBase = false;
   if (remoteSubmitter) {
     try {
-      submission.syncedToCloud = await remoteSubmitter(submission);
+      syncedViaPocketBase = await remoteSubmitter(submission);
     } catch {
-      submission.syncedToCloud = false;
+      syncedViaPocketBase = false;
     }
+  }
+
+  const syncedViaServer = await submitFeedbackToServer(submission);
+  submission.syncedToCloud = syncedViaPocketBase || syncedViaServer;
+  if (syncedViaPocketBase) {
+    submission.origin = 'pocketbase';
+  } else if (syncedViaServer) {
+    submission.origin = 'server';
   }
 
   const existing = readStoredFeedbackSubmissions();
@@ -248,6 +480,7 @@ export async function submitFeedbackDraft(
 export function formatFeedbackSummary(submission: FeedbackSubmission): string {
   const lines = [
     `Verlune ${submission.kind === 'bug' ? 'Bug Report' : 'Feature Request'} (${submission.referenceId})`,
+    `Status: ${FEEDBACK_STATUS_LABELS[submission.status ?? 'open']}`,
     `Area: ${FEATURE_AREA_LABELS[submission.area]}`,
   ];
   if (submission.kind === 'bug' && submission.severity) {

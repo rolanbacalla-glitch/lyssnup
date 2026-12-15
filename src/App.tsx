@@ -485,6 +485,7 @@ export default function App() {
   const [hasOpenedWalkthrough, setHasOpenedWalkthrough] = useState<boolean>(false);
   const [isFeedbackOpen, setIsFeedbackOpen] = useState<boolean>(false);
   const [hasOpenedFeedback, setHasOpenedFeedback] = useState<boolean>(false);
+  const [feedbackRefreshSignal, setFeedbackRefreshSignal] = useState<number>(0);
   const [isSplashOpen, setIsSplashOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     if (parsePresetFromUrl(window.location.search)) return false;
@@ -4184,6 +4185,31 @@ export default function App() {
                       setHasOpenedFeedback(true);
                       setIsFeedbackOpen(true);
                     }}
+                    feedbackRefreshSignal={feedbackRefreshSignal}
+                    onLoadOwnerFeedback={
+                      canAccessDiagnostics
+                        ? async () =>
+                            pbRef.current
+                              ? pbRef.current.listOwnerFeedback()
+                              : { items: [], available: false }
+                        : undefined
+                    }
+                    onUpdateOwnerFeedback={
+                      canAccessDiagnostics
+                        ? async (recordId, patch) =>
+                            pbRef.current
+                              ? pbRef.current.updateOwnerFeedback(recordId, patch)
+                              : false
+                        : undefined
+                    }
+                    onDeleteOwnerFeedback={
+                      canAccessDiagnostics
+                        ? async (recordId) =>
+                            pbRef.current
+                              ? pbRef.current.deleteOwnerFeedback(recordId)
+                              : false
+                        : undefined
+                    }
                     onShowToast={showToast}
                   />
                 )}
@@ -4619,6 +4645,7 @@ export default function App() {
               });
             }}
             onSubmitted={(submission) => {
+              setFeedbackRefreshSignal((prev) => prev + 1);
               showToast(
                 `${submission.kind === 'bug' ? 'Bug report' : 'Feature request'} recorded (${submission.referenceId})`
               );

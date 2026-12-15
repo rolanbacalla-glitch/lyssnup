@@ -274,32 +274,61 @@ export const SplashScreenOverlay = memo(function SplashScreenOverlay({
   const [dontShowAgain, setDontShowAgain] = useState<boolean>(() =>
     readSplashHiddenPreference()
   );
-  const [activeSlide, setActiveSlide] = useState<number>(0);
+  const [slideState, setSlideState] = useState<{ index: number; seq: number }>({
+    index: 0,
+    seq: 0,
+  });
   const [isUserPaused, setIsUserPaused] = useState<boolean>(false);
   const [isHoverOrFocusPaused, setIsHoverOrFocusPaused] = useState<boolean>(false);
 
+  const activeSlide = slideState.index;
   const scenarioCount = LISTENING_SCENARIOS.length;
   const currentScenario = LISTENING_SCENARIOS[activeSlide] ?? LISTENING_SCENARIOS[0];
   const isAutoAdvancing = isOpen && !reduceMotion && !isUserPaused && !isHoverOrFocusPaused;
 
+  const selectSlide = useCallback(
+    (nextIndex: number) => {
+      setSlideState((prev) => {
+        const normalized = ((nextIndex % scenarioCount) + scenarioCount) % scenarioCount;
+        if (normalized === prev.index) return prev;
+        return { index: normalized, seq: prev.seq + 1 };
+      });
+    },
+    [scenarioCount]
+  );
+
   const goToNextSlide = useCallback(() => {
-    setActiveSlide((prev) => (prev + 1) % scenarioCount);
+    setSlideState((prev) => ({
+      index: (prev.index + 1) % scenarioCount,
+      seq: prev.seq + 1,
+    }));
   }, [scenarioCount]);
 
   const goToPrevSlide = useCallback(() => {
-    setActiveSlide((prev) => (prev - 1 + scenarioCount) % scenarioCount);
+    setSlideState((prev) => ({
+      index: (prev.index - 1 + scenarioCount) % scenarioCount,
+      seq: prev.seq + 1,
+    }));
   }, [scenarioCount]);
 
   useEffect(() => {
-    if (isOpen) {
-      setDontShowAgain(readSplashHiddenPreference());
-    }
+    if (!isOpen) return;
+    setDontShowAgain(readSplashHiddenPreference());
+    // Preload and decode all scenario frames so every crossfade is instant with zero jank
+    LISTENING_SCENARIOS.forEach((scenario) => {
+      const preloadImg = new Image();
+      preloadImg.decoding = 'async';
+      preloadImg.src = scenario.imageUrl;
+    });
   }, [isOpen]);
 
   useEffect(() => {
     if (!isAutoAdvancing) return;
     const timer = window.setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % scenarioCount);
+      setSlideState((prev) => ({
+        index: (prev.index + 1) % scenarioCount,
+        seq: prev.seq + 1,
+      }));
     }, CAROUSEL_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [isAutoAdvancing, scenarioCount]);
@@ -448,31 +477,67 @@ export const SplashScreenOverlay = memo(function SplashScreenOverlay({
                 }}
                 className="lg:order-2 flex flex-col gap-3.5 min-w-0"
               >
-                {/* 16:9 Editorial Stage — Uncluttered Photography with Bottom Scrim */}
-                <div className="relative w-full aspect-[16/10] sm:aspect-[16/9] overflow-hidden rounded-2xl border border-white/15 bg-[#121317] shadow-[0_28px_72px_-18px_rgba(0,0,0,0.88)]">
-                  <AnimatePresence mode="wait" initial={false}>
-                    <motion.figure
-                      key={currentScenario.id}
-                      initial={reduceMotion ? { opacity: 1 } : { opacity: 0, scale: 1.02 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={reduceMotion ? { opacity: 0 } : { opacity: 0 }}
-                      transition={
-                        reduceMotion
-                          ? { duration: 0.1 }
-                          : { duration: 0.45, ease: [0.16, 1, 0.3, 1] }
-                      }
-                      className="relative h-full w-full"
-                    >
-                      <img
-                        src={currentScenario.imageUrl}
-                        alt={currentScenario.imageAlt}
-                        className="h-full w-full object-cover"
-                      />
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#070709]/95 via-[#070709]/40 to-transparent"
-                      />
-                      <figcaption className="absolute inset-x-0 bottom-0 p-4 sm:p-6">
+                {/* 16:9 Editorial Stage — Zero-Flash Stacked Crossfade with Fixed Scrim */}
+                <figure className="relative w-full aspect-[16/10] sm:aspect-[16/9] overflow-hidden rounded-2xl border border-white/15 bg-[#121317] shadow-[0_28px_72px_-18px_rgba(0,0,0,0.88)]">
+                  {/* Stacked Image Dissolve Layer: outgoing frame holds opacity 1 underneath while incoming frame smoothly dissolves 0 -> 1 on top */}
+                  <div className="absolute inset-0 z-0">
+                    <AnimatePresence initial={false} mode="sync">
+                      <motion.div
+                        key={`${currentScenario.id}-${slideState.seq}`}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{
+                          opacity: 1,
+                          transition: { duration: reduceMotion ? 0.18 : 0.95 },
+                        }}
+                        transition={{
+                          opacity: {
+                            duration: reduceMotion ? 0.18 : 0.95,
+                            ease: [0.22, 1, 0.36, 1],
+                          },
+                        }}
+                        className="absolute inset-0 h-full w-full will-change-[opacity]"
+                      >
+                        <motion.div
+                          initial={reduceMotion ? false : { scale: 1.0 }}
+                          animate={reduceMotion ? undefined : { scale: 1.055 }}
+                          transition={{
+                            duration: CAROUSEL_INTERVAL_MS / 1000 + 1.2,
+                            ease: 'linear',
+                          }}
+                          className="h-full w-full will-change-transform"
+                        >
+                          <img
+                            src={currentScenario.imageUrl}
+                            alt={currentScenario.imageAlt}
+                            decoding="async"
+                            className="h-full w-full object-cover object-center"
+                          />
+                        </motion.div>
+                      </motion.div>
+                    </AnimatePresence>
+                  </div>
+
+                  {/* Continuous Static Scrim (never flickers or doubles during dissolve) */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-[#070709]/95 via-[#070709]/40 to-black/15"
+                  />
+
+                  {/* Decoupled Editorial Caption Dissolve */}
+                  <figcaption className="absolute inset-x-0 bottom-0 z-20 p-4 sm:p-6">
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.div
+                        key={currentScenario.id}
+                        initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                        transition={
+                          reduceMotion
+                            ? { duration: 0.14 }
+                            : { duration: 0.36, ease: [0.22, 1, 0.36, 1] }
+                        }
+                      >
                         <p className="font-mono-tabular text-[11px] font-medium tracking-[0.08em] uppercase text-[#D1D5DB]">
                           {String(activeSlide + 1).padStart(2, '0')} / {String(scenarioCount).padStart(2, '0')} · {currentScenario.moment}
                         </p>
@@ -482,10 +547,10 @@ export const SplashScreenOverlay = memo(function SplashScreenOverlay({
                         <p className="mt-1 max-w-[50ch] text-xs sm:text-[13px] leading-relaxed text-[#D1D5DB]">
                           {currentScenario.caption}
                         </p>
-                      </figcaption>
-                    </motion.figure>
-                  </AnimatePresence>
-                </div>
+                      </motion.div>
+                    </AnimatePresence>
+                  </figcaption>
+                </figure>
 
                 {/* Segmented Progress Tabs & Subtle Carousel Controls Underneath */}
                 <div className="flex items-center justify-between gap-3">
@@ -503,7 +568,7 @@ export const SplashScreenOverlay = memo(function SplashScreenOverlay({
                           role="tab"
                           aria-selected={isActive}
                           aria-label={`${scenario.moment}: ${scenario.title}`}
-                          onClick={() => setActiveSlide(idx)}
+                          onClick={() => selectSlide(idx)}
                           className="group flex min-h-[36px] flex-col justify-center gap-1.5 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 rounded"
                         >
                           <span className="relative block h-[2px] w-full overflow-hidden rounded-full bg-white/15">

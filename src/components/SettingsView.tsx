@@ -13,6 +13,7 @@ import {
   Database,
   Disc3,
   Eye,
+  Inbox,
   Info,
   Layers,
   MessageSquarePlus,
@@ -53,7 +54,9 @@ import type {
 import { DesktopAppInstallView } from './DesktopAppInstallView';
 import { getInitialVisualizerMode, VISUALIZER_MODES } from './FrequencyVisualizer';
 import { BridgeEndpointControl } from './settings/BridgeEndpointControl';
+import { OwnerFeedbackInbox } from './settings/OwnerFeedbackInbox';
 import { StreamingView } from './StreamingView';
+import type { FeedbackStatus, FeedbackSubmission } from '../services/feedbackService';
 
 export type SettingsSectionId =
   | 'sources'
@@ -64,6 +67,7 @@ export type SettingsSectionId =
   | 'equaliser'
   | 'outputs'
   | 'sync'
+  | 'feedback-inbox'
   | 'diagnostics';
 
 const THEME_PRESETS: Array<{
@@ -142,6 +146,16 @@ export interface SettingsViewProps {
   onOpenShortcuts?: () => void;
   onOpenWalkthrough?: () => void;
   onOpenFeedback?: () => void;
+  feedbackRefreshSignal?: number;
+  onLoadOwnerFeedback?: () => Promise<{
+    items: FeedbackSubmission[];
+    available: boolean;
+  }>;
+  onUpdateOwnerFeedback?: (
+    recordId: string,
+    patch: { status?: FeedbackStatus; ownerNote?: string }
+  ) => Promise<boolean>;
+  onDeleteOwnerFeedback?: (recordId: string) => Promise<boolean>;
   onShowToast?: (message: string) => void;
   // Optional Sources & Install wiring (provided by App.tsx / nav)
   streamingProviders?: StreamingProviderState[];
@@ -190,6 +204,7 @@ const SECTION_LABELS: Record<SettingsSectionId, string> = {
   equaliser: 'Equaliser',
   outputs: 'Audio zones & outputs',
   sync: 'Cloud sync & account',
+  'feedback-inbox': 'Feedback inbox',
   diagnostics: 'Diagnostics',
 };
 
@@ -225,6 +240,10 @@ export const SettingsView = memo(function SettingsView({
   onOpenShortcuts,
   onOpenWalkthrough,
   onOpenFeedback,
+  feedbackRefreshSignal = 0,
+  onLoadOwnerFeedback,
+  onUpdateOwnerFeedback,
+  onDeleteOwnerFeedback,
   onShowToast,
   streamingProviders,
   spotifyUser,
@@ -431,6 +450,12 @@ export const SettingsView = memo(function SettingsView({
         ...(canAccessDiagnostics
           ? [
               {
+                id: 'feedback-inbox' as const,
+                title: 'Feedback inbox',
+                subtitle: 'Owner-only bug reports & ideas',
+                icon: Inbox,
+              },
+              {
                 id: 'diagnostics' as const,
                 title: 'Diagnostics',
                 subtitle: `${diagCounts.fatal} crashes · ${diagCounts.error} errors`,
@@ -451,7 +476,12 @@ export const SettingsView = memo(function SettingsView({
     { id: 'sync', label: 'Cloud sync' },
     { id: 'outputs', label: 'Outputs' },
     { id: 'install', label: 'Install app' },
-    ...(canAccessDiagnostics ? [{ id: 'diagnostics' as const, label: 'Diagnostics' }] : []),
+    ...(canAccessDiagnostics
+      ? [
+          { id: 'feedback-inbox' as const, label: 'Feedback inbox' },
+          { id: 'diagnostics' as const, label: 'Diagnostics' },
+        ]
+      : []),
   ];
 
   return (
@@ -1825,6 +1855,18 @@ export const SettingsView = memo(function SettingsView({
               onOpenWalkthrough={onOpenWalkthrough}
             />
           </section>
+        )}
+
+        {/* Owner-Only Feedback Inbox */}
+        {canAccessDiagnostics && shouldRenderSection('feedback-inbox') && (
+          <OwnerFeedbackInbox
+            pocketbaseOnline={pocketbaseOnline}
+            refreshSignal={feedbackRefreshSignal}
+            onLoadPocketBaseFeedback={onLoadOwnerFeedback}
+            onUpdatePocketBaseFeedback={onUpdateOwnerFeedback}
+            onDeletePocketBaseFeedback={onDeleteOwnerFeedback}
+            onShowToast={onShowToast}
+          />
         )}
 
         {/* Troubleshooting & Crash Diagnostics (Owner-Only) */}

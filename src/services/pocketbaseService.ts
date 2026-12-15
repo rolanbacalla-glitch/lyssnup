@@ -1,6 +1,16 @@
 import PocketBase from 'pocketbase';
 import { debugLogger, sanitizeUrlForLog } from './debugLogger';
-import { setActiveDiagnosticsSession } from './diagnosticsAccess';
+import {
+  isDiagnosticsOwnerEmail,
+  setActiveDiagnosticsSession,
+} from './diagnosticsAccess';
+import {
+  normalizeFeedbackStatus,
+  type FeatureArea,
+  type FeedbackStatus,
+  type FeedbackSubmission,
+  type SanitizedFeedbackContext,
+} from './feedbackService';
 import type { UserBridgeCredential } from './upnpBridgeCredentials';
 import type {
   ListeningHistoryEntry,
@@ -1126,10 +1136,94 @@ export class PocketBaseRepository {
         contact_email: submission.contactEmail ?? user?.email ?? '',
         context: submission.context ?? null,
         submitted_at: submission.createdAt,
+        status: 'open',
+        owner_note: '',
       });
       return true;
     } catch {
       // Graceful fallback when user_feedback collection is not provisioned yet
+      return false;
+    }
+  }
+
+  async listOwnerFeedback(): Promise<{
+    items: FeedbackSubmission[];
+    available: boolean;
+  }> {
+    const user = this.getAuthenticatedUser();
+    if (!this.isOnline || !user || !isDiagnosticsOwnerEmail(user.email)) {
+      return { items: [], available: false };
+    }
+    try {
+      const records = await this.pb
+        .collection('user_feedback')
+        .getFullList({ sort: '-created' })
+        .catch(() => this.pb.collection('user_feedback').getFullList());
+
+      const items: FeedbackSubmission[] = records
+        .filter((r) => typeof r.reference_id === 'string' && typeof r.title === 'string')
+        .map((r) => ({
+          id: r.id,
+          remoteId: r.id,
+          referenceId: String(r.reference_id),
+          kind: r.kind === 'feature' ? 'feature' : 'bug',
+          title: String(r.title || ''),
+          details: String(r.details || ''),
+          area: (typeof r.area === 'string' ? r.area : 'other') as FeatureArea,
+          severity:
+            r.kind === 'bug' &&
+            (r.severity === 'minor' || r.severity === 'playback' || r.severity === 'blocking')
+              ? r.severity
+              : undefined,
+          contactEmail:
+            typeof r.contact_email === 'string' && r.contact_email
+              ? r.contact_email
+              : undefined,
+          context:
+            r.context && typeof r.context === 'object'
+              ? (r.context as SanitizedFeedbackContext)
+              : undefined,
+          createdAt: String(r.submitted_at || r.created || new Date().toISOString()),
+          syncedToCloud: true,
+          status: normalizeFeedbackStatus(r.status),
+          ownerNote:
+            typeof r.owner_note === 'string' && r.owner_note ? r.owner_note : undefined,
+          origin: 'pocketbase' as const,
+        }));
+      return { items, available: true };
+    } catch {
+      return { items: [], available: false };
+    }
+  }
+
+  async updateOwnerFeedback(
+    recordId: string,
+    patch: { status?: FeedbackStatus; ownerNote?: string }
+  ): Promise<boolean> {
+    const user = this.getAuthenticatedUser();
+    if (!this.isOnline || !user || !isDiagnosticsOwnerEmail(user.email) || !recordId) {
+      return false;
+    }
+    try {
+      const payload: Record<string, unknown> = {};
+      if (patch.status) payload.status = normalizeFeedbackStatus(patch.status);
+      if (patch.ownerNote !== undefined) payload.owner_note = patch.ownerNote.slice(0, 1000);
+      await this.pb.collection('user_feedback').update(recordId, payload);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async deleteOwnerFeedback(recordId: string): Promise<boolean> {
+    const user = this.getAuthenticatedUser();
+    if (!this.isOnline || !user || !isDiagnosticsOwnerEmail(user.email) || !recordId) {
+      return false;
+    }
+    try {
+      await this.pb.collection('user_feedback').delete(recordId);
+      return true;
+    } catch {
       return false;
     }
   }
