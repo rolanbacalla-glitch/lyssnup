@@ -119,40 +119,34 @@ export const HeroTransportControls = memo(function HeroTransportControls({
       >
         {/* Primary Playback Cluster (>= 44px touch targets on mobile) */}
         {/* Shuffle, Previous, Next & Repeat render as bare icons across all themes; Play/Pause remains the focal primary button */}
-        <div className="flex w-full sm:w-auto items-center justify-between sm:justify-start gap-1 sm:gap-2.5 shrink-0">
-          <motion.button
-            type="button"
-            disabled={isLiveRadio}
-            aria-disabled={isLiveRadio}
-            animate={{
-              scale: !isLiveRadio && shuffle ? 1.1 : 1,
-              opacity: 1,
-            }}
-            whileHover={
-              isLiveRadio ? undefined : { scale: shuffle ? 1.14 : 1.08 }
-            }
-            whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-            onClick={() => {
-              if (!isLiveRadio) onToggleShuffle();
-            }}
-            title={
-              isLiveRadio
-                ? 'Shuffle is unavailable during live radio broadcasts'
-                : 'Toggle shuffle'
-            }
-            aria-label="Toggle shuffle"
-            aria-pressed={!isLiveRadio && shuffle}
-            className={`verlune-dock-plain-icon flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-              isLiveRadio
-                ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
-                : shuffle
+        <div
+          className={`flex w-full sm:w-auto items-center sm:justify-start shrink-0 ${
+            isLiveRadio ? 'justify-center gap-4 sm:gap-2.5' : 'justify-between gap-1 sm:gap-2.5'
+          }`}
+        >
+          {!isLiveRadio && (
+            <motion.button
+              type="button"
+              animate={{
+                scale: shuffle ? 1.1 : 1,
+                opacity: 1,
+              }}
+              whileHover={{ scale: shuffle ? 1.14 : 1.08 }}
+              whileTap={{ scale: 0.9 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+              onClick={onToggleShuffle}
+              title="Toggle shuffle"
+              aria-label="Toggle shuffle"
+              aria-pressed={shuffle}
+              className={`verlune-dock-plain-icon flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                shuffle
                   ? 'verlune-dock-plain-icon-active text-white'
                   : 'text-[#9CA3AF] hover:text-white'
-            }`}
-          >
-            <Shuffle className="h-4 w-4 stroke-[1.75]" />
-          </motion.button>
+              }`}
+            >
+              <Shuffle className="h-4 w-4 stroke-[1.75]" />
+            </motion.button>
+          )}
 
           <motion.button
             type="button"
@@ -242,41 +236,31 @@ export const HeroTransportControls = memo(function HeroTransportControls({
             />
           </motion.button>
 
-          <motion.button
-            type="button"
-            disabled={isLiveRadio}
-            aria-disabled={isLiveRadio}
-            animate={{
-              scale: !isLiveRadio && repeat !== 'off' ? 1.1 : 1,
-              opacity: 1,
-            }}
-            whileHover={
-              isLiveRadio ? undefined : { scale: repeat !== 'off' ? 1.14 : 1.08 }
-            }
-            whileTap={isLiveRadio ? undefined : { scale: 0.9 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-            onClick={() => {
-              if (!isLiveRadio) onCycleRepeat();
-            }}
-            title={
-              isLiveRadio
-                ? 'Repeat is unavailable during live radio broadcasts'
-                : `Repeat mode: ${repeat}`
-            }
-            aria-label={`Repeat mode: ${repeat}`}
-            className={`verlune-dock-plain-icon relative flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-              isLiveRadio
-                ? 'verlune-dock-plain-icon-disabled text-white/30 cursor-not-allowed'
-                : repeat !== 'off'
+          {!isLiveRadio && (
+            <motion.button
+              type="button"
+              animate={{
+                scale: repeat !== 'off' ? 1.1 : 1,
+                opacity: 1,
+              }}
+              whileHover={{ scale: repeat !== 'off' ? 1.14 : 1.08 }}
+              whileTap={{ scale: 0.9 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+              onClick={onCycleRepeat}
+              title={`Repeat mode: ${repeat}`}
+              aria-label={`Repeat mode: ${repeat}`}
+              className={`verlune-dock-plain-icon relative flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+                repeat !== 'off'
                   ? 'verlune-dock-plain-icon-active text-white'
                   : 'text-[#9CA3AF] hover:text-white'
-            }`}
-          >
-            <Repeat className="h-4 w-4 stroke-[1.75]" />
-            {!isLiveRadio && repeat === 'one' && (
-              <span className="absolute bottom-1.5 sm:bottom-1 text-[9px] font-bold">1</span>
-            )}
-          </motion.button>
+              }`}
+            >
+              <Repeat className="h-4 w-4 stroke-[1.75]" />
+              {repeat === 'one' && (
+                <span className="absolute bottom-1.5 sm:bottom-1 text-[9px] font-bold">1</span>
+              )}
+            </motion.button>
+          )}
         </div>
 
         {/* Secondary Audio Routing & Volume Bar (Hidden on mobile; Cast/Speaker moved next to Visualiser pill) */}

@@ -61,7 +61,11 @@ import { resolveTrackCollection } from '../utils/playbackCollection';
 import {
   generateStationBrandArtwork,
 } from '../utils/stationArtwork';
-import type { ConnectionActionKind, ManagedSourceBucket } from '../services/connectionStatusStore';
+import {
+  useConnectionStatus,
+  type ConnectionActionKind,
+  type ManagedSourceBucket,
+} from '../services/connectionStatusStore';
 import { ConnectionStatusBadge } from './ConnectionStatusBadge';
 import { DirectDriveVinylDeck } from './DirectDriveVinylDeck';
 import { FrequencyVisualizer, type VisualizerMode } from './FrequencyVisualizer';
@@ -298,6 +302,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
   hideRecentShelf = false,
 }: NowPlayingStageProps) {
 
+  const connectionSnapshot = useConnectionStatus();
   const [artworkDisplayMode, setArtworkDisplayMode] = useState<ArtworkDisplayMode>(() => {
     try {
       const saved = window.localStorage.getItem('lyssnup_artwork_display_mode');
@@ -1026,19 +1031,61 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                 <div className="flex flex-wrap items-center justify-start gap-2 text-xs text-[#D1D5DB]">
                   {currentTrack.isLiveRadio ? (
                     <>
-                      <span
-                        className={`inline-flex items-center gap-2 font-mono-tabular font-semibold tracking-wider uppercase whitespace-nowrap transition-colors ${
-                          isPlaying ? 'text-white/95' : 'text-[#9CA3AF]'
-                        }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`h-2 w-2 rounded-full transition-colors ${
-                            isPlaying ? 'bg-rose-500' : 'bg-white/35'
-                          }`}
-                        />
-                        <span>{isPlaying ? 'On Air' : 'Paused'}</span>
-                      </span>
+                      {(() => {
+                        const phase = connectionSnapshot.activePhase;
+                        const isBufferingOrReconnecting =
+                          phase === 'connecting' ||
+                          phase === 'buffering' ||
+                          phase === 'retrying';
+                        const isOffline =
+                          phase === 'lost-connection' ||
+                          phase === 'error' ||
+                          phase === 'audio-blocked' ||
+                          phase === 'no-device' ||
+                          phase === 'no-credentials';
+
+                        const statusDotClass = isBufferingOrReconnecting
+                          ? 'bg-amber-400 animate-pulse'
+                          : isOffline
+                            ? 'bg-zinc-500'
+                            : isPlaying
+                              ? 'bg-rose-500'
+                              : 'bg-white/35';
+
+                        const statusTextClass = isBufferingOrReconnecting
+                          ? 'text-amber-200'
+                          : isOffline
+                            ? 'text-[#9CA3AF]'
+                            : isPlaying
+                              ? 'text-white/95'
+                              : 'text-[#9CA3AF]';
+
+                        const statusLabel = isBufferingOrReconnecting
+                          ? phase === 'retrying'
+                            ? 'Reconnecting'
+                            : phase === 'connecting'
+                              ? 'Connecting'
+                              : 'Buffering'
+                          : isOffline
+                            ? 'Offline'
+                            : isPlaying
+                              ? 'On Air'
+                              : 'Paused';
+
+                        return (
+                          <span
+                            data-connection-phase={phase}
+                            title={`Broadcast status: ${statusLabel}`}
+                            className={`inline-flex items-center gap-2 font-mono-tabular font-semibold tracking-wider uppercase whitespace-nowrap transition-colors ${statusTextClass}`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`h-2 w-2 rounded-full transition-colors ${statusDotClass}`}
+                            />
+                            <span>{statusLabel}</span>
+                          </span>
+                        );
+                      })()}
                       {(() => {
                         const radioTech = formatTechnicalSpecOnly(currentTrack);
                         return radioTech ? (
@@ -1147,6 +1194,7 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                         whileTap={{ scale: 0.94 }}
                         transition={{ type: 'spring', stiffness: 420, damping: 24 }}
                         onClick={handleToggleSaved}
+                        title={isSaved ? 'Remove from favourites' : 'Save to favourites'}
                         aria-label={isSaved ? 'Remove from favourites' : 'Save to favourites'}
                         aria-pressed={isSaved}
                         data-tap-feedback="true"
@@ -1172,6 +1220,8 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                       whileTap={{ scale: 0.94 }}
                       onClick={onRefreshRadioMetadata}
                       disabled={isEnrichingMetadata}
+                      title="Refresh now-playing metadata"
+                      aria-label="Refresh now-playing metadata"
                       data-tap-feedback="true"
                       className="verlune-hero-ghost-pill inline-flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 rounded-full border px-3 sm:px-3.5 py-1.5 text-xs font-medium text-white/90 hover:text-white transition-colors disabled:opacity-45 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                     >
@@ -1184,15 +1234,17 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                     </motion.button>
                   )}
 
-                  <ConnectionStatusBadge variant="stage" onAction={onConnectionAction} />
+                  {!currentTrack.isLiveRadio && (
+                    <ConnectionStatusBadge variant="stage" onAction={onConnectionAction} />
+                  )}
 
                   {onOpenCarMode && (
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.94 }}
                       onClick={onOpenCarMode}
-                      title="Car Mode (High-Contrast Driving Controls)"
-                      aria-label="Open Car Mode driving controls"
+                      title="Car mode (high-contrast driving controls)"
+                      aria-label="Open Car mode driving controls"
                       data-tap-feedback="true"
                       className="verlune-hero-ghost-pill inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border text-[#D1D5DB] hover:text-white transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                     >
@@ -1205,8 +1257,8 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                       type="button"
                       whileTap={{ scale: 0.94 }}
                       onClick={onOpenKiosk}
-                      title="Living-Room Kiosk Mode (F)"
-                      aria-label="Enter Living-Room Kiosk Mode"
+                      title="Fullscreen kiosk mode (F)"
+                      aria-label="Enter fullscreen kiosk mode"
                       data-tap-feedback="true"
                       className="verlune-hero-ghost-pill inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border text-[#D1D5DB] hover:text-white transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
                     >
@@ -1234,13 +1286,6 @@ export const NowPlayingStage = memo(function NowPlayingStage({
                       {stationSubLine}
                     </p>
                   )}
-
-                  <SourceLine
-                    track={currentTrack}
-                    isPlaying={isPlaying}
-                    spotifyProduct={spotifyProduct}
-                    className="pt-0.5"
-                  />
                 </div>
               ) : (
                 <div className="space-y-1 sm:space-y-2">
