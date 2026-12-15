@@ -94,6 +94,22 @@ const KNOWN_OFFICIAL_STATION_LOGOS: Record<string, { favicon: string; homepage: 
     favicon: 'https://sounds.files.bbci.co.uk/3.7.0/networks/bbc_1xtra/colour_default.svg',
     homepage: 'https://www.bbc.co.uk/sounds/play/live:bbc_1xtra',
   },
+  'kexp-90-3': {
+    favicon: 'https://www.kexp.org/static/assets/img/KEXP_ios_safari_152px.png',
+    homepage: 'https://www.kexp.org',
+  },
+  'uk-rinse-fm': {
+    favicon: 'https://www.rinse.fm/apple-touch-icon.png',
+    homepage: 'https://www.rinse.fm',
+  },
+  'uk-worldwide-fm': {
+    favicon: 'https://worldwidefm.net/apple-touch-icon.png',
+    homepage: 'https://worldwidefm.net',
+  },
+  'fr-fip-paris': {
+    favicon: 'https://www.radiofrance.fr/fip/apple-touch-icon.png',
+    homepage: 'https://www.radiofrance.fr/fip',
+  },
 };
 
 export function isPlaceholderAvatarUrl(url?: string | null): boolean {
@@ -243,14 +259,21 @@ export function resolveStationProgressiveArtwork(params: {
 
   const rawFavicon = (params.favicon || '').trim();
   const rawHomepage = (params.homepage || '').trim();
+  const knownOfficial =
+    (params.stationuuid ? KNOWN_OFFICIAL_STATION_LOGOS[params.stationuuid] : undefined) ||
+    (manifestItem?.stationuuid ? KNOWN_OFFICIAL_STATION_LOGOS[manifestItem.stationuuid] : undefined);
+  const effectiveRawFavicon = isSynthesizedStationArtworkUrl(rawFavicon)
+    ? knownOfficial?.favicon || ''
+    : rawFavicon || knownOfficial?.favicon || '';
+  const effectiveRawHomepage = rawHomepage || knownOfficial?.homepage || '';
   const cleanFavicon =
-    isValidHttpUrl(rawFavicon) &&
-    !isDemoAlbumArtworkUrl(rawFavicon) &&
-    !isSynthesizedStationArtworkUrl(rawFavicon) &&
-    !isPlaceholderAvatarUrl(rawFavicon)
-      ? rawFavicon
+    isValidHttpUrl(effectiveRawFavicon) &&
+    !isDemoAlbumArtworkUrl(effectiveRawFavicon) &&
+    !isSynthesizedStationArtworkUrl(effectiveRawFavicon) &&
+    !isPlaceholderAvatarUrl(effectiveRawFavicon)
+      ? effectiveRawFavicon
       : '';
-  const cleanHomepage = isValidHttpUrl(rawHomepage) ? rawHomepage : '';
+  const cleanHomepage = isValidHttpUrl(effectiveRawHomepage) ? effectiveRawHomepage : '';
 
   let proxiedLogoUrl = '';
   if (cleanFavicon || cleanHomepage || params.name.trim()) {
@@ -344,23 +367,16 @@ export function resolveStationArtworkUrl(params: {
   stationuuid?: string | null;
   preferHighRes?: boolean;
 }): string {
-  // 0. Prefer synthesized 1024x1024 studio emblem if station matches artwork manifest
-  if (params.preferHighRes !== false) {
-    const manifestItem = getStationManifestItem({
-      name: params.name,
-      stationuuid: params.stationuuid || undefined,
-      tags: params.tags,
-    });
-    if (manifestItem?.artworkUrl) {
-      return manifestItem.artworkUrl;
-    }
-  }
-
   const rawFavicon = (params.favicon || '').trim();
   const rawHomepage = (params.homepage || '').trim();
-  const knownOfficial = params.stationuuid
-    ? KNOWN_OFFICIAL_STATION_LOGOS[params.stationuuid]
-    : undefined;
+  const manifestItem = getStationManifestItem({
+    name: params.name,
+    stationuuid: params.stationuuid || undefined,
+    tags: params.tags,
+  });
+  const knownOfficial =
+    (params.stationuuid ? KNOWN_OFFICIAL_STATION_LOGOS[params.stationuuid] : undefined) ||
+    (manifestItem?.stationuuid ? KNOWN_OFFICIAL_STATION_LOGOS[manifestItem.stationuuid] : undefined);
 
   if (rawFavicon.startsWith('/api/station-logo?')) {
     return rawFavicon;

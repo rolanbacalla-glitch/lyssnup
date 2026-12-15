@@ -27,14 +27,15 @@ describe('stationArtwork', () => {
     expect(decoded).toContain('&amp;');
   });
 
-  it('resolves non-manifest station logos through same-origin /api/station-logo proxy and prefers high-res manifest artwork when available', () => {
-    const manifestUrl = resolveStationArtworkUrl({
+  it('resolves station logos through same-origin /api/station-logo proxy instead of baked-in vinyl PNGs', () => {
+    const knownStationUrl = resolveStationArtworkUrl({
       name: 'NTS Radio 1',
       favicon: 'https://www.nts.live/apple-touch-icon.png',
       homepage: 'https://www.nts.live',
       countrycode: 'GB',
     });
-    expect(manifestUrl.startsWith('/assets/stations/')).toBe(true);
+    expect(knownStationUrl.startsWith('/api/station-logo?')).toBe(true);
+    expect(knownStationUrl).toContain('favicon=');
 
     const proxiedUrl = resolveStationArtworkUrl({
       name: 'Independent Community FM 99.9',
