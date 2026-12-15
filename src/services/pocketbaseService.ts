@@ -888,6 +888,13 @@ export class PocketBaseRepository {
     return allowed.includes(email.trim().toLowerCase());
   }
 
+  getAuthToken(): string | null {
+    if (!this.pb.authStore.isValid || !this.pb.authStore.token) {
+      return null;
+    }
+    return this.pb.authStore.token;
+  }
+
   getAuthenticatedUser(): { id: string; email: string; name?: string; avatarUrl?: string } | null {
     if (!this.pb.authStore.isValid) {
       setActiveDiagnosticsSession(null);

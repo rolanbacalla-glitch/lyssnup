@@ -190,6 +190,7 @@ type SettingsViewContractProps = ComponentProps<typeof SettingsView> & {
   onOpenUpnpSetup?: () => void;
   onRefreshUpnp?: () => void;
   bridgeCredentialVersion?: number;
+  isUpnpServerManaged?: boolean;
   onUpdateUpnpBridgeUrl?: (url: string) => void;
   onCommitUpnpBridgeUrl?: (url: string, options?: { reconnect?: boolean }) => void;
   onSetUpnpBridgeToken?: (endpointUrl: string, token: string) => void;
@@ -742,6 +743,11 @@ export default function App() {
     };
   });
   const [bridgeCredentialVersion, setBridgeCredentialVersion] = useState(0);
+  const [serverManagedUpnpSession, setServerManagedUpnpSession] = useState<{
+    managed: boolean;
+    cleanUrl: string;
+    socketUrl: string;
+  } | null>(null);
 
   useMobileWakeLock({
     mode: settings.keepScreenAwake ?? 'always',
@@ -3340,9 +3346,85 @@ export default function App() {
     };
   }, [authUser?.id]);
 
+  // Option A: Fetch server-managed zero-touch UPnP bridge session when signed in (kept strictly in-memory)
+  useEffect(() => {
+    if (!authUser?.id) {
+      setServerManagedUpnpSession(null);
+      return;
+    }
+
+    const token = pbRef.current?.getAuthToken();
+    if (!token) {
+      setServerManagedUpnpSession(null);
+      return;
+    }
+
+    let cancelled = false;
+    const controller = new AbortController();
+
+    const fetchServerManagedUpnpSession = async () => {
+      try {
+        const res = await fetch('/api/upnp/session', {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          if (!cancelled) setServerManagedUpnpSession(null);
+          return;
+        }
+        const data = (await res.json()) as {
+          managed?: boolean;
+          cleanUrl?: string;
+          socketUrl?: string;
+        };
+        if (cancelled) return;
+
+        if (data?.managed && typeof data.socketUrl === 'string' && data.socketUrl.trim()) {
+          const displayCleanUrl = stripBridgeTokenFromUrl(data.cleanUrl || data.socketUrl).trim();
+          setServerManagedUpnpSession({
+            managed: true,
+            cleanUrl: displayCleanUrl,
+            socketUrl: data.socketUrl,
+          });
+          if (displayCleanUrl) {
+            setSettings((prev) =>
+              prev.upnpBridgeUrl === displayCleanUrl
+                ? prev
+                : { ...prev, upnpBridgeUrl: displayCleanUrl }
+            );
+          }
+          setUpnpMode('live');
+          managerRef.current?.upnpAdapter.setBridgeMode('live', data.socketUrl, {
+            serverManaged: true,
+          });
+        } else {
+          setServerManagedUpnpSession(null);
+        }
+      } catch {
+        // Silent fallback to existing client-managed credential flow on network/401/abort errors
+        if (!cancelled) setServerManagedUpnpSession(null);
+      }
+    };
+
+    void fetchServerManagedUpnpSession();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [authUser?.id]);
+
   const handleUpnpModeChange = useCallback(
     (mode: UPnPBridgeMode) => {
       setUpnpMode(mode);
+      if (mode === 'live' && serverManagedUpnpSession?.managed && serverManagedUpnpSession.socketUrl) {
+        managerRef.current?.upnpAdapter.setBridgeMode('live', serverManagedUpnpSession.socketUrl, {
+          serverManaged: true,
+        });
+        return;
+      }
       const resolved = resolveAndAttachBridgeConnection(
         authUser?.id ?? null,
         settings.upnpBridgeUrl,
@@ -3365,7 +3447,13 @@ export default function App() {
         );
       }
     },
-    [authUser?.id, collectLocalAccountPreferences, settings.upnpBridgeUrl, syncBridgeCredentialToCloud]
+    [
+      authUser?.id,
+      collectLocalAccountPreferences,
+      serverManagedUpnpSession,
+      settings.upnpBridgeUrl,
+      syncBridgeCredentialToCloud,
+    ]
   );
 
   const handleUpnpWsUrlChange = useCallback(
@@ -3389,6 +3477,21 @@ export default function App() {
 
   const handleUpnpWsUrlCommit = useCallback(
     (rawUrl: string, options?: { reconnect?: boolean }) => {
+      if (serverManagedUpnpSession?.managed && serverManagedUpnpSession.socketUrl) {
+        if (options?.reconnect) {
+          if (upnpMode !== 'live') {
+            setUpnpMode('live');
+            managerRef.current?.upnpAdapter.setBridgeMode('live', serverManagedUpnpSession.socketUrl, {
+              serverManaged: true,
+            });
+          } else {
+            managerRef.current?.upnpAdapter.refreshDiscovery(serverManagedUpnpSession.socketUrl, {
+              serverManaged: true,
+            });
+          }
+        }
+        return;
+      }
       const resolved = resolveAndAttachBridgeConnection(authUser?.id ?? null, rawUrl, {
         autoCreate: true,
       });
@@ -3423,7 +3526,7 @@ export default function App() {
         }
       }
     },
-    [authUser?.id, showToast, syncBridgeCredentialToCloud, upnpMode]
+    [authUser?.id, serverManagedUpnpSession, showToast, syncBridgeCredentialToCloud, upnpMode]
   );
 
   const handleSetUpnpBridgeToken = useCallback(
@@ -3440,7 +3543,7 @@ export default function App() {
         managerRef.current?.upnpAdapter.refreshDiscovery(saved.cleanUrl);
       }
     },
-    [authUser?.id, showToast, syncBridgeCredentialToCloud, upnpMode]
+    [authUser?.id, serverManagedUpnpSession, showToast, syncBridgeCredentialToCloud, upnpMode]
   );
 
   const handleRotateUpnpBridgeToken = useCallback(
@@ -3457,11 +3560,17 @@ export default function App() {
         managerRef.current?.upnpAdapter.refreshDiscovery(rotated.cleanUrl);
       }
     },
-    [authUser?.id, showToast, syncBridgeCredentialToCloud, upnpMode]
+    [authUser?.id, serverManagedUpnpSession, showToast, syncBridgeCredentialToCloud, upnpMode]
   );
 
   const handleUpnpRefresh = useCallback(() => {
     setUpnpMode('live');
+    if (serverManagedUpnpSession?.managed && serverManagedUpnpSession.socketUrl) {
+      managerRef.current?.upnpAdapter.refreshDiscovery(serverManagedUpnpSession.socketUrl, {
+        serverManaged: true,
+      });
+      return;
+    }
     const resolved = resolveAndAttachBridgeConnection(
       authUser?.id ?? null,
       settings.upnpBridgeUrl,
@@ -3483,7 +3592,13 @@ export default function App() {
         collectLocalAccountPreferences({ upnpBridgeUrl: targetUrl, upnpBridgeMode: 'live' })
       );
     }
-  }, [authUser?.id, collectLocalAccountPreferences, settings.upnpBridgeUrl, syncBridgeCredentialToCloud]);
+  }, [
+    authUser?.id,
+    collectLocalAccountPreferences,
+    serverManagedUpnpSession,
+    settings.upnpBridgeUrl,
+    syncBridgeCredentialToCloud,
+  ]);
 
   const isCurrentSourceRadio = Boolean(
     currentTrack.isLiveRadio || currentTrack.source === 'radio'
@@ -4129,6 +4244,7 @@ export default function App() {
                         onRotateBridgeToken={handleRotateUpnpBridgeToken}
                         authUser={authUser}
                         bridgeCredentialVersion={bridgeCredentialVersion}
+                        isServerManaged={Boolean(serverManagedUpnpSession?.managed)}
                         onRefresh={handleUpnpRefresh}
                         onPlayTrack={handlePlayTrack}
                         onPlayAlbum={handlePlayAlbum}
@@ -4319,6 +4435,7 @@ export default function App() {
                     onOpenUpnpSetup={() => navigateToTab('upnp')}
                     onRefreshUpnp={handleUpnpRefresh}
                     bridgeCredentialVersion={bridgeCredentialVersion}
+                    isUpnpServerManaged={Boolean(serverManagedUpnpSession?.managed)}
                     onUpdateUpnpBridgeUrl={handleUpnpWsUrlChange}
                     onCommitUpnpBridgeUrl={handleUpnpWsUrlCommit}
                     onSetUpnpBridgeToken={handleSetUpnpBridgeToken}

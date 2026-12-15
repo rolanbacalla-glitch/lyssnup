@@ -64,7 +64,11 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
     }
   }
 
-  setBridgeMode(mode: UPnPBridgeMode, wsUrl?: string): void {
+  setBridgeMode(
+    mode: UPnPBridgeMode,
+    wsUrl?: string,
+    options?: { serverManaged?: boolean }
+  ): void {
     this.mode = mode;
     if (wsUrl) {
       this.wsUrl = stripBridgeTokenFromUrl(wsUrl).trim() || this.wsUrl;
@@ -85,22 +89,46 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
         'Local folder mode active. Mount a music folder or switch to Live Node Bridge to discover real UPnP/DLNA servers.'
       );
     } else {
-      this.connectLiveBridge(this.wsUrl);
+      this.connectLiveBridge(options?.serverManaged && wsUrl ? wsUrl : this.wsUrl, options);
     }
   }
 
-  connectLiveBridge(url = this.wsUrl): void {
-    const resolved = resolveAndAttachBridgeConnection(this.activeUserId, url, {
-      autoCreate: true,
-    });
-    const displayUrl = resolved.isValid
-      ? resolved.cleanUrl
-      : stripBridgeTokenFromUrl(url).trim() || DEFAULT_UPNP_BRIDGE_URL;
+  connectLiveBridge(url = this.wsUrl, options?: { serverManaged?: boolean }): void {
+    let displayUrl: string;
+    let socketUrl: string;
+    let authToken: string | undefined;
+    let isValid = false;
+
+    if (options?.serverManaged) {
+      displayUrl = stripBridgeTokenFromUrl(url).trim() || DEFAULT_UPNP_BRIDGE_URL;
+      try {
+        const parsed = new URL(url);
+        if (parsed.protocol === 'ws:' || parsed.protocol === 'wss:') {
+          socketUrl = url;
+          authToken = parsed.searchParams.get('token') || undefined;
+          isValid = true;
+        } else {
+          socketUrl = '';
+        }
+      } catch {
+        socketUrl = '';
+      }
+    } else {
+      const resolved = resolveAndAttachBridgeConnection(this.activeUserId, url, {
+        autoCreate: true,
+      });
+      displayUrl = resolved.isValid
+        ? resolved.cleanUrl
+        : stripBridgeTokenFromUrl(url).trim() || DEFAULT_UPNP_BRIDGE_URL;
+      socketUrl = resolved.socketUrl || '';
+      authToken = resolved.token;
+      isValid = Boolean(resolved.isValid && resolved.socketUrl);
+    }
 
     this.wsUrl = displayUrl;
     this.disconnectSocket();
 
-    if (!resolved.isValid || !resolved.socketUrl) {
+    if (!isValid || !socketUrl) {
       this.socketStatus = 'error';
       connectionStatusStore.reportSource('upnp', {
         phase: 'error',
@@ -124,8 +152,8 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
     this.onDiscoveryChange?.(this.servers, 'connecting', `Connecting to ${displayUrl}...`);
 
     try {
-      // Token is attached strictly at WebSocket handshake time from the user's credential store
-      const ws = new WebSocket(resolved.socketUrl);
+      // Token is attached strictly at WebSocket handshake time (server-managed in-memory or user credential store)
+      const ws = new WebSocket(socketUrl);
       this.socket = ws;
 
       const timeout = window.setTimeout(() => {
@@ -156,10 +184,10 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
         });
         debugLogger.implementation('UPnPBridgeAdapter', `Connected to UPnP WebSocket bridge`, {
           url: sanitizeUrlForLog(displayUrl),
-          tokenAttached: Boolean(resolved.token),
+          tokenAttached: Boolean(authToken),
         });
-        if (resolved.token) {
-          ws.send(JSON.stringify({ type: 'AUTH', token: resolved.token }));
+        if (authToken) {
+          ws.send(JSON.stringify({ type: 'AUTH', token: authToken }));
         }
         ws.send(JSON.stringify({ type: 'DISCOVER_SERVERS' }));
         this.onDiscoveryChange?.(this.servers, 'connected', `Connected to UPnP bridge at ${displayUrl}`);
@@ -243,7 +271,7 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
     }
   }
 
-  refreshDiscovery(nextUrl?: string): void {
+  refreshDiscovery(nextUrl?: string, options?: { serverManaged?: boolean }): void {
     const cleanNext = nextUrl ? stripBridgeTokenFromUrl(nextUrl).trim() : '';
     const urlChanged = Boolean(cleanNext && cleanNext !== this.wsUrl);
     if (cleanNext) {
@@ -260,10 +288,10 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
       return;
     }
 
-    if (!urlChanged && this.socket && this.socket.readyState === WebSocket.OPEN) {
+    if (!urlChanged && !options?.serverManaged && this.socket && this.socket.readyState === WebSocket.OPEN) {
       this.socket.send(JSON.stringify({ type: 'DISCOVER_SERVERS' }));
     } else {
-      this.connectLiveBridge(this.wsUrl);
+      this.connectLiveBridge(options?.serverManaged && nextUrl ? nextUrl : this.wsUrl, options);
     }
   }
 

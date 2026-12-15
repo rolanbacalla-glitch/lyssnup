@@ -51,6 +51,7 @@ interface UPnPNetworkViewProps {
   onRotateBridgeToken?: (endpointUrl: string) => void;
   authUser?: { id: string; email: string; name?: string } | null;
   bridgeCredentialVersion?: number;
+  isServerManaged?: boolean;
   onRefresh: () => void;
   onPlayTrack: (track: Track) => void;
   onPlayAlbum: (albumTracks: Track[], startIndex?: number) => void;
@@ -80,6 +81,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
   onRotateBridgeToken,
   authUser = null,
   bridgeCredentialVersion = 0,
+  isServerManaged = false,
   onRefresh,
   onPlayTrack,
   onPlayAlbum,
@@ -377,6 +379,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
             wsUrl={wsUrl}
             authUser={authUser}
             credentialVersion={bridgeCredentialVersion}
+            isServerManaged={isServerManaged}
             onUrlInput={onWsUrlChange}
             onUrlCommit={(url, opts) => {
               if (onWsUrlCommit) {
