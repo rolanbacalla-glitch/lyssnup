@@ -38,11 +38,12 @@ jobs:
       - name: Verify live deployment
         env:
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          TARGET_URL: ${{ inputs.url || vars.DEPLOY_VERIFY_URL || 'https://verlune.stream' }}
           EXPECTED_RELEASE: ${{ inputs.expected_release }}
           STRICT_MODE: ${{ inputs.strict }}
         run: |
           ARGS=(
-            --url "${{ inputs.url || vars.DEPLOY_VERIFY_URL || 'https://verlune.stream' }}"
+            --url "$TARGET_URL"
             --timeout-ms 120000
             --interval-ms 10000
           )
