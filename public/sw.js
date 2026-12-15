@@ -359,6 +359,29 @@ self.addEventListener('message', (event) => {
         });
       })
     );
+    return;
+  }
+
+  if (data.type === 'VERLUNE_PURGE_CACHES') {
+    event.waitUntil(
+      (async () => {
+        try {
+          const keys = await caches.keys();
+          await Promise.all(
+            keys
+              .filter((k) => k.startsWith(RELEASE_CACHE_PREFIX) || k.startsWith('verlune-shell-'))
+              .map((k) => caches.delete(k))
+          );
+        } catch {
+          // Ignore cache purge errors
+        }
+        await writeState({
+          ...createDefaultState(),
+          swCacheEpoch: SW_CACHE_EPOCH,
+        });
+        reply({ ok: true });
+      })()
+    );
   }
 });
 
@@ -453,9 +476,12 @@ async function handleNavigate(request, event) {
       const candidateHtml = await serveFromReleaseCache(state.candidate, '/');
       if (candidateHtml) return candidateHtml;
     }
-    const shell = await caches.open(SHELL_CACHE).then((c) => c.match('/'));
+    const shell = await caches.open(SHELL_CACHE).then((c) => c.match('/')).catch(() => null);
     if (shell) return shell;
-    throw new Error('Network and cache unavailable');
+    return new Response('Verlune is temporarily unavailable offline.', {
+      status: 503,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    });
   }
 }
 
@@ -479,17 +505,24 @@ async function handleHashedAsset(request, event) {
     if (lkgMatch) return lkgMatch;
   }
 
-  const response = await fetch(request);
-  if (response.ok && state.candidate?.cacheName) {
-    const copy = response.clone();
-    event.waitUntil(
-      caches
-        .open(state.candidate.cacheName)
-        .then((cache) => cache.put(url.pathname, copy))
-        .catch(() => undefined)
-    );
+  try {
+    const response = await fetch(request);
+    if (response.ok && state.candidate?.cacheName) {
+      const copy = response.clone();
+      event.waitUntil(
+        caches
+          .open(state.candidate.cacheName)
+          .then((cache) => cache.put(url.pathname, copy))
+          .catch(() => undefined)
+      );
+    }
+    return response;
+  } catch {
+    return new Response('Asset unavailable', {
+      status: 503,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    });
   }
-  return response;
 }
 
 async function handleBootCriticalFile(request, event) {

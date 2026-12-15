@@ -1,8 +1,11 @@
 (function () {
   var LOG_STORAGE_KEY = 'verlune_debug_logs_v1';
   var GUARD_STORAGE_KEY = 'verlune_boot_guard_v1';
+  var SESSION_RELOAD_CAP_KEY = 'verlune_boot_reload_cap_v1';
   var GUARD_WINDOW_MS = 45000;
+  var MAX_SESSION_RELOADS = 3;
   var SW_TIMEOUT_MS = 1200;
+  var MANIFEST_TIMEOUT_MS = 2000;
 
   window.__VERLUNE_APP_MOUNTED__ = false;
   window.__VERLUNE_BOOT_ERRORS__ = [];
@@ -52,6 +55,7 @@
 
   function sendBeaconDiagnostic(entry) {
     try {
+      var releaseId = getReleaseId();
       var body = JSON.stringify({
         severity: entry.severity,
         category: entry.category,
@@ -61,6 +65,7 @@
         route: entry.route,
         timestamp: entry.timestamp,
         userAgent: navigator.userAgent,
+        context: releaseId ? { releaseId: releaseId } : undefined,
       });
       if (navigator.sendBeacon) {
         navigator.sendBeacon(
@@ -120,22 +125,113 @@
   function readGuard() {
     try {
       var raw = window.localStorage.getItem(GUARD_STORAGE_KEY);
-      if (!raw) return null;
-      var parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' ? parsed : null;
-    } catch (_) {
-      return null;
-    }
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch (_) {}
+    try {
+      var sRaw = window.sessionStorage.getItem(GUARD_STORAGE_KEY);
+      if (sRaw) {
+        var sParsed = JSON.parse(sRaw);
+        if (sParsed && typeof sParsed === 'object') return sParsed;
+      }
+    } catch (_) {}
+    return null;
   }
 
   function writeGuard(guard) {
+    var wrote = false;
     try {
       if (!guard) {
         window.localStorage.removeItem(GUARD_STORAGE_KEY);
       } else {
         window.localStorage.setItem(GUARD_STORAGE_KEY, JSON.stringify(guard));
       }
+      wrote = true;
     } catch (_) {}
+    try {
+      if (!guard) {
+        window.sessionStorage.removeItem(GUARD_STORAGE_KEY);
+      } else {
+        window.sessionStorage.setItem(GUARD_STORAGE_KEY, JSON.stringify(guard));
+      }
+      wrote = true;
+    } catch (_) {}
+    return wrote;
+  }
+
+  function canReloadSafely() {
+    var now = Date.now();
+    try {
+      var raw = window.sessionStorage.getItem(SESSION_RELOAD_CAP_KEY);
+      var timestamps = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(timestamps)) timestamps = [];
+      timestamps = timestamps.filter(function (ts) {
+        return typeof ts === 'number' && now - ts < GUARD_WINDOW_MS;
+      });
+      if (timestamps.length >= MAX_SESSION_RELOADS) {
+        return false;
+      }
+      timestamps.push(now);
+      window.sessionStorage.setItem(SESSION_RELOAD_CAP_KEY, JSON.stringify(timestamps));
+      return true;
+    } catch (_) {
+      // If sessionStorage is unavailable, refuse automatic reload to prevent infinite loops
+      return false;
+    }
+  }
+
+  function clearReloadCap() {
+    try {
+      window.sessionStorage.removeItem(SESSION_RELOAD_CAP_KEY);
+    } catch (_) {}
+  }
+
+  function safeReloadOrOverlay() {
+    if (canReloadSafely()) {
+      window.location.reload();
+      return true;
+    }
+    renderBootRescueOverlay();
+    return false;
+  }
+
+  function checkReleaseManifestDrift(currentReleaseId) {
+    if (!currentReleaseId || !window.fetch) return Promise.resolve(false);
+    return new Promise(function (resolve) {
+      var done = false;
+      var timer = window.setTimeout(function () {
+        if (!done) {
+          done = true;
+          resolve(false);
+        }
+      }, MANIFEST_TIMEOUT_MS);
+
+      window
+        .fetch('/release-manifest.json', { cache: 'no-store' })
+        .then(function (res) {
+          if (!res || !res.ok) return null;
+          return res.json();
+        })
+        .then(function (data) {
+          if (done) return;
+          done = true;
+          window.clearTimeout(timer);
+          if (data && typeof data.releaseId === 'string' && data.releaseId.trim() && data.releaseId.trim() !== currentReleaseId) {
+            resolve(data.releaseId.trim());
+          } else {
+            resolve(false);
+          }
+        })
+        .catch(function () {
+          if (!done) {
+            done = true;
+            window.clearTimeout(timer);
+            resolve(false);
+          }
+        });
+    });
   }
 
   function applySafeModeCleanup() {
@@ -303,6 +399,7 @@
     safeBtn.onclick = function () {
       applySafeModeCleanup();
       writeGuard(null);
+      clearReloadCap();
       window.location.reload();
     };
     row.appendChild(safeBtn);
@@ -321,6 +418,7 @@
       'height:38px;padding:0 18px;border-radius:999px;border:none;background:#ffffff;color:#070709;font-size:12px;font-weight:700;cursor:pointer;';
     reloadBtn.onclick = function () {
       writeGuard(null);
+      clearReloadCap();
       window.location.reload();
     };
     row.appendChild(reloadBtn);
@@ -364,11 +462,26 @@
 
     guard.attempts = (guard.attempts || 0) + 1;
 
-    // Strike 1 for non-timeout errors: give one quick clean reload in case of transient hiccup
+    // Strike 1 for non-timeout errors: give one quick clean reload in case of transient hiccup or release-manifest drift
     if (guard.attempts === 1 && !guard.revertedFrom && reason !== 'mount_timeout') {
-      writeGuard(guard);
-      window.location.reload();
-      return Promise.resolve(true);
+      if (!writeGuard(guard)) {
+        renderBootRescueOverlay();
+        return Promise.resolve(false);
+      }
+      if (reason === 'asset_error') {
+        return checkReleaseManifestDrift(releaseId).then(function (latestReleaseId) {
+          if (latestReleaseId) {
+            recordBootError(
+              'boot.drift',
+              'Release manifest drift detected (' + releaseId + ' -> ' + latestReleaseId + '); reloading latest build',
+              '',
+              'warn'
+            );
+          }
+          return safeReloadOrOverlay();
+        });
+      }
+      return Promise.resolve(safeReloadOrOverlay());
     }
 
     // Strike 2+ (or mount timeout): attempt silent LKG rollback via Service Worker if not already reverted
@@ -401,8 +514,7 @@
             revertedAt: Date.now(),
             safeModeTriedForRelease: guard.safeModeTriedForRelease || null,
           });
-          window.location.reload();
-          return true;
+          return safeReloadOrOverlay();
         }
 
         // No LKG available (e.g. first visit): fall back to Safe Mode state reset once before giving up
@@ -420,8 +532,7 @@
             );
             guard.safeModeTriedForRelease = releaseId;
             writeGuard(guard);
-            window.location.reload();
-            return true;
+            return safeReloadOrOverlay();
           }
         }
 
@@ -446,8 +557,7 @@
           stack,
           'warn'
         );
-        window.location.reload();
-        return Promise.resolve(true);
+        return Promise.resolve(safeReloadOrOverlay());
       }
     }
 
@@ -517,6 +627,7 @@
         };
       }
       writeGuard(null);
+      clearReloadCap();
       if (!releaseId) {
         return Promise.resolve(revertNotice);
       }
@@ -536,6 +647,7 @@
     applySafeModeReset: function () {
       applySafeModeCleanup();
       writeGuard(null);
+      clearReloadCap();
       window.location.reload();
     },
   };

@@ -2,7 +2,9 @@ import { StrictMode, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './hooks/usePWAInstall';
 import App from './App';
+import { CrashKeeperBoundary } from './components/CrashKeeperBoundary';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { initCrashKeeper } from './services/crashKeeper';
 import { debugLogger } from './services/debugLogger';
 import { verifyDiagnosticsOwnerSession } from './services/diagnosticsAccess';
 import { confirmBootHealthyIfStable } from './utils/bootRecoveryBridge';
@@ -38,6 +40,7 @@ if (glitchtipDsn) {
 }
 
 debugLogger.installGlobalDiagnostics();
+initCrashKeeper();
 installTapGestureFeedback();
 
 type RootRouteMode =
@@ -298,7 +301,9 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 if (!handleBrowserOAuthCallbackIfPresent()) {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <RootShell />
+      <CrashKeeperBoundary>
+        <RootShell />
+      </CrashKeeperBoundary>
     </StrictMode>
   );
 
