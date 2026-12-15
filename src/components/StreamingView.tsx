@@ -135,6 +135,7 @@ export interface StreamingViewProps {
   onRotateUpnpBridgeToken?: (endpointUrl: string) => void;
   authUser?: { id: string; email: string; name?: string } | null;
   bridgeCredentialVersion?: number;
+  isUpnpServerManaged?: boolean;
   upnpMode?: UPnPBridgeMode;
   upnpSocketStatus?: UPnPSocketStatus;
   upnpServerCount?: number;
@@ -202,6 +203,7 @@ export const StreamingView = memo(function StreamingView({
   onRotateUpnpBridgeToken,
   authUser = null,
   bridgeCredentialVersion = 0,
+  isUpnpServerManaged = false,
   upnpMode,
   upnpSocketStatus,
   upnpServerCount = 0,
@@ -1119,6 +1121,7 @@ export const StreamingView = memo(function StreamingView({
                     wsUrl={upnpBridgeUrl}
                     authUser={authUser}
                     credentialVersion={bridgeCredentialVersion}
+                    isServerManaged={isUpnpServerManaged}
                     placeholder="ws://localhost:8080/upnp"
                     disabled={!onUpdateUpnpBridgeUrl}
                     showReconnectButton={Boolean(onRefreshUpnp || onCommitUpnpBridgeUrl)}

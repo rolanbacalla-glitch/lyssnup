@@ -17,6 +17,7 @@ export interface BridgeEndpointControlProps {
   credentialVersion?: number;
   placeholder?: string;
   disabled?: boolean;
+  isServerManaged?: boolean;
   showReconnectButton?: boolean;
   reconnectLabel?: string;
   onUrlInput: (rawOrCleanUrl: string) => void;
@@ -40,6 +41,7 @@ export const BridgeEndpointControl = memo(function BridgeEndpointControl({
   credentialVersion = 0,
   placeholder = 'ws://localhost:8080/upnp',
   disabled = false,
+  isServerManaged = false,
   showReconnectButton = true,
   reconnectLabel = 'Reconnect',
   onUrlInput,
@@ -142,17 +144,29 @@ export const BridgeEndpointControl = memo(function BridgeEndpointControl({
             autoComplete="off"
             spellCheck={false}
             value={draftUrl}
-            onChange={(e) => handleInputChange(e.target.value)}
-            onBlur={() => handleCommit(false)}
+            readOnly={isServerManaged}
+            aria-readonly={isServerManaged || undefined}
+            onChange={(e) => {
+              if (isServerManaged) return;
+              handleInputChange(e.target.value);
+            }}
+            onBlur={() => {
+              if (isServerManaged) return;
+              handleCommit(false);
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
-                handleCommit(true);
+                if (!isServerManaged) {
+                  handleCommit(true);
+                }
               }
             }}
             placeholder={placeholder}
             disabled={disabled}
-            className="flex-1 min-h-[44px] sm:min-h-[38px] rounded-xl bg-black/45 border border-white/15 px-3.5 py-2 font-mono-tabular text-xs text-white focus:border-white/40 focus:outline-none disabled:opacity-60"
+            className={`flex-1 min-h-[44px] sm:min-h-[38px] rounded-xl bg-black/45 border border-white/15 px-3.5 py-2 font-mono-tabular text-xs text-white focus:border-white/40 focus:outline-none disabled:opacity-60 ${
+              isServerManaged ? 'opacity-80 cursor-default select-all' : ''
+            }`}
           />
           {showReconnectButton && (
             <button
@@ -168,6 +182,16 @@ export const BridgeEndpointControl = memo(function BridgeEndpointControl({
       </div>
 
       {/* Per-user attached token strip (kept strictly out of the URL input) */}
+      {isServerManaged ? (
+        <div className="rounded-xl border border-emerald-400/20 bg-emerald-500/[0.06] px-3.5 py-2.5">
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+            <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5 sm:mt-0" />
+            <p className="text-xs font-medium text-emerald-200 leading-relaxed">
+              Managed automatically by server — no token editing required
+            </p>
+          </div>
+        </div>
+      ) : (
       <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 space-y-2.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex items-start sm:items-center gap-2.5 min-w-0">
@@ -273,6 +297,7 @@ export const BridgeEndpointControl = memo(function BridgeEndpointControl({
           </p>
         )}
       </div>
+      )}
     </div>
   );
 });

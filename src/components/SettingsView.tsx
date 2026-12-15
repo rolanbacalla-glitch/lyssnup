@@ -182,6 +182,7 @@ export interface SettingsViewProps {
   onOpenUpnpSetup?: () => void;
   onRefreshUpnp?: () => void;
   bridgeCredentialVersion?: number;
+  isUpnpServerManaged?: boolean;
   onUpdateUpnpBridgeUrl?: (url: string) => void;
   onCommitUpnpBridgeUrl?: (url: string, options?: { reconnect?: boolean }) => void;
   onSetUpnpBridgeToken?: (endpointUrl: string, token: string) => void;
@@ -263,6 +264,7 @@ export const SettingsView = memo(function SettingsView({
   onOpenUpnpSetup,
   onRefreshUpnp,
   bridgeCredentialVersion = 0,
+  isUpnpServerManaged = false,
   onUpdateUpnpBridgeUrl,
   onCommitUpnpBridgeUrl,
   onSetUpnpBridgeToken,
@@ -618,6 +620,7 @@ export const SettingsView = memo(function SettingsView({
             onRotateUpnpBridgeToken={onRotateUpnpBridgeToken}
             authUser={authUser}
             bridgeCredentialVersion={bridgeCredentialVersion}
+            isUpnpServerManaged={isUpnpServerManaged}
             upnpMode={upnpMode}
             upnpSocketStatus={upnpSocketStatus}
             upnpServerCount={upnpServerCount}
@@ -1215,6 +1218,7 @@ export const SettingsView = memo(function SettingsView({
               wsUrl={settings.upnpBridgeUrl}
               authUser={authUser}
               credentialVersion={bridgeCredentialVersion}
+              isServerManaged={isUpnpServerManaged}
               showReconnectButton={Boolean(onRefreshUpnp || onCommitUpnpBridgeUrl)}
               onUrlInput={(url) =>
                 onUpdateUpnpBridgeUrl
