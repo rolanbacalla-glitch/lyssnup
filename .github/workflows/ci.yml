@@ -15,6 +15,32 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Verify bun.lock matches package.json
+        run: |
+          node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const rawLock = fs.readFileSync("bun.lock", "utf8").replace(/,\s*([}\]])/g, "$1");
+            const lock = JSON.parse(rawLock);
+            const root = lock.workspaces?.[""] || {};
+            const errors = [];
+            for (const field of ["dependencies", "devDependencies"]) {
+              const p = pkg[field] || {};
+              const l = root[field] || {};
+              for (const [name, ver] of Object.entries(p)) {
+                if (!(name in l)) errors.push(`Missing in bun.lock ${field}: ${name}@${ver}`);
+                else if (l[name] !== ver) errors.push(`Version mismatch in ${field} for ${name}: package.json=${ver}, bun.lock=${l[name]}`);
+              }
+              for (const name of Object.keys(l)) {
+                if (!(name in p)) errors.push(`Stale/removed package in bun.lock ${field}: ${name}@${l[name]}`);
+              }
+            }
+            if (errors.length) {
+              console.error("Lockfile drift detected between package.json and bun.lock:\n" + errors.map(e => "  - " + e).join("\n"));
+              process.exit(1);
+            }
+            console.log("bun.lock matches package.json dependencies and devDependencies.");
+          '
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm run test
