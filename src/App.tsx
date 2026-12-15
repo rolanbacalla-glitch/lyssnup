@@ -31,6 +31,16 @@ import {
   type ConnectionActionKind,
   type ManagedSourceBucket,
 } from './services/connectionStatusStore';
+import {
+  loadStoredBridgeUrl,
+  mergeSyncedUserBridgeCredentials,
+  resolveAndAttachBridgeConnection,
+  rotateUserBridgeToken,
+  setManualBridgeToken,
+  stripBridgeTokenFromUrl,
+  urlContainsEmbeddedToken,
+  type UserBridgeCredential,
+} from './services/upnpBridgeCredentials';
 import { AmbientMeshBackground } from './components/AmbientMeshBackground';
 import { BottomControlDock } from './components/BottomControlDock';
 import { getInitialVisualizerMode, type VisualizerMode } from './components/FrequencyVisualizer';
@@ -63,6 +73,11 @@ const CommandPaletteModal = lazyWithRetry(() =>
 const DiagnosticsModal = lazyWithRetry(() =>
   import('./components/DiagnosticsModal').then((m) => ({
     default: m.DiagnosticsModal,
+  }))
+);
+const FeedbackModal = lazyWithRetry(() =>
+  import('./components/FeedbackModal').then((m) => ({
+    default: m.FeedbackModal,
   }))
 );
 const KioskStageModal = lazyWithRetry(() =>
@@ -171,6 +186,11 @@ type SettingsViewContractProps = ComponentProps<typeof SettingsView> & {
   upnpServerCount?: number;
   onOpenUpnpSetup?: () => void;
   onRefreshUpnp?: () => void;
+  bridgeCredentialVersion?: number;
+  onUpdateUpnpBridgeUrl?: (url: string) => void;
+  onCommitUpnpBridgeUrl?: (url: string, options?: { reconnect?: boolean }) => void;
+  onSetUpnpBridgeToken?: (endpointUrl: string, token: string) => void;
+  onRotateUpnpBridgeToken?: (endpointUrl: string) => void;
   localFolderCount?: number;
   savedLocalFolderCount?: number;
   localTrackCount?: number;
@@ -463,6 +483,8 @@ export default function App() {
   const [hasOpenedCarMode, setHasOpenedCarMode] = useState<boolean>(false);
   const [isWalkthroughOpen, setIsWalkthroughOpen] = useState<boolean>(false);
   const [hasOpenedWalkthrough, setHasOpenedWalkthrough] = useState<boolean>(false);
+  const [isFeedbackOpen, setIsFeedbackOpen] = useState<boolean>(false);
+  const [hasOpenedFeedback, setHasOpenedFeedback] = useState<boolean>(false);
   const [isSplashOpen, setIsSplashOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     if (parsePresetFromUrl(window.location.search)) return false;
@@ -692,10 +714,11 @@ export default function App() {
           ? 0.5
           : 1.1,
       targetSampleRate: '96 kHz',
-      upnpBridgeUrl: 'ws://localhost:8080/upnp',
+      upnpBridgeUrl: loadStoredBridgeUrl(),
       pocketbaseUrl: import.meta.env.VITE_POCKETBASE_URL || 'https://pb.verlune.stream',
     };
   });
+  const [bridgeCredentialVersion, setBridgeCredentialVersion] = useState(0);
 
   useMobileWakeLock({
     mode: settings.keepScreenAwake ?? 'always',
@@ -2823,6 +2846,26 @@ export default function App() {
         }
       }
 
+      if (normalizedPatch.upnpBridgeUrl !== undefined) {
+        const rawUrl = normalizedPatch.upnpBridgeUrl;
+        if (urlContainsEmbeddedToken(rawUrl)) {
+          const resolved = resolveAndAttachBridgeConnection(authUser?.id ?? null, rawUrl, {
+            autoCreate: true,
+          });
+          normalizedPatch = {
+            ...normalizedPatch,
+            upnpBridgeUrl: resolved.isValid
+              ? resolved.cleanUrl
+              : stripBridgeTokenFromUrl(rawUrl),
+          };
+          managerRef.current?.upnpAdapter.updateBridgeUrl(normalizedPatch.upnpBridgeUrl!);
+          setBridgeCredentialVersion((v) => v + 1);
+          if (authUser?.id && resolved.credential) {
+            void pbRef.current?.saveBridgeCredential(resolved.credential);
+          }
+        }
+      }
+
       setSettings((prev) => ({ ...prev, ...normalizedPatch, ...nextSensitivityPatch }));
       if (patch.preferredStreamingQuality) {
         const nextTier = patch.preferredStreamingQuality;
@@ -2842,7 +2885,7 @@ export default function App() {
         setCatalogTracks((prev) => prev.map((t) => applyQualityToTrack(t, nextTier)));
       }
     },
-    []
+    [authUser?.id]
   );
 
   const handleApplyFeaturedPreset = useCallback(
@@ -3163,21 +3206,182 @@ export default function App() {
     []
   );
 
+  const syncBridgeCredentialToCloud = useCallback(
+    (credential: UserBridgeCredential | null) => {
+      if (!authUser?.id || !credential) return;
+      void pbRef.current?.saveBridgeCredential(credential);
+    },
+    [authUser?.id]
+  );
+
+  // Keep UPnP bridge adapter bound to the signed-in user and sync saved bridge tokens from PocketBase
+  useEffect(() => {
+    const userId = authUser?.id ?? null;
+    managerRef.current?.upnpAdapter.setActiveUser(userId);
+    const storedCleanUrl = loadStoredBridgeUrl(userId);
+    setSettings((prev) =>
+      prev.upnpBridgeUrl === storedCleanUrl ? prev : { ...prev, upnpBridgeUrl: storedCleanUrl }
+    );
+    managerRef.current?.upnpAdapter.updateBridgeUrl(storedCleanUrl);
+
+    let cancelled = false;
+    const hydrateCredentials = async () => {
+      if (userId && pbRef.current) {
+        const remote = await pbRef.current.loadBridgeCredentials();
+        if (cancelled) return;
+        if (remote.length > 0) {
+          mergeSyncedUserBridgeCredentials(userId, remote);
+        }
+      }
+      const resolved = resolveAndAttachBridgeConnection(userId, storedCleanUrl, {
+        autoCreate: true,
+      });
+      if (cancelled) return;
+      if (userId && resolved.credential && resolved.resolutionAction !== 'attached') {
+        void pbRef.current?.saveBridgeCredential(resolved.credential);
+      }
+      setBridgeCredentialVersion((v) => v + 1);
+    };
+
+    void hydrateCredentials();
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser?.id]);
+
   const handleUpnpModeChange = useCallback(
     (mode: UPnPBridgeMode) => {
       setUpnpMode(mode);
-      managerRef.current?.upnpAdapter.setBridgeMode(mode, settings.upnpBridgeUrl);
+      const resolved = resolveAndAttachBridgeConnection(
+        authUser?.id ?? null,
+        settings.upnpBridgeUrl,
+        { autoCreate: true }
+      );
+      const targetUrl = resolved.isValid
+        ? resolved.cleanUrl
+        : stripBridgeTokenFromUrl(settings.upnpBridgeUrl);
+      if (resolved.isValid && resolved.cleanUrl !== settings.upnpBridgeUrl) {
+        setSettings((prev) => ({ ...prev, upnpBridgeUrl: resolved.cleanUrl }));
+      }
+      if (resolved.credential) {
+        setBridgeCredentialVersion((v) => v + 1);
+        syncBridgeCredentialToCloud(resolved.credential);
+      }
+      managerRef.current?.upnpAdapter.setBridgeMode(mode, targetUrl);
     },
-    [settings.upnpBridgeUrl]
+    [authUser?.id, settings.upnpBridgeUrl, syncBridgeCredentialToCloud]
   );
 
-  const handleUpnpWsUrlChange = useCallback((url: string) => {
-    setSettings((prev) => ({ ...prev, upnpBridgeUrl: url }));
-  }, []);
+  const handleUpnpWsUrlChange = useCallback(
+    (rawUrl: string) => {
+      if (urlContainsEmbeddedToken(rawUrl)) {
+        const resolved = resolveAndAttachBridgeConnection(authUser?.id ?? null, rawUrl, {
+          autoCreate: true,
+        });
+        const clean = resolved.isValid ? resolved.cleanUrl : stripBridgeTokenFromUrl(rawUrl);
+        setSettings((prev) => ({ ...prev, upnpBridgeUrl: clean }));
+        managerRef.current?.upnpAdapter.updateBridgeUrl(clean);
+        setBridgeCredentialVersion((v) => v + 1);
+        syncBridgeCredentialToCloud(resolved.credential);
+        showToast('Bridge token moved out of the URL and attached to your account');
+        return;
+      }
+      setSettings((prev) => ({ ...prev, upnpBridgeUrl: rawUrl }));
+    },
+    [authUser?.id, showToast, syncBridgeCredentialToCloud]
+  );
+
+  const handleUpnpWsUrlCommit = useCallback(
+    (rawUrl: string, options?: { reconnect?: boolean }) => {
+      const resolved = resolveAndAttachBridgeConnection(authUser?.id ?? null, rawUrl, {
+        autoCreate: true,
+      });
+      if (!resolved.isValid) {
+        if (options?.reconnect) {
+          showToast('Enter a valid ws:// or wss:// bridge address');
+        }
+        return;
+      }
+
+      setSettings((prev) =>
+        prev.upnpBridgeUrl === resolved.cleanUrl
+          ? prev
+          : { ...prev, upnpBridgeUrl: resolved.cleanUrl }
+      );
+      managerRef.current?.upnpAdapter.updateBridgeUrl(resolved.cleanUrl);
+      setBridgeCredentialVersion((v) => v + 1);
+      syncBridgeCredentialToCloud(resolved.credential);
+
+      if (resolved.resolutionAction === 'extracted') {
+        showToast('Bridge token extracted from URL and attached to your account');
+      } else if (resolved.resolutionAction === 'created') {
+        showToast('Created and attached a bridge token for this address');
+      }
+
+      if (options?.reconnect) {
+        if (upnpMode !== 'live') {
+          setUpnpMode('live');
+          managerRef.current?.upnpAdapter.setBridgeMode('live', resolved.cleanUrl);
+        } else {
+          managerRef.current?.upnpAdapter.refreshDiscovery(resolved.cleanUrl);
+        }
+      }
+    },
+    [authUser?.id, showToast, syncBridgeCredentialToCloud, upnpMode]
+  );
+
+  const handleSetUpnpBridgeToken = useCallback(
+    (endpointUrl: string, token: string) => {
+      const saved = setManualBridgeToken(authUser?.id ?? null, endpointUrl, token);
+      if (!saved) {
+        showToast('Enter a valid bridge address and token');
+        return;
+      }
+      setBridgeCredentialVersion((v) => v + 1);
+      syncBridgeCredentialToCloud(saved);
+      showToast('Saved custom bridge token to your account');
+      if (upnpMode === 'live') {
+        managerRef.current?.upnpAdapter.refreshDiscovery(saved.cleanUrl);
+      }
+    },
+    [authUser?.id, showToast, syncBridgeCredentialToCloud, upnpMode]
+  );
+
+  const handleRotateUpnpBridgeToken = useCallback(
+    (endpointUrl: string) => {
+      const rotated = rotateUserBridgeToken(authUser?.id ?? null, endpointUrl);
+      if (!rotated) {
+        showToast('Enter a valid bridge address first');
+        return;
+      }
+      setBridgeCredentialVersion((v) => v + 1);
+      syncBridgeCredentialToCloud(rotated);
+      showToast('Generated a new bridge token for your account');
+      if (upnpMode === 'live') {
+        managerRef.current?.upnpAdapter.refreshDiscovery(rotated.cleanUrl);
+      }
+    },
+    [authUser?.id, showToast, syncBridgeCredentialToCloud, upnpMode]
+  );
 
   const handleUpnpRefresh = useCallback(() => {
-    managerRef.current?.upnpAdapter.refreshDiscovery();
-  }, []);
+    const resolved = resolveAndAttachBridgeConnection(
+      authUser?.id ?? null,
+      settings.upnpBridgeUrl,
+      { autoCreate: true }
+    );
+    const targetUrl = resolved.isValid
+      ? resolved.cleanUrl
+      : stripBridgeTokenFromUrl(settings.upnpBridgeUrl);
+    if (resolved.isValid && resolved.cleanUrl !== settings.upnpBridgeUrl) {
+      setSettings((prev) => ({ ...prev, upnpBridgeUrl: resolved.cleanUrl }));
+    }
+    if (resolved.credential) {
+      setBridgeCredentialVersion((v) => v + 1);
+      syncBridgeCredentialToCloud(resolved.credential);
+    }
+    managerRef.current?.upnpAdapter.refreshDiscovery(targetUrl);
+  }, [authUser?.id, settings.upnpBridgeUrl, syncBridgeCredentialToCloud]);
 
   const isCurrentSourceRadio = Boolean(
     currentTrack.isLiveRadio || currentTrack.source === 'radio'
@@ -3701,6 +3905,11 @@ export default function App() {
                         onToggleFavoriteTrack={handleToggleFavoriteTrack}
                         onModeChange={handleUpnpModeChange}
                         onWsUrlChange={handleUpnpWsUrlChange}
+                        onWsUrlCommit={handleUpnpWsUrlCommit}
+                        onSetBridgeToken={handleSetUpnpBridgeToken}
+                        onRotateBridgeToken={handleRotateUpnpBridgeToken}
+                        authUser={authUser}
+                        bridgeCredentialVersion={bridgeCredentialVersion}
                         onRefresh={handleUpnpRefresh}
                         onPlayTrack={handlePlayTrack}
                         onPlayAlbum={handlePlayAlbum}
@@ -3890,6 +4099,11 @@ export default function App() {
                     upnpServerCount={upnpServers.length}
                     onOpenUpnpSetup={() => navigateToTab('upnp')}
                     onRefreshUpnp={handleUpnpRefresh}
+                    bridgeCredentialVersion={bridgeCredentialVersion}
+                    onUpdateUpnpBridgeUrl={handleUpnpWsUrlChange}
+                    onCommitUpnpBridgeUrl={handleUpnpWsUrlCommit}
+                    onSetUpnpBridgeToken={handleSetUpnpBridgeToken}
+                    onRotateUpnpBridgeToken={handleRotateUpnpBridgeToken}
                     localFolderCount={connectedFolderIds.length}
                     savedLocalFolderCount={savedFolderHandles.length}
                     localTrackCount={
@@ -3966,6 +4180,10 @@ export default function App() {
                     onSelectTab={(tab) => navigateToTab(tab)}
                     onOpenShortcuts={() => setIsShortcutsOpen(true)}
                     onOpenWalkthrough={() => setIsWalkthroughOpen(true)}
+                    onOpenFeedback={() => {
+                      setHasOpenedFeedback(true);
+                      setIsFeedbackOpen(true);
+                    }}
                     onShowToast={showToast}
                   />
                 )}
@@ -4373,7 +4591,41 @@ export default function App() {
           setIsSplashOpen(false);
           setIsWalkthroughOpen(true);
         }}
+        onOpenFeedback={() => {
+          setHasOpenedFeedback(true);
+          setIsFeedbackOpen(true);
+        }}
       />
+      {hasOpenedFeedback && (
+        <Suspense fallback={null}>
+          <FeedbackModal
+            isOpen={isFeedbackOpen}
+            defaultEmail={authUser?.email ?? ''}
+            onClose={() => setIsFeedbackOpen(false)}
+            onSubmitRemote={async (submission) => {
+              if (!pbRef.current) return false;
+              return pbRef.current.submitFeedback({
+                referenceId: submission.referenceId,
+                kind: submission.kind,
+                title: submission.title,
+                details: submission.details,
+                area: submission.area,
+                severity: submission.severity,
+                contactEmail: submission.contactEmail,
+                context: submission.context
+                  ? { ...submission.context }
+                  : undefined,
+                createdAt: submission.createdAt,
+              });
+            }}
+            onSubmitted={(submission) => {
+              showToast(
+                `${submission.kind === 'bug' ? 'Bug report' : 'Feature request'} recorded (${submission.referenceId})`
+              );
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

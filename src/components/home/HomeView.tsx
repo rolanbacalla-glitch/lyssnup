@@ -179,21 +179,13 @@ export const HomeView = memo(function HomeView({
                         )}
                       </button>
 
-                      {/* Type badge */}
-                      <span className="pointer-events-none absolute left-2 top-2 inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/70 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
-                        {entry.isLive && (
-                          <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
-                        )}
-                        {entry.kindLabel}
-                      </span>
-
-                      {/* Remove button */}
+                      {/* Remove button (desktop mouse hover only — never overlays artwork on mobile & tablet) */}
                       {entry.recentItem && (
                         <button
                           type="button"
                           onClick={() => onRemoveRecentItem(entry.key)}
                           aria-label={`Remove ${entry.title}`}
-                          className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/75 text-white/80 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-white transition-opacity"
+                          className="hidden [@media(hover:hover)_and_(pointer:fine)]:flex absolute right-1.5 top-1.5 h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/75 text-white/80 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-white transition-opacity"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -224,6 +216,7 @@ export const HomeView = memo(function HomeView({
                       </p>
                       <p className="text-xs text-[#9CA3AF] truncate">{entry.subtitle}</p>
                       <p className="mt-1 font-mono-tabular text-[11px] text-[#9CA3AF]/90 truncate">
+                        {entry.kindLabel} ·{' '}
                         {entry.timeLeftLabel
                           ? entry.timeLeftLabel
                           : isCurrent && isPlaying
@@ -298,17 +291,13 @@ export const HomeView = memo(function HomeView({
                         <Disc3 className="h-9 w-9 text-white/40" />
                       </div>
                     )}
-                    {album.qualityBadge && (
-                      <span className="absolute bottom-2 left-2 rounded-md border border-white/15 bg-black/75 px-1.5 py-0.5 font-mono-tabular text-[10px] font-semibold text-white backdrop-blur-sm">
-                        {album.qualityBadge}
-                      </span>
-                    )}
                   </div>
                   <p className="mt-2.5 font-display text-sm font-semibold text-white truncate">
                     {album.title}
                   </p>
                   <p className="text-xs text-[#9CA3AF] truncate">{album.artist}</p>
                   <p className="mt-0.5 text-[11px] text-[#9CA3AF]/80 truncate">
+                    {album.qualityBadge ? `${album.qualityBadge} · ` : ''}
                     {album.sourceLabel} · {album.trackCount}{' '}
                     {album.trackCount === 1 ? 'track' : 'tracks'}
                   </p>

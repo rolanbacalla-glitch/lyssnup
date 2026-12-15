@@ -15,6 +15,7 @@ import {
   Eye,
   Info,
   Layers,
+  MessageSquarePlus,
   Minimize2,
   MonitorDown,
   RefreshCw,
@@ -51,6 +52,7 @@ import type {
 } from '../types/media';
 import { DesktopAppInstallView } from './DesktopAppInstallView';
 import { getInitialVisualizerMode, VISUALIZER_MODES } from './FrequencyVisualizer';
+import { BridgeEndpointControl } from './settings/BridgeEndpointControl';
 import { StreamingView } from './StreamingView';
 
 export type SettingsSectionId =
@@ -139,6 +141,7 @@ export interface SettingsViewProps {
   onSelectTab?: (tab: NavTab) => void;
   onOpenShortcuts?: () => void;
   onOpenWalkthrough?: () => void;
+  onOpenFeedback?: () => void;
   onShowToast?: (message: string) => void;
   // Optional Sources & Install wiring (provided by App.tsx / nav)
   streamingProviders?: StreamingProviderState[];
@@ -164,6 +167,11 @@ export interface SettingsViewProps {
   upnpServerCount?: number;
   onOpenUpnpSetup?: () => void;
   onRefreshUpnp?: () => void;
+  bridgeCredentialVersion?: number;
+  onUpdateUpnpBridgeUrl?: (url: string) => void;
+  onCommitUpnpBridgeUrl?: (url: string, options?: { reconnect?: boolean }) => void;
+  onSetUpnpBridgeToken?: (endpointUrl: string, token: string) => void;
+  onRotateUpnpBridgeToken?: (endpointUrl: string) => void;
   localFolderCount?: number;
   savedLocalFolderCount?: number;
   localTrackCount?: number;
@@ -216,6 +224,7 @@ export const SettingsView = memo(function SettingsView({
   onSelectTab,
   onOpenShortcuts,
   onOpenWalkthrough,
+  onOpenFeedback,
   onShowToast,
   streamingProviders,
   spotifyUser,
@@ -234,6 +243,11 @@ export const SettingsView = memo(function SettingsView({
   upnpServerCount,
   onOpenUpnpSetup,
   onRefreshUpnp,
+  bridgeCredentialVersion = 0,
+  onUpdateUpnpBridgeUrl,
+  onCommitUpnpBridgeUrl,
+  onSetUpnpBridgeToken,
+  onRotateUpnpBridgeToken,
   localFolderCount,
   savedLocalFolderCount,
   localTrackCount,
@@ -566,7 +580,14 @@ export const SettingsView = memo(function SettingsView({
             onUpdateProvider={onUpdateProvider}
             onChangeProviderQuality={onChangeProviderQuality}
             upnpBridgeUrl={settings.upnpBridgeUrl}
-            onUpdateUpnpBridgeUrl={(url) => onUpdateSettings({ upnpBridgeUrl: url })}
+            onUpdateUpnpBridgeUrl={
+              onUpdateUpnpBridgeUrl ?? ((url) => onUpdateSettings({ upnpBridgeUrl: url }))
+            }
+            onCommitUpnpBridgeUrl={onCommitUpnpBridgeUrl}
+            onSetUpnpBridgeToken={onSetUpnpBridgeToken}
+            onRotateUpnpBridgeToken={onRotateUpnpBridgeToken}
+            authUser={authUser}
+            bridgeCredentialVersion={bridgeCredentialVersion}
             upnpMode={upnpMode}
             upnpSocketStatus={upnpSocketStatus}
             upnpServerCount={upnpServerCount}
@@ -679,6 +700,17 @@ export const SettingsView = memo(function SettingsView({
                 >
                   <Compass className="h-3.5 w-3.5" />
                   <span>Product Tour</span>
+                </button>
+              )}
+
+              {onOpenFeedback && (
+                <button
+                  type="button"
+                  onClick={onOpenFeedback}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-2 text-xs font-medium text-white hover:bg-white/[0.12] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <MessageSquarePlus className="h-3.5 w-3.5" />
+                  <span>Report Bug / Request Feature</span>
                 </button>
               )}
             </div>
@@ -1147,21 +1179,29 @@ export const SettingsView = memo(function SettingsView({
               </div>
             </div>
 
-            <div className="space-y-2">
-              <label
-                htmlFor="upnp-bridge-url-input"
-                className="block text-xs font-medium text-[#D1D5DB]"
-              >
-                Network bridge WebSocket URL
-              </label>
-              <input
-                id="upnp-bridge-url-input"
-                type="text"
-                value={settings.upnpBridgeUrl}
-                onChange={(e) => onUpdateSettings({ upnpBridgeUrl: e.target.value })}
-                className="w-full rounded-xl bg-black/45 border border-white/15 px-3.5 py-2.5 font-mono-tabular text-xs text-white focus:border-white/40 focus:outline-none"
-              />
-            </div>
+            <BridgeEndpointControl
+              id="upnp-bridge-url-input"
+              label="Network bridge WebSocket URL"
+              wsUrl={settings.upnpBridgeUrl}
+              authUser={authUser}
+              credentialVersion={bridgeCredentialVersion}
+              showReconnectButton={Boolean(onRefreshUpnp || onCommitUpnpBridgeUrl)}
+              onUrlInput={(url) =>
+                onUpdateUpnpBridgeUrl
+                  ? onUpdateUpnpBridgeUrl(url)
+                  : onUpdateSettings({ upnpBridgeUrl: url })
+              }
+              onUrlCommit={(url, opts) => {
+                if (onCommitUpnpBridgeUrl) {
+                  onCommitUpnpBridgeUrl(url, opts);
+                } else {
+                  onUpdateSettings({ upnpBridgeUrl: url });
+                  if (opts?.reconnect) onRefreshUpnp?.();
+                }
+              }}
+              onSetCustomToken={onSetUpnpBridgeToken}
+              onRotateToken={onRotateUpnpBridgeToken}
+            />
           </div>
 
           <div className="border-t border-white/10 pt-4 space-y-1.5 text-xs text-[#9CA3AF]">

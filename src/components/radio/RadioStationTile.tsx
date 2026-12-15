@@ -102,37 +102,16 @@ export const RadioStationTile = memo(function RadioStationTile({
             }`}
           />
 
-          {/* Subtle gradient scrim for top badges & bottom play indicator */}
+          {/* Subtle hover scrim & play indicator on desktop mouse hover only — artwork stays clean on mobile & tablet */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-black/35"
+            className="hidden [@media(hover:hover)_and_(pointer:fine)]:block pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 motion-reduce:transition-none"
           />
 
-          {/* Live / On Air indicator */}
-          <span
-            className={`absolute left-2.5 top-2.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono-tabular text-[10px] font-bold uppercase tracking-wider backdrop-blur-md ${
-              isPlayingNow
-                ? 'bg-rose-600/90 text-white'
-                : 'bg-black/60 text-white/95 border border-white/15'
-            }`}
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                isPlayingNow
-                  ? 'bg-white animate-pulse motion-reduce:animate-none'
-                  : 'bg-rose-500'
-              }`}
-            />
-            <span>{isPlayingNow ? 'On Air' : 'Live'}</span>
-          </span>
-
-          {/* Play badge on hover / active */}
           <span
             aria-hidden="true"
-            className={`absolute bottom-2.5 right-2.5 flex h-10 w-10 items-center justify-center rounded-full shadow-lg transition-opacity duration-200 motion-reduce:transition-none ${
-              isPlayingNow
-                ? 'bg-rose-500 text-white opacity-100'
-                : 'bg-white text-[#070709] opacity-90 sm:opacity-0 sm:group-hover:opacity-100'
+            className={`hidden [@media(hover:hover)_and_(pointer:fine)]:flex absolute bottom-2.5 right-2.5 h-10 w-10 items-center justify-center rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200 motion-reduce:transition-none ${
+              isPlayingNow ? 'bg-rose-500 text-white' : 'bg-white text-[#070709]'
             }`}
           >
             <Play className="h-4 w-4 fill-current translate-x-[1px]" />
@@ -140,8 +119,14 @@ export const RadioStationTile = memo(function RadioStationTile({
         </div>
 
         {/* Station metadata */}
-        <div className="flex flex-1 flex-col justify-between gap-2 p-3 sm:p-3.5">
+        <div className="flex flex-1 flex-col justify-between gap-1.5 px-3 pt-3 pb-1.5 sm:px-3.5 sm:pt-3.5">
           <div className="space-y-1 min-w-0">
+            {isPlayingNow && (
+              <p className="inline-flex items-center gap-1.5 font-mono-tabular text-[10px] font-bold uppercase tracking-wider text-rose-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-rose-500 animate-pulse motion-reduce:animate-none" />
+                <span>On Air</span>
+              </p>
+            )}
             <p className="font-display text-sm sm:text-[15px] font-semibold leading-snug text-white truncate">
               {station.name}
             </p>
@@ -158,35 +143,37 @@ export const RadioStationTile = memo(function RadioStationTile({
               </p>
             )}
           </div>
-
-          <p className="font-mono-tabular text-[11px] font-medium text-[#9CA3AF] truncate">
-            {bitrateCodec}
-          </p>
         </div>
       </button>
 
-      {/* Sibling Favourite toggle button (>= 44x44pt tap target) */}
-      <button
-        type="button"
-        onClick={() => onToggleFavourite(station)}
-        aria-label={
-          isFavourite
-            ? `Remove ${station.name} from favourites`
-            : `Save ${station.name} to favourites`
-        }
-        aria-pressed={isFavourite}
-        className={`absolute right-1.5 top-1.5 z-10 flex h-11 w-11 items-center justify-center rounded-full backdrop-blur-md transition-transform duration-150 motion-reduce:transition-none active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
-          isFavourite
-            ? 'bg-black/65 text-rose-400'
-            : 'bg-black/45 text-white/80 hover:bg-black/65 hover:text-white'
-        }`}
-      >
-        <Heart
-          className={`h-[18px] w-[18px] ${
-            isFavourite ? 'fill-rose-400 text-rose-400' : ''
+      {/* Bottom footer row: bitrate/codec metadata + favourite toggle below artwork */}
+      <div className="flex items-center justify-between gap-2 px-3 pb-2 sm:px-3.5 sm:pb-2.5">
+        <p className="font-mono-tabular text-[11px] font-medium text-[#9CA3AF] truncate">
+          {bitrateCodec}
+        </p>
+
+        <button
+          type="button"
+          onClick={() => onToggleFavourite(station)}
+          aria-label={
+            isFavourite
+              ? `Remove ${station.name} from favourites`
+              : `Save ${station.name} to favourites`
+          }
+          aria-pressed={isFavourite}
+          className={`verlune-dock-plain-icon -mr-1.5 flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full transition-transform duration-150 motion-reduce:transition-none active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 ${
+            isFavourite
+              ? 'text-rose-400 hover:text-rose-300'
+              : 'text-[#9CA3AF] hover:text-white'
           }`}
-        />
-      </button>
+        >
+          <Heart
+            className={`h-[18px] w-[18px] ${
+              isFavourite ? 'fill-rose-400 text-rose-400' : ''
+            }`}
+          />
+        </button>
+      </div>
     </div>
   );
 });

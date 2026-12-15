@@ -217,7 +217,7 @@ export const EpisodeCard = memo(function EpisodeCard({
                 <Podcast className="h-6 w-6 text-white/40" />
               </div>
             )}
-            <span className="absolute inset-0 flex items-center justify-center bg-black/35 group-hover:bg-black/50 transition-colors">
+            <span className="hidden [@media(hover:hover)_and_(pointer:fine)]:flex absolute inset-0 items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity">
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#070709] shadow-md group-hover:scale-105 transition-transform">
                 <Play className="h-4 w-4 fill-current translate-x-[1px]" />
               </span>

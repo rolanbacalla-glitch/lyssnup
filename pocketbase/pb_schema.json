@@ -183,5 +183,68 @@
     "createRule": "@request.auth.id != \"\" && @request.data.user = @request.auth.id",
     "updateRule": "@request.auth.id != \"\" && user = @request.auth.id && (@request.data.user:isset = false || @request.data.user = @request.auth.id)",
     "deleteRule": "@request.auth.id != \"\" && user = @request.auth.id"
+  },
+  {
+    "name": "upnp_bridge_credentials",
+    "type": "base",
+    "system": false,
+    "schema": [
+      {
+        "name": "user",
+        "type": "relation",
+        "required": true,
+        "options": {
+          "collectionId": "_pb_users_auth_",
+          "cascadeDelete": true,
+          "minSelect": null,
+          "maxSelect": 1,
+          "displayFields": ["email"]
+        }
+      },
+      { "name": "endpoint_key", "type": "text", "required": true },
+      { "name": "origin_key", "type": "text", "required": false },
+      { "name": "clean_url", "type": "text", "required": false },
+      { "name": "bridge_token", "type": "text", "required": true },
+      { "name": "param_name", "type": "text", "required": false },
+      { "name": "updated_at", "type": "text", "required": false }
+    ],
+    "listRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "viewRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "createRule": "@request.auth.id != \"\" && @request.data.user = @request.auth.id",
+    "updateRule": "@request.auth.id != \"\" && user = @request.auth.id && (@request.data.user:isset = false || @request.data.user = @request.auth.id)",
+    "deleteRule": "@request.auth.id != \"\" && user = @request.auth.id"
+  },
+  {
+    "name": "user_feedback",
+    "type": "base",
+    "system": false,
+    "schema": [
+      {
+        "name": "user",
+        "type": "relation",
+        "required": false,
+        "options": {
+          "collectionId": "_pb_users_auth_",
+          "cascadeDelete": false,
+          "minSelect": null,
+          "maxSelect": 1,
+          "displayFields": ["email"]
+        }
+      },
+      { "name": "reference_id", "type": "text", "required": true },
+      { "name": "kind", "type": "text", "required": true },
+      { "name": "title", "type": "text", "required": true },
+      { "name": "details", "type": "text", "required": true },
+      { "name": "area", "type": "text", "required": false },
+      { "name": "severity", "type": "text", "required": false },
+      { "name": "contact_email", "type": "text", "required": false },
+      { "name": "context", "type": "json", "required": false },
+      { "name": "submitted_at", "type": "text", "required": false }
+    ],
+    "listRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "viewRule": "@request.auth.id != \"\" && user = @request.auth.id",
+    "createRule": "(@request.auth.id = \"\" && @request.data.user = \"\") || (@request.auth.id != \"\" && (@request.data.user = \"\" || @request.data.user = @request.auth.id))",
+    "updateRule": null,
+    "deleteRule": null
   }
 ]

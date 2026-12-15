@@ -715,21 +715,22 @@ test.describe('Verlune v2.0 Full QA Suite (Phases 3–5)', () => {
     await expect(splashDialog.getByText(/01\./i)).toBeVisible();
     await expect(splashDialog.getByText(/04\./i)).toBeVisible();
 
-    const splashDeck = splashDialog.locator('[data-verlune-splash-deck="direct-drive"]');
-    await expect(splashDeck).toBeVisible();
-    const deckBox = await splashDeck.boundingBox();
-    expect(deckBox).toBeTruthy();
-    // Exact 1689/1325 (~1.2747) Direct-Drive plinth aspect ratio prevents top/bottom clipping
-    const ratio = deckBox!.width / deckBox!.height;
-    expect(Math.abs(ratio - 1689 / 1325)).toBeLessThan(0.03);
-
-    const plinthImg = splashDeck.locator('img[src="/assets/deck2/plinth-base.webp"]');
-    await expect(plinthImg).toBeVisible();
-    const imgLoaded = await plinthImg.evaluate(
+    const splashCarousel = splashDialog.locator(
+      '[data-verlune-splash-carousel="listening-scenarios"]'
+    );
+    await expect(splashCarousel).toBeVisible();
+    const scenarioImg = splashCarousel.locator('img').first();
+    await expect(scenarioImg).toBeVisible();
+    const imgLoaded = await scenarioImg.evaluate(
       (img) =>
         (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0
     );
     expect(imgLoaded).toBe(true);
+
+    const feedbackBtn = splashDialog.getByRole('button', {
+      name: /Report Bug|Request Feature|Feedback/i,
+    }).first();
+    await expect(feedbackBtn).toBeVisible();
 
     const wordmarkImg = splashDialog.locator('.verlune-logo img');
     await expect(wordmarkImg).toBeVisible();

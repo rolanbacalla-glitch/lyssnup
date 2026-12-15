@@ -1,5 +1,10 @@
 import { connectionStatusStore } from '../services/connectionStatusStore';
 import { debugLogger, sanitizeUrlForLog } from '../services/debugLogger';
+import {
+  DEFAULT_UPNP_BRIDGE_URL,
+  resolveAndAttachBridgeConnection,
+  stripBridgeTokenFromUrl,
+} from '../services/upnpBridgeCredentials';
 import type { Track, UPnPServer } from '../types/media';
 import type { LocalWebAudioAdapter } from './LocalWebAudioAdapter';
 import type { PlaybackAdapter, PlaybackCallbacks } from './PlaybackAdapter';
@@ -13,7 +18,8 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
 
   private sharedAudio: LocalWebAudioAdapter;
   private mode: UPnPBridgeMode = 'demo';
-  private wsUrl = 'ws://localhost:8080/upnp';
+  private wsUrl = DEFAULT_UPNP_BRIDGE_URL;
+  private activeUserId: string | null = null;
   private socket: WebSocket | null = null;
   private socketStatus: UPnPSocketStatus = 'demo-ready';
   private servers: UPnPServer[] = [];
@@ -23,6 +29,10 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
 
   constructor(sharedAudio: LocalWebAudioAdapter) {
     this.sharedAudio = sharedAudio;
+  }
+
+  setActiveUser(userId: string | null): void {
+    this.activeUserId = userId;
   }
 
   setVolumeListener(listener: ((volume: number, muted: boolean) => void) | undefined): void {
@@ -47,10 +57,17 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
     return this.servers;
   }
 
+  updateBridgeUrl(wsUrl: string): void {
+    const clean = stripBridgeTokenFromUrl(wsUrl).trim();
+    if (clean) {
+      this.wsUrl = clean;
+    }
+  }
+
   setBridgeMode(mode: UPnPBridgeMode, wsUrl?: string): void {
     this.mode = mode;
     if (wsUrl) {
-      this.wsUrl = wsUrl;
+      this.wsUrl = stripBridgeTokenFromUrl(wsUrl).trim() || this.wsUrl;
     }
 
     if (mode === 'demo') {
@@ -73,18 +90,42 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
   }
 
   connectLiveBridge(url = this.wsUrl): void {
-    this.wsUrl = url;
+    const resolved = resolveAndAttachBridgeConnection(this.activeUserId, url, {
+      autoCreate: true,
+    });
+    const displayUrl = resolved.isValid
+      ? resolved.cleanUrl
+      : stripBridgeTokenFromUrl(url).trim() || DEFAULT_UPNP_BRIDGE_URL;
+
+    this.wsUrl = displayUrl;
     this.disconnectSocket();
+
+    if (!resolved.isValid || !resolved.socketUrl) {
+      this.socketStatus = 'error';
+      connectionStatusStore.reportSource('upnp', {
+        phase: 'error',
+        label: 'Invalid bridge URL',
+        detail: `Invalid WebSocket URL (${displayUrl || 'empty'}). Use ws:// or wss://.`,
+      });
+      this.onDiscoveryChange?.(
+        [],
+        'error',
+        `Invalid WebSocket URL (${displayUrl || 'empty'}). Enter a valid ws:// or wss:// address.`
+      );
+      return;
+    }
+
     this.socketStatus = 'connecting';
     connectionStatusStore.reportSource('upnp', {
       phase: 'connecting',
       label: 'Connecting…',
-      detail: `Connecting to UPnP bridge at ${url}…`,
+      detail: `Connecting to UPnP bridge at ${displayUrl}…`,
     });
-    this.onDiscoveryChange?.(this.servers, 'connecting', `Connecting to ${url}...`);
+    this.onDiscoveryChange?.(this.servers, 'connecting', `Connecting to ${displayUrl}...`);
 
     try {
-      const ws = new WebSocket(url);
+      // Token is attached strictly at WebSocket handshake time from the user's credential store
+      const ws = new WebSocket(resolved.socketUrl);
       this.socket = ws;
 
       const timeout = window.setTimeout(() => {
@@ -94,13 +135,13 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
           connectionStatusStore.reportSource('upnp', {
             phase: 'error',
             label: 'Bridge unreachable',
-            detail: `Timed out connecting to UPnP bridge at ${url}.`,
+            detail: `Timed out connecting to UPnP bridge at ${displayUrl}.`,
             action: { kind: 'retry', label: 'Retry UPnP bridge' },
           });
           this.onDiscoveryChange?.(
             [],
             'error',
-            `Timed out connecting to ${url}. Start the local Node.js UPnP bridge or switch back to Demo Mode.`
+            `Timed out connecting to ${displayUrl}. Start the local Node.js UPnP bridge or switch back to Demo Mode.`
           );
         }
       }, 3500);
@@ -111,13 +152,17 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
         connectionStatusStore.reportSource('upnp', {
           phase: 'connected',
           label: 'Connected',
-          detail: `Connected to UPnP bridge at ${url}.`,
+          detail: `Connected to UPnP bridge at ${displayUrl}.`,
         });
         debugLogger.implementation('UPnPBridgeAdapter', `Connected to UPnP WebSocket bridge`, {
-          url: sanitizeUrlForLog(url),
+          url: sanitizeUrlForLog(displayUrl),
+          tokenAttached: Boolean(resolved.token),
         });
+        if (resolved.token) {
+          ws.send(JSON.stringify({ type: 'AUTH', token: resolved.token }));
+        }
         ws.send(JSON.stringify({ type: 'DISCOVER_SERVERS' }));
-        this.onDiscoveryChange?.(this.servers, 'connected', `Connected to UPnP bridge at ${url}`);
+        this.onDiscoveryChange?.(this.servers, 'connected', `Connected to UPnP bridge at ${displayUrl}`);
       };
 
       ws.onmessage = (event) => {
@@ -158,14 +203,14 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
         connectionStatusStore.reportSource('upnp', {
           phase: 'error',
           label: 'Bridge offline',
-          detail: `No local UPnP bridge detected at ${url}.`,
+          detail: `No local UPnP bridge detected at ${displayUrl}.`,
           action: { kind: 'retry', label: 'Retry UPnP bridge' },
         });
-        debugLogger.warn('integration', 'UPnPBridgeAdapter', `No local UPnP bridge detected at ${sanitizeUrlForLog(url)}`);
+        debugLogger.warn('integration', 'UPnPBridgeAdapter', `No local UPnP bridge detected at ${sanitizeUrlForLog(displayUrl)}`);
         this.onDiscoveryChange?.(
           [],
           'error',
-          `No local UPnP bridge detected at ${url}. Run the Node.js UPnP bridge script or toggle Demo Mode.`
+          `No local UPnP bridge detected at ${displayUrl}. Run the Node.js UPnP bridge script or toggle Demo Mode.`
         );
       };
 
@@ -187,18 +232,24 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
       connectionStatusStore.reportSource('upnp', {
         phase: 'error',
         label: 'Invalid bridge URL',
-        detail: `Invalid WebSocket URL (${url}) or blocked local socket.`,
+        detail: `Invalid WebSocket URL (${displayUrl}) or blocked local socket.`,
       });
-      debugLogger.error('integration', 'UPnPBridgeAdapter', `Invalid or blocked UPnP WebSocket URL (${sanitizeUrlForLog(url)})`, err);
+      debugLogger.error('integration', 'UPnPBridgeAdapter', `Invalid or blocked UPnP WebSocket URL (${sanitizeUrlForLog(displayUrl)})`, err);
       this.onDiscoveryChange?.(
         [],
         'error',
-        `Invalid WebSocket URL (${url}) or blocked local socket.`
+        `Invalid WebSocket URL (${displayUrl}) or blocked local socket.`
       );
     }
   }
 
-  refreshDiscovery(): void {
+  refreshDiscovery(nextUrl?: string): void {
+    const cleanNext = nextUrl ? stripBridgeTokenFromUrl(nextUrl).trim() : '';
+    const urlChanged = Boolean(cleanNext && cleanNext !== this.wsUrl);
+    if (cleanNext) {
+      this.wsUrl = cleanNext;
+    }
+
     if (this.mode === 'demo') {
       this.servers = [];
       this.onDiscoveryChange?.(
@@ -209,7 +260,7 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
       return;
     }
 
-    if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+    if (!urlChanged && this.socket && this.socket.readyState === WebSocket.OPEN) {
       this.socket.send(JSON.stringify({ type: 'DISCOVER_SERVERS' }));
     } else {
       this.connectLiveBridge(this.wsUrl);
@@ -282,14 +333,25 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
   }
 }
 
-export const NODE_UPNP_BRIDGE_SCRIPT = `// Save as upnp-bridge.mjs and run: node upnp-bridge.mjs
+export const NODE_UPNP_BRIDGE_SCRIPT = `// Save as upnp-bridge.mjs and run:
+//   VERLUNE_BRIDGE_TOKEN=<your-user-token> node upnp-bridge.mjs
 // Requires: npm install ws node-ssdp
+import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { Client as SsdpClient } from 'node-ssdp';
 
+const EXPECTED_TOKEN = (process.env.VERLUNE_BRIDGE_TOKEN || '').trim();
 const wss = new WebSocketServer({ port: 8080, path: '/upnp' });
 let activeControlUrl = null;
 console.log('Verlune UPnP Bridge listening on ws://localhost:8080/upnp');
+
+function tokensMatch(candidate) {
+  if (!EXPECTED_TOKEN) return true;
+  if (typeof candidate !== 'string' || !candidate.trim()) return false;
+  const a = Buffer.from(candidate.trim());
+  const b = Buffer.from(EXPECTED_TOKEN);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 
 async function soapCall(controlUrl, action, bodyXml) {
   const envelope = '<?xml version="1.0" encoding="utf-8"?>' +
@@ -306,9 +368,21 @@ async function soapCall(controlUrl, action, bodyXml) {
   });
 }
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  const reqUrl = new URL(req.url || '/upnp', 'http://localhost');
+  let authenticated = tokensMatch(reqUrl.searchParams.get('token'));
+
   ws.on('message', async (raw) => {
     const msg = JSON.parse(raw.toString());
+    if (msg.type === 'AUTH') {
+      authenticated = tokensMatch(msg.token);
+      if (!authenticated) ws.close(4001, 'Unauthorized');
+      return;
+    }
+    if (!authenticated) {
+      ws.close(4001, 'Unauthorized');
+      return;
+    }
     if (msg.type === 'DISCOVER_SERVERS') {
       const ssdp = new SsdpClient();
       const found = new Map();

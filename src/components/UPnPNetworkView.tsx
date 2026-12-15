@@ -26,12 +26,14 @@ import {
   type UPnPSocketStatus,
 } from '../audio/UPnPBridgeAdapter';
 import { MIN_ACCEPTABLE_ARTWORK_PX, TARGET_HD_ARTWORK_PX } from '../services/metadataEnrichmentService';
+import { stripBridgeTokenFromUrl } from '../services/upnpBridgeCredentials';
 import type { FolderImportSummary, Track, UPnPServer } from '../types/media';
 import { groupTracksIntoAlbums, type AlbumGroup } from '../utils/albumGrouping';
 import { getSupportedAudioFormatsMatrix } from '../utils/audioFileAnalyzer';
 import { formatDepthAndSampleRate } from '../utils/audioSpecFormatter';
 import { formatTime } from '../utils/lrcParser';
 import { attachCollectionToTracks } from '../utils/playbackCollection';
+import { BridgeEndpointControl } from './settings/BridgeEndpointControl';
 
 interface UPnPNetworkViewProps {
   mode: UPnPBridgeMode;
@@ -44,6 +46,11 @@ interface UPnPNetworkViewProps {
   isImportingFolder: boolean;
   onModeChange: (mode: UPnPBridgeMode) => void;
   onWsUrlChange: (url: string) => void;
+  onWsUrlCommit?: (url: string, options?: { reconnect?: boolean }) => void;
+  onSetBridgeToken?: (endpointUrl: string, token: string) => void;
+  onRotateBridgeToken?: (endpointUrl: string) => void;
+  authUser?: { id: string; email: string; name?: string } | null;
+  bridgeCredentialVersion?: number;
   onRefresh: () => void;
   onPlayTrack: (track: Track) => void;
   onPlayAlbum: (albumTracks: Track[], startIndex?: number) => void;
@@ -68,6 +75,11 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
   isImportingFolder,
   onModeChange,
   onWsUrlChange,
+  onWsUrlCommit,
+  onSetBridgeToken,
+  onRotateBridgeToken,
+  authUser = null,
+  bridgeCredentialVersion = 0,
   onRefresh,
   onPlayTrack,
   onPlayAlbum,
@@ -358,27 +370,25 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
 
       {/* Live WebSocket URL Bar when in Live Mode */}
       {mode === 'live' && (
-        <div className="tvos-glass flex flex-col sm:flex-row items-stretch sm:items-center gap-3 rounded-2xl p-4">
-          <label
-            htmlFor="upnp-ws-url"
-            className="text-xs font-medium text-[#9CA3AF] whitespace-nowrap"
-          >
-            Bridge WebSocket Endpoint
-          </label>
-          <input
+        <div className="tvos-glass rounded-2xl p-4">
+          <BridgeEndpointControl
             id="upnp-ws-url"
-            type="text"
-            value={wsUrl}
-            onChange={(e) => onWsUrlChange(e.target.value)}
-            className="flex-1 rounded-xl bg-black/45 border border-white/15 px-3.5 py-2 font-mono-tabular text-xs text-white focus:border-white/40 focus:outline-none"
+            label="Bridge WebSocket Endpoint"
+            wsUrl={wsUrl}
+            authUser={authUser}
+            credentialVersion={bridgeCredentialVersion}
+            onUrlInput={onWsUrlChange}
+            onUrlCommit={(url, opts) => {
+              if (onWsUrlCommit) {
+                onWsUrlCommit(url, opts);
+              } else {
+                onWsUrlChange(url);
+                if (opts?.reconnect) onRefresh();
+              }
+            }}
+            onSetCustomToken={onSetBridgeToken}
+            onRotateToken={onRotateBridgeToken}
           />
-          <button
-            type="button"
-            onClick={onRefresh}
-            className="rounded-xl bg-white px-4 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 whitespace-nowrap shrink-0"
-          >
-            Reconnect
-          </button>
         </div>
       )}
 
@@ -418,7 +428,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
           </h2>
           <p className="mx-auto max-w-md text-sm text-[#9CA3AF]">
             Mount a local music folder from this device or connect a Live Node Bridge at{' '}
-            <span className="font-mono-tabular text-white">{wsUrl}</span> to discover network media servers on your LAN.
+            <span className="font-mono-tabular text-white">{stripBridgeTokenFromUrl(wsUrl)}</span> to discover network media servers on your LAN.
           </p>
           <button
             type="button"
@@ -770,57 +780,30 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                               referrerPolicy="no-referrer"
                               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                             />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/75 sm:from-black/85 via-black/10 sm:via-black/15 to-transparent opacity-70 sm:opacity-80 group-hover:opacity-95 transition-opacity" />
+                            <div className="hidden [@media(hover:hover)_and_(pointer:fine)]:block absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
                           </button>
 
-                          <span className="hidden sm:inline-block pointer-events-none absolute top-3 left-3 rounded-full bg-black/75 border border-white/15 px-2.5 py-0.5 font-mono-tabular text-[10px] font-semibold text-white">
-                            {album.primaryFormat}
-                            {album.avgBitrateKbps > 0
-                              ? ` · ${album.avgBitrateKbps.toLocaleString()} kbps`
-                              : ''}
-                          </span>
-
-                          {album.coverResolution && (
-                            <span className="hidden sm:inline-block pointer-events-none absolute top-3 right-3 rounded-full bg-black/75 border border-white/15 px-2 py-0.5 font-mono-tabular text-[10px] text-white/85">
-                              {album.coverResolution}
-                            </span>
-                          )}
-
-                          <div className="absolute bottom-2.5 sm:bottom-3 left-2.5 sm:left-3 right-2.5 sm:right-3 flex items-center justify-end sm:justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedAlbumKey(album.key)}
-                              className="hidden sm:inline-block font-mono-tabular text-[11px] font-medium text-white/95 bg-black/75 px-3 py-1 rounded-full border border-white/15 truncate"
-                            >
-                              {album.tracks.length}{' '}
-                              {album.tracks.length === 1 ? 'track' : 'tracks'}
-                              {album.discNumbers.length > 1
-                                ? ` · ${album.discNumbers.length} CDs`
-                                : ''}
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onPlayAlbum(
-                                  attachCollectionToTracks(album.tracks, {
-                                    key: `upnp:${(activeServer?.name || 'server').trim().toLowerCase()}::${album.key}`,
-                                    type: 'upnp',
-                                    title: album.album,
-                                    subtitle: album.artist || activeServer?.name || 'Network server album',
-                                    coverUrl: album.coverUrl,
-                                    trackCount: album.tracks.length,
-                                  }),
-                                  0
-                                );
-                              }}
-                              aria-label={`Play album ${album.album}`}
-                              className="flex h-11 w-11 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#070709] shadow-lg"
-                            >
-                              <Play className="h-3.5 w-3.5 fill-current translate-x-[1px]" />
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onPlayAlbum(
+                                attachCollectionToTracks(album.tracks, {
+                                  key: `upnp:${(activeServer?.name || 'server').trim().toLowerCase()}::${album.key}`,
+                                  type: 'upnp',
+                                  title: album.album,
+                                  subtitle: album.artist || activeServer?.name || 'Network server album',
+                                  coverUrl: album.coverUrl,
+                                  trackCount: album.tracks.length,
+                                }),
+                                0
+                              );
+                            }}
+                            aria-label={`Play album ${album.album}`}
+                            className="hidden [@media(hover:hover)_and_(pointer:fine)]:flex absolute bottom-3 right-3 h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#070709] shadow-lg opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 focus-visible:opacity-100 transition-all hover:scale-105"
+                          >
+                            <Play className="h-3.5 w-3.5 fill-current translate-x-[1px]" />
+                          </button>
                         </div>
 
                         <div className="mt-2.5 sm:mt-3.5 flex items-start justify-between gap-1.5 sm:gap-2">
@@ -835,8 +818,13 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                             <p className="text-xs text-[#9CA3AF] truncate">
                               {album.artist}
                             </p>
-                            <p className="sm:hidden font-mono-tabular text-[10px] text-[#9CA3AF] truncate pt-0.5">
-                              {album.primaryFormat} · {album.tracks.length}{' '}
+                            <p className="font-mono-tabular text-[10px] sm:text-[11px] text-[#9CA3AF] truncate pt-0.5">
+                              {album.primaryFormat}
+                              {album.avgBitrateKbps > 0
+                                ? ` · ${album.avgBitrateKbps.toLocaleString()} kbps`
+                                : ''}
+                              {' · '}
+                              {album.tracks.length}{' '}
                               {album.tracks.length === 1 ? 'track' : 'tracks'}
                             </p>
                           </button>
