@@ -12,6 +12,7 @@ import {
   HardDrive,
   Heart,
   LayoutGrid,
+  List,
   ListMusic,
   Play,
   Plus,
@@ -97,6 +98,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
     servers[0]?.id ?? ''
   );
   const [browserViewMode, setBrowserViewMode] = useState<'albums' | 'folders'>('albums');
+  const [albumDisplayMode, setAlbumDisplayMode] = useState<'grid' | 'list'>('grid');
   const [selectedAlbumKey, setSelectedAlbumKey] = useState<string | null>(null);
   const [showBridgeScript, setShowBridgeScript] = useState(false);
   const [showFormatAnalyzer, setShowFormatAnalyzer] = useState(false);
@@ -157,7 +159,7 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
       className={
         embedded
           ? 'space-y-6'
-          : 'mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-10 sm:pb-12 space-y-8'
+          : 'mx-auto max-w-[1320px] px-4 sm:px-6 pt-5 sm:pt-6 pb-28 sm:pb-32 space-y-6'
       }
     >
       {/* Header & Local Drive Folder Mount / Bridge Controls */}
@@ -443,16 +445,19 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
-          {/* Left Column: Discovered Network Servers & Mounted Drives */}
-          <div className="lg:col-span-4 space-y-4">
-            <h2 className="font-display text-sm font-semibold text-[#9CA3AF] px-1">
+        <div className="space-y-6">
+          {/* Compact Horizontal Server Switcher (Full-Width Content Below) */}
+          <div className="space-y-2.5">
+            <h2 className="font-display text-xs font-semibold uppercase tracking-wider text-[#9CA3AF] px-1">
               Network servers &amp; mounted drives ({servers.length})
             </h2>
-            <div className="space-y-3.5">
+            <div className="flex flex-wrap items-stretch gap-3">
               {servers.map((server) => {
                 const selected = server.id === activeServer?.id;
                 const isLocalDrive = server.id === 'upnp-local-drive';
+                const countLabel = selected
+                  ? `${activeServerAlbums.length} ${activeServerAlbums.length === 1 ? 'album' : 'albums'}`
+                  : `${server.containers.length} ${server.containers.length === 1 ? 'folder' : 'folders'}`;
                 return (
                   <button
                     key={server.id}
@@ -461,29 +466,27 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                       setSelectedServerId(server.id);
                       setSelectedAlbumKey(null);
                     }}
-                    className={`tvos-card tvos-glass flex w-full items-start gap-4 rounded-2xl p-4 text-left ${
+                    className={`tvos-card tvos-glass flex items-center gap-3.5 rounded-2xl px-4 py-3 text-left transition-colors ${
                       selected
-                        ? 'border-white/30 bg-white/[0.09]'
+                        ? 'border-white/30 bg-white/[0.10]'
                         : 'hover:border-white/20'
                     }`}
                   >
                     <div
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border ${
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
                         isLocalDrive
                           ? 'bg-emerald-500/20 border-emerald-400/35 text-emerald-300'
                           : 'bg-white/[0.08] border-white/10 text-white'
                       }`}
                     >
-                      <HardDrive className="h-5 w-5" />
+                      <HardDrive className="h-4.5 w-4.5" />
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="font-display text-base font-semibold text-white truncate">
+                    <div className="min-w-0">
+                      <p className="font-display text-sm font-semibold text-white truncate">
                         {server.name}
                       </p>
-                      <p className="text-xs text-[#9CA3AF] truncate">{server.model}</p>
-                      <p className="mt-1.5 font-mono-tabular text-[11px] text-white/65">
-                        {server.ipAddress} · {server.containers.length}{' '}
-                        {server.containers.length === 1 ? 'album' : 'albums'}
+                      <p className="text-[11px] text-[#9CA3AF] truncate">
+                        {server.model} · {server.ipAddress} · {countLabel}
                       </p>
                     </div>
                   </button>
@@ -492,8 +495,8 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
             </div>
           </div>
 
-          {/* Right Column: Selected Server Albums (Default) -> Album Tracklist */}
-          <div className="lg:col-span-8 space-y-6">
+          {/* Full-Width Server Browser: Albums (Grid / List) -> Album Tracklist */}
+          <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-xl font-bold text-white">
@@ -506,34 +509,73 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                 </p>
               </div>
 
-              <div className="flex items-center gap-1 rounded-full bg-white/[0.04] border border-white/10 p-1">
-                <button
-                  type="button"
-                  onClick={() => setBrowserViewMode('albums')}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                    browserViewMode === 'albums'
-                      ? 'bg-white text-[#070709]'
-                      : 'text-[#9CA3AF] hover:text-white'
-                  }`}
-                >
-                  <LayoutGrid className="h-3.5 w-3.5" />
-                  <span>Albums ({activeServerAlbums.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBrowserViewMode('folders');
-                    setSelectedAlbumKey(null);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                    browserViewMode === 'folders'
-                      ? 'bg-white text-[#070709]'
-                      : 'text-[#9CA3AF] hover:text-white'
-                  }`}
-                >
-                  <ListMusic className="h-3.5 w-3.5" />
-                  <span>All Tracks ({activeServerTracks.length})</span>
-                </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {browserViewMode === 'albums' && !activeAlbum && (
+                  <div
+                    role="group"
+                    aria-label="Album layout view"
+                    className="flex items-center gap-1 rounded-full bg-white/[0.04] border border-white/10 p-1"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setAlbumDisplayMode('grid')}
+                      aria-pressed={albumDisplayMode === 'grid'}
+                      title="Card grid view"
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        albumDisplayMode === 'grid'
+                          ? 'bg-white text-[#070709]'
+                          : 'text-[#9CA3AF] hover:text-white'
+                      }`}
+                    >
+                      <LayoutGrid className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Grid</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAlbumDisplayMode('list')}
+                      aria-pressed={albumDisplayMode === 'list'}
+                      title="Compact list view"
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        albumDisplayMode === 'list'
+                          ? 'bg-white text-[#070709]'
+                          : 'text-[#9CA3AF] hover:text-white'
+                      }`}
+                    >
+                      <List className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">List</span>
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-1 rounded-full bg-white/[0.04] border border-white/10 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setBrowserViewMode('albums')}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                      browserViewMode === 'albums'
+                        ? 'bg-white text-[#070709]'
+                        : 'text-[#9CA3AF] hover:text-white'
+                    }`}
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    <span>Albums ({activeServerAlbums.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBrowserViewMode('folders');
+                      setSelectedAlbumKey(null);
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                      browserViewMode === 'folders'
+                        ? 'bg-white text-[#070709]'
+                        : 'text-[#9CA3AF] hover:text-white'
+                    }`}
+                  >
+                    <ListMusic className="h-3.5 w-3.5" />
+                    <span>All Tracks ({activeServerTracks.length})</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -578,8 +620,16 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                         {activeAlbum.album}
                       </h3>
                       <p className="text-sm font-medium text-white/80">
-                        {activeAlbum.artist} · {activeAlbum.tracks.length} tracks ·{' '}
-                        {formatTime(activeAlbum.totalDuration)}
+                        {activeAlbum.artist &&
+                        activeAlbum.artist.trim().toLowerCase() !==
+                          activeAlbum.album.trim().toLowerCase()
+                          ? `${activeAlbum.artist} · `
+                          : ''}
+                        {activeAlbum.tracks.length}{' '}
+                        {activeAlbum.tracks.length === 1 ? 'track' : 'tracks'}
+                        {activeAlbum.totalDuration > 0
+                          ? ` · ${formatTime(activeAlbum.totalDuration)}`
+                          : ''}
                       </p>
                       <div className="pt-1 flex flex-wrap items-center justify-center sm:justify-start gap-2.5">
                         <button
@@ -692,25 +742,35 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                                     <p className="font-display text-sm font-semibold text-white truncate">
                                       {track.title}
                                     </p>
-                                    <p className="text-xs text-[#9CA3AF] truncate">
-                                      {track.artist}
-                                    </p>
+                                    {track.artist &&
+                                      track.artist.trim().toLowerCase() !==
+                                        activeAlbum.artist.trim().toLowerCase() &&
+                                      track.artist.trim().toLowerCase() !==
+                                        activeAlbum.album.trim().toLowerCase() && (
+                                        <p className="text-xs text-[#9CA3AF] truncate">
+                                          {track.artist}
+                                        </p>
+                                      )}
                                   </button>
 
-                                  <div className="hidden sm:flex flex-col items-end font-mono-tabular text-xs">
-                                    <span className="text-white font-medium">
-                                      {track.format}
-                                      {bitrateText ? ` · ${bitrateText}` : ''}
-                                    </span>
-                                    {formatDepthAndSampleRate(track.bitDepth, track.sampleRate) && (
-                                      <span className="text-[11px] text-[#9CA3AF]">
-                                        {formatDepthAndSampleRate(track.bitDepth, track.sampleRate)}
+                                  {(track.format !== activeAlbum.primaryFormat ||
+                                    track.bitDepth !== activeAlbum.bitDepth ||
+                                    track.sampleRate !== activeAlbum.sampleRate) && (
+                                    <div className="hidden sm:flex flex-col items-end font-mono-tabular text-xs">
+                                      <span className="text-white font-medium">
+                                        {track.format}
+                                        {bitrateText ? ` · ${bitrateText}` : ''}
                                       </span>
-                                    )}
-                                  </div>
+                                      {formatDepthAndSampleRate(track.bitDepth, track.sampleRate) && (
+                                        <span className="text-[11px] text-[#9CA3AF]">
+                                          {formatDepthAndSampleRate(track.bitDepth, track.sampleRate)}
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
 
                                   <span className="font-mono-tabular text-xs text-[#9CA3AF] w-11 text-right shrink-0">
-                                    {formatTime(track.duration)}
+                                    {track.duration > 0 ? formatTime(track.duration) : '—'}
                                   </span>
 
                                   {onToggleFavoriteTrack && (() => {
@@ -753,9 +813,99 @@ export const UPnPNetworkView = memo(function UPnPNetworkView({
                     })}
                   </div>
                 </div>
+              ) : albumDisplayMode === 'list' ? (
+                /* Compact Album List View */
+                <div className="tvos-glass rounded-3xl p-3 sm:p-4 border border-white/15 divide-y divide-white/[0.06]">
+                  {activeServerAlbums.map((album) => {
+                    const hasActiveTrack = album.tracks.some(
+                      (t) => t.id === currentTrackId
+                    );
+                    return (
+                      <div
+                        key={album.key}
+                        className={`flex items-center gap-3.5 rounded-2xl px-2.5 py-2.5 transition-colors ${
+                          hasActiveTrack
+                            ? 'bg-white/[0.09]'
+                            : 'hover:bg-white/[0.05]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAlbumKey(album.key)}
+                          className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-black/40 border border-white/15"
+                        >
+                          <img
+                            src={album.coverUrl}
+                            alt={album.album}
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            className="h-full w-full object-cover"
+                          />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAlbumKey(album.key)}
+                          className="min-w-0 flex-1 text-left"
+                        >
+                          <p className="font-display text-sm font-semibold text-white truncate">
+                            {album.album}
+                          </p>
+                          <p className="text-xs text-[#9CA3AF] truncate">
+                            {album.artist &&
+                            album.artist.trim().toLowerCase() !==
+                              album.album.trim().toLowerCase()
+                              ? `${album.artist} · `
+                              : ''}
+                            {album.tracks.length}{' '}
+                            {album.tracks.length === 1 ? 'track' : 'tracks'}
+                            {album.totalDuration > 0
+                              ? ` · ${formatTime(album.totalDuration)}`
+                              : ''}
+                          </p>
+                        </button>
+
+                        <span className="hidden md:inline-block rounded-full bg-white/[0.06] border border-white/10 px-2.5 py-1 font-mono-tabular text-[11px] text-white/80 shrink-0">
+                          {album.primaryFormat}
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onPlayAlbum(
+                              attachCollectionToTracks(album.tracks, {
+                                key: `upnp:${(activeServer?.name || 'server').trim().toLowerCase()}::${album.key}`,
+                                type: 'upnp',
+                                title: album.album,
+                                subtitle: album.artist || activeServer?.name || 'Network server album',
+                                coverUrl: album.coverUrl,
+                                trackCount: album.tracks.length,
+                              }),
+                              0
+                            )
+                          }
+                          aria-label={`Play album ${album.album}`}
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#070709] hover:bg-white/90 transition-colors"
+                        >
+                          <Play className="h-3.5 w-3.5 fill-current translate-x-[1px]" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onQueueAlbum(album.tracks)}
+                          aria-label={`Queue album ${album.album}`}
+                          className="verlune-dock-plain-icon flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#9CA3AF] hover:text-white transition-colors"
+                        >
+                          <Plus className="h-4 w-4" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               ) : (
                 /* Server Album Grid (Click Any Album to View Tracks) */
-                <div className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-5">
                   {activeServerAlbums.map((album) => {
                     const hasActiveTrack = album.tracks.some(
                       (t) => t.id === currentTrackId
