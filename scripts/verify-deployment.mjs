@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_INTERVAL_MS = 5_000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 
 /**
  * Parse CLI arguments for post-deploy verification.
@@ -230,9 +231,10 @@ export function isValidHtmlDocument(html) {
   return lower.includes('<!doctype html>') || lower.includes('<html');
 }
 
-async function fetchJson(url) {
+async function fetchJson(url, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS) {
   const response = await fetch(url, {
     headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(Math.max(1, timeoutMs)),
   });
   if (!response.ok) {
     throw new Error(`HTTP ${response.status} from ${url}`);
@@ -240,10 +242,11 @@ async function fetchJson(url) {
   return response.json();
 }
 
-async function verifyRootHtml(baseUrl) {
+async function verifyRootHtml(baseUrl, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS) {
   const target = `${baseUrl}/`;
   const response = await fetch(target, {
     headers: { Accept: 'text/html' },
+    signal: AbortSignal.timeout(Math.max(1, timeoutMs)),
   });
   if (response.status !== 200) {
     return {
@@ -326,9 +329,14 @@ async function runCli(argv) {
     const attemptErrors = [];
 
     try {
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) {
+        break;
+      }
+      const requestTimeoutMs = Math.min(DEFAULT_REQUEST_TIMEOUT_MS, remainingMs);
       const [healthPayload, manifestPayload] = await Promise.all([
-        fetchJson(healthUrl),
-        fetchJson(manifestUrl),
+        fetchJson(healthUrl, requestTimeoutMs),
+        fetchJson(manifestUrl, requestTimeoutMs),
       ]);
 
       lastHealthResult = evaluateHealthPayload(healthPayload, {
@@ -376,7 +384,9 @@ async function runCli(argv) {
 
   if (endpointsHealthy) {
     try {
-      const htmlCheck = await verifyRootHtml(config.url);
+      const remainingMs = Math.max(1, deadline - Date.now());
+      const requestTimeoutMs = Math.min(DEFAULT_REQUEST_TIMEOUT_MS, remainingMs);
+      const htmlCheck = await verifyRootHtml(config.url, requestTimeoutMs);
       if (!htmlCheck.ok && htmlCheck.error) {
         finalErrors.push(htmlCheck.error);
       } else {

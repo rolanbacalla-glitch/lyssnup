@@ -83,7 +83,16 @@ node scripts/triage-incident.mjs --input incident.json --ollama-url http://127.0
 
 # Triage and open a GitHub Issue (requires GITHUB_TOKEN and GITHUB_REPOSITORY)
 node scripts/triage-incident.mjs --url https://verlune.stream --out triage-report.md --create-issue
+
+# Triage with a custom fallback Ollama endpoint and request timeout
+node scripts/triage-incident.mjs --url https://verlune.stream --ollama-fallback-url http://192.168.1.189:11434 --timeout-ms 45000 --out triage-report.md
 ```
+
+Additional CLI flags and environment variables:
+- `--ollama-fallback-url`: Secondary Ollama endpoint used if the primary `--ollama-url` is unreachable.
+- `--timeout-ms`: Per-request timeout in milliseconds for telemetry fetches and Ollama calls.
+- `OLLAMA_URL`: Environment variable override for the primary Ollama endpoint (used when `--ollama-url` is omitted).
+- `OLLAMA_FALLBACK_URL`: Environment variable override for the fallback Ollama endpoint (used when `--ollama-fallback-url` is omitted).
 
 ---
 
@@ -92,5 +101,5 @@ node scripts/triage-incident.mjs --url https://verlune.stream --out triage-repor
 | Name | Type | Workflow | Purpose |
 | :--- | :--- | :--- | :--- |
 | `ALERT_WEBHOOK_URL` | Secret (optional) | `verify-deployment.yml` | Webhook URL (e.g. Discord, Slack, or custom endpoint) to receive JSON failure alerts when post-deploy verification fails. |
-| `DEPLOY_VERIFY_URL` | Variable (optional) | `verify-deployment.yml` | Overrides the default verification URL (`https://verlune.stream`) for scheduled or push-triggered runs. |
+| `DEPLOY_VERIFY_URL` | Variable (optional) | `verify-deployment.yml` | Overrides the default verification URL (`https://verlune.stream`) for `push` to `main` and `workflow_dispatch` runs. |
 | `GITHUB_TOKEN` | Built-in Secret | `triage-incident.yml` | Automatically provided by GitHub Actions; used when `create_issue` is enabled to open an `incident-triage` issue. |
