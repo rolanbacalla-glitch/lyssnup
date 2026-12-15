@@ -693,6 +693,14 @@ export const SidebarNav = memo(function SidebarNav({
 
               <div className="border-t border-white/10 p-3 space-y-1.5">
                 {renderBottomSections(true, true)}
+                <InstallAppBadge
+                  variant="menu-item"
+                  onOpenInstallGuide={() => {
+                    onSelectTab('install');
+                    onCloseMobile();
+                  }}
+                  onActionComplete={onCloseMobile}
+                />
                 {onVisitHomepage && (
                   <button
                     type="button"
