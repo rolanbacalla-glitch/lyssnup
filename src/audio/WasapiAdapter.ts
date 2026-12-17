@@ -55,6 +55,46 @@ export class WasapiAdapter implements PlaybackAdapter {
   private hasReachedPlaying = false;
   private hasSyncedEngineVolume = false;
   private lastLocalVolumeWriteAt = 0;
+  private mediaSessionKeepaliveAudio: HTMLAudioElement | null = null;
+
+  // Minimal 1-second silent PCM WAV (8 kHz, 8-bit mono) to keep browser MediaSession /
+  // Windows SMTC active while audio is offloaded to the native WASAPI engine.
+  private static readonly SILENT_WAV_DATA_URI =
+    'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+
+  private startMediaSessionKeepalive(): void {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
+    try {
+      if (!this.mediaSessionKeepaliveAudio) {
+        const audio = new Audio(WasapiAdapter.SILENT_WAV_DATA_URI);
+        audio.loop = true;
+        audio.volume = 0.0001;
+        audio.setAttribute('aria-hidden', 'true');
+        this.mediaSessionKeepaliveAudio = audio;
+      }
+      if (this.mediaSessionKeepaliveAudio.paused) {
+        void this.mediaSessionKeepaliveAudio.play().catch(() => undefined);
+      }
+      if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+        navigator.mediaSession.playbackState = 'playing';
+      }
+    } catch {
+      // Non-fatal in headless/test environments
+    }
+  }
+
+  private stopMediaSessionKeepalive(nextState: 'paused' | 'none' = 'paused'): void {
+    try {
+      if (this.mediaSessionKeepaliveAudio && !this.mediaSessionKeepaliveAudio.paused) {
+        this.mediaSessionKeepaliveAudio.pause();
+      }
+      if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+        navigator.mediaSession.playbackState = nextState;
+      }
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
 
   constructor(engine: WasapiEngineService = wasapiEngineService) {
     this.engine = engine;
@@ -84,6 +124,7 @@ export class WasapiAdapter implements PlaybackAdapter {
         break;
       case 'ended':
         this.isTrackActive = false;
+        this.stopMediaSessionKeepalive('paused');
         this.callbacks.onPlayStateChange?.(false);
         this.callbacks.onEnded();
         break;
@@ -199,11 +240,13 @@ export class WasapiAdapter implements PlaybackAdapter {
   async play(): Promise<void> {
     this.isTrackActive = true;
     this.wantPlaying = true;
+    this.startMediaSessionKeepalive();
     await this.engine.play();
   }
 
   pause(): void {
     this.wantPlaying = false;
+    this.stopMediaSessionKeepalive('paused');
     void this.engine.pause().catch(() => undefined);
   }
 
@@ -212,6 +255,7 @@ export class WasapiAdapter implements PlaybackAdapter {
     this.wantPlaying = false;
     this.hasReachedPlaying = false;
     this.currentTime = 0;
+    this.stopMediaSessionKeepalive('none');
     void this.engine.stop();
   }
 
@@ -245,6 +289,8 @@ export class WasapiAdapter implements PlaybackAdapter {
   dispose(): void {
     this.isTrackActive = false;
     this.callbacks = null;
+    this.stopMediaSessionKeepalive('none');
+    this.mediaSessionKeepaliveAudio = null;
     if (this.unsubscribeEvents) {
       this.unsubscribeEvents();
       this.unsubscribeEvents = null;

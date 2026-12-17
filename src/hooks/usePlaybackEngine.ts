@@ -530,6 +530,46 @@ export function usePlaybackEngine({
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // Hardware media & volume keys (especially important when WASAPI Exclusive
+      // bypasses the Windows audio mixer or SMTC is not focused)
+      if (e.key === 'MediaPlayPause') {
+        e.preventDefault();
+        void handleTogglePlay();
+        return;
+      }
+      if (e.key === 'MediaTrackNext' && !currentTrack.isLiveRadio) {
+        e.preventDefault();
+        handleNext();
+        return;
+      }
+      if (e.key === 'MediaTrackPrevious' && !currentTrack.isLiveRadio) {
+        e.preventDefault();
+        handlePrev();
+        return;
+      }
+      if (e.key === 'MediaStop') {
+        e.preventDefault();
+        if (isPlaying) {
+          void handleTogglePlay();
+        }
+        return;
+      }
+      if (e.key === 'AudioVolumeUp') {
+        e.preventDefault();
+        handleVolumeChange(Math.min(1, Number((volume + 0.05).toFixed(2))));
+        return;
+      }
+      if (e.key === 'AudioVolumeDown') {
+        e.preventDefault();
+        handleVolumeChange(Math.max(0, Number((volume - 0.05).toFixed(2))));
+        return;
+      }
+      if (e.key === 'AudioVolumeMute') {
+        e.preventDefault();
+        handleToggleMute();
+        return;
+      }
+
       if (document.querySelector('[data-verlune-homepage="true"]')) {
         return;
       }
@@ -636,6 +676,7 @@ export function usePlaybackEngine({
     handleToggleMute,
     handleTogglePlay,
     handleVolumeChange,
+    isPlaying,
     setIsCommandPaletteOpen,
     setIsDiagnosticsOpen,
     setIsKioskOpen,

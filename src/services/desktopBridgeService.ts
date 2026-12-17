@@ -3,7 +3,10 @@ export type DesktopMediaCommand =
   | 'pause'
   | 'next'
   | 'previous'
-  | 'toggle-kiosk';
+  | 'toggle-kiosk'
+  | 'volume-up'
+  | 'volume-down'
+  | 'toggle-mute';
 
 export interface DesktopBridgeStatus {
   enabled: boolean;

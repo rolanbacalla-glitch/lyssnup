@@ -2378,9 +2378,15 @@ export default function App() {
         handlePrev();
       } else if (command === 'toggle-kiosk') {
         setIsKioskOpen((prev) => !prev);
+      } else if (command === 'volume-up') {
+        handleVolumeChange(Math.min(1, Number((volume + 0.05).toFixed(2))));
+      } else if (command === 'volume-down') {
+        handleVolumeChange(Math.max(0, Number((volume - 0.05).toFixed(2))));
+      } else if (command === 'toggle-mute') {
+        handleToggleMute();
       }
     });
-  }, [handleNext, handlePrev, handleTogglePlay, isPlaying]);
+  }, [handleNext, handlePrev, handleToggleMute, handleTogglePlay, handleVolumeChange, isPlaying, volume]);
 
   useEffect(() => {
     const isLive = Boolean(currentTrack.isLiveRadio || currentTrack.source === 'radio');

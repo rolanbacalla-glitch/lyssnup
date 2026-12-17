@@ -474,6 +474,9 @@ function registerGlobalMediaKeys() {
     ['MediaNextTrack', 'next'],
     ['MediaPreviousTrack', 'previous'],
     ['MediaStop', 'pause'],
+    ['VolumeUp', 'volume-up'],
+    ['VolumeDown', 'volume-down'],
+    ['VolumeMute', 'toggle-mute'],
   ];
   for (const [accelerator, command] of bindings) {
     try {
