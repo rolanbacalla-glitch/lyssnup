@@ -34,4 +34,10 @@ contextBridge.exposeInMainWorld('__VERLUNE_DESKTOP__', {
   getBridgeStatus() {
     return ipcRenderer.invoke('verlune:get-bridge-status');
   },
+  getWasapiStatus() {
+    return ipcRenderer.invoke('verlune:get-wasapi-status');
+  },
+  restartWasapiEngine() {
+    return ipcRenderer.invoke('verlune:restart-wasapi');
+  },
 });

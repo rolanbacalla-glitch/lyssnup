@@ -70,11 +70,11 @@ function classifyHardwareDeviceLabel(label: string): {
     return {
       category: 'usb-dac',
       protocol: 'USB DAC / CoreAudio',
-      maxResolution: '32-bit / 384 kHz',
-      signalPathQuality: 'lossless',
-      signalPathSummary: `Source → Web Audio setSinkId Direct → ${label}`,
-      exclusiveMode: true,
-      detail: 'Attached Hardware DAC / Digital Interface · Bit-Perfect Direct Sink',
+      maxResolution: '24-bit / 96 kHz (Browser Shared)',
+      signalPathQuality: 'enhanced',
+      signalPathSummary: `Source → Web Audio setSinkId (OS Shared Mixer) → ${label}`,
+      exclusiveMode: false,
+      detail: 'Attached Hardware DAC · Browser Shared Output (use Windows WASAPI for bit-perfect exclusive mode)',
     };
   }
 

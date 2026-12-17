@@ -1,5 +1,4 @@
-export const VERLUNE_BRAND_WORDMARK_SRC =
-  '/assets/aistudio/file_00000000eb7c81f49bfbcf0f3230bb04_04a8e3b7.png';
+export const VERLUNE_BRAND_WORDMARK_SRC = '/verlune-wordmark.png';
 export const VERLUNE_BRAND_MARK_SRC = '/verlune-mark.svg';
 export const VERLUNE_SPLASH_SVG_SRC = '/splash-screen.svg';
 
@@ -17,13 +16,13 @@ export function VerluneLogo({
   if (variant === 'wordmark') {
     return (
       <span
-        className={`verlune-logo relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#991B1B] px-2.5 py-1 ring-1 ring-red-400/50 shadow-[0_6px_18px_rgba(185,28,28,0.5)] ${className}`}
+        className={`verlune-logo relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#991B1B] px-3 py-1.5 ring-1 ring-red-400/50 shadow-[0_6px_18px_rgba(185,28,28,0.5)] ${className}`}
       >
         <img
           src={VERLUNE_BRAND_WORDMARK_SRC}
           alt={alt}
-          width={315}
-          height={107}
+          width={250}
+          height={51}
           decoding="async"
           draggable={false}
           className="h-full w-auto max-w-full object-contain object-center select-none"

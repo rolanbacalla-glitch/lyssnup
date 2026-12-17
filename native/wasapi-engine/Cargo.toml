@@ -1,0 +1,36 @@
+[package]
+name = "verlune-audio-engine"
+version = "1.0.0"
+edition = "2021"
+description = "Native Windows WASAPI Exclusive & Shared bit-perfect audio sidecar engine for Verlune"
+license = "UNLICENSED"
+
+[[bin]]
+name = "verlune-audio-engine"
+path = "src/main.rs"
+
+[dependencies]
+axum = { version = "0.7", features = ["ws", "json"] }
+futures-util = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+symphonia = { version = "0.5", features = ["all"] }
+tokio = { version = "1.40", features = ["macros", "rt-multi-thread", "signal", "sync", "time", "fs"] }
+uuid = { version = "1.10", features = ["v4"] }
+
+[target.'cfg(windows)'.dependencies]
+wasapi = "0.17"
+windows = { version = "0.58", features = [
+  "Win32_Foundation",
+  "Win32_System_Com",
+  "Win32_Media_Audio",
+  "Win32_Media_Audio_Endpoints",
+] }
+windows-sys = { version = "0.59", features = ["Win32_System_Threading"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

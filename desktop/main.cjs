@@ -11,11 +11,14 @@ const {
   shell,
 } = require('electron');
 const { spawn } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
+const net = require('node:net');
 const path = require('node:path');
 
 const DEFAULT_URL = 'https://lyssnup.rolanbacalla.online';
 const LOCAL_BRIDGE_URL = 'http://127.0.0.1:3000';
+const MAX_WASAPI_RESTARTS = 3;
 
 let mainWindow = null;
 let tray = null;
@@ -24,6 +27,18 @@ let bridgeState = {
   enabled: false,
   running: false,
   url: LOCAL_BRIDGE_URL,
+};
+let wasapiProcess = null;
+let wasapiRestartCount = 0;
+let wasapiRestartTimer = null;
+let wasapiState = {
+  available: false,
+  running: false,
+  platform: process.platform,
+  url: '',
+  wsUrl: '',
+  token: '',
+  error: null,
 };
 let nowPlayingState = {
   title: 'Verlune',
@@ -114,6 +129,183 @@ function stopBundledBridge() {
   bridgeState.running = false;
 }
 
+function resolveWasapiBinaryPath() {
+  const envOverride = (process.env.VERLUNE_WASAPI_BIN || '').trim();
+  const exeName = process.platform === 'win32' ? 'verlune-audio-engine.exe' : 'verlune-audio-engine';
+  const candidates = [
+    envOverride,
+    path.join(process.resourcesPath || '', 'wasapi-engine', exeName),
+    path.join(process.resourcesPath || '', exeName),
+    path.join(__dirname, 'resources', 'win', process.arch, exeName),
+    path.join(__dirname, '..', 'native', 'wasapi-engine', 'target', 'release', exeName),
+    path.join(__dirname, '..', 'native', 'wasapi-engine', 'target', 'debug', exeName),
+  ];
+  for (const candidate of candidates) {
+    if (candidate && fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function findAvailableLoopbackPort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.unref();
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      const port = address && typeof address === 'object' ? address.port : 17821;
+      server.close((closeErr) => {
+        if (closeErr) reject(closeErr);
+        else resolve(port);
+      });
+    });
+  });
+}
+
+function stopWasapiEngine() {
+  if (wasapiRestartTimer) {
+    clearTimeout(wasapiRestartTimer);
+    wasapiRestartTimer = null;
+  }
+  if (!wasapiProcess) {
+    wasapiState.running = false;
+    return;
+  }
+  const proc = wasapiProcess;
+  wasapiProcess = null;
+  try {
+    proc.kill('SIGTERM');
+  } catch {
+    // Ignore cleanup errors
+  }
+  wasapiState.running = false;
+}
+
+async function startWasapiEngine() {
+  if (process.platform !== 'win32' && !process.env.VERLUNE_WASAPI_BIN) {
+    wasapiState = {
+      available: false,
+      running: false,
+      platform: process.platform,
+      url: '',
+      wsUrl: '',
+      token: '',
+      error: null,
+    };
+    return wasapiState;
+  }
+
+  const binaryPath = resolveWasapiBinaryPath();
+  if (!binaryPath) {
+    wasapiState = {
+      available: false,
+      running: false,
+      platform: process.platform,
+      url: '',
+      wsUrl: '',
+      token: '',
+      error: 'Native Windows WASAPI engine binary not bundled in this build',
+    };
+    rebuildTrayMenu();
+    return wasapiState;
+  }
+
+  stopWasapiEngine();
+
+  try {
+    const port = await findAvailableLoopbackPort();
+    const token = crypto.randomBytes(32).toString('hex');
+    const url = `http://127.0.0.1:${port}`;
+    const wsUrl = `ws://127.0.0.1:${port}/ws`;
+
+    wasapiState = {
+      available: true,
+      running: false,
+      platform: process.platform,
+      url,
+      wsUrl,
+      token,
+      error: null,
+    };
+
+    const child = spawn(binaryPath, ['--port', String(port), '--token', token], {
+      cwd: path.dirname(binaryPath),
+      env: { ...process.env, VERLUNE_WASAPI_PORT: String(port), VERLUNE_WASAPI_TOKEN: token },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+
+    wasapiProcess = child;
+
+    let stdoutBuffer = '';
+    child.stdout?.on('data', (chunk) => {
+      stdoutBuffer += chunk.toString('utf8');
+      const lines = stdoutBuffer.split(/\r?\n/);
+      stdoutBuffer = lines.pop() || '';
+      for (const line of lines) {
+        try {
+          const parsed = JSON.parse(line);
+          if (parsed && parsed.event === 'ready') {
+            wasapiState.running = true;
+            wasapiState.error = null;
+            wasapiRestartCount = 0;
+            if (typeof parsed.url === 'string') wasapiState.url = parsed.url;
+            if (typeof parsed.wsUrl === 'string') wasapiState.wsUrl = parsed.wsUrl;
+            rebuildTrayMenu();
+          }
+        } catch {
+          // Ignore non-JSON log lines
+        }
+      }
+    });
+
+    child.stderr?.on('data', (chunk) => {
+      const text = chunk.toString('utf8').trim();
+      if (text) {
+        wasapiState.error = text.slice(0, 240);
+      }
+    });
+
+    child.on('spawn', () => {
+      wasapiState.running = true;
+      rebuildTrayMenu();
+    });
+
+    child.on('error', (err) => {
+      wasapiState.running = false;
+      wasapiState.error = err instanceof Error ? err.message : String(err);
+      rebuildTrayMenu();
+    });
+
+    child.on('exit', (code) => {
+      if (wasapiProcess === child) {
+        wasapiProcess = null;
+      }
+      wasapiState.running = false;
+      if (!isQuitting && code !== 0) {
+        wasapiState.error = `WASAPI engine exited unexpectedly (code ${code ?? 'unknown'})`;
+        if (wasapiRestartCount < MAX_WASAPI_RESTARTS) {
+          wasapiRestartCount += 1;
+          const delayMs = 1000 * wasapiRestartCount;
+          wasapiRestartTimer = setTimeout(() => {
+            wasapiRestartTimer = null;
+            void startWasapiEngine();
+          }, delayMs);
+        }
+      }
+      rebuildTrayMenu();
+    });
+  } catch (err) {
+    wasapiState.running = false;
+    wasapiState.error = err instanceof Error ? err.message : 'Failed to launch WASAPI engine';
+    rebuildTrayMenu();
+  }
+
+  return { ...wasapiState };
+}
+
 function rebuildTrayMenu() {
   if (!tray) return;
   const trackSummary = nowPlayingState.artist
@@ -157,6 +349,16 @@ function rebuildTrayMenu() {
         : 'Local UPnP & Cast Bridge: Standby',
       enabled: false,
     },
+    ...(process.platform === 'win32' || wasapiState.available
+      ? [
+          {
+            label: wasapiState.running
+              ? 'Windows WASAPI Engine: Active'
+              : 'Windows WASAPI Engine: Standby',
+            enabled: false,
+          },
+        ]
+      : []),
     { type: 'separator' },
     {
       label: mainWindow && mainWindow.isVisible() ? 'Hide Verlune' : 'Show Verlune',
@@ -305,11 +507,17 @@ ipcMain.on('verlune:now-playing', (_event, payload) => {
 });
 
 ipcMain.handle('verlune:get-bridge-status', () => ({ ...bridgeState }));
+ipcMain.handle('verlune:get-wasapi-status', () => ({ ...wasapiState }));
+ipcMain.handle('verlune:restart-wasapi', async () => {
+  wasapiRestartCount = 0;
+  return startWasapiEngine();
+});
 
 app.whenReady().then(() => {
   if (shouldStartBundledBridge()) {
     startBundledBridge();
   }
+  void startWasapiEngine();
   createWindow();
 
   tray = new Tray(resolveTrayIcon());
@@ -338,11 +546,13 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   isQuitting = true;
   stopBundledBridge();
+  stopWasapiEngine();
 });
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
   stopBundledBridge();
+  stopWasapiEngine();
 });
 
 app.on('window-all-closed', () => {

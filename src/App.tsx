@@ -1960,11 +1960,13 @@ export default function App() {
         (isCasting && !isFallbackRemoteCast) ||
         Boolean(lanCastDev) ||
         airPlayController.getStatus().isActive;
+      const isWasapiActive = manager.isWasapiActiveForCurrentTrack();
       if (
         autoPlay &&
         !options?.isInitialRestore &&
         !options?.isInitialAutoplay &&
         !shouldMuteLocalOutput &&
+        !isWasapiActive &&
         (latestAudioVolRef.current.muted || latestAudioVolRef.current.volume <= 0.01)
       ) {
         const audibleVol =
@@ -1973,10 +1975,12 @@ export default function App() {
         setVolume(audibleVol);
         setMuted(false);
       }
-      manager.setVolume(
-        latestAudioVolRef.current.volume,
-        shouldMuteLocalOutput ? true : latestAudioVolRef.current.muted
-      );
+      if (!isWasapiActive || shouldMuteLocalOutput) {
+        manager.setVolume(
+          latestAudioVolRef.current.volume,
+          shouldMuteLocalOutput ? true : latestAudioVolRef.current.muted
+        );
+      }
       const trackIsSpoken =
         track.source === 'podcast' || track.source === 'audiobook' || Boolean(track.isSpokenWord);
       manager.setPlaybackRate(trackIsSpoken ? playbackSpeedRef.current : 1.0);
@@ -2035,13 +2039,18 @@ export default function App() {
               track.source === 'soundcloud' ||
               track.source === 'youtube-music';
             const skipMutedLeadIn =
-              track.isLiveRadio || (!isWidgetOrDrm && isMobileOrTabletDevice());
+              track.isLiveRadio ||
+              isWasapiActive ||
+              (!isWidgetOrDrm && isMobileOrTabletDevice());
             if (skipMutedLeadIn) {
-              // Play live radio and mobile native audio directly at target volume so sound is never trapped muted
-              manager.setVolume(
-                latestAudioVolRef.current.volume,
-                shouldMuteLocalOutput ? true : latestAudioVolRef.current.muted
-              );
+              // Play live radio, native WASAPI, and mobile native audio directly so sound is never trapped muted
+              // and Windows system volume is never flashed muted on track start.
+              if (!isWasapiActive || shouldMuteLocalOutput) {
+                manager.setVolume(
+                  latestAudioVolRef.current.volume,
+                  shouldMuteLocalOutput ? true : latestAudioVolRef.current.muted
+                );
+              }
               await manager.play();
               if (playbackRequestIdRef.current !== requestId || managerRef.current !== manager) {
                 if (trackLoadIdRef.current === loadId && managerRef.current === manager) {
@@ -2056,10 +2065,12 @@ export default function App() {
                   !liveCastMgr?.isUsingFallbackRemotePlayback()) ||
                 Boolean(getLanCastDevice(activeOutputIdRef.current, allOutputDevicesRef.current)) ||
                 airPlayController.getStatus().isActive;
-              manager.setVolume(
-                latestAudioVolRef.current.volume,
-                muteNow ? true : latestAudioVolRef.current.muted
-              );
+              if (!isWasapiActive || muteNow) {
+                manager.setVolume(
+                  latestAudioVolRef.current.volume,
+                  muteNow ? true : latestAudioVolRef.current.muted
+                );
+              }
               setLeadInPendingSync(false);
             } else if (usesLocalFileMedia) {
               // Start buffering/playing immediately under user gesture while muted, then unmute 0.7s after animation starts

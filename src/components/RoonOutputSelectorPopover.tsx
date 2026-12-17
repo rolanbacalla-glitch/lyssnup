@@ -27,6 +27,12 @@ import type {
   Track,
 } from '../types/media';
 import { formatTechnicalSpecOnly } from '../utils/audioSpecFormatter';
+import {
+  formatSampleRateKhz,
+  wasapiEngineService,
+  type WasapiEngineStatus,
+  type WasapiShareMode,
+} from '../services/wasapiEngineService';
 
 interface RoonOutputSelectorPopoverProps {
   outputDevices: OutputDevice[];
@@ -195,6 +201,10 @@ export function RoonOutputSelectorPopover({
   // Close on Escape key & lock background page scroll while dialog window is open
   const [airPlay, setAirPlay] = useState<AirPlayStatus>(airPlayController.getStatus());
   useEffect(() => airPlayController.subscribe(setAirPlay), []);
+  const [wasapiStatus, setWasapiStatus] = useState<WasapiEngineStatus>(() =>
+    wasapiEngineService.getStatus()
+  );
+  useEffect(() => wasapiEngineService.subscribeStatus(setWasapiStatus), []);
   const isSpotifyTrack = currentTrack.source === 'spotify';
   const airPlayDisabled = isSpotifyTrack && Boolean(currentTrack.spotifyUri);
   const castDisabled = isSpotifyTrack && !castStatus?.isConnected;
@@ -533,6 +543,88 @@ export function RoonOutputSelectorPopover({
               </button>
             </div>
           )}
+
+          {/* Windows WASAPI Native Engine Control Strip (Windows OS only) */}
+          {wasapiStatus.isWindowsClient && (wasapiStatus.connected || wasapiStatus.enabled) && (
+            <div
+              className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border p-4 transition-colors ${
+                wasapiStatus.connected && activeDevice?.isNativeWasapi
+                  ? 'border-violet-400/40 bg-violet-500/[0.09]'
+                  : 'border-white/12 bg-white/[0.04]'
+              }`}
+            >
+              <div className="flex items-start sm:items-center gap-3 min-w-0">
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                    wasapiStatus.connected
+                      ? 'border-violet-300/40 bg-violet-400/20 text-violet-200'
+                      : 'border-white/15 bg-white/[0.06] text-white/80'
+                  }`}
+                >
+                  <Cpu className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="font-display text-sm font-semibold text-white truncate">
+                    {wasapiStatus.connected
+                      ? 'Windows WASAPI Audio Engine'
+                      : 'Windows WASAPI Exclusive Ready'}
+                  </p>
+                  <p className="mt-0.5 text-xs text-white/75 leading-relaxed">
+                    {wasapiStatus.connected
+                      ? `${wasapiStatus.endpoints.length} native hardware endpoint${wasapiStatus.endpoints.length === 1 ? '' : 's'} · ${
+                          wasapiStatus.preferredMode === 'exclusive'
+                            ? 'Exclusive mode bypasses Windows mixer with automatic sample-rate switching'
+                            : 'Shared mode mixes cleanly with other Windows apps'
+                        }`
+                      : 'Use the Verlune Windows Desktop app or connect a local WASAPI companion under Settings → Playback & DSP for bit-perfect exclusive DAC output.'}
+                  </p>
+                </div>
+              </div>
+
+              {wasapiStatus.connected ? (
+                <div
+                  role="group"
+                  aria-label="Windows WASAPI output mode"
+                  className="inline-flex items-center rounded-full border border-white/15 bg-black/40 p-1 shrink-0 self-start sm:self-center"
+                >
+                  {(['exclusive', 'shared'] as WasapiShareMode[]).map((mode) => {
+                    const active = wasapiStatus.preferredMode === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => {
+                          void wasapiEngineService
+                            .setMode(mode, activeDevice?.wasapiDeviceId)
+                            .catch(() => undefined);
+                        }}
+                        className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-white text-[#070709]'
+                            : 'text-[#9CA3AF] hover:text-white'
+                        }`}
+                      >
+                        {mode === 'exclusive' ? 'Exclusive' : 'Shared'}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                onScanDevices && (
+                  <button
+                    type="button"
+                    onClick={() => onScanDevices(false)}
+                    disabled={isScanning}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.08] px-3.5 text-xs font-semibold text-white hover:bg-white/15 transition-colors whitespace-nowrap shrink-0 self-start sm:self-center disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${isScanning ? 'animate-spin' : ''}`} />
+                    <span>Detect Engine</span>
+                  </button>
+                )
+              )}
+            </div>
+          )}
+
           {/* Top Overview Grid: Google Cast Hub + Signal Path Inspector side-by-side on desktop */}
           <div className={`grid grid-cols-1 ${onTriggerGoogleCast ? 'md:grid-cols-2' : ''} gap-3.5`}>
             {onTriggerGoogleCast && (
@@ -661,6 +753,26 @@ export function RoonOutputSelectorPopover({
                       {activeDevice.name}
                     </span>
                   </div>
+                  {activeDevice.isNativeWasapi &&
+                    wasapiStatus.activePlayback &&
+                    wasapiStatus.activePlayback.outputSampleRate > 0 && (
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-[#9CA3AF] shrink-0">Hardware Clock</span>
+                        <span className="font-mono-tabular text-violet-300 truncate">
+                          {wasapiStatus.activePlayback.outputBitDepth}-bit /{' '}
+                          {formatSampleRateKhz(wasapiStatus.activePlayback.outputSampleRate)}
+                          {wasapiStatus.activePlayback.bitPerfectVerified
+                            ? ' · Bit-Perfect'
+                            : ' · Resampled'}
+                        </span>
+                      </div>
+                    )}
+                  {activeDevice.isNativeWasapi &&
+                    wasapiStatus.activePlayback?.fallbackReason && (
+                      <p className="pt-1 text-[11px] leading-snug text-amber-200/90">
+                        {wasapiStatus.activePlayback.fallbackReason}
+                      </p>
+                    )}
                 </div>
               )}
             </div>

@@ -239,7 +239,7 @@ export class UPnPBridgeAdapter implements PlaybackAdapter {
         ? resolved.cleanUrl
         : stripBridgeTokenFromUrl(url).trim() || DEFAULT_UPNP_BRIDGE_URL;
       socketUrl = resolved.socketUrl || '';
-      authToken = resolved.token;
+      authToken = resolved.token ?? undefined;
       isValid = Boolean(resolved.isValid && resolved.socketUrl);
     }
 

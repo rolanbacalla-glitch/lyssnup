@@ -55,6 +55,7 @@ import { DesktopAppInstallView } from './DesktopAppInstallView';
 import { getInitialVisualizerMode, VISUALIZER_MODES } from './FrequencyVisualizer';
 import { BridgeEndpointControl } from './settings/BridgeEndpointControl';
 import { OwnerFeedbackInbox } from './settings/OwnerFeedbackInbox';
+import { WasapiOutputControl } from './settings/WasapiOutputControl';
 import { StreamingView } from './StreamingView';
 import type { FeedbackStatus, FeedbackSubmission } from '../services/feedbackService';
 
@@ -1237,6 +1238,8 @@ export const SettingsView = memo(function SettingsView({
               onRotateToken={onRotateUpnpBridgeToken}
             />
           </div>
+
+          <WasapiOutputControl onShowToast={onShowToast} />
 
           <div className="border-t border-white/10 pt-4 space-y-1.5 text-xs text-[#9CA3AF]">
             <p className="font-medium text-white">Real-Time FFT Audio Pipeline</p>

@@ -54,6 +54,13 @@
         { "target": "nsis", "arch": ["x64", "arm64"] },
         { "target": "portable", "arch": ["x64"] }
       ],
+      "extraResources": [
+        {
+          "from": "resources/win/${arch}",
+          "to": "wasapi-engine",
+          "filter": ["verlune-audio-engine.exe"]
+        }
+      ],
       "signAndEditExecutable": true
     },
     "nsis": {

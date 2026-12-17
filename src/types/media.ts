@@ -283,6 +283,8 @@ export type OutputProtocolType =
   | 'Web Audio'
   | 'USB DAC / CoreAudio'
   | 'ASIO / WASAPI Exclusive'
+  | 'WASAPI Exclusive'
+  | 'WASAPI Shared'
   | 'Roon Ready (RAAT)'
   | 'AirPlay 2'
   | 'Chromecast Built-in'
@@ -296,6 +298,10 @@ export interface OutputDevice {
   detail: string;
   category?: OutputDeviceCategory;
   sinkId?: string;
+  wasapiDeviceId?: string;
+  wasapiMode?: 'exclusive' | 'shared';
+  wasapiSupportedSampleRates?: number[];
+  isNativeWasapi?: boolean;
   spotifyDeviceId?: string;
   ipAddress?: string;
   port?: number;
@@ -362,6 +368,7 @@ export interface AudioSettings {
   visualizerBars: number;
   visualizerSensitivity: number;
   targetSampleRate: '48 kHz' | '96 kHz' | '192 kHz';
+  wasapiMode?: 'exclusive' | 'shared';
   upnpBridgeUrl: string;
   pocketbaseUrl: string;
 }

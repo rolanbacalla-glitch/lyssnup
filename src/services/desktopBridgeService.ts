@@ -11,6 +11,16 @@ export interface DesktopBridgeStatus {
   url: string;
 }
 
+export interface DesktopWasapiStatus {
+  available: boolean;
+  running: boolean;
+  platform: string;
+  url: string;
+  wsUrl: string;
+  token: string;
+  error: string | null;
+}
+
 interface VerluneDesktopApi {
   isElectron?: boolean;
   silentLoopbackAvailable?: boolean;
@@ -19,6 +29,8 @@ interface VerluneDesktopApi {
   onMediaCommand?: (cb: (command: DesktopMediaCommand) => void) => () => void;
   updateNowPlaying?: (meta: { title: string; artist: string; isPlaying: boolean }) => void;
   getBridgeStatus?: () => Promise<DesktopBridgeStatus>;
+  getWasapiStatus?: () => Promise<DesktopWasapiStatus>;
+  restartWasapiEngine?: () => Promise<DesktopWasapiStatus>;
 }
 
 function getDesktopApi(): VerluneDesktopApi | null {
@@ -30,6 +42,10 @@ function getDesktopApi(): VerluneDesktopApi | null {
 
 export function isRunningInDesktopWrapper(): boolean {
   return Boolean(getDesktopApi());
+}
+
+export function getDesktopPlatform(): string | null {
+  return getDesktopApi()?.platform ?? null;
 }
 
 export function subscribeDesktopMediaCommands(
@@ -54,6 +70,26 @@ export async function getDesktopBridgeStatus(): Promise<DesktopBridgeStatus | nu
   if (!api?.getBridgeStatus) return null;
   try {
     return await api.getBridgeStatus();
+  } catch {
+    return null;
+  }
+}
+
+export async function getDesktopWasapiStatus(): Promise<DesktopWasapiStatus | null> {
+  const api = getDesktopApi();
+  if (!api?.getWasapiStatus) return null;
+  try {
+    return await api.getWasapiStatus();
+  } catch {
+    return null;
+  }
+}
+
+export async function restartDesktopWasapiEngine(): Promise<DesktopWasapiStatus | null> {
+  const api = getDesktopApi();
+  if (!api?.restartWasapiEngine) return null;
+  try {
+    return await api.restartWasapiEngine();
   } catch {
     return null;
   }

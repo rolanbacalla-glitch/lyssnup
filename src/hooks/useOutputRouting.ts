@@ -26,6 +26,12 @@ import {
   saveCustomOutputEndpoints,
 } from '../services/outputDeviceDiscoveryService';
 import { playbackTimeStore } from '../services/playbackTimeStore';
+import {
+  buildWasapiOutputDevices,
+  canTrackUseWasapi,
+  wasapiEngineService,
+  type WasapiEngineStatus,
+} from '../services/wasapiEngineService';
 import type {
   OutputDevice,
   OutputProtocolType,
@@ -95,6 +101,9 @@ export function useOutputRouting({
   const [customOutputs, setCustomOutputs] = useState<OutputDevice[]>(() =>
     loadSavedCustomOutputEndpoints()
   );
+  const [wasapiStatus, setWasapiStatus] = useState<WasapiEngineStatus>(() =>
+    wasapiEngineService.getStatus()
+  );
   const [isScanningOutputs, setIsScanningOutputs] = useState<boolean>(false);
   const castManagerRef = useRef<GoogleCastManager | null>(null);
   const [castStatus, setCastStatus] = useState<GoogleCastStatus>({
@@ -119,12 +128,16 @@ export function useOutputRouting({
     async (requestBrowserPrompt = false) => {
       setIsScanningOutputs(true);
       try {
-        const [discovered, castRes, lanNetRes] = await Promise.all([
+        const currentWasapi = wasapiEngineService.getStatus();
+        const [discovered, castRes, lanNetRes, wasapiRes] = await Promise.all([
           discoverAttachedHardwareOutputs(requestBrowserPrompt),
           fetch('/api/cast/devices')
             .then((r) => (r.ok ? r.json() : { devices: [] }))
             .catch(() => ({ devices: [] })),
           networkVolumeSyncService.discoverNetworkDevices(),
+          currentWasapi.isWindowsClient && currentWasapi.enabled
+            ? wasapiEngineService.discoverAndConnect()
+            : Promise.resolve(null),
           spotifyUser ? handleRefreshSpotifyDevices() : Promise.resolve(),
         ]);
         setHardwareOutputs(discovered);
@@ -135,9 +148,12 @@ export function useOutputRouting({
           setLanNetworkDevices(lanNetRes);
         }
         if (requestBrowserPrompt) {
+          const totalHardware = discovered.length + (wasapiRes?.endpoints.length ?? 0);
           showToast(
-            discovered.length > 0
-              ? `Discovered ${discovered.length} hardware DAC / audio output sink${discovered.length === 1 ? '' : 's'}`
+            totalHardware > 0
+              ? `Discovered ${totalHardware} hardware DAC / audio output sink${totalHardware === 1 ? '' : 's'}${
+                  wasapiRes?.connected ? ' (including native Windows WASAPI)' : ''
+                }`
               : 'Hardware & network audio scan complete'
           );
         }
@@ -147,6 +163,25 @@ export function useOutputRouting({
     },
     [handleRefreshSpotifyDevices, showToast, spotifyUser]
   );
+
+  useEffect(() => {
+    const unsubscribe = wasapiEngineService.subscribeStatus((next) => {
+      setWasapiStatus(next);
+      if (!next.connected && activeOutputIdRef.current.startsWith('wasapi-')) {
+        managerRef.current?.setWasapiOutput(null);
+        setActiveOutputId(OUTPUT_DEVICES[0].id);
+        return;
+      }
+      const activeTarget = managerRef.current?.getWasapiOutput();
+      if (next.connected && activeTarget && activeTarget.mode !== next.preferredMode) {
+        managerRef.current?.setWasapiOutput({
+          ...activeTarget,
+          mode: next.preferredMode,
+        });
+      }
+    });
+    return unsubscribe;
+  }, [managerRef]);
 
   useEffect(() => {
     void handleScanOutputDevices(false);
@@ -177,6 +212,20 @@ export function useOutputRouting({
     };
 
     pushUnique(OUTPUT_DEVICES[0]);
+    if (
+      wasapiStatus.isWindowsClient &&
+      wasapiStatus.enabled &&
+      wasapiStatus.connected &&
+      wasapiStatus.endpoints.length > 0
+    ) {
+      const wasapiDevices = buildWasapiOutputDevices(
+        wasapiStatus.endpoints,
+        wasapiStatus.preferredMode
+      );
+      for (const wd of wasapiDevices) {
+        pushUnique(wd);
+      }
+    }
     for (const hw of hardwareOutputs) {
       pushUnique(hw);
     }
@@ -302,6 +351,9 @@ export function useOutputRouting({
     spotifySdkStatus.sdkDeviceId,
     upnpServers,
     upnpSocketStatus,
+    wasapiStatus.connected,
+    wasapiStatus.endpoints,
+    wasapiStatus.preferredMode,
   ]);
 
   useEffect(() => {
@@ -351,6 +403,7 @@ export function useOutputRouting({
     airPlayController.setHandoff({
       getLocalPosition: () => playbackTimeStore.getSnapshot(),
       onActivated: () => {
+        managerRef.current?.setWasapiOutput(null);
         managerRef.current?.setVolume(latestAudioVolRef.current.volume, true);
         setActiveOutputId('airplay-active-session');
         showToast('Playing via AirPlay');
@@ -544,6 +597,7 @@ export function useOutputRouting({
       return;
     }
 
+    managerRef.current?.setWasapiOutput(null);
     setActiveOutputId('google-cast-active-session');
     managerRef.current?.setVolume(latestAudioVolRef.current.volume, true);
     showToast(`Casting "${currentTrack.title}" to ${res.deviceName}`);
@@ -602,6 +656,7 @@ export function useOutputRouting({
       if (id.startsWith('lan-cast-') && device.ipAddress) {
         const streamUrl = currentTrack.streamUrl;
         if (streamUrl && (streamUrl.startsWith('http://') || streamUrl.startsWith('https://'))) {
+          managerRef.current?.setWasapiOutput(null);
           setActiveOutputId(id);
           void networkVolumeSyncService.attachDevice(device);
           managerRef.current?.setVolume(latestAudioVolRef.current.volume, true);
@@ -674,6 +729,7 @@ export function useOutputRouting({
       }
 
       if (device.category === 'spotify-connect' && device.spotifyDeviceId) {
+        managerRef.current?.setWasapiOutput(null);
         if (activeOutputId.startsWith('lan-cast-')) {
           void fetch('/api/cast/stop', { method: 'POST' }).catch(() => undefined);
         }
@@ -692,7 +748,42 @@ export function useOutputRouting({
         void handleSelectSpotifyDeviceRef.current(spotifySdkStatus.sdkDeviceId || null);
       }
 
+      const wasWasapiActive = Boolean(managerRef.current?.getWasapiOutput());
       setActiveOutputId(id);
+
+      if (device.isNativeWasapi && device.wasapiDeviceId) {
+        const chosenMode = device.wasapiMode ?? wasapiStatus.preferredMode;
+        managerRef.current?.setWasapiOutput({
+          deviceId: device.wasapiDeviceId,
+          deviceName: device.name,
+          mode: chosenMode,
+        });
+        if (wasWasapiActive && managerRef.current?.isWasapiActiveForCurrentTrack()) {
+          void wasapiEngineService.setMode(chosenMode, device.wasapiDeviceId).catch(() => undefined);
+        } else if (canTrackUseWasapi(currentTrack)) {
+          const resumePos = currentTrack.isLiveRadio ? 0 : playbackTimeStore.getSnapshot();
+          void managerRef.current
+            ?.rerouteCurrentTrack(resumePos, isPlaying)
+            .catch(() => undefined);
+        }
+        const modeLabel =
+          chosenMode === 'exclusive' ? 'WASAPI Exclusive (Bit-Perfect)' : 'WASAPI Shared';
+        showToast(
+          canTrackUseWasapi(currentTrack)
+            ? `Routed audio to ${device.name} (${modeLabel})`
+            : `Selected ${device.name} (${modeLabel}) — DRM/embed sources stay in browser audio`
+        );
+        return;
+      }
+
+      // Leaving native WASAPI output: release exclusive hardware lock immediately
+      if (wasWasapiActive) {
+        managerRef.current?.setWasapiOutput(null);
+        const resumePos = currentTrack.isLiveRadio ? 0 : playbackTimeStore.getSnapshot();
+        void managerRef.current
+          ?.rerouteCurrentTrack(resumePos, isPlaying)
+          .catch(() => undefined);
+      }
 
       if (device.sinkId !== undefined) {
         const sinkTarget = device.sinkId === 'default' ? '' : device.sinkId;
@@ -712,13 +803,7 @@ export function useOutputRouting({
     [
       activeOutputId,
       allOutputDevices,
-      currentTrack.album,
-      currentTrack.artist,
-      currentTrack.coverUrl,
-      currentTrack.isLiveRadio,
-      currentTrack.source,
-      currentTrack.streamUrl,
-      currentTrack.title,
+      currentTrack,
       handleDisconnectGoogleCast,
       handleSelectSpotifyDeviceRef,
       handleTriggerGoogleCast,
@@ -728,6 +813,7 @@ export function useOutputRouting({
       setIsPlaying,
       showToast,
       spotifySdkStatus.sdkDeviceId,
+      wasapiStatus.preferredMode,
     ]
   );
 

@@ -581,15 +581,12 @@ export function usePlaybackEngine({
       } else if (e.code === 'ArrowLeft' && !currentTrack.isLiveRadio) {
         e.preventDefault();
         handleSeek(Math.max(0, playbackTimeStore.getSnapshot() - 5));
-      } else if (e.code === 'ArrowUp' || e.key === 'AudioVolumeUp' || e.key === 'VolumeUp') {
+      } else if (e.code === 'ArrowUp') {
         e.preventDefault();
         handleVolumeChange(Math.min(1, Number((volume + 0.06).toFixed(2))));
-      } else if (e.code === 'ArrowDown' || e.key === 'AudioVolumeDown' || e.key === 'VolumeDown') {
+      } else if (e.code === 'ArrowDown') {
         e.preventDefault();
         handleVolumeChange(Math.max(0, Number((volume - 0.06).toFixed(2))));
-      } else if (e.key === 'AudioVolumeMute' || e.key === 'VolumeMute') {
-        e.preventDefault();
-        handleToggleMute();
       } else if (!e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'm') {
         e.preventDefault();
         handleToggleMute();

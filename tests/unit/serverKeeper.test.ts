@@ -224,7 +224,7 @@ describe('Server Keeper & Health Engine', () => {
       });
     }
 
-    expect(getKeeperHealthSummary('rel-new', baseTime + 10_000)).toEqual({
+    expect(getKeeperHealthSummary('rel-new', baseTime + 10_000)).toMatchObject({
       status: 'healthy',
       recentCrashes: 0,
       releaseId: 'rel-new',

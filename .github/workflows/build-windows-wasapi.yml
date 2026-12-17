@@ -1,0 +1,70 @@
+name: Build Windows WASAPI Engine & Desktop
+
+on:
+  push:
+    branches: [dev, main]
+    paths:
+      - 'native/wasapi-engine/**'
+      - 'desktop/**'
+      - '.github/workflows/build-windows-wasapi.yml'
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - 'native/wasapi-engine/**'
+      - 'desktop/**'
+      - '.github/workflows/build-windows-wasapi.yml'
+  workflow_dispatch:
+
+jobs:
+  check-rust-protocol-cross-platform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: native/wasapi-engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run protocol, decoder, and security unit tests
+        run: cargo test
+
+  build-windows-wasapi:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Run Rust unit tests on Windows
+        working-directory: native/wasapi-engine
+        run: cargo test
+      - name: Compile native Windows WASAPI sidecar engine (x64)
+        working-directory: native/wasapi-engine
+        run: cargo build --release --target x86_64-pc-windows-msvc
+      - name: Smoke test compiled verlune-audio-engine.exe
+        shell: pwsh
+        run: |
+          $bin = "native/wasapi-engine/target/x86_64-pc-windows-msvc/release/verlune-audio-engine.exe"
+          if (-not (Test-Path $bin)) { throw "Missing compiled binary: $bin" }
+          & $bin --version
+          New-Item -ItemType Directory -Force -Path "desktop/resources/win/x64" | Out-Null
+          Copy-Item -Force $bin "desktop/resources/win/x64/verlune-audio-engine.exe"
+      - name: Upload standalone Windows WASAPI engine binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: verlune-audio-engine-win-x64
+          path: desktop/resources/win/x64/verlune-audio-engine.exe
+          if-no-files-found: error
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify Electron desktop packaging with bundled WASAPI engine
+        working-directory: desktop
+        run: |
+          npm install
+          npx electron-builder --win portable --x64 --config.win.signAndEditExecutable=false
+      - name: Upload Windows portable Electron build
+        uses: actions/upload-artifact@v4
+        with:
+          name: verlune-desktop-win-x64-wasapi
+          path: desktop/dist/*.exe
+          if-no-files-found: warn

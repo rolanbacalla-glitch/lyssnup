@@ -122,15 +122,15 @@ const CAPABILITY_PILLARS: {
   },
   {
     index: '02.',
-    title: 'Lossless Local & Home NAS',
+    title: 'Lossless Local, NAS & WASAPI',
     description:
-      'Mount FLAC, WAV, ALAC, and MP3 folders or connect to UPnP/DLNA servers with secure, account-attached bridge credentials.',
+      'Mount FLAC, WAV, ALAC, and MP3 folders or connect UPnP/DLNA servers—with optional Windows WASAPI Exclusive bit-perfect DAC output and auto sample-rate switching.',
   },
   {
     index: '03.',
     title: 'Spotify, Shows & Mixes',
     description:
-      'Browse your Spotify library, playlists, albums, and catalogue alongside YouTube, Mixcloud public profiles, and SoundCloud streams.',
+      'Browse your Spotify library, playlists, albums, and catalogue alongside YouTube streams and one-click Mixcloud shows & mixes.',
   },
   {
     index: '04.',
@@ -149,14 +149,14 @@ const SUPPORTED_MEDIA_FORMATS: {
   {
     format: 'FLAC',
     category: 'Lossless Hi-Res',
-    resolution: '24-bit / 192 kHz',
+    resolution: '24-bit / 192 kHz · 384 kHz WASAPI',
     bitrate: '700 – 4,600 kbps VBR',
   },
   {
     format: 'WAV · AIFF',
     category: 'Uncompressed PCM',
-    resolution: '32-bit / 192 kHz',
-    bitrate: '1,411 – 9,216 kbps',
+    resolution: '32-bit / 384 kHz',
+    bitrate: '1,411 – 18,432 kbps',
   },
   {
     format: 'ALAC · M4A',
@@ -198,11 +198,11 @@ const SUPPORTED_PROTOCOLS: {
   },
   {
     group: 'Connected Platforms & Tags',
-    specs: 'Spotify Web API & SDK · YouTube · Mixcloud · SoundCloud · LRC Lyrics · ID3 / Vorbis / MP4',
+    specs: 'Spotify Web API & SDK · YouTube · Mixcloud OAuth · LRC Lyrics · ID3 / Vorbis / MP4',
   },
   {
     group: 'Audio Engine & Output',
-    specs: 'Web Audio API DSP · Multi-Band EQ & Presets · 0–8s Crossfade · Google Cast · AirPlay',
+    specs: 'Windows WASAPI Exclusive & Shared · Web Audio API DSP · Multi-Band EQ · 0–8s Crossfade · Google Cast · AirPlay',
   },
 ];
 
@@ -213,9 +213,9 @@ const SCREEN_HIGHLIGHTS: {
 }[] = [
   {
     label: 'Desktop & Living Room',
-    title: 'Studio clarity, or step back into Kiosk Mode',
+    title: 'Bit-perfect DAC output, or step back into Kiosk Mode',
     description:
-      'Jump between your full collection, cross-source search, 10-band parametric EQ, and a full-screen Living-Room Kiosk view built for big displays.',
+      'Pair 10-band parametric EQ and cross-source search with optional Windows WASAPI Exclusive DAC routing, synced Fn volume keys, and a full-screen Living-Room Kiosk view.',
   },
   {
     label: 'Phone, Tablet & Car',
@@ -224,10 +224,10 @@ const SCREEN_HIGHLIGHTS: {
       'Browse cleanly on mobile and tablet with zero buttons covering album art, then switch into high-contrast Car Mode for podcasts, books, and radio on the road.',
   },
   {
-    label: 'Standalone Web App',
+    label: 'Web & Desktop App',
     title: 'Install once and open straight into the player',
     description:
-      'Add Verlune to your Dock, taskbar, or home screen as an installable app—opening directly into your listening room whenever you press play.',
+      'Add Verlune to your Dock, taskbar, or home screen—or run Verlune Desktop on Windows with native WASAPI Exclusive audio built in.',
   },
 ];
 
@@ -748,9 +748,9 @@ export const LandingHomePage = memo(function LandingHomePage({
               className="max-w-[56ch] text-sm sm:text-[15px] leading-relaxed text-[#D1D5DB]"
             >
               Verlune brings your lossless local folders, UPnP/DLNA servers, Spotify library
-              and catalogue, YouTube, Mixcloud and SoundCloud shows, 40,000+ live global radio
-              stations, RSS podcasts, and chaptered audiobooks into one calm, distraction-free
-              room—built around uninterrupted listening on every screen.
+              and catalogue, YouTube and Mixcloud shows, 40,000+ live global radio stations,
+              RSS podcasts, and chaptered audiobooks into one calm, distraction-free room—with
+              optional Windows WASAPI bit-perfect DAC output on every screen.
             </p>
 
             {/* Secondary Mobile Action (Explore Tour inline so sticky bar stays single-row) */}
@@ -830,7 +830,7 @@ export const LandingHomePage = memo(function LandingHomePage({
                 </h3>
               </div>
               <p className="text-xs text-[#9CA3AF]">
-                Decoded locally in your browser via Web Audio API · Actual ceiling depends on browser &amp; output hardware
+                Decoded locally via Web Audio API or optional Windows WASAPI Exclusive (up to 384 kHz) · Actual ceiling depends on browser &amp; DAC hardware
               </p>
             </div>
 
