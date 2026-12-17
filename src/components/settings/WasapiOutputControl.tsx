@@ -3,7 +3,10 @@ import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Check,
+  Copy,
   Cpu,
+  ExternalLink,
+  HardDriveDownload,
   Info,
   KeyRound,
   PlugZap,
@@ -26,12 +29,34 @@ interface WasapiOutputControlProps {
   onShowToast?: (msg: string) => void;
 }
 
+interface WasapiDownloadInfo {
+  filename: string;
+  directBinaryAvailable: boolean;
+  source: 'bundled' | 'configured' | 'github-release';
+  downloadUrl: string;
+  releaseUrl: string;
+  workflowUrl: string;
+}
+
+const DEFAULT_DOWNLOAD_INFO: WasapiDownloadInfo = {
+  filename: 'verlune-audio-engine.exe',
+  directBinaryAvailable: false,
+  source: 'github-release',
+  downloadUrl: '/api/wasapi-engine/download',
+  releaseUrl: 'https://github.com/rolanbacalla-glitch/verlune/releases/latest',
+  workflowUrl:
+    'https://github.com/rolanbacalla-glitch/verlune/actions/workflows/build-windows-wasapi.yml',
+};
+
+const SUGGESTED_LAUNCH_CMD =
+  'verlune-audio-engine.exe --port 17821 --token verlune-local';
+
 export function WasapiOutputControl({ onShowToast }: WasapiOutputControlProps) {
   const [status, setStatus] = useState<WasapiEngineStatus>(() =>
     wasapiEngineService.getStatus()
   );
   const [isBusy, setIsBusy] = useState(false);
-  const [showInfoDialog, setShowInfoDialog] = useState(false);
+  const [dialogMode, setDialogMode] = useState<'closed' | 'approve' | 'info'>('closed');
   const [showCompanionForm, setShowCompanionForm] = useState(false);
   const [companionUrl, setCompanionUrl] = useState<string>(
     () => loadSavedWasapiCompanionConfig()?.url || 'http://127.0.0.1:17821'
@@ -39,9 +64,12 @@ export function WasapiOutputControl({ onShowToast }: WasapiOutputControlProps) {
   const [companionToken, setCompanionToken] = useState<string>(
     () => loadSavedWasapiCompanionConfig()?.token || ''
   );
+  const [downloadInfo, setDownloadInfo] = useState<WasapiDownloadInfo>(DEFAULT_DOWNLOAD_INFO);
+  const [copiedLaunchCmd, setCopiedLaunchCmd] = useState(false);
   const [formNotice, setFormNotice] = useState<string | null>(null);
 
   const inDesktop = isRunningInDesktopWrapper();
+  const isDialogOpen = dialogMode !== 'closed';
 
   useEffect(() => {
     const unsubscribe = wasapiEngineService.subscribeStatus(setStatus);
@@ -49,15 +77,40 @@ export function WasapiOutputControl({ onShowToast }: WasapiOutputControlProps) {
   }, []);
 
   useEffect(() => {
-    if (!showInfoDialog) return;
+    if (!status.isWindowsClient) return;
+    let cancelled = false;
+    void fetch('/api/wasapi-engine/info')
+      .then((res) => (res.ok ? (res.json() as Promise<Partial<WasapiDownloadInfo>>) : null))
+      .then((data) => {
+        if (!data || cancelled) return;
+        setDownloadInfo({
+          filename: data.filename || DEFAULT_DOWNLOAD_INFO.filename,
+          directBinaryAvailable: Boolean(data.directBinaryAvailable),
+          source:
+            data.source === 'bundled' || data.source === 'configured'
+              ? data.source
+              : 'github-release',
+          downloadUrl: data.downloadUrl || DEFAULT_DOWNLOAD_INFO.downloadUrl,
+          releaseUrl: data.releaseUrl || DEFAULT_DOWNLOAD_INFO.releaseUrl,
+          workflowUrl: data.workflowUrl || DEFAULT_DOWNLOAD_INFO.workflowUrl,
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [status.isWindowsClient]);
+
+  useEffect(() => {
+    if (!isDialogOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setShowInfoDialog(false);
+        setDialogMode('closed');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showInfoDialog]);
+  }, [isDialogOpen]);
 
   // Windows WASAPI is strictly a Windows OS audio subsystem; hide completely on macOS, Linux, iOS, and Android.
   if (!status.isWindowsClient) {
@@ -65,25 +118,38 @@ export function WasapiOutputControl({ onShowToast }: WasapiOutputControlProps) {
   }
 
   const handleToggleEnabled = async () => {
-    const nextEnabled = !status.enabled;
+    if (!status.enabled) {
+      // Open the Benefits & Trade-Offs dialogue so the user explicitly approves WASAPI before enabling.
+      setDialogMode('approve');
+      return;
+    }
+
+    setIsBusy(true);
+    setFormNotice(null);
+    setDialogMode('closed');
+    setShowCompanionForm(false);
+    try {
+      await wasapiEngineService.setEnabled(false);
+      onShowToast?.('Windows WASAPI support disabled');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleApproveAndEnable = async () => {
     setIsBusy(true);
     setFormNotice(null);
     try {
-      if (nextEnabled) {
-        setShowInfoDialog(true);
-        const res = await wasapiEngineService.setEnabled(true);
-        if (res.connected) {
-          onShowToast?.(
-            `Windows WASAPI enabled (${res.endpoints.length} endpoint${res.endpoints.length === 1 ? '' : 's'} detected)`
-          );
-        } else {
-          onShowToast?.('Windows WASAPI support enabled');
-        }
+      const res = await wasapiEngineService.setEnabled(true);
+      if (res.connected) {
+        setDialogMode('closed');
+        onShowToast?.(
+          `Windows WASAPI enabled (${res.endpoints.length} endpoint${res.endpoints.length === 1 ? '' : 's'} detected)`
+        );
       } else {
-        setShowInfoDialog(false);
-        setShowCompanionForm(false);
-        await wasapiEngineService.setEnabled(false);
-        onShowToast?.('Windows WASAPI support disabled');
+        // Keep dialogue in info state or show download card right in Settings
+        setDialogMode(inDesktop ? 'closed' : 'info');
+        onShowToast?.('Windows WASAPI support enabled — download the helper below to connect');
       }
     } finally {
       setIsBusy(false);
@@ -91,7 +157,7 @@ export function WasapiOutputControl({ onShowToast }: WasapiOutputControlProps) {
   };
 
   const handleDisableFromDialog = async () => {
-    setShowInfoDialog(false);
+    setDialogMode('closed');
     setShowCompanionForm(false);
     setIsBusy(true);
     try {
@@ -99,6 +165,17 @@ export function WasapiOutputControl({ onShowToast }: WasapiOutputControlProps) {
       onShowToast?.('Windows WASAPI support disabled');
     } finally {
       setIsBusy(false);
+    }
+  };
+
+  const handleCopyLaunchCmd = async () => {
+    try {
+      await navigator.clipboard.writeText(SUGGESTED_LAUNCH_CMD);
+      setCopiedLaunchCmd(true);
+      onShowToast?.('Copied Windows WASAPI launch command');
+      window.setTimeout(() => setCopiedLaunchCmd(false), 2200);
+    } catch {
+      onShowToast?.('Unable to copy command to clipboard');
     }
   };
 
@@ -135,7 +212,7 @@ export function WasapiOutputControl({ onShowToast }: WasapiOutputControlProps) {
       } else {
         setFormNotice(
           res.error ||
-            'No local Windows WASAPI engine detected. Launch Verlune Desktop on Windows or start verlune-audio-engine.exe.'
+            'No local Windows WASAPI engine detected. Launch Verlune Desktop on Windows or download & start verlune-audio-engine.exe above.'
         );
       }
     } finally {
@@ -171,11 +248,11 @@ export function WasapiOutputControl({ onShowToast }: WasapiOutputControlProps) {
   };
 
   const dialogPortal =
-    showInfoDialog && typeof document !== 'undefined'
+    isDialogOpen && typeof document !== 'undefined'
       ? createPortal(
           <div
             className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
-            onClick={() => setShowInfoDialog(false)}
+            onClick={() => setDialogMode('closed')}
           >
             <div
               role="dialog"
@@ -194,7 +271,11 @@ export function WasapiOutputControl({ onShowToast }: WasapiOutputControlProps) {
                       id="wasapi-info-dialog-title"
                       className="font-display text-base font-semibold text-white"
                     >
-                      Windows WASAPI Support Enabled
+                      {dialogMode === 'approve'
+                        ? 'Enable Windows WASAPI Support?'
+                        : status.connected
+                          ? 'Windows WASAPI Support Enabled'
+                          : 'Download Windows WASAPI Engine'}
                     </h3>
                     <p className="text-xs text-[#9CA3AF]">
                       Direct native DAC playback on Windows PCs
@@ -203,7 +284,7 @@ export function WasapiOutputControl({ onShowToast }: WasapiOutputControlProps) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setShowInfoDialog(false)}
+                  onClick={() => setDialogMode('closed')}
                   aria-label="Close WASAPI information dialogue"
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-white/70 hover:bg-white/15 hover:text-white transition-colors"
                 >
@@ -246,7 +327,9 @@ export function WasapiOutputControl({ onShowToast }: WasapiOutputControlProps) {
                       Windows apps stay silent on that output until you stop or switch to Shared mode.
                     </li>
                     <li>
-                      Requires Verlune Desktop on Windows (or the local WASAPI companion engine).
+                      In a browser, you must run{' '}
+                      <code className="font-mono-tabular text-white">verlune-audio-engine.exe</code>{' '}
+                      locally (or use Verlune Desktop, which bundles it automatically).
                     </li>
                     <li>
                       Embedded/DRM services (Spotify, YouTube Music, Mixcloud) remain on standard
@@ -254,23 +337,79 @@ export function WasapiOutputControl({ onShowToast }: WasapiOutputControlProps) {
                     </li>
                   </ul>
                 </div>
+
+                {status.enabled && !inDesktop && !status.connected && (
+                  <div className="rounded-2xl border border-white/15 bg-white/[0.04] p-3.5 space-y-2.5">
+                    <p className="text-xs font-semibold text-white">
+                      Download Local Helper File
+                    </p>
+                    <p className="text-[11px] text-[#9CA3AF] leading-relaxed">
+                      Download{' '}
+                      <code className="font-mono-tabular text-white">
+                        {downloadInfo.filename}
+                      </code>
+                      , run it on Windows, then connect it in Settings below.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <a
+                        href={downloadInfo.downloadUrl}
+                        download={downloadInfo.filename}
+                        className="inline-flex min-h-[36px] items-center gap-2 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors"
+                      >
+                        <HardDriveDownload className="h-3.5 w-3.5" />
+                        <span>Download {downloadInfo.filename}</span>
+                      </a>
+                      <a
+                        href={downloadInfo.releaseUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1.5 text-xs font-medium text-white/85 hover:bg-white/12 transition-colors"
+                      >
+                        <span>Releases</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => void handleDisableFromDialog()}
-                  className="rounded-full border border-white/15 bg-white/[0.05] px-4 py-2 text-xs font-medium text-[#D1D5DB] hover:bg-white/12 hover:text-white transition-colors"
-                >
-                  Turn Off
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowInfoDialog(false)}
-                  className="rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors"
-                >
-                  Got It
-                </button>
+                {dialogMode === 'approve' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setDialogMode('closed')}
+                      className="rounded-full border border-white/15 bg-white/[0.05] px-4 py-2 text-xs font-medium text-[#D1D5DB] hover:bg-white/12 hover:text-white transition-colors"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleApproveAndEnable()}
+                      className="rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors disabled:opacity-50"
+                    >
+                      {isBusy ? 'Enabling…' : 'Approve & Enable WASAPI'}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void handleDisableFromDialog()}
+                      className="rounded-full border border-white/15 bg-white/[0.05] px-4 py-2 text-xs font-medium text-[#D1D5DB] hover:bg-white/12 hover:text-white transition-colors"
+                    >
+                      Turn Off
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDialogMode('closed')}
+                      className="rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors"
+                    >
+                      Done
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           </div>,
@@ -316,7 +455,7 @@ export function WasapiOutputControl({ onShowToast }: WasapiOutputControlProps) {
               {status.enabled && (
                 <button
                   type="button"
-                  onClick={() => setShowInfoDialog(true)}
+                  onClick={() => setDialogMode('info')}
                   className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-[#9CA3AF] hover:text-white transition-colors"
                 >
                   <Info className="h-3 w-3" />
@@ -352,6 +491,63 @@ export function WasapiOutputControl({ onShowToast }: WasapiOutputControlProps) {
 
       {status.enabled && (
         <div className="space-y-3.5 pl-0 sm:pl-12">
+          {/* Download card shown once approved in Settings so browser users can grab verlune-audio-engine.exe */}
+          {!inDesktop && (
+            <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0 space-y-0.5">
+                  <p className="text-xs font-semibold text-white">
+                    Windows WASAPI Engine Helper ({downloadInfo.filename})
+                  </p>
+                  <p className="text-[11px] text-[#9CA3AF] leading-relaxed">
+                    {status.connected
+                      ? 'Connected to your local Windows WASAPI helper. You can re-download it below if needed.'
+                      : 'Browsers require this local helper to unlock WASAPI Exclusive DAC audio. Download and start it on Windows, then connect below.'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <a
+                    href={downloadInfo.downloadUrl}
+                    download={downloadInfo.filename}
+                    className="inline-flex min-h-[36px] items-center gap-2 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-[#070709] hover:bg-white/90 transition-colors whitespace-nowrap"
+                  >
+                    <HardDriveDownload className="h-3.5 w-3.5" />
+                    <span>Download {downloadInfo.filename}</span>
+                  </a>
+                  <a
+                    href={downloadInfo.releaseUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white/85 hover:bg-white/12 transition-colors whitespace-nowrap"
+                  >
+                    <span>GitHub Releases</span>
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              </div>
+
+              {!status.connected && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/40 px-3 py-2">
+                  <code className="font-mono-tabular text-[11px] text-[#E5E7EB] break-all">
+                    {SUGGESTED_LAUNCH_CMD}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyLaunchCmd()}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-white/12 transition-colors shrink-0"
+                  >
+                    {copiedLaunchCmd ? (
+                      <Check className="h-3 w-3 text-emerald-300" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                    <span>{copiedLaunchCmd ? 'Copied' : 'Copy Command'}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Mode toggle: Exclusive vs Shared */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
             <div className="min-w-0">
@@ -467,8 +663,8 @@ export function WasapiOutputControl({ onShowToast }: WasapiOutputControlProps) {
               className="rounded-2xl border border-white/12 bg-black/35 p-4 space-y-3"
             >
               <p className="text-xs text-[#D1D5DB] leading-relaxed">
-                Running Verlune in Chrome or Edge on Windows? Start{' '}
-                <code className="font-mono-tabular text-white">verlune-audio-engine.exe</code>{' '}
+                Start{' '}
+                <code className="font-mono-tabular text-white">{downloadInfo.filename}</code>{' '}
                 locally and paste its loopback URL and session token below.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

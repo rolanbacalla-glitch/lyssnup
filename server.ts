@@ -526,6 +526,92 @@ async function createAppServer() {
     }
   });
 
+  const DEFAULT_WASAPI_RELEASE_ASSET_URL =
+    'https://github.com/rolanbacalla-glitch/verlune/releases/latest/download/verlune-audio-engine.exe';
+  const DEFAULT_WASAPI_RELEASE_PAGE_URL =
+    'https://github.com/rolanbacalla-glitch/verlune/releases/latest';
+  const DEFAULT_WASAPI_WORKFLOW_URL =
+    'https://github.com/rolanbacalla-glitch/verlune/actions/workflows/build-windows-wasapi.yml';
+
+  function resolveBundledWasapiBinaryPath(): string | null {
+    const candidates = [
+      (process.env.WASAPI_ENGINE_PATH || '').trim(),
+      path.join(__dirname, 'desktop', 'resources', 'win', 'x64', 'verlune-audio-engine.exe'),
+      path.join(__dirname, 'public', 'downloads', 'verlune-audio-engine.exe'),
+      path.join(__dirname, 'dist', 'downloads', 'verlune-audio-engine.exe'),
+      path.join(
+        __dirname,
+        'native',
+        'wasapi-engine',
+        'target',
+        'x86_64-pc-windows-msvc',
+        'release',
+        'verlune-audio-engine.exe'
+      ),
+      path.join(__dirname, 'native', 'wasapi-engine', 'target', 'release', 'verlune-audio-engine.exe'),
+    ];
+    for (const candidate of candidates) {
+      if (candidate && fs.existsSync(candidate)) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  function resolveConfiguredWasapiDownloadUrl(): string | null {
+    const raw = (process.env.WASAPI_ENGINE_DOWNLOAD_URL || '').trim();
+    if (!raw) return null;
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.toString();
+      }
+    } catch {
+      // Ignore malformed env override
+    }
+    return null;
+  }
+
+  app.get('/api/wasapi-engine/info', (_req, res) => {
+    const localBinary = resolveBundledWasapiBinaryPath();
+    const configuredUrl = resolveConfiguredWasapiDownloadUrl();
+    const source = localBinary
+      ? 'bundled'
+      : configuredUrl
+        ? 'configured'
+        : 'github-release';
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      filename: 'verlune-audio-engine.exe',
+      platform: 'windows-x64',
+      directBinaryAvailable: Boolean(localBinary || configuredUrl),
+      source,
+      downloadUrl: '/api/wasapi-engine/download',
+      releaseUrl: DEFAULT_WASAPI_RELEASE_PAGE_URL,
+      workflowUrl: DEFAULT_WASAPI_WORKFLOW_URL,
+    });
+  });
+
+  app.get('/api/wasapi-engine/download', (_req, res) => {
+    const localBinary = resolveBundledWasapiBinaryPath();
+    if (localBinary) {
+      res.setHeader('Content-Type', 'application/vnd.microsoft.portable-executable');
+      res.setHeader(
+        'Content-Disposition',
+        'attachment; filename="verlune-audio-engine.exe"'
+      );
+      res.setHeader('Cache-Control', 'no-store');
+      res.sendFile(localBinary);
+      return;
+    }
+    const configuredUrl = resolveConfiguredWasapiDownloadUrl();
+    if (configuredUrl) {
+      res.redirect(302, configuredUrl);
+      return;
+    }
+    res.redirect(302, DEFAULT_WASAPI_RELEASE_ASSET_URL);
+  });
+
   app.use(
     '/api',
     (
