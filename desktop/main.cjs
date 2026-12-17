@@ -1,6 +1,7 @@
 const {
   app,
   BrowserWindow,
+  dialog,
   Menu,
   Tray,
   desktopCapturer,
@@ -34,12 +35,94 @@ let wasapiRestartTimer = null;
 let wasapiState = {
   available: false,
   running: false,
+  consent: 'prompt', // 'prompt' | 'granted' | 'declined'
   platform: process.platform,
   url: '',
   wsUrl: '',
   token: '',
   error: null,
 };
+
+function getWasapiConsentPath() {
+  return path.join(app.getPath('userData'), 'wasapi-consent.json');
+}
+
+function readWasapiConsent() {
+  try {
+    const raw = fs.readFileSync(getWasapiConsentPath(), 'utf8');
+    const parsed = JSON.parse(raw);
+    if (parsed && (parsed.decision === 'granted' || parsed.decision === 'declined')) {
+      return parsed.decision;
+    }
+  } catch {
+    // No saved consent yet
+  }
+  return null;
+}
+
+function writeWasapiConsent(decision) {
+  try {
+    fs.mkdirSync(app.getPath('userData'), { recursive: true });
+    fs.writeFileSync(
+      getWasapiConsentPath(),
+      JSON.stringify({ decision, updatedAt: new Date().toISOString() }, null, 2),
+      'utf8'
+    );
+  } catch {
+    // Non-fatal persistence error
+  }
+}
+
+async function promptForWasapiConsentIfNeeded() {
+  if (process.platform !== 'win32') return;
+  const binaryPath = resolveWasapiBinaryPath();
+  if (!binaryPath) {
+    wasapiState.available = false;
+    return;
+  }
+  wasapiState.available = true;
+
+  const saved = readWasapiConsent();
+  if (saved === 'granted') {
+    wasapiState.consent = 'granted';
+    await startWasapiEngine();
+    rebuildTrayMenu();
+    return;
+  }
+  if (saved === 'declined') {
+    wasapiState.consent = 'declined';
+    wasapiState.running = false;
+    rebuildTrayMenu();
+    return;
+  }
+
+  wasapiState.consent = 'prompt';
+  const result = await dialog.showMessageBox(mainWindow || undefined, {
+    type: 'question',
+    title: 'Windows WASAPI Audio Engine',
+    message: 'Enable Windows WASAPI Audio Support?',
+    detail:
+      'Verlune requires a local Windows helper file (verlune-audio-engine.exe) to provide bit-perfect WASAPI Exclusive Mode and automatic sample-rate switching.\n\n' +
+      'This helper runs locally on your machine (127.0.0.1 only) with a per-session token and does not send any data externally.\n\n' +
+      'Would you like to allow Verlune to install and run this helper, or continue using standard audio? You can change this decision at any time from the tray menu or Settings.',
+    buttons: ['Enable WASAPI Support', 'Use Standard Audio'],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+  });
+
+  if (result.response === 0) {
+    writeWasapiConsent('granted');
+    wasapiState.consent = 'granted';
+    await startWasapiEngine();
+  } else {
+    writeWasapiConsent('declined');
+    wasapiState.consent = 'declined';
+    wasapiState.running = false;
+    wasapiState.error = null;
+  }
+  rebuildTrayMenu();
+}
 let nowPlayingState = {
   title: 'Verlune',
   artist: 'Ready to play',
@@ -509,6 +592,8 @@ ipcMain.on('verlune:now-playing', (_event, payload) => {
 ipcMain.handle('verlune:get-bridge-status', () => ({ ...bridgeState }));
 ipcMain.handle('verlune:get-wasapi-status', () => ({ ...wasapiState }));
 ipcMain.handle('verlune:restart-wasapi', async () => {
+  writeWasapiConsent('granted');
+  wasapiState.consent = 'granted';
   wasapiRestartCount = 0;
   return startWasapiEngine();
 });
@@ -517,8 +602,8 @@ app.whenReady().then(() => {
   if (shouldStartBundledBridge()) {
     startBundledBridge();
   }
-  void startWasapiEngine();
   createWindow();
+  void promptForWasapiConsentIfNeeded();
 
   tray = new Tray(resolveTrayIcon());
   tray.on('click', () => {
